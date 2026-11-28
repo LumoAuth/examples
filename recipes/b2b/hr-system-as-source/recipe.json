@@ -1,0 +1,6 @@
+{
+  "languages": [],
+  "steps": "no",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The names of the pages, fields and buttons were read in the portal, and a BambooHR connection was saved and removed again. The connection test and a sync need an account at an HR system, which was not available."
+}

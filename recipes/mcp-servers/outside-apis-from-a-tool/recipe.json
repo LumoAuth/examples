@@ -1,0 +1,33 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. The setup script and the test client read it. The server does not." },
+    { "name": "LUMOAUTH_MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_ID", "text": "The agent ID of `engineering-mcp`, the agent that the server signs in as. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of `engineering-mcp`. The setup script prints it." },
+    { "name": "CONNECTION_ID", "text": "The ID of the GitHub connection (`conn_…`), from its page in the portal." },
+    { "name": "MCP_AGENT_ID", "text": "The agent ID of `triage-bot`, for the test client. The setup script prints it." },
+    { "name": "MCP_CLIENT_ID", "text": "The client ID of the application \"Engineering MCP client\", for the test client. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-servers/outside-apis-from-a-tool/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/server.mjs", "js/check.mjs"],
+      "run": "node mcp-servers/outside-apis-from-a-tool/js/server.mjs\n# In a second terminal:\nnode mcp-servers/outside-apis-from-a-tool/js/check.mjs",
+      "checked": "compiled",
+      "note": "The LumoAuth side ran against an organization, up to the answer that the person has not linked GitHub. No GitHub OAuth app was available, so no account was linked and GitHub was not called."
+    },
+    {
+      "key": "python",
+      "files": ["python/server.py", "python/check.py"],
+      "run": "python mcp-servers/outside-apis-from-a-tool/python/server.py\n# In a second terminal:\npython mcp-servers/outside-apis-from-a-tool/python/check.py",
+      "checked": "compiled",
+      "note": "The LumoAuth side ran against an organization, up to the answer that the person has not linked GitHub. No GitHub OAuth app was available, so no account was linked and GitHub was not called."
+    }
+  ],
+  "output": "no token: 401 Bearer scope=\"issues:read\", resource_metadata=\"http://localhost:3004/.well-known/oauth-protected-resource/mcp\"\nagent: refused: Tool 'my_github_issues' can only be run by a person.\nperson: open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_1848a861bfdc33d5554f68436b0debed&…\nperson: Link your GitHub account first, under Accounts agents can use: https://app.lumoauth.dev/account/connections",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each server ran with each test client, and a person signed in. LumoAuth answered that the person has not linked a GitHub account, and the tool said where to link it. The call to GitHub with a linked account was not run."
+}

@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node approvals/just-in-time-permission/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node approvals/just-in-time-permission/js/agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python approvals/just-in-time-permission/python/agent.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./approvals/just-in-time-permission/go", "checked": "run" },
+    { "key": "php", "files": ["php/agent.php"], "run": "php approvals/just-in-time-permission/php/agent.php", "checked": "run" },
+    { "key": "java", "files": ["java/Agent.java"], "run": "java -cp \"java/lib/*\" approvals/just-in-time-permission/java/Agent.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Agent.cs"], "run": "dotnet run approvals/just-in-time-permission/csharp/Agent.cs", "checked": "run" },
+    { "key": "http", "files": ["http/agent.sh"], "run": "sh approvals/just-in-time-permission/http/agent.sh", "checked": "run" }
+  ],
+  "output": "task: task_c101cda8d1e5265a8a5fb36c31a05cbe\nrequest: waiting for a person\nrequest: approved\ntoken: eyJ0eXAiOiJK… valid for 300 seconds\ntask: completed",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program was run, and the request was approved in the approvals inbox of the portal. The JavaScript program was also run with a denial."
+}

@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd sign-in/email-first-and-magic-link/js && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    }
+  ],
+  "output": "Methods of the organization: magic link yes, passkey no, password yes\nIf this address can sign in here, a link is on its way.\nSigned in as maya.chen@example.com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The recipe is a small project with its own `package.json`. A real browser asked for the link, opened it from the message and came back signed in."
+}

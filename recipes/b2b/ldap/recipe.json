@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:users:write`." },
+    { "name": "LDAP_CONFIG_ID", "text": "The number of the directory connection. It is in the address of its edit page: `/portal/ldap/1/edit`." },
+    { "name": "USER_EMAIL", "text": "Optional. The account to link. The default is `sam.rivera@northwind.example.com`." },
+    { "name": "USER_DN", "text": "Optional. The DN of the person in the directory. The default is `uid=sam,ou=people,dc=northwind,dc=example,dc=com`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/link.sh"],
+      "run": "sh b2b/ldap/cli/link.sh",
+      "checked": "compiled",
+      "note": "The script passes a syntax check and its first command ran. The link was not made: LumoAuth accepts only a directory on a public address, and the test had none."
+    }
+  ],
+  "output": "before:\nNo federated identities linked.\nafter:\nTYPE  SOURCE                         IDENTITY                                           NOTES\nldap  Northwind Labs directory (#1)  uid=sam,ou=people,dc=northwind,dc=example,dc=com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The form of the portal was followed up to the save. No directory sign-in was run: a directory in a local container is refused, because its address is not public."
+}

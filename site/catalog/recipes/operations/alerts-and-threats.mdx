@@ -3,37 +3,79 @@ title: "Get alerts for attacks"
 description: "Send an alert to Slack or PagerDuty when LumoAuth detects password spraying, credential stuffing or a replayed token."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 40
   sdks: ["js"]
-  frameworks: ["slack"]
+  frameworks: ["slack", "express"]
   features: ["alerting", "threat-detection", "webhooks"]
-  docs: ["integrations/alerting", "user-guide/security/threat-detection"]
+  docs: ["integrations/alerting", "user-guide/security/threat-detection", "user-guide/integrations/webhooks"]
+  source: "examples/recipes/operations/alerts-and-threats"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/alerts-and-threats.json';
 
 ## What it shows
 
-1. Add an alert destination: Slack, Microsoft Teams, PagerDuty, Opsgenie or email.
-2. Choose the automatic response for each kind of incident.
-3. Run a script that makes many failed sign-ins against a sandbox.
-4. Read the incident and its summary.
-5. React in your own systems from the webhook.
+1. Add an alert channel in the portal: Slack, Microsoft Teams, PagerDuty, Opsgenie or email. Send a test alert.
+2. Lower the threshold of the password spraying rule in a sandbox organization, and choose an automated response.
+3. Make five failed sign-ins for five accounts. LumoAuth opens an incident and sends the alert.
+4. Read the incident in the portal.
+5. React in your own systems: a webhook receiver handles `threat.incident.opened` and `threat.incident.resolved`.
 
 ## Before you start
 
-- A sandbox organization for the test.
-- Check that your plan includes threat detection in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A sandbox organization for the test. The test changes a rule, and the automated response can block an address.
+- Check that your plan includes alert channels and threat detection in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An account in the portal that holds the permission `settings.manage`.
+- For Slack, the address of an incoming webhook. Create it in Slack under **Apps**, **Incoming Webhooks**.
+- For the last step, a receiver at a public HTTPS address, and a webhook for the two events. [Receive webhooks](/recipes/operations/receive-webhooks) shows how to create the webhook: set `WEBHOOK_EVENTS=threat.incident.opened,threat.incident.resolved`.
+
+<RecipeSetup recipe={recipe} />
+
+### Add the alert channel
+
+1. In the portal, open **Settings**, **Integrations**, and select the tab **Alerting & notifications**.
+2. On the card **Slack**, select **Configure**. The page **Add Slack alert channel** opens. The portal can ask for your password again.
+3. Enter a **Name**, for example `#security-alerts`.
+4. Leave **Minimum severity** at **High**. The channel then gets high and critical alerts.
+5. Paste the address into **Slack incoming webhook URL**, and select **Create channel**.
+6. In the list **Configured channels**, open the menu of the channel and select **Send test alert**. Slack shows a message that is marked as a test.
+
+For email, use the card **Email** in step 2, and enter up to 10 addresses in **Recipients**.
+
+### Set the rule
+
+1. Open **Security**, **Threat detection**, and select **Rules**.
+2. Under **Password spraying**, set **Accounts tried by one source** to `5`. Leave **Time span** at `10` minutes.
+3. Under **Automated responses**, tick **Block the sources**.
+4. Select **Save changes**.
+
+### Make the failed sign-ins
+
+1. Run the setup script. It creates the users `spray-test-1@example.com` to `spray-test-5@example.com`, and prints the address of the sign-in page.
+2. Open the sign-in page. For each of the five users, enter the address, select **Continue**, enter a wrong password, and select **Sign in**.
+3. Wait one or two minutes. LumoAuth checks the rules once a minute.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | A webhook handler for `threat.incident.opened` and `threat.incident.resolved`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The alert arrives while the script still runs.
+<RecipeOutput recipe={recipe} />
+
+- The alert channel shows one alert for the incident. An incident of medium or high severity raises a high alert.
+- **Security**, **Threat detection**, **Incidents** lists the incident with the type **Password spraying**. Its page shows the evidence, the sources and the accounts that were tried.
+- Under **Responses**, the incident says whether the source was blocked. An address that an administrator of your organization signed in from during the last 30 days is never blocked automatically, and the incident says so.
+- Select **Resolve** on the incident. The receiver prints the second line.
+- **Configured channels** counts the alerts of each channel under **Delivered / failed**.
+
+## Limits
+
+- An alert channel gets alerts of high and critical risk only. For every audit event, see [Stream events to your SIEM](/recipes/operations/stream-to-a-siem).
+- A failed delivery of an alert is not sent again.
+- When the same event repeats for the same account in a short time, LumoAuth sends one alert.
+- The webhook carries the type, the severity and the counts of the incident. It does not carry the accounts or the addresses: read them on the page of the incident.
+- The block list applies to the interactive sign-in. It does not apply to API clients or to the token endpoint.
+- Put the thresholds back after the test. Low thresholds give false alarms in an organization with real users.

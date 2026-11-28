@@ -3,32 +3,64 @@ title: "Rules that every agent must meet"
 description: "Refuse agents that are dormant, that proved their workload too long ago, or that call from an unknown network."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 60
+  sdks: ["http"]
   features: ["governance"]
   docs: ["agents/governance"]
+  source: "examples/recipes/agents/access-rules"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/access-rules.json';
 
 ## What it shows
 
-1. Set the rules: maximum age of the attestation, dormancy, maximum risk, address ranges.
-2. An agent outside a rule is refused, and the refusal names the rule.
-3. An agent whose owner leaves the organization is suspended.
+1. An access rule in the portal names the conditions that an agent must meet each time it authenticates.
+2. The rule of this recipe applies to one agent, "Stock counter", and allows one address range.
+3. The agent requests a token from an address outside the range. LumoAuth refuses with `403`, and the answer names the condition.
+4. You disable the rule, and the agent receives a token again.
+
+A rule has four conditions, and you fill in at least one: the maximum age of the last workload attestation, the days since the agent was last used, the maximum risk level, and the address ranges. Access rules exist in the portal only: no API or CLI command creates them.
 
 ## Before you start
 
-- Access to the agent policies page of the portal.
+- The permission `agents.edit` in the portal, to create a rule. `agents.view` is enough to read the rules.
+- An agent to try the rule on. The setup script registers the agent "Stock counter" and prints its client ID and secret.
+- The setup script needs an API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+
+<RecipeSetup recipe={recipe} />
+
+## Create the rule in the portal
+
+1. Open **AI Agents**, **Agent rules** in the portal. The **Access rules** tab is selected.
+2. Click **Create rule**. The dialog **Create access rule** opens.
+3. Enter a **Rule name**, for example "Stock counter: office network only".
+4. Under **Applies to**, choose **Selected agents only**, and select "Stock counter" in the **Agents** list.
+5. Under **Must connect from these IP ranges**, enter `203.0.113.0/24`. This range is reserved for examples, so your own address is outside it.
+6. Click **Check current agents** under **Preview impact**. The preview names the active agents that the rule would refuse today. It leaves the address ranges out, because they depend on each request.
+7. Click **Create rule**. The rule is in the list with the status **Enabled**, and it applies to the next request of the agent.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The agent requests a token with the client credentials grant.
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo agents` shows the state of each agent. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Call from an address outside the range: the token request is refused.
+<RecipeOutput recipe={recipe} />
+
+- Open the menu of the rule and click **Disable**. Run the script again: it prints `200: the agent received a token`.
+- Open **Audit logs** in the portal and filter by the event type `agent.access_policy_denied`. The refusal is there, with the agent as the actor.
+- To remove the rule, open its menu and click **Delete**.
+
+## Limits
+
+- With no rule, nothing changes for your agents. With rules, the first condition that an agent does not meet refuses it.
+- Start with **Selected agents only** and one test agent. A rule for **All agents** with a wrong address range stops every agent of the organization.
+- The other conditions give other reasons: `attestation_missing`, `attestation_stale`, `agent_dormant` and `risk_level_exceeded`.
+- A call with an access token that the agent already holds gets `403` with `"error": "access_policy_denied"` and a `reason` member. The token endpoint puts the reason at the end of `error_description`.
+- A rule does not suspend an agent. LumoAuth suspends an agent by itself when the account of its owner is blocked, switched off or deleted. The audit log then holds `agent.suspended_with_owner`, and the agent needs a new owner before it can be active again.

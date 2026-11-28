@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it once." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node agents/local-capability-checks/setup.mjs" },
+  "languages": [
+    { "key": "python", "files": ["python/guard.py"], "run": "python agents/local-capability-checks/python/guard.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/local-capability-checks/go", "checked": "run" },
+    { "key": "java", "files": ["java/GuardTools.java"], "run": "java -cp \"java/lib/*\" agents/local-capability-checks/java/GuardTools.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/GuardTools.cs"], "run": "dotnet run agents/local-capability-checks/csharp/GuardTools.cs", "checked": "run" },
+    { "key": "js", "files": ["js/guard.mjs"], "run": "node agents/local-capability-checks/js/guard.mjs", "checked": "run" }
+  ],
+  "output": "capabilities: invoices:*, customers:read\nrefund_invoice: ran\nread_customer: ran\ndelete_customer: refused",
+  "checkedOn": "2026-11-27"
+}

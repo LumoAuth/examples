@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application that calls the API. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of that application. The setup script prints it once, when it creates the application." },
+    { "name": "API_RESOURCE", "text": "Optional. The identifier of your API, which tokens carry as the audience. The default is `https://reports.example.com`." },
+    { "name": "PORT", "text": "Optional. The local port of the API. The default is 4000." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/verify-access-tokens/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/api.mjs", "js/try.mjs"], "run": "node oauth/verify-access-tokens/js/try.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/api.py", "python/try.py"], "run": "python oauth/verify-access-tokens/python/try.py", "checked": "run" },
+    { "key": "go", "files": ["go/api.go", "go/main.go"], "run": "go run ./oauth/verify-access-tokens/go", "checked": "run" }
+  ],
+  "output": "GET /reports, token for this API -> 200 {\"subject\":\"client_client_944fb2b5a6632680cf757a3053ba6e07\",\"scopes\":[\"reports:read\"],\"agent\":false,\"actors\":[]}\nPOST /reports, the same token -> 403\nGET /reports, token for another API -> 401\nGET /reports, no token -> 401",
+  "checkedOn": "2026-11-27",
+  "checkNote": "In each language the first file is the API. The second file starts it, asks LumoAuth for two tokens, and sends four requests."
+}

@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:clients:read` and `admin:clients:write`. Only the setup script uses it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the public application. The setup script prints it." },
+    { "name": "TOKEN_FILE", "text": "Optional. Where the program saves the tokens. The default is `device-tokens.json` in the current folder." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node sign-in/device-flow/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/device.mjs"], "run": "node sign-in/device-flow/js/device.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/device.py"], "run": "python sign-in/device-flow/python/device.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./sign-in/device-flow/go", "checked": "run" },
+    { "key": "http", "files": ["http/device.sh"], "run": "sh sign-in/device-flow/http/device.sh", "checked": "run" }
+  ],
+  "output": "Open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/device and enter the code WDJB-MJHT\nOr open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/device?user_code=WDJB-MJHT\nWaiting for approval. The code expires in 600 seconds.\nApproved. The access token expires in 3600 seconds. Tokens saved in device-tokens.json\nSigned in as maya.chen@example.com\nRefreshed. New access token for 3600 seconds, new refresh token: yes",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program waits until you approve the code in a browser. For the check, a browser opened the address, signed in and selected Authorize; in one run of the Node.js and Go programs it selected Deny."
+}

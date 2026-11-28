@@ -1,36 +1,51 @@
 ---
 title: "Read what an agent did"
-description: "Query the audit log for one agent, export it, and follow it live from the terminal."
+description: "Query the audit log for one agent, read why an action was refused, and export the rows as JSON, from the terminal."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 100
+  packages: ["lumo"]
   sdks: ["cli", "http"]
   features: ["audit-logs", "admin-api", "cli"]
   docs: ["user-guide/compliance/audit-logs", "api-reference/audit-logs"]
+  source: "examples/recipes/agents/audit-trail"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/audit-trail.json';
 
 ## What it shows
 
-1. Filter the log by agent and by time.
-2. Read the person behind each action from the event.
-3. Export the result as JSON.
+1. The setup script registers an agent and lets it act: it gets a token, asks for one capability that it holds and one that it does not hold.
+2. The script lists the rows in which the agent is the actor, from a given time on.
+3. It reads the refused action in full. The action and the reason are in the context of the row.
+4. It finds the row that registered the agent. When an API key made the change, the row names the person who created that key.
+5. It exports the rows of the agent as a JSON file.
 
 ## Before you start
 
-- An API key that may read audit logs.
+- An API key with the scopes `admin:audit:read` and `admin:users:read`. Create it in the portal under **Applications & developer tools**, **API keys**. The person who creates the key needs the permissions `audit.view` and `audit.export`.
+- Check that your plan includes the Admin API and audit log export in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The [lumo CLI](https://docs.lumoauth.dev/cli) for the first version, curl for the second, and `jq` for both.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo logs`. |
-| Plain HTTP | Admin API, audit logs. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A refused action appears with its reason.
+<RecipeOutput recipe={recipe} />
+
+- For each question of the agent, LumoAuth also writes the checks of its policy engine, `abac_check` and `permission_check`. Their result `failure` means that no attribute rule and no permission matched. The capabilities of the agent decided the answers: `expenses:read` was allowed, and only `expenses:approve` was refused.
+- An allowed question writes no row of its own. A refused one writes `agent.capability_check_denied`, with the result `success`. Read the refusal from the event type and the context. The context holds the same `audit_id` that the agent received in the answer.
+- In the portal, open **Audit logs** under **Security**. Choose the agent under **Actor** and click **Apply filters**. **Export logs** downloads the same rows as CSV.
+
+## Limits
+
+- The CLI has no command that follows the log live. To keep every row outside LumoAuth, send the log to a [log destination](https://docs.lumoauth.dev/integrations/siem-log-export).
+- The rows of the actions of an agent name the agent, not a person. Only rows that a person or an API key wrote, such as `agent.created`, lead to a person.
+- `lumo logs export` takes no filter for the actor, so the CLI version calls the export endpoint through `lumo api`.
+- The API returns only the entries inside the audit retention of your plan. One export holds at most 10,000 rows.

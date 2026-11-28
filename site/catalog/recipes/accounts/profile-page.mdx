@@ -1,42 +1,60 @@
 ---
 title: "A profile page in your app"
-description: "Show the account of the signed-in person in your own layout, with roles, groups and the MFA state."
+description: "Show the account of the signed-in person in your own layout, with the name, the email address and the roles."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Accounts and sessions"
   order: 60
-  packages: ["@lumoauth/react", "@lumoauth/nextjs"]
+  packages: ["@lumoauth/react"]
   sdks: ["js"]
-  frameworks: ["react", "nextjs"]
+  frameworks: ["react"]
   features: ["sessions", "account-self-service"]
-  docs: ["quickstarts/react", "oauth/userinfo"]
-  source: "sdk-js/examples/nextjs"
+  docs: ["quickstarts/react", "oauth/userinfo", "oauth/clients"]
+  source: "examples/recipes/accounts/profile-page"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/profile-page.json';
 
 ## What it shows
 
-1. The page redirects a signed-out visitor to sign-in.
-2. It shows the profile card and the avatar.
-3. It reads single fields with `useUser()` for your own layout.
+1. A signed-out visitor opens the profile page. `RedirectToSignIn` sends the browser to the hosted sign-in page at once.
+2. After sign-in, the page shows the avatar, the name, the email address and its state, and the roles. Each value comes from `useUser()`, in the layout of your app.
+3. Below that, the `UserProfile` card of the SDK shows the same account, with a **Sign out** button.
+4. Change the roles of the person in the portal, and reload the page: the new roles appear.
+
+`useUser()` holds the UserInfo response of the person. The page reads it in the browser, with no backend and no API key.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
+- An application for a browser app, with its client ID. A new organization has the **Starter App**, which accepts `http://localhost:5173`. For an application of your own, follow the steps of [Sign in through the hosted page](/recipes/sign-in/hosted-page).
+- The application must send the roles claim. A new application sends no roles until its token settings are saved once:
+  1. In the portal, open **Applications**, then your application.
+  2. Open the **Security** tab. Under **Token settings**, keep **JWT (JSON Web Token)** as the access token format.
+  3. Under **JWT claims**, check that **User roles** is ticked.
+  4. Click **Save token settings**.
+- A test user to sign in with, who holds a role. In the portal, open **Users**, then the user, and give them a role under **Roles**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `RedirectToSignIn`, `UserProfile`, `UserAvatar`, `useUser()`, `useSession()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The roles on the page match the roles of the user in the portal.
+Open the app. The browser goes to the sign-in page. After sign-in the profile page shows this text:
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/dashboard`.
+- The roles on the page match the roles of the user under **Users** in the portal. The claim holds identifiers such as `ROLE_TENANT_ROLE_SUPPORT-AGENT`: the app shows the slug of each role, and the card shows the identifiers as they are.
+- Give the user a second role in the portal, and reload the app. The new role appears without a new sign-in.
+- Click **Sign out** on the card. The LumoAuth page "You have been logged out" opens, and the next visit to the app goes to the sign-in page again.
+
+## Limits
+
+- The UserInfo response holds no groups and no MFA state. `user.groups` stays empty, `user.mfaEnabled` stays `false`, and the card shows no **Groups** row and no **MFA** row.
+- Without **User roles** in the saved token settings, `user.roles` is empty and the card shows no roles.
+- The card and the page are read-only. To let the person change their name, password or second factor, link to the hosted account pages: see [Link to the account pages](/recipes/accounts/account-pages).
+- After sign-out, the browser returns to your app only when the address of the app is a post-logout redirect URI of the application. That setting is in the portal, under **Configuration** of the application.
+- Do not decide access from `user.roles` in the browser. Check the permission in your API: see [Check a permission](/recipes/authorization/check-a-permission).

@@ -3,35 +3,50 @@ title: "Ask with the AuthZEN API"
 description: "Send an authorization question in the standard AuthZEN shape, alone or as a batch."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 80
   sdks: ["http"]
   features: ["authzen", "authz-check"]
   standards: ["authzen"]
-  docs: ["agents/fine-grained-authz"]
+  docs: ["agents/fine-grained-authz", "authorization/check"]
+  source: "examples/recipes/authorization/authzen"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/authzen.json';
 
 ## What it shows
 
-1. One evaluation: subject, action and resource.
-2. A batch of evaluations in one request.
-3. The same policies answer as for the other check endpoints.
+1. A role holds the permission `report.publish`. Maya holds the role, and Noah does not.
+2. One evaluation asks with a subject, an action and a resource: may Maya publish the report `q4`?
+3. A batch asks the same question for both people in one request. The answers come in the order of the questions.
+4. The permission check `POST /api/v1/authz/check` gives the same answer for `report.publish`.
+
+LumoAuth reads the resource type and the action as the permission `<resource type>.<action>`. So a product that speaks AuthZEN can ask LumoAuth with no code that is special to LumoAuth.
 
 ## Before you start
 
-- Policies or relationships to ask about.
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API key with the scope `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**. The person who creates the key must hold the permission `policies.view`.
+- A permission, a role that holds it, and two users. The setup script creates them. Its API key also needs `admin:permissions:write`, `admin:roles:write` and `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /api/v1/authz/v1/evaluation`, `POST /api/v1/authz/v1/evaluations`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The answer matches the answer of `POST /api/v1/authz/check` for the same question.
+<RecipeOutput recipe={recipe} />
+
+- The first line is the single evaluation, the second line is the batch, and the third line is the permission check.
+- A refusal has a `context` with the reason only when the caller holds the permission `policies.view`. Every other caller gets the plain `{"decision": false}`.
+- Remove the role from Maya in the portal, and run the script again: every answer is now false.
+
+## Limits
+
+- A batch takes at most 100 evaluations.
+- An evaluation also reads relationships and attribute policies. A deny policy refuses first. Then a relationship `<resource type>:<resource id>#<action>`, a permission, or an allow policy can allow. These two models need fine-grained authorization: check that your plan includes it in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The subject is a user (the ID is a UUID) or an agent (`agt_…`). A subject that LumoAuth does not find gets `"decision": false`, not an error.
+- A caller may always ask about itself. To ask about another subject, the caller needs the scope `authz:check` or the permission `authz.check`.
+- LumoAuth implements the two evaluation endpoints of AuthZEN: `evaluation` and `evaluations`.

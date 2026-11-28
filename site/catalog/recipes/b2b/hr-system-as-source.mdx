@@ -3,35 +3,59 @@ title: "Make the HR system the source of truth"
 description: "Create and remove accounts from the records of an HR system, so that a leaver loses access on the last day."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 80
-  sdks: ["http"]
+  sdks: []
   features: ["hris-sync", "sessions", "kill-switch"]
-  docs: ["integrations/hris-sync", "agents/governance"]
+  docs: ["integrations/hris-sync", "agents/governance", "user-guide/user-management/sessions"]
+  source: "examples/recipes/b2b/hr-system-as-source"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/hr-system-as-source.json';
 
 ## What it shows
 
-1. Connect BambooHR, Workday, Rippling, HiBob, Personio or Finch.
-2. Map fields and departments.
-3. A new employee gets an account.
-4. A leaver is deactivated, their sessions end, and the agents that they own are suspended.
+1. You connect an HR system: Merge, Finch, BambooHR, Rippling, HiBob, Personio or Workday.
+2. A dry run lists what the sync would do, and changes nothing.
+3. A new employee gets an account, and joins the group of their department.
+4. An employee whose record says "terminated" is a leaver. LumoAuth deactivates the account, ends the sessions and tokens of the person, and suspends the agents that the person owns.
+
+LumoAuth reads the employee directory on a schedule. Merge and Finch can also send a webhook, which starts the same sync. There is no code in this recipe: you set it up in the portal.
 
 ## Before you start
 
-- An account at one of the HR systems.
 - Check that your plan includes HRIS sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API credential of your HR system that can read the employee directory. The form of each provider links to the page of the vendor console that creates it.
+- The permission `settings.manage` in the portal.
 
-## Code
+## Connect the HR system in the portal
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The steps use BambooHR. The forms of the other providers ask for their own credentials.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | No code. Webhooks `user.*` and `agent.revoked` show the effect. |
+1. Open **Settings**, **Integrations**, then the tab **HR & directory sync**.
+2. On the card **BambooHR**, click **Configure**. The page **Connect BambooHR** opens.
+3. Enter the **Company subdomain**, the part before `.bamboohr.com`, and the **API key**.
+4. Under **Sync behaviour**, keep **Deactivate leavers** on. Switch on **Add users to a group named after their department** if you want department groups.
+5. Keep **Dry run only** on, and leave **Enable BambooHR sync** off for now.
+6. Click **Connect BambooHR**. The edit page of the connection opens.
+7. Click **Test connection**. The page shows what LumoAuth found, or the error of the vendor.
+8. Under **Run a sync**, click **Dry run**. The report appears under **Sync runs**, with the joiners, movers and leavers that a real sync would handle.
+9. When the report is right, switch off **Dry run only**, choose a **Schedule**, switch on **Enable BambooHR sync**, and click **Save configuration**.
+
+<RecipeSteps recipe={recipe} />
 
 ## Check the result
 
-- Mark a test employee as terminated: their agent stops within one call.
+- Open the latest run under **Sync runs**. Each employee has an action: created, updated, deactivated, unchanged or skipped, with the reason.
+- Run the sync again with no change in the HR system. Every employee is now "unchanged".
+- Mark a test employee as terminated in the HR system, and run a sync. The account of the person is inactive, and their access and refresh tokens are revoked.
+- An agent that the person owns is suspended. Its tokens are revoked, and the audit log has an `agent.suspended_with_owner` entry for it. The run report lists it under `agents_suspended`.
+
+## Limits
+
+- LumoAuth never deletes a user. A leaver is deactivated, so that the audit trail and the owned agents are kept.
+- The sync deactivates only accounts that it created or linked. An account that has the same email address and was made in another way is skipped, and so is every administrator.
+- A rehire makes the account active again. The suspended agents stay suspended until an administrator activates them.
+- Job title, manager and start date are not profile fields. Tokens and access policies cannot read them: use the department groups.
+- The Admin API has no calls for HR connections. Each one is set up in the portal.

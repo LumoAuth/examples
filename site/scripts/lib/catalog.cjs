@@ -31,6 +31,74 @@ const STATUSES = ['ready', 'draft', 'planned'];
 
 const LIST_FIELDS = ['packages', 'sdks', 'frameworks', 'features', 'standards', 'docs'];
 
+// ---------------------------------------------------------------- recipes
+const RECIPES_DIR = path.resolve(SITE_DIR, '..', 'recipes');
+
+/** The languages of a recipe: the tab label, and the highlighter for each file type. */
+const RECIPE_LANGUAGES = {
+  js: {label: 'Node.js', prism: {'.mjs': 'js', '.js': 'js', '.ts': 'ts', '.tsx': 'tsx', '.jsx': 'jsx', '.json': 'json', '.vue': 'markup', '.html': 'markup'}},
+  python: {label: 'Python', prism: {'.py': 'python', '.txt': 'text', '.toml': 'toml'}},
+  go: {label: 'Go', prism: {'.go': 'go'}},
+  php: {label: 'PHP', prism: {'.php': 'php', '.yaml': 'yaml'}},
+  java: {label: 'Java', prism: {'.java': 'java', '.properties': 'properties', '.xml': 'markup'}},
+  csharp: {label: 'C#', prism: {'.cs': 'csharp', '.json': 'json'}},
+  http: {label: 'curl', prism: {'.sh': 'bash', '.http': 'http'}},
+  cli: {label: 'lumo CLI', prism: {'.sh': 'bash'}},
+};
+
+/**
+ * How far the code of one language was checked.
+ * run      = it ran against a LumoAuth organization and gave the output of the page
+ * compiled = it compiles or passes a type check; it was not run against an organization
+ * no       = it was written from the source of the SDK and the docs, and not run
+ */
+const RECIPE_CHECKS = {
+  run: 'Run against a LumoAuth organization.',
+  compiled: 'Compiles. Not run against an organization.',
+  no: 'Not run.',
+};
+
+/** Every recipe folder: the ones that hold a recipe.json, as "<area>/<name>". */
+function listRecipeDirs() {
+  if (!fs.existsSync(RECIPES_DIR)) return [];
+  const out = [];
+  for (const area of fs.readdirSync(RECIPES_DIR).sort()) {
+    const areaDir = path.join(RECIPES_DIR, area);
+    if (area.startsWith('_') || area.startsWith('.') || !fs.statSync(areaDir).isDirectory()) continue;
+    for (const name of fs.readdirSync(areaDir).sort()) {
+      if (fs.existsSync(path.join(areaDir, name, 'recipe.json'))) out.push(`${area}/${name}`);
+    }
+  }
+  return out;
+}
+
+/** Reads and checks one recipe.json. `id` is "<area>/<name>". */
+function readRecipe(id) {
+  const dir = path.join(RECIPES_DIR, id);
+  const file = path.join(dir, 'recipe.json');
+  const problems = [];
+  if (!fs.existsSync(file)) return {recipe: null, dir, problems};
+  let recipe;
+  try {
+    recipe = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return {recipe: null, dir, problems: [`recipes/${id}/recipe.json: ${error.message}`]};
+  }
+  const where = `recipes/${id}/recipe.json`;
+  if (!Array.isArray(recipe.languages)) problems.push(`${where}: no "languages" list`);
+  if (recipe.steps && !RECIPE_CHECKS[recipe.steps]) problems.push(`${where}: steps "${recipe.steps}" is not one of ${Object.keys(RECIPE_CHECKS).join(', ')}`);
+  const tabs = (recipe.languages ?? []).map((l) => l.id ?? l.key);
+  if (new Set(tabs).size !== tabs.length) problems.push(`${where}: two entries of "languages" have the same key. Give the second one an "id" and a "label".`);
+  for (const l of recipe.languages ?? []) {
+    if (!RECIPE_LANGUAGES[l.key]) problems.push(`${where}: language "${l.key}" is not one of ${Object.keys(RECIPE_LANGUAGES).join(', ')}`);
+    if (!RECIPE_CHECKS[l.checked]) problems.push(`${where}: ${l.key}.checked "${l.checked}" is not one of ${Object.keys(RECIPE_CHECKS).join(', ')}`);
+    if (!Array.isArray(l.files) || l.files.length === 0) problems.push(`${where}: ${l.key} has no files`);
+    for (const f of l.files ?? []) if (!fs.existsSync(path.join(dir, f))) problems.push(`${where}: ${l.key} names ${f}, which does not exist`);
+  }
+  if (recipe.setup?.file && !fs.existsSync(path.join(dir, recipe.setup.file))) problems.push(`${where}: setup names ${recipe.setup.file}, which does not exist`);
+  return {recipe, dir, problems};
+}
+
 function readJson(name) {
   return JSON.parse(fs.readFileSync(path.join(TAXONOMY_DIR, name), 'utf8'));
 }
@@ -143,6 +211,30 @@ function collect() {
     if (status === 'ready' && !['guide', 'hosted-page'].includes(c.type) && !entry.source) {
       problems.push(`${where}: a ready entry needs catalog.source (where its code is)`);
     }
+    // A recipe that is not planned has its code in ../recipes/<area>/<name>/.
+    if (c.type === 'recipe' && sectionKey === 'recipes') {
+      const recipeId = id.replace(/^recipes\//, '');
+      const {recipe, problems: found} = readRecipe(recipeId);
+      problems.push(...found);
+      if (status === 'ready' && !recipe) {
+        problems.push(`${where}: status is ready, and recipes/${recipeId}/recipe.json does not exist`);
+      }
+      if (recipe) {
+        const checks = (recipe.languages ?? []).map((l) => l.checked);
+        entry.checked = Object.fromEntries((recipe.languages ?? []).map((l) => [l.key, l.checked]));
+        // "ready" is a claim that every language ran.
+        // A recipe with no code is a walk through the portal: "steps" says
+        // whether somebody followed it on a live organization.
+        if (recipe.steps) checks.push(recipe.steps);
+        if (status === 'ready' && (checks.length === 0 || checks.some((k) => k !== 'run'))) {
+          problems.push(`${where}: status is ready, and not every language of the recipe has checked "run"`);
+        }
+        const langs = new Set((recipe.languages ?? []).map((l) => l.key));
+        const sdks = new Set(asList(c.sdks));
+        for (const k of langs) if (!sdks.has(k)) problems.push(`${where}: the recipe has code for "${k}", which catalog.sdks does not list`);
+        for (const k of sdks) if (!langs.has(k)) problems.push(`${where}: catalog.sdks lists "${k}", and the recipe has no code for it`);
+      }
+    }
     entries.push(entry);
   }
 
@@ -207,6 +299,11 @@ function buildSidebars() {
 }
 
 module.exports = {
+  RECIPES_DIR,
+  RECIPE_LANGUAGES,
+  RECIPE_CHECKS,
+  listRecipeDirs,
+  readRecipe,
   SITE_DIR,
   CONTENT_DIR,
   TYPES,

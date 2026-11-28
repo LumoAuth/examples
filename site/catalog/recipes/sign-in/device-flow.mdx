@@ -3,35 +3,55 @@ title: "Sign in from a CLI or a TV"
 description: "Sign in on a device that has no browser: the device shows a code, and the person approves it on a phone."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Sign-in"
   order: 160
-  sdks: ["http", "js", "python", "go"]
-  features: ["device-flow"]
+  packages: ["@lumoauth/client", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
+  features: ["device-flow", "refresh-tokens"]
   standards: ["rfc8628"]
   docs: ["oauth/device", "user-guide/authentication/device-flow"]
+  source: "examples/recipes/sign-in/device-flow"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/device-flow.json';
 
 ## What it shows
 
-1. The device asks for a device code and shows the user code and the address.
-2. The person opens the address, signs in and approves.
-3. The device polls the token endpoint and handles `authorization_pending` and `slow_down`.
-4. The device stores the tokens and refreshes them.
+1. A command-line tool asks for a device code. It prints an address and a short user code.
+2. The person opens the address on a phone or a laptop, signs in, and selects **Authorize**.
+3. Meanwhile the tool asks the token endpoint for tokens every few seconds. It keeps waiting on `authorization_pending`, and asks less often after `slow_down`.
+4. The tool saves the tokens in a file that only the user can read, and reads the profile of the person.
+5. The tool exchanges the refresh token for a new access token, as it does when the old one expires.
+
+The SDKs have no call for the device grant, so the first two requests are plain HTTP in each language. The profile and the refresh use the SDK.
 
 ## Before you start
 
-- An application that allows the device grant.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**. Only the setup script uses it: the tool itself holds no key and no secret.
+- A public application with the grant types **Device flow** and **Offline access** (the refresh token). The setup script creates it. In the portal, both are under **Grant types** on the **Configuration** tab of the application.
+- For the curl version: `curl` and `jq`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/device_authorization`, then `POST /oauth/token` with the device grant type. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Denying on the phone ends the polling with `access_denied`.
+Run the program, open the address that it prints in a browser, sign in, and select **Authorize** on the page **Authorize Device**. The program goes on within a few seconds.
+
+<RecipeOutput recipe={recipe} />
+
+- Select **Deny** instead: the program stops with `Sign-in ended: access_denied`.
+- Wait more than 10 minutes without a decision: the program stops with `Sign-in ended: expired_token`.
+- The address with `user_code` fills in the code for the person. Show it as a QR code on a TV.
+- The token file has the mode `600`: only its owner can read it.
+
+## Limits
+
+- The code expires after 600 seconds, and the tool must wait at least `interval` seconds between two requests. Both values are fixed by LumoAuth.
+- After each `slow_down`, LumoAuth expects 5 more seconds between requests. A tool that keeps the old interval gets `slow_down` again.
+- The token endpoint accepts only the full grant type `urn:ietf:params:oauth:grant-type:device_code`. The short form `device_code` is refused with `unsupported_grant_type`.
+- Each refresh returns a new refresh token. Save it every time: see [Refresh token rotation](/recipes/oauth/refresh-token-rotation).

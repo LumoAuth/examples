@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node approvals/auto-approve-rules/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/requests.sh"], "run": "sh approvals/auto-approve-rules/http/requests.sh", "checked": "run" }
+  ],
+  "output": "invoices write: approved, risk medium\ninvoices read,write: pending, risk medium\ninvoices delete: pending, risk high\ntask: completed",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script was run before the rule existed and after it was created in the portal."
+}

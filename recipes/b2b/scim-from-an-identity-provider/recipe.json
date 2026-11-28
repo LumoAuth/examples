@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scope `admin:settings:write`." },
+    { "name": "SCIM_TOKEN", "text": "The provisioning token of the organization. The setup script prints it, or you generate it in the portal." },
+    { "name": "USER_NAME", "text": "Optional. The `userName` of the test person. The default is `maya.chen@northwind.example.com`." },
+    { "name": "GROUP_NAME", "text": "Optional. The name of the test group. The default is `Support`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node b2b/scim-from-an-identity-provider/setup.mjs",
+    "text": "The setup script switches SCIM provisioning on and sets a new provisioning token. Run it only if you did not generate the token in the portal: each run replaces the token."
+  },
+  "languages": [
+    { "key": "http", "files": ["http/provision.sh"], "run": "sh b2b/scim-from-an-identity-provider/http/provision.sh", "checked": "run" }
+  ],
+  "output": "discovery: patch true, filter true, bulk up to 100 operations\nuser: maya.chen@northwind.example.com (01a21fda-9c94-77ad-a007-0147c8193f9d)\ngroup: Support (92), members: Maya Chen\nroles of maya.chen@northwind.example.com: support\nmaya.chen@northwind.example.com: active false\nmaya.chen@northwind.example.com: active true",
+  "checkedOn": "2026-11-27"
+}

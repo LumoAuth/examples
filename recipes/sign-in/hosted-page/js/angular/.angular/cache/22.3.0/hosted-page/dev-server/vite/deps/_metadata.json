@@ -1,0 +1,32 @@
+{
+  "hash": "724d5517",
+  "configHash": "aed9ad53",
+  "lockfileHash": "4fdb4182",
+  "browserHash": "614ca50f",
+  "optimized": {
+    "@angular/core": {
+      "src": "../../../../../../../node_modules/@angular/core/fesm2022/core.mjs",
+      "file": "@angular_core.js",
+      "fileHash": "14389bdb",
+      "needsInterop": false
+    },
+    "@angular/platform-browser": {
+      "src": "../../../../../../../node_modules/@angular/platform-browser/fesm2022/platform-browser.mjs",
+      "file": "@angular_platform-browser.js",
+      "fileHash": "f3d5fb06",
+      "needsInterop": false
+    },
+    "@lumoauth/client": {
+      "src": "../../../../../../../node_modules/@lumoauth/client/dist/index.mjs",
+      "file": "@lumoauth_client.js",
+      "fileHash": "ffb3f37c",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "core-CAMcIxur": {
+      "file": "core-CAMcIxur.js",
+      "isDynamicEntry": false
+    }
+  }
+}

@@ -3,39 +3,60 @@ title: "Invite people"
 description: "Invite a person by email with a role, and follow the invitation until it is accepted."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Accounts and sessions"
   order: 30
+  packages: ["lumo"]
   sdks: ["cli", "http"]
   features: ["invitations", "user-management", "rbac"]
   docs: ["user-guide/user-management/invitations", "api-reference/users"]
+  source: "examples/recipes/accounts/invitations"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/invitations.json';
 
 ## What it shows
 
-1. The app creates an invitation with an email address and a role.
-2. The person receives the message and creates the account.
-3. The app sees the new member through a webhook.
+1. An administrator invites an email address in the portal, and selects a role for it.
+2. The person receives a message with a link, and chooses a name and a password. The link proves the address, so the account starts with a verified email.
+3. Your backend asks the Admin API whether the address has an account. Before the person accepts, it has none.
+4. After the person accepts, the account exists and holds the role of the invitation.
 
 ## Before you start
 
-- An API key that may manage users.
-- A role to assign.
+- A role to assign. The setup script creates the role "Support agent".
+- An API key with the scope `admin:users:read`, for the program.
+- `jq`, and for the CLI tab the `lumo` CLI.
+
+<RecipeSetup recipe={recipe} />
+
+Send the invitation in the portal. The Admin API and the CLI have no call that invites a person to the organization.
+
+1. Open **Users**, and click **Invite users**.
+2. Enter the address in **Email addresses**. You can enter several, one on each line.
+3. Write a **Personal message** if you want one in the email.
+4. Under **Roles**, select **Support agent**.
+5. Click **Send invitations**. The portal shows the **Invitations** list, with the invitation under **Pending**.
+
+Run the program now, and again after the person has clicked **Accept invitation** in the message and created the account.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | Admin API, users and invitations. |
-| lumo CLI | `lumo users`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The new account holds the role of the invitation.
+<RecipeOutput recipe={recipe} />
+
+- The first line is the answer before the person accepts, and the second line is the answer after.
+- In the portal, the invitation moves from **Pending** to **Accepted** on the **Invitations** list.
+- The audit log has the entries `user.invitation.accepted` and `user.created`.
+- LumoAuth sends the webhook event `user.created` when the account is created. To receive it, see [Receive webhooks](/recipes/operations/receive-webhooks).
 
 ## Limits
 
-- An invitation cannot assign groups in advance.
+- An invitation assigns roles only. Add the person to groups after they accept.
+- You can select only roles whose permissions you hold yourself.
+- The link is valid for 7 days. A new invitation to the same address replaces the earlier one.
+- A role that opens the portal needs a free administrator seat. See [the invitations page of the docs](https://docs.lumoauth.dev/user-guide/user-management/invitations).
+- This recipe invites a person to your organization. To invite a member of a customer organization, see [One organization for each customer](/recipes/b2b/customer-organizations).

@@ -3,43 +3,51 @@ title: "An agent gets its first token"
 description: "Start an agent with a client ID and secret, get a token with its capabilities, and read its own identity."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent identity"
   order: 20
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "java", "csharp"]
   features: ["agent-credentials", "client-credentials", "agent-capabilities"]
   docs: ["quickstarts/ai-agent-mcp-5min", "agents/index"]
-  source: "server/examples"
+  source: "examples/recipes/agents/first-token"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/first-token.json';
 
 ## What it shows
 
-1. The agent reads its credentials from the environment.
-2. It authenticates and receives a short-lived token.
-3. It asks who it is: name, capabilities and budget.
+1. The agent reads its client ID and its secret from the environment.
+2. It asks the token endpoint of the organization for a token, with the client credentials grant.
+3. It names no scope, so the token carries all of its capabilities as scope values.
+4. With that token, the agent asks who it is: its ID, its status, its organization and its capabilities.
+5. It reads its budget, and stops when a limit is reached.
+
+The agent holds no API key and no token of a person. It acts under its own identity.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- An agent with the identity type `client_secret`. The setup script registers one with the name "Report builder" and the capabilities `reports:read` and `summaries:write`. Its API key needs the scopes `admin:agents:read` and `admin:agents:write`.
+- The client ID of an agent is its agent ID (`agt_…`).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `new LumoAgent()`, `authenticate()`, `getCurrentAgent()`, `capabilities()`. |
-| Python | `LumoAuthAgent()`, `authenticate()`, `get_identity()`. |
-| Go | `NewAgent()`, `Authenticate()`, `Identity()`. |
-| Java | `LumoAgent`, `authenticate()`, `identity()`. |
-| C# / .NET | `LumoAgent.FromEnvironment()`, `AuthenticateAsync()`, `IdentityAsync()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The audit log shows the token issue with the agent as the actor.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- In the portal, open **Audit logs** under **Security**. Each run adds an entry with the event `oauth.agent_token_issued`, and the actor of the entry is the agent.
+- Run `lumo agents list` with the [lumo CLI](https://docs.lumoauth.dev/cli). The column `LAST USED` of the agent now shows a time.
+- Run the program with a wrong secret. The token endpoint answers 401, and the program stops before it calls anything else.
 
-`agent.mjs` and `agent.py` in the examples folder of the server repository run these steps with the standard library only.
+## Limits
+
+- The budget of this agent has no limits, so `budget spent` is always `no`. [Give an agent a budget](/recipes/agents/budgets) sets limits.
+- A secret can be copied. [An agent that signs in with a key](/recipes/agents/key-instead-of-secret) replaces it with a private key, and [Bind an agent token to the agent](/recipes/agents/dpop-bound-agent-tokens) makes a copied token useless.
+- The capabilities in the token say what the agent may ask for. Your API still has to check the scope of each token that it receives.

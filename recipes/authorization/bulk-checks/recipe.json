@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `authz:check`." },
+    { "name": "EDITOR_USER_ID", "text": "The ID of a user who holds three of the four permissions. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node authorization/bulk-checks/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/toolbar.mjs"], "run": "node authorization/bulk-checks/js/toolbar.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/toolbar.py"], "run": "python authorization/bulk-checks/python/toolbar.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./authorization/bulk-checks/go", "checked": "run" },
+    { "key": "http", "files": ["http/toolbar.sh"], "run": "sh authorization/bulk-checks/http/toolbar.sh", "checked": "run" }
+  ],
+  "output": "documents.view -> show\ndocuments.edit -> show\ndocuments.delete -> hide\ndocuments.share -> show\nany of documents.edit, documents.delete -> allowed\nall of documents.edit, documents.delete -> denied",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs were run with built-in permissions. On a new organization the setup script stops at the step that adds the new permissions to the role. The curl version prints the JSON answers of the three requests."
+}

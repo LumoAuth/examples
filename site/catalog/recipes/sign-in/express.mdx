@@ -3,7 +3,7 @@ title: "Sign-in for an Express app"
 description: "Add login, callback and logout routes to an Express app, and protect the routes that need a session."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 100
   packages: ["@lumoauth/express"]
@@ -11,34 +11,53 @@ catalog:
   frameworks: ["express"]
   features: ["auth-code-pkce", "sessions", "logout"]
   docs: ["quickstarts/express", "quickstarts/node"]
-  source: "cli/cmd/templates/init/express"
+  source: "examples/recipes/sign-in/express"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/express.json';
 
 ## What it shows
 
-1. The middleware mounts `/auth/login`, `/auth/callback` and `/auth/logout`.
-2. It keeps the session on the server and sets `req.user`.
-3. `requireAuth()` protects a route and can ask for scopes.
+1. `lumoAuthMiddleware()` adds the routes `/auth/login`, `/auth/callback` and `/auth/logout` to the app.
+2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and keeps the tokens in the session on the server.
+3. The middleware sets `req.user` on every other request. A page that needs a person redirects to `/auth/login` when `req.user` is empty.
+4. `requireAuth()` protects an API route: it answers 401 without a session, and 403 when a scope is missing.
+5. `/auth/logout` clears the session and ends the session at LumoAuth.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- A confidential application.
-- `express-session` in the app.
+- Node.js 20 or later.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A confidential application with the redirect URI `http://localhost:3000/auth/callback`. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app.
+
+Sign-out returns to your app only when the address is registered. The Admin API has no field for it, so add it in the portal:
+
+1. Open **Applications** and select **Express sign-in**.
+2. Open the **Configuration** tab and go to the section **Logout**.
+3. Under **Post-logout redirect URIs**, enter `http://localhost:3000/`.
+4. Select **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumoAuthMiddleware({ organization, clientId, clientSecret })`, `requireAuth({ scopes })`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- `/auth/login` goes to the hosted page, and a protected route answers 401 without a session.
+Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a user of your organization.
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-`lumo init --framework express` writes this code.
+- The browser holds only the cookie `connect.sid` of `express-session`, marked httpOnly. The tokens stay on the server.
+- **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+
+## Limits
+
+- `requireAuth()` answers with a status code. It does not redirect, so a page route sends the visitor to `/auth/login` itself.
+- The `scopes` option reads the scopes of the token in the session. It does not check roles or permissions: use the `authorize` option for that.
+- The default store of `express-session` keeps sessions in memory, so a restart signs everybody out. Use a shared store in production.
+- With a relative `postLogoutRedirect`, sign-out clears only the session of the app. The person stays signed in at LumoAuth.
+- Behind a reverse proxy, set `trust proxy` in Express. The middleware builds the callback address from the protocol and the host of the request.

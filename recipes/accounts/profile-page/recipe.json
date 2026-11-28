@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/ProfilePage.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd accounts/profile-page/js && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    }
+  ],
+  "output": "Maya Chen\nEmail\nmaya@example.com (verified)\nRoles\nsupport-agent\n\nAccount card\nMaya Chen\nmaya@example.com\nACCOUNT\nEmail  maya@example.com  Verified\nROLES & GROUPS\nRoles  ROLE_USER  ROLE_TENANT_ROLE_SUPPORT-AGENT\nSign out",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The recipe is a small project with its own `package.json`. A real browser opened the page signed out, went to sign-in, came back to the profile, and showed a changed role after a reload."
+}

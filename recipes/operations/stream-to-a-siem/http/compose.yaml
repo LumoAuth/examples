@@ -1,0 +1,14 @@
+# Starts the collector on port 4318.
+#
+#   docker compose -f operations/stream-to-a-siem/http/compose.yaml up
+#
+# LumoAuth sends only to a public HTTPS address. Put a reverse proxy with a
+# certificate in front of this port before you add the sink.
+services:
+  collector:
+    image: otel/opentelemetry-collector:0.120.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "${COLLECTOR_PORT:-4318}:4318"

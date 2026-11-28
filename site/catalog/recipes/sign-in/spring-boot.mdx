@@ -3,7 +3,7 @@ title: "Sign-in for a Spring Boot app"
 description: "Add sign-in to a Spring Boot app with properties only, and accept bearer tokens on the API routes."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Sign-in"
   order: 130
   packages: ["io.lumoauth:lumo-auth-spring-boot-starter", "io.lumoauth:lumo-auth-java"]
@@ -11,28 +11,62 @@ catalog:
   frameworks: ["spring-boot"]
   features: ["auth-code-pkce", "sessions", "token-verification"]
   docs: ["developer/sdks"]
+  source: "examples/recipes/sign-in/spring-boot"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/spring-boot.json';
 
 ## What it shows
 
-1. The starter reads `lumoauth.login.*` and builds the OpenID Connect client registration.
-2. It adds a security filter chain: sign-in for the browser, bearer tokens for the API.
-3. Roles and permissions become granted authorities.
+1. The starter reads `lumoauth.login.*` from `application.yml` and builds the OpenID Connect client registration of Spring Security.
+2. It adds a security filter chain. The paths in `permit-all` are open, and a signed-out browser goes to the hosted sign-in page.
+3. Spring Security keeps the session, and a controller reads the person as an `OidcUser`.
+4. The same chain accepts a bearer token on `/api/me`: the starter asks LumoAuth who the token belongs to.
+5. `/logout` ends the session of the app, and one bean sends the browser on to LumoAuth to end the session there.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- A confidential application.
+- Java 17 or later, Maven, and Spring Boot 4.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A confidential application with the redirect URI `http://localhost:8080/login/oauth2/code/lumoauth`. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app.
+
+Sign-out returns to your app only when the address is registered. The Admin API has no field for it, so add it in the portal:
+
+1. Open **Applications** and select **Spring Boot sign-in**.
+2. Open the **Configuration** tab and go to the section **Logout**.
+3. Under **Post-logout redirect URIs**, enter `http://localhost:8080/`.
+4. Select **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Java | Properties `lumoauth.url`, `lumoauth.org-id`, `lumoauth.login.client-id`, `lumoauth.login.client-secret`, `lumoauth.security.bearer-tokens`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The health endpoint shows the `lumoauth` indicator as up.
+Open `http://localhost:8080` in a browser, select **Sign in**, and sign in as a user of your organization.
+
+<RecipeOutput recipe={recipe} />
+
+- The browser holds only the cookie `JSESSIONID`, marked httpOnly. The tokens stay on the server.
+- `/api/me` answers 401 to a request with no session and no token. A browser that asks for a page gets a redirect to sign-in.
+- **Sign out** opens the confirmation page of Spring Security. After **Log Out**, the browser returns to `/`, and `/dashboard` shows the sign-in page again.
+- `/actuator/health/lumoauth` shows the `lumoauth` indicator with the status `UP`.
+
+To call the API with a bearer token, send an access token of a signed-in person:
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/me
+```
+
+## Limits
+
+- The starter needs Spring Boot 4.
+- Without the bean `signOutAtLumoAuth`, `/logout` ends only the session of the app. The person stays signed in at LumoAuth.
+- The starter asks the UserInfo endpoint about each bearer token, on every request. It does not check the token locally.
+- A browser session has the authorities `OIDC_USER` and `SCOPE_…`. Roles are not among them.
+- For a bearer token, the starter adds one authority for each entry of the `roles` claim of UserInfo. LumoAuth sends that claim only when the application that issued the token has **User roles** turned on, on its **Security** tab under **JWT claims**. Print the authorities, as `/api/me` does, before you write a rule on a role name.
+- The filter chain of the starter steps back when the app defines its own `SecurityFilterChain`.

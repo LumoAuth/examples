@@ -3,41 +3,54 @@ title: "An MCP server that accepts only bound tokens"
 description: "Require DPoP on an MCP server, so that a token taken from a log or a proxy cannot be used."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "MCP servers"
   order: 70
-  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "@lumoauth/agent"]
+  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "@lumoauth/agent", "lumoauth"]
   sdks: ["js", "python"]
+  frameworks: ["mcp-ts-sdk", "fastmcp"]
   features: ["mcp-dpop", "dpop"]
   standards: ["rfc9449", "rfc9728"]
   docs: ["mcp/resource-metadata", "mcp/registration"]
+  source: "examples/recipes/mcp-servers/dpop"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/dpop.json';
 
 ## What it shows
 
-1. Turn on "Require DPoP" for the server.
-2. The metadata lists the signing algorithms that the server accepts.
-3. The server checks the proof of each request.
-4. An agent client sends proofs with the SDK.
+1. The registration of the server has "Require DPoP" on. The server reads that setting: its code has no DPoP option.
+2. The challenge and the metadata name the DPoP scheme and the signing algorithms that the server accepts.
+3. An agent makes a key, and sends a proof with its token request. LumoAuth binds the token to the key.
+4. The agent sends a new proof with each request, and the server checks it.
+5. The same token without a proof is refused.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- An MCP server registered with **Require DPoP sender-constrained tokens** on. The setup script registers `Payments` at `http://localhost:3003/mcp` with `require_dpop: true`.
+- An agent with a client ID and secret, and a capability that covers a scope of the server. The setup script creates `payments-agent` with `payments:read`.
+- Node.js 20 or later, or Python 3.10 or later.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumoAuth()` reads the setting from the registration. Client: `fetchWithDpop()`. |
-| Python | `LumoAuthProvider()` reads the setting. Client: `agent.get_mcp_credential()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A request with `Authorization: Bearer` is refused, and the challenge names the DPoP scheme.
+<RecipeOutput recipe={recipe} />
+
+- The challenge uses the scheme `DPoP` in place of `Bearer`, and lists the algorithms in `algs`.
+- The token has the type `DPoP`, and its `cnf.jkt` claim is the thumbprint of the key of the agent.
+- The last line is the point of the recipe. Somebody who copies the token from a log holds no key, and the server refuses the token.
+- The metadata document at `http://localhost:3003/.well-known/oauth-protected-resource/mcp` has `dpop_bound_access_tokens_required: true`.
+
+The text in `error_description` differs between the two packages. The status and the scheme are the same.
 
 ## Limits
 
 - Some MCP clients do not send DPoP proofs. Leave the switch off for a server that they must reach.
+- A test token from the Admin API (`POST /admin/agents/{id}/token`, or `lumo mcp test`) cannot be bound to a key. LumoAuth refuses such a request for a server that requires DPoP.
+- The server stores the IDs of the proofs that it saw, to refuse a proof that is sent twice. The store is in the memory of one process. With several processes, give the packages a shared store: `replayCache` in JavaScript, `replay_cache` in Python.
+- The key of this recipe exists for one run. An agent that runs for a long time keeps its key in a secret store.

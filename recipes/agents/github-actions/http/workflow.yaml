@@ -1,0 +1,24 @@
+# A job that runs the agent with no stored secret. Copy this file to
+# .github/workflows/release-notes.yaml of your repository, and attest.sh to
+# the root of the repository.
+name: Release notes agent
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  id-token: write # lets the job ask GitHub for its OIDC token
+  contents: read
+
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    env:
+      LUMOAUTH_URL: https://app.lumoauth.dev
+      LUMOAUTH_ORG_ID: acme-corp
+      # The agent ID is not a secret. It is a variable of the repository.
+      AGENT_ID: ${{ vars.LUMOAUTH_AGENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh attest.sh

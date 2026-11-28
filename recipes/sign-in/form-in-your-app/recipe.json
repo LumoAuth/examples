@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of a public application, for example the Starter App." },
+    { "name": "USER_EMAIL", "text": "The email address that your form collected." },
+    { "name": "USER_PASSWORD", "text": "The password that your form collected." },
+    { "name": "REDIRECT_URI", "text": "Optional. A redirect URI of the application. The default is `http://localhost:3000/auth/callback`, which the Starter App has. Nothing needs to listen there." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/sign-in.mjs"], "run": "node sign-in/form-in-your-app/js/sign-in.mjs", "checked": "run" },
+    { "key": "http", "files": ["http/sign-in.sh"], "run": "sh sign-in/form-in-your-app/http/sign-in.sh", "checked": "run" }
+  ],
+  "output": "login: complete\nauthorize: code received, no sign-in page\nsigned in as priya.nair@example.com",
+  "checkedOn": "2026-11-27"
+}

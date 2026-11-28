@@ -3,34 +3,51 @@ title: "A token for one API"
 description: "Name the API in the token request, so that the token works at that API and nowhere else."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 50
-  sdks: ["http", "js", "python", "go"]
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
   features: ["resource-indicators", "token-verification"]
   standards: ["rfc8707"]
   docs: ["oauth/resource-indicators"]
+  source: "examples/recipes/oauth/resource-indicators"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/resource-indicators.json';
 
 ## What it shows
 
-1. The client sends `resource` with the address of the API.
-2. The token carries that address as its audience.
-3. The API refuses a token with another audience.
+1. The application calls two APIs: `https://orders.example.com` and `https://billing.example.com`.
+2. It asks for a token and sends `resource` with the address of the orders API.
+3. The token carries that address as its audience.
+4. The orders API accepts the token. The billing API refuses it, because the audience is not its own address.
+
+A token that is taken from one API is therefore of no use at the other one.
 
 ## Before you start
 
-- Two APIs registered as resources.
+- An identifier for each API: an absolute `https` address without a fragment. The address does not have to answer requests, and you do not register it.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application. The setup script creates the application "Acme Storefront".
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The `resource` parameter at the authorization and token endpoints. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Send the token of API A to API B: B refuses it.
+<RecipeOutput recipe={recipe} />
+
+- Leave out `resource`: the audience of the token is then the client ID of the application, and both APIs refuse the token.
+- Send `resource=orders`: the server answers `invalid_target`, because the value is not an absolute address.
+- Limit the application to your APIs. In the portal, open the application, the **Configuration** tab, and add the address under **Resource indicators**. A request for another resource then answers `invalid_target`.
+
+## Limits
+
+- An application with an empty list under **Resource indicators** may name any valid address. Fill the list for an application that you do not control.
+- The parameter also works at the authorization endpoint, for a token of a signed-in person. The token request can then name the same resource or leave it out.
+- The Python and Go calls for the client credentials grant have no parameter for `resource`. The programs send the token request as a plain POST and verify the token with the SDK.
+- The **Configuration** tab of the portal asks for a redirect URI before it saves. An application that only uses client credentials has none, so enter one that you own.

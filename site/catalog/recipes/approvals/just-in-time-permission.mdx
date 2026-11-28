@@ -3,51 +3,62 @@ title: "Ask a person for a permission, for one task"
 description: "An agent that lacks a permission asks for it with a reason. A person approves, and the agent gets a token for that task only."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Approvals"
   order: 10
-  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth", "lumoauth/lumoauth"]
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
   features: ["jit", "approvals-inbox"]
   standards: ["rfc9396"]
   docs: ["agents/jit", "quickstarts/ai-agent-mcp-5min"]
-  source: "server/examples"
+  source: "examples/recipes/approvals/just-in-time-permission"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/just-in-time-permission.json';
 
 ## What it shows
 
-1. The agent opens a task and asks for a permission, with structured detail: the action, the resource, the amount.
-2. The request appears in the approvals inbox of the portal.
-3. A person approves or denies it.
-4. The agent collects a token that is valid for minutes and for this task.
-5. The agent closes the task, and the permission ends.
+1. The agent opens a task, "Pay invoice INV-7741".
+2. It asks for a permission with structured detail: the type `invoices`, the action `approve` and the record `INV-7741`. It adds a reason for the person who decides.
+3. The agent may only read invoices, so the request waits for a person. It appears in the approvals inbox of the portal.
+4. A person approves, and the agent collects a token that carries exactly the approved detail.
+5. The agent completes the task, and LumoAuth revokes the token.
+
+The agent never holds the permission to approve invoices. It holds one token, for one invoice, for a few minutes.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- An approver with access to the approvals inbox.
+- An agent whose capabilities do not cover the request. The setup script registers the agent "Invoice agent" with the single capability `invoices:read`.
+- A person who decides. This person needs the permission `jit.approve`, which the administrators of an organization hold. The owner of an agent cannot decide the requests of that agent, and the owner is the person who registered it. The setup script therefore makes a second user, Maya Chen, the owner of the agent. You can then approve as the administrator.
 - Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `agent.jit.createTask()`, `requestPermission()`, `getRequestStatus()`, `getToken()`, `completeTask()`. |
-| Python | `with JITContext(agent) as jit:` then `request_permission()`, `get_token()`, or `call_with_escalation()`. |
-| Go | `NewJITContext()`, `RequestPermission()`, `Token()`, `CallWithEscalation()`, `Close()`. |
-| PHP | `$lumo->jit->createTask()`, `request()`, `status()`, `token()`. |
-| Java | `try (JitContext jit = ...)`, `requestPermission()`, `token()`. |
-| C# / .NET | `await using var jit = ...`, `RequestPermissionAsync()`, `TokenAsync()`. |
-| Plain HTTP | `POST /jit/task`, `POST /jit/request`, `GET /jit/request/{id}/status`, `POST /jit/request/{id}/token`, `POST /jit/task/{id}/complete`. |
+Each program stops at "waiting for a person" until somebody decides:
+
+1. Open the portal and go to **AI Agents**, then **Approvals**.
+2. The tab **Waiting** shows the request of "Invoice agent", with the reason, the type `invoices` and the action `approve`.
+3. Open the menu **…** at the end of the row, and click **Approve**. To refuse, click **Deny** and give a reason.
 
 ## Check the result
 
-- The token expires within 15 minutes and cannot be refreshed.
-- The audit log shows who approved.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- After **Deny**, the second `request:` line says `denied`. The program gets no token, and it still completes the task.
+- When nobody decides within 5 minutes, the line says `pending` or `expired`. A request that has expired cannot be approved.
+- In the portal, the tab **Approved** of the **Approvals** page shows the request and the name of the person who approved it.
+- Open **Audit logs** under **Security**. The run adds the events `jit.permission_approved` and `jit.task_completed`.
 
-`agent.mjs` and `agent.py` in the examples folder of the server repository create the request and continue after approval.
+## Limits
+
+- The token is valid for 300 seconds here. A request can ask for up to 900 seconds, and a token never lives longer than its task.
+- The detail has a fixed form: `type`, `identifier`, and the lists `actions`, `privileges`, `locations` and `datatypes`. LumoAuth refuses any other member, so an amount cannot be part of the detail.
+- A request inside the capabilities of the agent, with read-only actions, is approved at once and no person sees it. [Approve routine requests by rule](/recipes/approvals/auto-approve-rules) shows which requests a rule can approve.
+- The token says what was approved. The API that receives it must still compare the detail with the call: see [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).
+- A token of the agent cannot approve a request. The decision needs a person: in the portal, or in your own app with [an approvals inbox](/recipes/approvals/inbox-in-your-app).

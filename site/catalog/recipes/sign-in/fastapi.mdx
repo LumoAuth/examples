@@ -3,42 +3,61 @@ title: "Sign-in for a FastAPI app"
 description: "Add login, callback and logout routes to a FastAPI app, and read the signed-in person in a dependency."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 110
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["fastapi"]
   features: ["auth-code-pkce", "sessions", "logout"]
-  docs: ["quickstarts/fastapi", "quickstarts/python"]
-  source: "cli/cmd/templates/init/fastapi"
+  docs: ["quickstarts/fastapi", "quickstarts/python", "oauth/logout"]
+  source: "examples/recipes/sign-in/fastapi"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/fastapi.json';
 
 ## What it shows
 
-1. The router mounts `/login`, `/callback` and `/logout`.
-2. A dependency returns the signed-in person.
-3. `require_auth(scopes)` protects a route.
+1. `lumo_auth_router()` adds the routes `/auth/login`, `/auth/callback` and `/auth/logout` to the app.
+2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in the session.
+3. The dependency `get_current_user` returns the signed-in person, or `None`. A page that needs a person redirects to `/auth/login`.
+4. `require_auth()` protects an API route: it answers 401 without a session, and 403 when a scope is missing.
+5. The route `/signout` of the app clears the session and ends the session at LumoAuth.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- A confidential application.
-- Starlette `SessionMiddleware` in the app.
+- Python 3.10 or later.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A confidential application with the redirect URI `http://localhost:8000/auth/callback`. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app.
+
+Sign-out returns to your app only when the address is registered. The Admin API has no field for it, so add it in the portal:
+
+1. Open **Applications** and select **FastAPI sign-in**.
+2. Open the **Configuration** tab and go to the section **Logout**.
+3. Under **Post-logout redirect URIs**, enter `http://localhost:8000/`.
+4. Select **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `lumo_auth_router(...)`, `get_current_user`, `require_auth(scopes)` from `lumoauth.fastapi`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A protected route answers 401 without a session.
+Open `http://localhost:8000` in a browser, select **Sign in**, and sign in as a user of your organization.
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-`lumo init --framework fastapi` writes this code.
+- The browser holds the cookie `session` of Starlette, marked httpOnly. Local storage and session storage hold no token.
+- **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+
+## Limits
+
+- `/auth/logout` of the router clears only the session of the app. The person stays signed in at LumoAuth, and the next `/auth/login` returns without a sign-in page. The route `/signout` of this recipe therefore calls the [logout endpoint](https://docs.lumoauth.dev/oauth/logout) itself.
+- The session middleware of Starlette keeps the whole session in the cookie. The cookie is signed, not encrypted, and it holds the tokens. It was about 3,200 characters long in the test, and a browser refuses a cookie that is longer than about 4,000. For more scopes or claims, use a session middleware that stores the data on the server.
+- The router does not refresh the access token. The session lasts as long as the cookie of the session middleware.
+- `require_auth()` answers with a status code. It does not redirect, so a page route sends the visitor to `/auth/login` itself.
+- The `scopes` argument reads the scopes of the token in the session. It does not check roles or permissions.

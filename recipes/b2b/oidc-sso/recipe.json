@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:users:write`." },
+    { "name": "OIDC_IDP_ID", "text": "The number of the OpenID Connect connection. It is in the address of its edit page: `/portal/oidc-idps/3/edit`." },
+    { "name": "OIDC_SUBJECT", "text": "The value that the identity provider sends for the person in the claim `sub`, for example `00u1abcd2EFGH3ijk4x5`." },
+    { "name": "USER_EMAIL", "text": "Optional. The account to link. The default is `sam.rivera@northwind.example.com`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/link.sh"],
+      "run": "sh b2b/oidc-sso/cli/link.sh",
+      "checked": "run"
+    }
+  ],
+  "output": "before: no link\nafter: oidc, Northwind Labs OIDC, subject 00u1abcd2EFGH3ijk4x5",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script was run against a connection in a test organization. The sign-in through an identity provider was not run: it needs an OpenID Connect provider on a public https address."
+}

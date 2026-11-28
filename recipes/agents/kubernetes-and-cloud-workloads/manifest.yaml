@@ -1,0 +1,43 @@
+# The service account of the agent, and a pod that runs as it. The pod gets a
+# second service account token, made for the audience of the agent.
+#
+#   kubectl apply -f manifest.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: order-sync
+  namespace: agents
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: order-sync
+  namespace: agents
+spec:
+  serviceAccountName: order-sync
+  restartPolicy: Never
+  containers:
+    - name: agent
+      image: registry.example.com/order-sync:1.0 # your image, with the program of this recipe
+      env:
+        - name: LUMOAUTH_URL
+          value: https://app.lumoauth.dev
+        - name: LUMOAUTH_ORG_ID
+          value: acme-corp
+        - name: AGENT_ID
+          value: agt_3f9a51c07be24d18 # the agent ID that the setup script printed
+        - name: WORKLOAD_TOKEN_FILE
+          value: /var/run/secrets/lumoauth/token
+      volumeMounts:
+        - name: lumoauth-token
+          mountPath: /var/run/secrets/lumoauth
+          readOnly: true
+  volumes:
+    - name: lumoauth-token
+      projected:
+        sources:
+          - serviceAccountToken:
+              # The audience that the setup script printed: the address of the agent.
+              audience: https://app.lumoauth.dev/orgs/acme-corp/api/v1/agents/agt_3f9a51c07be24d18
+              expirationSeconds: 600
+              path: token

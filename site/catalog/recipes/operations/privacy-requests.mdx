@@ -3,34 +3,75 @@ title: "Answer a privacy request"
 description: "Export everything that LumoAuth holds about one person, erase a person, and keep the records that GDPR asks for."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Operations"
   order: 70
   sdks: ["http"]
   features: ["gdpr", "audit-logs"]
-  docs: ["user-guide/compliance/gdpr", "user-guide/compliance/ropa", "user-guide/compliance/sub-processors"]
+  docs: ["user-guide/compliance/gdpr", "user-guide/compliance/ropa", "user-guide/user-management/account-self-service", "user-guide/compliance/audit-logs"]
+  source: "examples/recipes/operations/privacy-requests"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/privacy-requests.json';
 
 ## What it shows
 
-1. Open a data subject request.
-2. Export the data of the person.
-3. Erase the person.
-4. Read the consent records and the record of processing activities.
+1. A person downloads a copy of their data from the account pages, and asks for the deletion of their account.
+2. The request waits on the portal page **Subject requests**, with the identity check already on record.
+3. You execute the erasure. LumoAuth anonymizes the account, ends its sessions and tokens, and removes the name and the address from the audit log.
+4. The records that GDPR asks you to keep stay: the completed request, the audit log entries, the consent record and your record of processing activities.
+5. A script reads the account and the audit log through the Admin API, before and after, to show what is left.
+
+The request itself has no API: the person files it in the account pages, and you answer it in the portal.
 
 ## Before you start
 
-- A test user with some history.
+- The permission `gdpr.manage` in the portal. The **Tenant Admin** role holds it.
+- An API key with the scopes `admin:users:read` and `admin:audit:read`, for the script. Create it in the portal under **Applications & developer tools**, **API keys**. The setup script also needs `admin:users:write`.
+- A test person. Never try this on a real account: an erasure cannot be undone. The setup script creates `privacy-user@example.com`, "Sam Taylor", with the password that you put in `PRIVACY_USER_PASSWORD`.
+
+<RecipeSetup recipe={recipe} />
+
+## The person makes the request
+
+Use a private browser window, so that the portal session of your own account stays separate.
+
+1. Open `https://app.lumoauth.dev/account/privacy` (or the same path on `https://eu.app.lumoauth.dev`). Sign in as `privacy-user@example.com`. The page **Privacy & data** opens.
+2. Under **Communication & data use**, turn on **Product updates** and click **Save preferences**. This gives the person a consent record.
+3. Click **Download your data**, then **Download JSON**. The file holds the profile, the sign-in methods and sessions, the consent choices, the roles and groups, and the recent activity of the account. The download needs a sign-in in the last 10 minutes, or a fresh second factor.
+4. Go back to **Privacy & data**. Under **Restrict or delete**, click **Request deletion**. The page **Privacy requests** opens with **Delete my data (Art. 17)** chosen.
+5. Enter a note under **Details (optional)** and click **Send request**. The request is under **Your requests** with the status **Received**.
+
+## You answer it in the portal
+
+1. Run the script of this recipe once. It prints the address of the account, and every audit log entry holds the address or the name.
+2. Open **Subject requests** in the portal. The request of `privacy-user@example.com` has the type **Right to Erasure (Art. 17)** and the status **Pending**. Click the address.
+3. Under **Identity verification**, the line **Signed-in account: Verified** shows that the person filed the request while signed in. Without such a line, use **Send email challenge** or **Record manual verification** first.
+4. Under **Execute erasure (Art. 17)**, click **Execute erasure**, then **Confirm**. The portal shows "User data has been erased". The request is now **Completed**, and the list shows `[erased]` in place of the address.
+5. Open the tab **Consents**. The consent of step 2 is still listed, with the user ID only.
+6. Open the tab **Records of processing** and click **Export RoPA (JSON)**. The file is your record of processing activities under Art. 30, with the activities that you registered.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The script reads the account, and the audit log entries in which the person is the actor or the target. Run it before and after the erasure.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The recipe is a walk through the portal pages. These requests stay in the portal. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- After erasure, the audit log keeps the event and no personal data.
+<RecipeOutput recipe={recipe} />
+
+- Before the erasure, the script printed `account: privacy-user@example.com (Sam Taylor), active: true`, and every entry held the address or the name.
+- After it, the account record has a new address at `deleted.invalid` and the name "Deleted User", and it is not active. The person can no longer sign in.
+- The audit log keeps every entry. The names of the person are replaced by `erased:` and a hash, and the last entry, `gdpr.erasure.completed`, names the administrator who executed it.
+- To remove the account record as well, set **Default erasure type** to **Hard delete** under **Settings**, **Self-service**. The script then prints `account: HTTP 404`.
+
+## Limits
+
+- No API creates, answers or exports a privacy request. The person uses the account pages, and you use the portal.
+- An administrator cannot download the copy for the person. With **Self-service data export** on (the default), the person downloads it. With it off, the person makes the request **Get a copy of my data (Art. 15)**, and you answer it with **Mark completed**.
+- When a person asks by email or by phone, open the request yourself: open the person under **Users**, then **Start erasure request** under **Privacy & data**. Nothing is erased until you execute the request.
+- A completed request is final. You can still add notes to it.
+- Registering and editing processing activities, impact assessments and breach records needs the full GDPR suite. Check that your plan includes it in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Subject requests and consent records are on every plan.

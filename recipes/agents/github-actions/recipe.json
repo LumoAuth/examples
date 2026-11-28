@@ -1,0 +1,32 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The workflow needs no API key and no secret." },
+    { "name": "GITHUB_REPO", "text": "For the setup script only: your repository on GitHub, as `owner/repo`." },
+    { "name": "GITHUB_BRANCH_REF", "text": "For the setup script only, and optional: the branch that may act as the agent. Default: `refs/heads/main`." },
+    { "name": "AGENT_ID", "text": "The agent ID (`agt_…`). The setup script prints it. The workflow reads it from the repository variable `LUMOAUTH_AGENT_ID`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "GITHUB_REPO=acme/release-notes node agents/github-actions/setup.mjs",
+    "text": "The setup script registers the agent with the identity type `workload`, bound to your repository and to one branch. Run it on your own computer, not in the workflow."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/workflow.yaml", "js/attest.mjs"],
+      "checked": "compiled",
+      "note": "The script ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a job on GitHub Actions."
+    },
+    {
+      "key": "http",
+      "files": ["http/workflow.yaml", "http/attest.sh"],
+      "checked": "compiled",
+      "note": "The script ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a job on GitHub Actions."
+    }
+  ],
+  "output": "workload: github:acme/release-notes:refs/heads/main\ntoken: Bearer, valid for 900 seconds\nscope: pull-requests:read release-notes:write\nagent: agt_971841c8f97061c5 (active)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The setup script and the refusal of a wrong token were run against an organization. The accepted exchange was not run: it needs a workflow job on GitHub. The output below follows the response format of the docs."
+}

@@ -3,40 +3,52 @@ title: "Give an agent a budget"
 description: "Limit the calls, the tokens and the cost of an agent for each hour, day and month, and stop it at the limit."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 40
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "java", "csharp"]
   features: ["budgets", "governance"]
   docs: ["agents/registry", "agents/governance"]
+  source: "examples/recipes/agents/budgets"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/budgets.json';
 
 ## What it shows
 
-1. Set a budget on the agent.
-2. The agent reports what each model call used.
-3. It reads what is left before a large task.
-4. At the limit, the server refuses with `budget_exceeded`.
+1. An agent, "Research summarizer", has a budget: 5,000 model tokens for each day.
+2. After each model call, the agent reports the tokens and the cost of that call to LumoAuth.
+3. The answer to each report holds the budget and says whether it is spent. The agent stops when it is.
+4. An agent that goes on is refused by the server with `429` and `budget_exceeded`.
+
+LumoAuth does not see the model calls of an agent. Token limits and cost limits therefore count only the usage that is reported. Limits on calls need no report: LumoAuth counts the Ask API calls, the tool checks, the token requests and the just-in-time requests itself.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
 - Check that your plan includes agent budgets in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An agent in the registry with a budget, and its client ID and secret. The setup script registers the agent and prints both values. In the portal, the budget is on the edit page of the agent, under **Budget and limits**.
+- The setup script needs an API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `agent.reportUsage()`, `agent.budget()`, `LumoAuthBudgetExceededError`. |
-| Python | `report_usage()`, `get_budget_status()`, `is_budget_exhausted()`. |
-| Go | `ReportUsage()`, `Budget()`, `CheckBudget()`. |
-| Java | `reportUsage()`, `checkBudget()`. |
-| C# / .NET | `ReportUsageAsync()`, `CheckBudgetAsync()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A webhook `agent.budget_exhausted` arrives at the limit.
+<RecipeOutput recipe={recipe} />
+
+- `retry after` is the number of seconds until the spent window ends. For a daily limit, that is the start of the next UTC day.
+- Run a program again without the setup script. It stops at its first request, because a token request also counts against the budget.
+- Open **Audit logs** in the portal and filter by the event type `agent.budget_exhausted`. The report that spent the budget is there.
+- The edit page of the agent shows the calls, the tokens and the cost under **Usage in the current windows**.
+- Your services can learn about a spent budget from the webhook event `agent.budget_exhausted`.
+
+## Limits
+
+- A report tells LumoAuth about usage that has happened, so LumoAuth always accepts it. The third model call of the program therefore ends above the limit.
+- An agent reports its own usage, so an agent with a defect can leave usage out. A component that you trust, such as an AI gateway, can report for the agent with `POST /admin/agents/{agentId}/usage`.
+- The server refuses with the error of a rate limit: the SDKs raise their rate limit error, and `budget_exceeded` is in the body of the answer.
+- `max_steps` and `timeout_seconds` are stored and returned to the agent. LumoAuth refuses nothing on their account: the code of the agent applies them.

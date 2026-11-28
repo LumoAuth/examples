@@ -3,41 +3,74 @@ title: "One organization for each customer"
 description: "Give each business customer its own members, roles and invitations inside your product."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "B2B and enterprise"
   order: 10
+  packages: ["@lumoauth/agent", "lumo"]
   sdks: ["http", "js", "cli"]
-  frameworks: ["nextjs"]
+  frameworks: ["express"]
   features: ["customer-organizations", "invitations", "rbac", "admin-api"]
   docs: ["user-guide/user-management/organizations", "tracks/b2b", "api-reference/customer-organizations"]
+  source: "examples/recipes/b2b/customer-organizations"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/customer-organizations.json';
 
 ## What it shows
 
-1. Create a customer organization when a company signs up.
-2. Invite its first administrator.
-3. Sign-in carries the `organization` parameter, and the token names the organization.
-4. Your API checks roles inside that organization.
-5. Webhooks `organization.*` keep your own records in step.
+1. A company signs up for your product. Your backend creates a customer organization for it, here Northwind Labs.
+2. The person who signed up has an account already. Your backend adds that account as the owner.
+3. Your backend invites a colleague by email as an administrator.
+4. A member signs in, and the access token names the customer organization and the role of the member.
+5. Your API reads these claims, and serves each customer only its own data.
+
+A customer organization is a group of users inside your LumoAuth organization. All customer organizations share the sign-in methods, the sign-in page and the signing keys of your organization.
 
 ## Before you start
 
-- An API key that may manage customer organizations.
+- An API key with the scopes `admin:users:read`, `admin:users:write` and `admin:roles:read`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- Check that your plan includes the Admin API in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). The plan also sets how many customer organizations you can have.
+- The account of the person who signed up. The setup script creates it.
+- The shell scripts need `jq`. The script for the CLI needs the [lumo CLI](https://docs.lumoauth.dev/cli).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Each program creates the organization, adds the owner and sends the invitation. The JavaScript tab has a second file, `js/api.mjs`: an API that reads the claims of the token.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | Admin API, customer organizations. |
-| JavaScript / TypeScript | Sign-in with the `organization` parameter. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A member of customer A cannot read the data of customer B.
+<RecipeOutput recipe={recipe} />
+
+- In the portal, open **Identity**, **Customer organizations**, then **Northwind Labs**. The **Members** tab shows the owner, and the **Pending invitations** tab shows the colleague.
+- Run a program again: the lines are the same, and no second email is sent.
+
+To see the claims, sign in to your application as the owner. A member of one customer organization signs in through that one. A member of several chooses one on a selector. To skip the selector, your application adds the slug to the authorization request:
+
+```
+GET /orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=…&organization=northwind-labs&…
+```
+
+The access token then carries `org_id`, `org_slug`, `org_name` and `org_role`. Start `js/api.mjs` and call it with that token:
+
+```bash
+node b2b/customer-organizations/js/api.mjs
+curl http://localhost:3001/customers/northwind-labs/invoices -H "Authorization: Bearer $ACCESS_TOKEN"
+curl http://localhost:3001/customers/globex/invoices -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+The first call answers with the invoices of Northwind Labs. The second call answers `403` with `not_your_organization`: a member of customer A cannot read the data of customer B.
+
+To keep your own records in step, subscribe to the webhook events `organization.created`, `organization.member.added` and `organization.invitation.accepted`. See [Receive webhooks](/recipes/operations/receive-webhooks).
 
 ## Limits
 
 - A customer organization has no SSO connection, SCIM endpoint or sign-in page of its own.
+- An organization role is a name. LumoAuth attaches no permissions to it: your application gives each role its meaning.
+- The `organization` parameter is a hint. LumoAuth ignores a slug of an organization in which the person is not an active member.
+- An opaque access token carries no claims. An application that uses opaque tokens reads the organization from the ID token.
+- Tokens from the device flow and from CIBA carry no organization claims.
+- LumoAuth limits how often one address is invited in an hour, so the programs send the invitation once.

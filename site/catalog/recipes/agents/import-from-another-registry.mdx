@@ -3,34 +3,70 @@ title: "Bring in agents from another registry"
 description: "Import the agents that you already keep in Microsoft Entra Agent ID, Okta, AWS AgentCore Identity or Salesforce Agentforce."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent identity"
   order: 90
-  features: ["registry-import", "agent-registry"]
-  docs: ["agents/registry", "agents/registry-msft"]
+  sdks: ["cli"]
+  features: ["registry-import", "agent-registry", "cli"]
+  docs: ["agents/registry"]
+  source: "examples/recipes/agents/import-from-another-registry"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/import-from-another-registry.json';
 
 ## What it shows
 
-1. Connect the outside registry.
-2. Review the agents that it lists.
-3. Import them. They arrive inactive.
-4. Give each agent its capabilities, then activate it.
+1. You connect the outside registry in the portal, with a credential that can read it.
+2. A preview shows how many agents a sync would create, and imports nothing.
+3. The sync creates one LumoAuth agent for each agent of the registry. Each new agent is inactive and has no capabilities.
+4. You review the imported agents with the CLI, give one its capabilities, and activate it.
+
+LumoAuth only reads the outside registry. It never writes to it.
 
 ## Before you start
 
-- Read access to the outside registry.
+- An account at the outside registry that can list its agents:
+
+  | Registry | What LumoAuth needs | What it imports |
+  |---|---|---|
+  | Microsoft Entra Agent ID | An app registration with the application permission `Application.Read.All`: tenant ID, client ID and client secret | Service principals with the tag `AgentIdentity` |
+  | Okta Agent SSO | The Okta domain and an API token (SSWS) | OIDC apps of the type `service`, and apps that are marked as agents |
+  | AWS AgentCore Identity | Access to the control plane of Bedrock AgentCore | Workload identities of AgentCore |
+  | Salesforce Agentforce | A connected app with the client credentials flow | `BotDefinition` records |
+
 - Check that your plan includes registry sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- For the script: the [lumo CLI](https://docs.lumoauth.dev/cli), `jq`, and an API key with the scopes `admin:agents:read` and `admin:agents:write`.
+
+<RecipeSetup recipe={recipe} />
+
+## Import in the portal
+
+1. Open **Settings**, then **Integrations**, and select **Agent ecosystem**.
+2. Under **Agent registries**, select your registry, for example **Okta Agent SSO**.
+3. Fill in the fields of the connection. For Okta these are **Okta domain** and **API token (SSWS)**. Leave **Enable this connection** on.
+4. Select **Add connection**. LumoAuth stores the credential encrypted and does not show it again.
+5. On the page of the connection, select **Test connection**.
+6. Select **Preview (dry run)**. The result counts the agents that a sync would create, and imports nothing.
+7. Select **Sync now**.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo agents` lists the imported agents. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- An imported agent cannot get a token until you activate it.
+<RecipeOutput recipe={recipe} />
+
+- Before you activate an imported agent, it cannot get a token. Importing gives no access.
+- Select **Sync now** again. The sync matches each agent by its ID in the registry, so it creates nothing twice.
+- Change the name of an agent in the outside registry, and sync again. LumoAuth takes the new name. The status, the capabilities and the credentials that you set stay as they are.
+- In the portal, open **Audit logs** under **Security**. Each sync is an entry with the event `agent_registry.synced` or `agent_registry.sync_failed`.
+
+## Limits
+
+- The identity type of an imported agent is `workload` or `custom`. An agent from Entra arrives with a binding to Azure, and one from Okta with a binding to the OIDC issuer of Okta. An agent from AWS AgentCore or Salesforce is `custom` and has no binding.
+- A binding to a provider of the Workload identity add-on is filled in only when your organization has that add-on. Without it, the agent is imported with no binding.
+- The import does not copy permissions from the outside registry. You choose the capabilities in LumoAuth.
+- The connection and the sync exist in the portal only. The Admin API and the CLI work on the agents after the import.

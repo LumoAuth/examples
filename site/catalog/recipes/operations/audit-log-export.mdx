@@ -3,39 +3,56 @@ title: "Query and export the audit log"
 description: "Find who did what, and export a period as CSV or JSON for a review."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Operations"
   order: 20
+  packages: ["lumo"]
   sdks: ["cli", "http"]
   features: ["audit-logs", "admin-api", "cli"]
   docs: ["user-guide/compliance/audit-logs", "api-reference/audit-logs", "user-guide/compliance/data-export"]
+  source: "examples/recipes/operations/audit-log-export"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/audit-log-export.json';
 
 ## What it shows
 
-1. Filter by actor, by action and by time.
-2. Page through the result.
-3. Export it.
-4. Follow new events from the terminal.
+1. Filter the audit log by action, by result and by time: the failed sign-ins of the last day.
+2. Read one entry in full, with the reason of the failure.
+3. List every event about one person, page by page.
+4. Export the period as a CSV file.
+
+The same four steps run with the lumo CLI and with curl.
 
 ## Before you start
 
-- An API key that may read audit logs.
+- An API key with the scope `admin:audit:read`. Create it in the portal under **Applications & developer tools**, **API keys**. The person who creates the key must hold the permissions `audit.view` and `audit.export`.
+- Check that your plan includes the export of audit logs in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A failed sign-in to look for:
+  1. Run the setup script. It creates the user `audit-user@example.com` and prints the address of your sign-in page.
+  2. Open that address in a browser.
+  3. Enter `audit-user@example.com` and select **Continue**.
+  4. Enter any wrong password and select **Sign in**. The page answers "Invalid credentials."
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo logs`. |
-| Plain HTTP | Admin API, audit logs. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A failed sign-in appears with its reason.
+<RecipeOutput recipe={recipe} />
+
+- The second line is the failed sign-in, with the reason that LumoAuth recorded.
+- The three events about the person are the creation by the setup script, the failed sign-in, and an update that LumoAuth made after the failure.
+- The CSV file has one header row and one row for each entry of the period. For the full entries, with the `context` object, ask for `format=json` in the curl version, or `--export-format json` in the CLI version.
+- The portal shows the same entries under **Security**, **Audit logs**. The export is itself an entry there: `audit.exported`.
 
 ## Limits
 
-- How long events are kept depends on the plan.
+- One export holds at most 10,000 entries. For a longer period, export it in parts.
+- The list and the export return only the entries inside the audit period of your plan. Check the period in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An entry stores the network of the caller, not the full IP address.
+- The CLI has no command that follows the log as it grows. To get each event when it happens, see [Receive webhooks](/recipes/operations/receive-webhooks) and [Stream events to your SIEM](/recipes/operations/stream-to-a-siem).
+- `lumo logs list --user` filters by the actor. A failed sign-in has no signed-in actor, so the recipe finds it by its target.

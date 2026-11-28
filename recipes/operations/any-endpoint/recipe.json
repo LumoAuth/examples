@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `admin:users:read`. The setup script also needs `admin:users:write`." },
+    { "name": "SEARCH", "text": "Optional. The text that the email address, the name or the username of a user contains. Default: `@contractors.example.com`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node operations/any-endpoint/setup.mjs",
+    "text": "The setup script creates three test users at `contractors.example.com`, so that the list has two pages. You can run it again at any time."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/list-users.mjs"], "run": "node operations/any-endpoint/js/list-users.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/list_users.py"], "run": "python operations/any-endpoint/python/list_users.py", "checked": "run" },
+    { "key": "php", "files": ["php/list-users.php"], "run": "php operations/any-endpoint/php/list-users.php", "checked": "run" },
+    { "key": "java", "files": ["java/ListUsers.java"], "run": "java -cp \"java/lib/*\" operations/any-endpoint/java/ListUsers.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/ListUsers.cs"], "run": "dotnet run operations/any-endpoint/csharp/ListUsers.cs", "checked": "run" }
+  ],
+  "output": "page 1 of 2\n  ana.ortiz@contractors.example.com (Ana Ortiz)\n  ben.okafor@contractors.example.com (Ben Okafor)\npage 2 of 2\n  chloe.park@contractors.example.com (Chloe Park)\n3 users",
+  "checkedOn": "2026-11-27",
+  "checkNote": "JavaScript and Python use the generated client through the SDK. PHP, Java and C# use the request method of the SDK."
+}

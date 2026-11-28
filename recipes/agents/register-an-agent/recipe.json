@@ -1,0 +1,14 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "AGENT_FILE", "text": "Optional. The file that receives the answer of the registration, with the client secret. Default: `invoice-intake-agent.json` in your home folder." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/register.sh"], "run": "sh agents/register-an-agent/cli/register.sh", "checked": "run" },
+    { "key": "http", "files": ["http/register.sh"], "run": "sh agents/register-an-agent/http/register.sh", "checked": "run" }
+  ],
+  "output": "registered: agt_3f9a51c07be24d18\nclient secret: saved in /home/maya/invoice-intake-agent.json\nstatus: active\nidentity type: client_secret\ncapabilities: invoices:read invoices:propose\nadd invoices.pay: 400",
+  "checkedOn": "2026-11-27"
+}

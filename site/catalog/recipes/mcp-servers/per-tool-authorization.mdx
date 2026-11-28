@@ -3,39 +3,57 @@ title: "Decide for each tool"
 description: "Hide the tools that a caller may not run, and refuse calls to them. LumoAuth decides for each tool and each caller."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "MCP servers"
   order: 50
-  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "lumoauth (npm)", "@lumoauth/backend", "lumoauth"]
+  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "lumoauth"]
   sdks: ["js", "python"]
   frameworks: ["mcp-ts-sdk", "fastmcp"]
   features: ["mcp-tool-authorization", "agent-fga"]
   docs: ["mcp/server-implementation", "agents/fine-grained-authz"]
+  source: "examples/recipes/mcp-servers/per-tool-authorization"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/per-tool-authorization.json';
 
 ## What it shows
 
-1. The server asks LumoAuth with its own client credentials, never with the token of the caller.
-2. `tools/list` returns only the tools that the caller may run.
-3. A call to another tool is refused, with a result that the model can read.
-4. Decisions are cached for 30 seconds. When LumoAuth cannot be reached, the tool is refused.
+1. The server has its own application, and asks LumoAuth with the client credentials of that application. It never sends the token of the caller.
+2. An administrator grants tools to an agent: single tools, or every tool of the server.
+3. `tools/list` returns only the tools that the caller may run.
+4. A call to another tool is refused, with a result that the model can read.
+5. Every tool is denied until a grant allows it: nobody sees `delete_invoice`.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
-- Client credentials for the server in `LUMOAUTH_MCP_CLIENT_ID` and `LUMOAUTH_MCP_CLIENT_SECRET`.
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, every tool is denied.
+- The setup script creates the rest: the application of the server with the scope `mcp:authorize`, the registration that names this application, two agents, and their grants.
+- This recipe registers its own server, at `http://localhost:3002/mcp`. The Admin API takes the application of the server at registration only. For a server that exists, open **AI Agents**, **MCP servers**, the server, **Edit**, and select the application under **Per-tool authorization**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `auth.toolPolicy()`, `secureServerTools()`; with the proxy, `--tool-policy`. |
-| Python | `FastMCP(..., middleware=[auth.tool_policy()])`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Two agents list the tools and receive two different lists.
+<RecipeOutput recipe={recipe} />
+
+- A valid token is not enough here. The token of `invoice-reader` reaches the server, and the server still hides `refund` and `delete_invoice` from it.
+- Change a grant, wait 30 seconds, and run the check again. The server needs no restart: it keeps a decision for 30 seconds.
+- The lumo CLI asks the same question as the server. It exits with status 0 for "allowed" and 1 for "denied":
+
+```bash
+export LUMO_MCP_CLIENT_SECRET="$LUMOAUTH_MCP_CLIENT_SECRET"
+lumo mcp check-tool "$LUMOAUTH_MCP_SERVER_ID" refund --subject "agent:$MCP_AGENT_ID" --client-id "$LUMOAUTH_MCP_CLIENT_ID"
+```
+
+- Each decision is in the audit log as the event `mcp.tool.authorization`.
+
+## Limits
+
+- When LumoAuth cannot be reached, the tool is refused.
+- The setup script grants tools to agents. A grant for a person is a relationship that you add in the portal under **Relationships**: see [Fine-grained authorization for agents](https://docs.lumoauth.dev/agents/fine-grained-authz).
+- A grant names the tool as the server lists it in `tools/list`.
+- An agent can ask about itself before it calls: see [Say which agent may call which tool](/recipes/agents/fine-grained-tool-access).

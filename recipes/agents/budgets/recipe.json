@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it once." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/budgets/setup.mjs",
+    "text": "The setup script registers the agent with its budget, through the Admin API. Run it again before each run of a program: it registers the agent again, with an unused budget."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/budget.mjs"], "run": "node agents/budgets/js/budget.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/budget.py"], "run": "python agents/budgets/python/budget.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/budgets/go", "checked": "run" },
+    { "key": "java", "files": ["java/Budget.java"], "run": "java -cp \"java/lib/*\" agents/budgets/java/Budget.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Budget.cs"], "run": "dotnet run agents/budgets/csharp/Budget.cs", "checked": "run" }
+  ],
+  "output": "before: 0 of 5000 tokens used today\nmodel call 1: 2000 tokens reported, 2000 of 5000 used\nmodel call 2: 2000 tokens reported, 4000 of 5000 used\nmodel call 3: 2000 tokens reported, 6000 of 5000 used\nthe budget is spent, so the agent stops\nask reports:read: refused with budget_exceeded, retry after 81458 seconds",
+  "checkedOn": "2026-11-27"
+}

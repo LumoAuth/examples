@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:settings:write`, `admin:users:read`, `admin:users:write`, `admin:groups:read` and `admin:groups:write`." },
+    { "name": "TARGET_TOKEN", "text": "The token that the target application gives you for its SCIM API, for example a Slack token with the `admin` scope." },
+    { "name": "TARGET_PRESET", "text": "Optional. The key of the preset. The default is `slack`. Others: `okta`, `onelogin`, `jumpcloud`, `google_workspace`, `salesforce`, `github`, `atlassian`." },
+    { "name": "TARGET_URL", "text": "Optional. The SCIM address of the target. The default is the address of Slack, `https://api.slack.com/scim/v2`." },
+    { "name": "PERSON_EMAIL", "text": "Optional. The email address of the test person. The default is `jordan.lee@northwind.example.com`." }
+  ],
+  "languages": [
+    {
+      "key": "http",
+      "files": ["http/connect.sh", "http/changes.sh"],
+      "run": "sh b2b/scim-to-other-apps/http/connect.sh && sh b2b/scim-to-other-apps/http/changes.sh",
+      "checked": "compiled",
+      "note": "Both scripts ran against an organization and printed these lines. No push reached a target application: the target must be a public HTTPS service, and none was available for the test."
+    }
+  ],
+  "output": "target: slack at https://api.slack.com/scim/v2, enabled true\npush: creations true, updates true, deletions true, groups true\nperson: jordan.lee@northwind.example.com (01a21fde-4980-79bf-abca-eadac6eb2af8)\ngroup: support, members: jordan.lee@northwind.example.com\njordan.lee@northwind.example.com: blocked true",
+  "checkedOn": "2026-11-27"
+}

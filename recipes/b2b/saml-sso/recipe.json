@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:users:write`." },
+    { "name": "SAML_IDP_ID", "text": "The number of the SAML connection. It is in the address of its edit page: `/portal/saml-idps/7/edit`." },
+    { "name": "USER_EMAIL", "text": "Optional. The account to link. The default is `sam.rivera@northwind.example.com`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["idp/compose.yaml", "idp/authsources.php", "idp/saml20-idp-hosted.php", "cli/link.sh"],
+      "run": "sh b2b/saml-sso/cli/link.sh",
+      "checked": "run"
+    }
+  ],
+  "output": "before: no link\nafter: saml, Northwind Labs SSO, NameID sam.rivera@northwind.example.com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The portal steps and both sign-ins were followed with the sample identity provider of this folder. Importing from a metadata address was not checked: it needs a public https address."
+}

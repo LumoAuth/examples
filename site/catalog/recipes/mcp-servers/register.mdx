@@ -1,38 +1,60 @@
 ---
 title: "Register an MCP server"
-description: "Tell LumoAuth about your MCP server: its address, its scopes and who may connect. Then test it from the terminal."
+description: "Tell LumoAuth about your MCP server: its address, its scopes and who may connect. Then read what a client reads."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "MCP servers"
   order: 10
   sdks: ["cli", "http"]
   features: ["mcp-registration", "cli", "scopes"]
   docs: ["mcp/registration", "mcp/index"]
+  source: "examples/recipes/mcp-servers/register"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/register.json';
 
 ## What it shows
 
 1. Register the server with its resource URI: the exact address that clients connect to.
-2. Choose the scopes, and which of them a client gets by default.
-3. Decide whether tokens must be bound with DPoP, and which clients may connect.
+2. Choose the scopes, and the basic scopes that every client asks for first.
+3. Say whether tokens must be bound with DPoP.
 4. Read the security posture: 12 checks with a result for each.
-5. Test discovery and a tool check from the CLI.
+5. Read the metadata document that an MCP client reads to find LumoAuth.
+
+The other recipes of this group use the same server: Invoices, with the scopes `invoices:read` and `invoices:refund`.
 
 ## Before you start
 
-- Permission to manage MCP servers.
+- An API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- `curl` and `jq`. The second version also needs the [lumo CLI](https://docs.lumoauth.dev/cli/install).
+- Check the number of MCP servers that your plan includes in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+You can also register a server in the portal: open **AI Agents**, **MCP servers** and click **Register MCP server**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo mcp servers`, `lumo mcp discovery`, `lumo mcp test`, `lumo mcp check-tool`. |
-| Plain HTTP | Admin API, `/admin/mcp/servers`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- `lumo mcp discovery` prints the metadata that a client will read.
+<RecipeOutput recipe={recipe} />
+
+- Run the script again: it finds the server by its resource URI and registers nothing new.
+- The portal shows the server under **AI Agents**, **MCP servers**, with the same posture.
+- LumoAuth has a test address that answers as your server must answer. Call it without a token, and read the `WWW-Authenticate` header of the `401` answer:
+
+```bash
+curl -i "$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1/mcp/<server-id>/challenge"
+```
+
+The three warnings belong to a server for local development. A production server has an `https://` address, a list of allowed clients, and DPoP where every client can send proofs.
+
+## Limits
+
+- The resource URI cannot change after registration. Register a second server for a second address.
+- Plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`.
+- The Admin API registers and deletes a server. To change a registered server, use **Edit** on the page of the server in the portal.
+- The registration does not protect anything by itself. Your server must check each token: see [Protect a FastMCP server](/recipes/mcp-servers/fastmcp) and [Protect a server built on the MCP TypeScript SDK](/recipes/mcp-servers/typescript-sdk).

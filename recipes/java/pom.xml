@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Dependencies of the Java recipes. Each recipe is one source file that Java
+  runs directly. Fetch the libraries once:
+
+    mvn -f java/pom.xml dependency:copy-dependencies -DoutputDirectory=lib
+
+  Then run a recipe from the recipes folder:
+
+    java -cp "java/lib/*" authorization/check-a-permission/java/CheckPermission.java
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>dev.lumoauth.examples</groupId>
+  <artifactId>recipes</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <dependencies>
+    <dependency>
+      <groupId>io.lumoauth</groupId>
+      <artifactId>lumo-auth-java</artifactId>
+      <version>1.6.0</version>
+    </dependency>
+  </dependencies>
+</project>

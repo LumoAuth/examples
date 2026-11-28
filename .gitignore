@@ -16,3 +16,16 @@ dist
 !.vscode/extensions.json
 __pycache__
 .venv
+
+# recipes: installed dependencies and build output
+recipes/php/vendor
+recipes/java/lib
+recipes/**/bin
+recipes/**/obj
+recipes/**/*.csproj
+recipes/**/__pycache__
+
+# recipes: environments of framework projects
+recipes/**/.venv
+recipes/**/target
+recipes/**/.next

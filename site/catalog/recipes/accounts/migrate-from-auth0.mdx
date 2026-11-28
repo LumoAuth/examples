@@ -3,40 +3,57 @@ title: "Move users from another provider"
 description: "Import the users of an Auth0 export with the CLI, and read the paths for Clerk, Okta, Cognito and Firebase."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Accounts and sessions"
   order: 80
+  packages: ["lumo"]
   sdks: ["cli"]
   features: ["migrations", "cli", "user-management"]
   docs: ["migrations/index", "migrations/auth0", "cli/migrate"]
+  source: "examples/recipes/accounts/migrate-from-auth0"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/migrate-from-auth0.json';
 
 ## What it shows
 
-1. Export the users from the old provider.
-2. Run the import against a sandbox first.
-3. Run it against the organization.
-4. Change the app to the LumoAuth SDK and test sign-in.
+1. A dry run of `lumo migrate auth0` reads the export file and checks each row. It sends nothing to LumoAuth.
+2. A first import with `--limit 2` creates two users, so that you can look at them before the rest.
+3. The full import creates the other users. The users of step 2 exist, so the importer skips them. A row with no email address is skipped too.
+4. The script looks up the new LumoAuth ID for each Auth0 `user_id`, for the data that your app keeps under the old ID. It blocks the users that Auth0 had blocked.
+
+The import is safe to run again: every row whose address exists is reported as skipped.
 
 ## Before you start
 
-- An export file.
-- An API key that may create users.
+- The export of your Auth0 users, in the JSON format. The recipe folder has a small fictional export, `auth0-users.json`, in the same shape. Replace it with your own file.
+- An API key with the scopes `admin:users:read` and `admin:users:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- The `lumo` CLI and `jq`. See [Install the CLI](https://docs.lumoauth.dev/cli/install).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo migrate auth0 --file`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The count of users in the organization matches the export.
+<RecipeOutput recipe={recipe} />
+
+- The last part of the output has one line for each row of the export that has an email address. Four of the five rows have one, so four users exist in LumoAuth.
+- In the portal, open **Users**. The four people are there, and Dev Patel has the state **Blocked**.
+- Run the script again. Every row is now skipped, and the IDs of step 4 are the same.
+- Open the sign-in page of your app and enter the address of an imported user. The page asks for a password and offers **Forgot password?**, which sends a link to set one.
+
+## Next: change your app
+
+Change the sign-in of your app to LumoAuth, with a client ID of your organization. Auth0 client IDs and Auth0 tokens do not work at LumoAuth, so people sign in once again. [Sign in through the hosted page](/recipes/sign-in/hosted-page) shows the code.
 
 ## Limits
 
-- Password hashes are not imported.
-- For Clerk, Okta, Cognito and Firebase the docs describe the steps by hand.
+- Passwords are not imported. The Admin API takes a password only as plain text and has no field for a hash from another system. Imported users sign in with a passwordless method that your organization offers, or set a password with **Forgot password?**. Add `--send-reset` to the import to mail each new user a link for that. The link expires after 15 minutes.
+- The importer stores the email address, its verified state, the name and the username. It does not store `user_metadata`, `app_metadata`, `picture`, `locale` or the `blocked` flag. Keep the metadata in your own database, under the new ID that step 4 prints.
+- Roles, groups, connections, Rules and Actions are not part of the users export. Recreate them in LumoAuth. The [Auth0 migration guide](https://docs.lumoauth.dev/migrations/auth0) lists what goes where.
+- Second factors, passkeys and sessions do not move. People enroll their factors again.
+- To try the import with real writes first, run it against a sandbox organization, which `lumo dev start` creates. See [lumo dev](https://docs.lumoauth.dev/cli/dev). Check that your plan includes developer sandboxes in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Clerk, Okta, Cognito and Firebase have no importer. Their guides show the same pattern by hand, with `jq` and `lumo users create`: [Clerk](https://docs.lumoauth.dev/migrations/clerk), [Okta](https://docs.lumoauth.dev/migrations/okta), [Cognito](https://docs.lumoauth.dev/migrations/cognito) and [Firebase](https://docs.lumoauth.dev/migrations/firebase).

@@ -3,7 +3,7 @@ title: "Sign every request with AAuth"
 description: "Give an agent an Ed25519 key and sign each HTTP request with it, so that the receiver knows which agent sent exactly this request."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent identity"
   order: 40
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
@@ -11,37 +11,60 @@ catalog:
   features: ["aauth", "agent-registry"]
   standards: ["rfc9421", "rfc9530"]
   docs: ["agents/aauth", "agents/aauth-quickstart", "agents/aauth-qs-nodejs", "agents/aauth-qs-python", "agents/aauth-spec"]
+  source: "examples/recipes/agents/aauth-signed-requests"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/aauth-signed-requests.json';
 
 ## What it shows
 
-1. Create a key pair and register the agent with the identity type AAuth.
-2. The agent signs the method, the address and a digest of the body.
-3. It asks the AAuth token endpoint for an auth token, with a signed request.
-4. The resource verifies the signature and the token.
+1. The agent signs its own agent token, a JWT that names the key of the agent.
+2. The resource, the API that the agent calls, asks LumoAuth for a resource token for this agent.
+3. The agent sends both tokens to LumoAuth in a signed request, and receives an auth token for the resource.
+4. The agent signs one request to the resource: the method, the address, a digest of the body and the `Authorization` header.
+5. The resource checks the auth token and the signature. When one byte of the body changes, the resource refuses the request.
+
+Each program plays both parts, the agent and the resource, so that you can read the whole exchange in one file. In your own system, the two parts run on different servers.
 
 ## Before you start
 
-- An agent with the identity type AAuth.
+AAuth agents and resources are registered in the portal. The Admin API has no call for them.
+
+First run the setup script below. It creates two Ed25519 key pairs, one for the agent and one for the resource. It writes the private keys to files in your home folder and prints the public keys.
+
+Then register the resource:
+
+1. In the portal, open **AI Agents**, then **Agents**, then the **AAuth resources** tab. Click **Register resource**.
+2. Enter the **Resource name** `Supplier directory API` and the **Resource identifier** `https://suppliers.example.com`.
+3. Under **Public keys**, paste the public key of the resource that the setup script printed.
+4. Under **Scopes**, add the scope `suppliers:read` with the description "Read the supplier directory".
+5. Click **Register resource**.
+
+Then register the agent:
+
+1. On the **Agents** page, click **Register agent**. Enter the **Agent name** `Supplier lookup agent` and click **Next: how it proves its identity**.
+2. Choose **AAuth**. Enter the **Agent identifier** `https://supplier-lookup.example.com`, and paste the key set of the agent into **JWKS (inline)**. Click **Next: what it may do**.
+3. Under **Acting for people**, leave **User-in-the-loop authorization** switched off. Enter `suppliers:read` in **Pre-authorized scopes**.
+4. Click **Register agent**.
+
+The agent acts alone here, so no person is asked. An agent that acts alone receives only the scopes listed in its **Pre-authorized scopes**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `generateKeypair()`, `AAuthClient`, `signRequest()`, `verifyAuthToken()`. |
-| Python | `AAuthClient`: `generate_keypair()`, `request_authorization()`, `signed_request()`. Install `lumoauth[aauth]`. |
-| Go | `GenerateKeypair()`, `NewAAuthClient()`, `SignRequest()`, `VerifyAuthToken()`. |
-| PHP | `AAuth\AAuthClient`: `requestAuthorization()`, `signedRequest()`. |
-| Java | `AAuthClient`, `AAuthSigner`, `AAuthVerifier`. |
-| C# / .NET | `AAuthPrivateKey`, the AAuth client of the SDK. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Change one byte of the body after signing: the resource refuses the request.
+<RecipeOutput recipe={recipe} />
+
+- The audit log of the organization records each auth token as `aauth.auth_token_issued`.
+- Change the scope that the resource asks for to `suppliers:write`, and run the program again. The resource does not list that scope, so LumoAuth refuses the resource token with `invalid_scope`.
 
 ## Limits
 
-- AAuth is an emerging protocol. Its specification may change.
+- AAuth is a draft protocol. LumoAuth follows the current draft, which may change.
+- The check of the resource in these programs accepts a signature for 60 seconds. To refuse a captured request that is sent a second time, the resource must also store each `nonce` that it has seen.
+- The SDKs sign requests, but they do not create the agent token. Each program signs that JWT itself. LumoAuth can also issue agent tokens to delegates of the agent: see `POST /aauth/agent/issue` in the [AAuth reference](https://docs.lumoauth.dev/agents/aauth).
+- The Python and PHP SDKs have no check for auth tokens. The Python program checks the token with PyJWT. The PHP program asks LumoAuth, through `POST /aauth/auth/token/verify`, which also reports a revoked token.

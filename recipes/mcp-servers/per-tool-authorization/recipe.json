@@ -1,0 +1,29 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. The setup script and the test client read it. The server does not." },
+    { "name": "LUMOAUTH_MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`). The setup script prints it." },
+    { "name": "LUMOAUTH_MCP_CLIENT_ID", "text": "The client ID of the application of the MCP server itself. The setup script prints it." },
+    { "name": "LUMOAUTH_MCP_CLIENT_SECRET", "text": "The client secret of that application. The setup script prints it." },
+    { "name": "MCP_AGENT_ID", "text": "The ID of the agent `invoice-reader`. The setup script prints it." },
+    { "name": "MCP_OTHER_AGENT_ID", "text": "The ID of the agent `refund-agent`. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-servers/per-tool-authorization/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/server.mjs", "js/check.mjs"],
+      "run": "node mcp-servers/per-tool-authorization/js/server.mjs\n# In a second terminal:\nnode mcp-servers/per-tool-authorization/js/check.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "python",
+      "files": ["python/server.py", "python/check.py"],
+      "run": "python mcp-servers/per-tool-authorization/python/server.py\n# In a second terminal:\npython mcp-servers/per-tool-authorization/python/check.py",
+      "checked": "run"
+    }
+  ],
+  "output": "invoice-reader: tools: list_invoices\ninvoice-reader: refund: refused\nrefund-agent: tools: list_invoices, refund\nrefund-agent: refund: Refunded INV-1001",
+  "checkedOn": "2026-11-27"
+}

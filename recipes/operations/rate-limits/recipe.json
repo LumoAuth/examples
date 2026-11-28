@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `authz:check`. The setup script also needs `admin:users:write`." },
+    { "name": "USER_ID", "text": "The ID of the user that the checks are about. The setup script prints it." },
+    { "name": "CALLS", "text": "Optional. The number of checks in the batch. Default: 20." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node operations/rate-limits/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/batch.mjs"], "run": "node operations/rate-limits/js/batch.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/batch.py"], "run": "python operations/rate-limits/python/batch.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./operations/rate-limits/go", "checked": "run" },
+    { "key": "php", "files": ["php/batch.php"], "run": "php operations/rate-limits/php/batch.php", "checked": "run" },
+    { "key": "java", "files": ["java/Batch.java"], "run": "java -cp \"java/lib/*\" operations/rate-limits/java/Batch.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Batch.cs"], "run": "dotnet run operations/rate-limits/csharp/Batch.cs", "checked": "run" },
+    { "key": "http", "files": ["http/batch.sh"], "run": "sh operations/rate-limits/http/batch.sh", "checked": "run" }
+  ],
+  "output": "call 3: 429, Retry-After 1 s, waiting 1.3 s\ncall 3: 429, Retry-After 1 s, waiting 1.4 s\ncall 7: 429, no Retry-After, waiting 1.3 s\n20 of 20 calls answered, 3 waits",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs ran against an organization through a local proxy. The proxy answered three requests itself with 429, in the form that LumoAuth uses, so that the test did not use up the real limit. One of the three had no Retry-After header, to test the backoff."
+}

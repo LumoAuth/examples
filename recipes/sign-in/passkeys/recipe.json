@@ -1,0 +1,26 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:settings:read` and `admin:settings:write`. The app has no API key." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/passkeys/setup.mjs",
+    "text": "The setup script turns on passkey sign-in for the organization and prints the two settings that matter here. A second run changes nothing."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd sign-in/passkeys/js && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    }
+  ],
+  "output": "passkeys: on, FIDO-certified authenticators only: no\na passkey counts as both factors: yes\n\nSigned in as maya.chen@example.com\nSign in faster next time: add a passkey",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The recipe is a small project with its own `package.json`. A browser with a virtual authenticator signed in with a password, added a passkey on the account page, and then signed in with the passkey alone."
+}

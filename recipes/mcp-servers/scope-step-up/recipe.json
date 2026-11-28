@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. Only the setup script reads it." },
+    { "name": "LUMOAUTH_MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`). The setup script prints it. The server reads it." },
+    { "name": "MCP_CLIENT_ID", "text": "The client ID of the application `Local MCP client`. The setup script prints it. The client reads it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-servers/scope-step-up/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/server.mjs", "js/client.mjs"],
+      "run": "node mcp-servers/scope-step-up/js/server.mjs\n# In a second terminal:\nnode mcp-servers/scope-step-up/js/client.mjs",
+      "checked": "run",
+      "note": "A headless browser played the person: it signed in and approved both consent screens."
+    }
+  ],
+  "output": "authorize: scope \"invoices:read\"\n  open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_8b1c…&scope=invoices%3Aread&resource=http%3A%2F%2Flocalhost%3A3000%2Fmcp&…\ntoken: scope \"invoices:read\"\nlist_invoices: [{\"id\":\"INV-1001\",\"customer\":\"Northwind Labs\",\"amount\":1200}]\nauthorize: scope \"invoices:read invoices:refund\"\n  open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_8b1c…&scope=invoices%3Aread+invoices%3Arefund&resource=http%3A%2F%2Flocalhost%3A3000%2Fmcp&…\ntoken: scope \"invoices:read invoices:refund\"\nrefund: Refunded INV-1001",
+  "checkedOn": "2026-11-27"
+}

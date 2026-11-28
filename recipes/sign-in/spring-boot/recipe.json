@@ -1,0 +1,31 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:clients:read` and `admin:clients:write`. Only the setup script uses it." },
+    { "name": "APP_URL", "text": "Optional. The address of your app, when it is not `http://localhost:8080`. Only the setup script uses it. Set `SERVER_PORT` for the app." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "LUMOAUTH_CLIENT_SECRET", "text": "The client secret of the application. The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/spring-boot/setup.mjs",
+    "text": "The setup script creates the application through the Admin API and prints the variables of the app. LumoAuth shows a client secret only once, so each run makes a new secret."
+  },
+  "languages": [
+    {
+      "key": "java",
+      "label": "Spring Boot",
+      "files": [
+        "java/src/main/resources/application.yml",
+        "java/src/main/java/com/example/signin/SignInApplication.java",
+        "java/pom.xml"
+      ],
+      "run": "cd sign-in/spring-boot/java && mvn spring-boot:run",
+      "checked": "run"
+    }
+  ],
+  "output": "Signed out\n  GET /                            200  Nobody is signed in.\n  GET /dashboard  (a browser)      302  /oauth2/authorization/lumoauth\n  GET /api/me                      401\n  GET /actuator/health/lumoauth    200  {\"details\":{\"url\":\"https://app.lumoauth.dev\",\"issuer\":\"https://app.lumoauth.dev/orgs/acme-corp/api/v1\",\"orgId\":\"acme-corp\"},\"status\":\"UP\"}\n\nSigned in\n  GET /                            200  Signed in as maya.chen@example.com.\n  GET /dashboard                   200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\n  GET /api/me                      200  {\"sub\":\"0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\",\"authorities\":[\"OIDC_USER\",\"SCOPE_email\",\"SCOPE_openid\",\"SCOPE_profile\"]}\n\nWith a bearer token\n  GET /api/me                      200  {\"sub\":\"0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\",\"authorities\":[\"FACTOR_BEARER\"]}",
+  "checkedOn": "2026-11-27",
+  "checkNote": "A browser signed in and out through the hosted page, and the API route was called with an access token."
+}

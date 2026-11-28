@@ -1,0 +1,25 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:clients:write` and `admin:settings:write`." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application \"Acme Onboarding\". The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node accounts/progressive-profiling/setup.mjs",
+    "text": "The setup script creates the application and turns progressive profiling on with two rules. Run it with the word `off` at the end to turn profiling off again."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/app.mjs"],
+      "run": "node accounts/progressive-profiling/js/app.mjs",
+      "checked": "run",
+      "note": "In Chromium, the third sign-in did not return to the app after the answer: the browser blocked the redirect from the question page. The answer was saved, and the next visit to the app showed it."
+    }
+  ],
+  "output": "Acme Onboarding: http://localhost:3000\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"1 to 10\"",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The program ran against an organization with four sign-ins of one test user. The question pages appeared at the first and at the third sign-in. See the note about the return to the app after the second question."
+}

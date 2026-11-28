@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "USER_EMAIL", "text": "The email address of the person whom the agent asks. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node approvals/async-authorization/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/agent.sh"], "run": "sh approvals/async-authorization/http/agent.sh", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python approvals/async-authorization/python/agent.py", "checked": "run" },
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node approvals/async-authorization/js/agent.mjs", "checked": "run" }
+  ],
+  "output": "request: sent to sam.rivera@example.com, valid for 300 seconds\ndecision: approved\ntoken: valid for 300 seconds\ndetail: {\"type\":\"email_access\",\"actions\":[\"send\"],\"identifier\":\"board@example.com\"}\nsubject: 01a21fc3-f09c-779a-b318-ec8f6732a862\nactor: agent_agt_8c63f82df3faca58",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program was run, and a reviewer approved the request in the approvals inbox of the portal. The curl script was also run with a denial. The answer of the named person on a phone was not seen: the test user has no phone with the LumoAuth app."
+}

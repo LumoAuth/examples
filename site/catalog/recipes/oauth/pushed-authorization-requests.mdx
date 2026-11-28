@@ -3,34 +3,60 @@ title: "Push the authorization request"
 description: "Send the authorization request from your server first, so that the browser carries only a reference to it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 70
-  sdks: ["http", "js"]
+  packages: ["@lumoauth/backend"]
+  sdks: ["js", "http"]
   features: ["par"]
   standards: ["rfc9126"]
   docs: ["oauth/par"]
+  source: "examples/recipes/oauth/pushed-authorization-requests"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/pushed-authorization-requests.json';
 
 ## What it shows
 
-1. The server posts the request to the PAR endpoint and receives a `request_uri`.
-2. The browser goes to the authorization endpoint with the client ID and that reference.
-3. The rest of the flow is the authorization code flow.
+1. The server of the web app posts the whole authorization request to the PAR endpoint, with its client secret. It receives a `request_uri`.
+2. The browser goes to the authorization endpoint with `client_id` and `request_uri` only. The address bar shows no scope and no redirect URI.
+3. The person signs in, and the rest is the authorization code flow.
+4. The `request_uri` works once. The same address again gets an error page.
+5. The application requires PAR, so a request with the parameters in the address is refused.
+
+The browser, its extensions and its history never see the parameters, and nobody can change them on the way.
 
 ## Before you start
 
-- A confidential application.
+- An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
+- A confidential application. The setup script creates the application "Northwind Payroll".
+- PAR required for the application. The Admin API cannot change this switch, so use the portal:
+  1. Open **Applications & developer tools**, **Applications**, and select **Northwind Payroll**.
+  2. Open the **Security** tab.
+  3. Under **FAPI 2.0 and client authentication**, turn on **Require PAR**.
+  4. Select **Save FAPI settings**.
+- A user of your organization to sign in with, and a browser.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/par`, then `GET /oauth/authorize?request_uri=...`. |
+No SDK has a call for the PAR endpoint, so the Node.js version posts the request with `fetch`. It uses `@lumoauth/backend` for the PKCE values and the code exchange.
 
 ## Check the result
 
-- The address bar holds no scope and no redirect URI.
+<RecipeOutput recipe={recipe} />
+
+- The first address holds two parameters. Everything else, from the scope to the PKCE challenge, is stored at LumoAuth for 600 seconds.
+- The refusal of the second address comes after the person has signed in. LumoAuth then sends `error=invalid_request` to the redirect URI, with a description that asks for PAR.
+- Turn off **Require PAR** and open the second address again. The person now gets to the redirect URI with a code.
+
+## Limits
+
+- Only a confidential application can push a request: the PAR endpoint needs client authentication.
+- A pushed request expires after 600 seconds, and it works for one sign-in only. Push a new request for each sign-in.
+- The `request_uri` belongs to the application that pushed it. A redirect with the client ID of another application is refused.
+- The PAR endpoint accepts 60 pushed requests per minute from one IP address.
+- PAR is part of the [FAPI 2.0 profile](/recipes/oauth/fapi-2-client). An application with that profile requires PAR without the switch.

@@ -10,35 +10,53 @@ catalog:
   sdks: ["go"]
   frameworks: ["go-http"]
   features: ["auth-code-pkce", "sessions", "logout"]
-  docs: ["quickstarts/go"]
-  source: "cli/cmd/templates/init/go"
+  docs: ["quickstarts/go", "oauth/logout"]
+  source: "examples/recipes/sign-in/go"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/go.json';
 
 ## What it shows
 
-1. `WebAuth` gives a router with `/login`, `/callback` and `/logout`.
-2. Middleware loads the session, and `RequireAuth` refuses a request without one.
-3. Handlers read the person from the context.
+1. `NewWebAuth()` gives a router with the routes `/auth/login`, `/auth/callback` and `/auth/logout`.
+2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in a signed cookie.
+3. `Middleware` reads the session, and handlers read the person with `UserFromContext()`.
+4. `RequireAuthRedirect()` sends a signed-out visitor of a page to sign-in. `RequireAuth` answers 401 on an API route.
+5. The route `/signout` of the app ends the session of the app and the session at LumoAuth.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- A confidential application.
-- A session secret.
+- Go 1.22 or later.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A confidential application with the redirect URI `http://localhost:3000/auth/callback`. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app.
+
+Sign-out returns to your app only when the address is registered. The Admin API has no field for it, so add it in the portal:
+
+1. Open **Applications** and select **Go sign-in**.
+2. Open the **Configuration** tab and go to the section **Logout**.
+3. Under **Post-logout redirect URIs**, enter `http://localhost:3000/`.
+4. Select **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Go | `NewWebAuth(WebConfig{...})`, `Router()`, `Middleware`, `RequireAuth`, `RequireAuthRedirect`, `UserFromContext`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A protected handler redirects to `/login` without a session.
+Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a user of your organization.
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-`lumo init --framework go` writes this code.
+- The browser holds the cookie `lumo_session`, marked httpOnly. Local storage and session storage hold no token.
+- **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+
+## Limits
+
+- The SDK keeps the whole session in the cookie: the profile, the access token, the refresh token and the ID token. The cookie is signed, not encrypted, and it holds at most 4,096 characters. With the scopes `openid profile email` the session was longer in the test, and the callback answered `could not save the session`. With `Scope: "openid"` it fitted, and the profile then has only the user ID.
+- `/auth/logout` of the router revokes the refresh token and removes the cookie. The person stays signed in at LumoAuth, and the next `/auth/login` returns without a sign-in page. The route `/signout` of this recipe therefore calls the [logout endpoint](https://docs.lumoauth.dev/oauth/logout) itself.
+- `Middleware` does not refresh the access token. Call `RefreshSession()` in a handler that needs a current token.
+- `RequireAuth` and `RequireAuthRedirect()` check that a session exists. They do not check roles or permissions.

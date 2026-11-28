@@ -3,38 +3,64 @@ title: "Accept a just-in-time token in your API"
 description: "Make an API perform a sensitive action only with a token that a person approved for exactly this action."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Approvals"
   order: 70
-  packages: ["lumoauth", "lumoauth-fastmcp", "@lumoauth/mcp"]
-  sdks: ["python", "js"]
-  frameworks: ["fastapi"]
-  features: ["jit", "token-verification", "introspection-revocation"]
+  packages: ["@lumoauth/agent", "@lumoauth/mcp", "lumoauth", "lumoauth-fastmcp"]
+  sdks: ["js", "python"]
+  frameworks: ["express", "fastapi"]
+  features: ["jit", "introspection-revocation"]
   standards: ["rfc9396", "rfc7662"]
-  docs: ["agents/jit", "mcp/server-implementation"]
+  docs: ["agents/jit", "oauth/introspect"]
+  source: "examples/recipes/approvals/check-a-jit-token"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/check-a-jit-token.json';
 
 ## What it shows
 
-1. The API verifies the token.
-2. It reads the approved detail from `authorization_details`.
-3. It compares the detail with the request: the same action, the same record, an amount within the limit.
-4. It refuses with a hint that tells the agent which approval to ask for.
+1. An agent asks for the permission to approve invoice INV-7741. A person approves, and the agent gets a just-in-time token.
+2. The agent calls your API with the token. The API asks LumoAuth about the token, and LumoAuth answers with the approved detail.
+3. The API compares the detail with the call: the action `approve`, on the invoice in the address. For INV-7741 it approves the invoice.
+4. For INV-7742 it refuses with the status 403. The answer names the approval that the agent must ask for.
+5. The agent completes its task. LumoAuth revokes the token, and the API refuses it from then on.
+
+The token alone does not let the agent approve invoices. It approves one invoice, while the task runs.
 
 ## Before you start
 
-- A just-in-time token from the first recipe of this group.
+- The agent of [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission), and a person who may approve its requests. The first setup script below is the setup of that recipe.
+- An application for the API, with a client secret. The API uses it to ask LumoAuth about each token. The second setup script registers the application **Invoice API**.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of a setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Python | `AccessTokenClaims.is_jit`, `authorization_details`; in FastMCP `require_jit()`, `ensure_jit()`, `authorization_detail_covered()`. |
-| JavaScript / TypeScript | `authorizationDetailCovered()`, `missingAuthorizationDetails()` from `@lumoauth/mcp`. |
+The agent stops at "waiting for a person" until somebody decides:
+
+1. Open the portal and go to **AI Agents**, then **Approvals**.
+2. The tab **Waiting** shows the request of "Invoice agent", with the record `INV-7741`.
+3. Open the menu **…** at the end of the row, and click **Approve**.
+
+The comparison comes from the MCP packages of LumoAuth: `missingAuthorizationDetails()` in JavaScript, `missing_authorization_details()` in Python. It works in any API.
 
 ## Check the result
 
-- A token that was approved for invoice 41 is refused for invoice 42.
+<RecipeOutput recipe={recipe} />
+
+- The API prints one line for each approved invoice, with the agent ID: `INV-7741: approved for agt_…`.
+- The line `ask for:` is the decoded header `Insufficient-Authorization-Details`. The agent can send this detail to LumoAuth as a new request, without a change.
+- The last call gets 401: LumoAuth answers `"active": false` once the task is complete.
+- A token that the agent gets for itself, without an approval, also gets 401. LumoAuth answers `"active": false` to the API for that token.
+
+## Limits
+
+- The detail cannot hold an amount. LumoAuth accepts only `type`, `identifier`, `actions`, `privileges`, `locations` and `datatypes`. Compare an amount in your API, against the invoice.
+- The API asks LumoAuth on every call. The verifiers for access tokens in the SDKs do not accept a just-in-time token: its type is `JWT`, not `at+jwt`. To check a token without a call, verify its signature against the keys of your organization, as [the JIT docs](https://docs.lumoauth.dev/agents/jit#validate-a-jit-token-in-your-api) describe. Such a check does not see a revocation.
+- The API does not ask for the permission. The agent does, with the detail of the hint.
+- The token is valid for 300 seconds here, and never longer than its task.

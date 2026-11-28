@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`. The curl version reads it." },
+    { "name": "LUMO_API_KEY", "text": "The same API key, for the lumo CLI. Leave it out when you signed in with `lumo login`." },
+    { "name": "LUMO_ORG", "text": "Your organization, for the lumo CLI. Leave it out when you signed in with `lumo login`." },
+    { "name": "MCP_RESOURCE_URI", "text": "Optional. The address of your MCP server. The default is `http://localhost:3000/mcp`." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/register.sh"], "run": "sh mcp-servers/register/cli/register.sh", "checked": "run" },
+    { "key": "http", "files": ["http/register.sh"], "run": "sh mcp-servers/register/http/register.sh", "checked": "run" }
+  ],
+  "output": "server: mcp_938f3b0de554d1e98a96845b\nposture: Needs attention, 9 of 12 checks pass\n  warn: Resource URI uses https\n  warn: Allowed clients\n  warn: DPoP required\nresource: http://localhost:3000/mcp\nauthorization server: https://app.lumoauth.dev/orgs/acme-corp/api/v1\nscopes: invoices:read",
+  "checkedOn": "2026-11-27"
+}

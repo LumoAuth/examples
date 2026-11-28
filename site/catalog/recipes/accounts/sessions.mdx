@@ -3,34 +3,49 @@ title: "List and end sessions"
 description: "Show the active sessions of a person, and end one of them or all of them."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Accounts and sessions"
   order: 20
+  packages: ["lumo"]
   sdks: ["cli", "http"]
   features: ["sessions", "admin-api"]
   docs: ["user-guide/user-management/sessions", "api-reference/sessions"]
+  source: "examples/recipes/accounts/sessions"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/sessions.json';
 
 ## What it shows
 
-1. An administrator lists the sessions of a user.
-2. The administrator ends one session.
-3. The application of that session loses its refresh token, and a `session.revoked` webhook arrives.
+1. An administrator lists the active sessions of a person. Each session is one browser in which the person is signed in.
+2. The administrator ends the oldest session. The person is signed out in that browser only.
+3. The administrator signs the person out everywhere. LumoAuth ends every session of the person.
+4. The second action also revokes the access tokens and the refresh tokens of the person. The first one does not.
 
 ## Before you start
 
-- An API key with the session scopes.
+- An API key with the scopes `admin:sessions:read` and `admin:sessions:write`. The person who created the key must hold the permissions `users.view` and `users.edit`.
+- A test user who is signed in in two browsers, for example in a normal window and in a private window. Do not use your own account: the program signs the person out.
+- `jq`, and for the CLI tab the `lumo` CLI.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo sessions`, `lumo tokens`. |
-| Plain HTTP | Admin API, sessions. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The next refresh of the ended session fails.
+<RecipeOutput recipe={recipe} />
+
+- After the second step, reload a LumoAuth page in the browser of the ended session, for example the account page. The browser shows the sign-in page.
+- After the last step, an application of the person cannot use its refresh token: the token endpoint answers `invalid_grant`. After the second step alone, the refresh token still works.
+- The audit log of the portal has one entry `session.revoked` and one entry `session.revoked_all`.
+- An application with a back-channel logout address receives a logout token in both cases. See [Sign out of every application](/recipes/accounts/sign-out-everywhere).
+
+## Limits
+
+- The list holds active sessions only. It has no filter for ended sessions.
+- A session ID is a number, not a UUID.
+- An API that verifies an access token only by its signature accepts the token until it expires. Use [token introspection](https://docs.lumoauth.dev/oauth/introspect) where the revocation must count at once.
+- People end their own sessions on the hosted page **Your devices**. See [Link to the account pages](/recipes/accounts/account-pages).

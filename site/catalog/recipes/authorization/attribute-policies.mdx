@@ -3,40 +3,55 @@ title: "Decide by attributes"
 description: "Allow an action by the attributes of the person and of the resource: department, clearance, working hours, network."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 50
   packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
   features: ["abac"]
   docs: ["authorization/abac", "authorization/attributes", "authorization/policies"]
+  source: "examples/recipes/authorization/attribute-policies"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/attribute-policies.json';
 
 ## What it shows
 
-1. Define attributes for users and for resources.
-2. Write a policy: a clinician may read a record of their own department.
-3. The API sends the resource and the action. The server adds the address and the time of the request itself.
-4. A deny policy overrides an allow.
+1. The setup script defines three attributes: the department of a person, the department of a record, and a legal hold on a record.
+2. It writes two policies. A person of cardiology may read a record of cardiology. Nobody may read a record on legal hold.
+3. The program stores the values: the department of the caller, and the attributes of three records.
+4. It asks about each record. The request names only the resource and the action, and LumoAuth reads the stored values.
+5. The record on legal hold is refused, because a deny policy wins over every allow policy.
+
+LumoAuth also adds the time and the address of the request itself. A policy can read them, for example as `environment.hour` and `environment.ip`.
 
 ## Before you start
 
-- Attribute definitions and one policy.
 - Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API key with the scope `admin:abac:write`, for the setup script. Create it in the portal: open **API keys**, under **Applications & developer tools**.
+- An application that may ask for the scopes `abac:read` and `abac:write`. In the portal, open **Applications**, your application, **Configuration**, and add both to **Allowed scopes**.
+- The access token of an administrator who signed in through that application with both scopes. The [Express sign-in recipe](/recipes/sign-in/express) has an application that you can use for this.
+
+The checks answer for the person who holds the token, and an API key cannot make them. Storing a value needs the permission `abac.manage`. So in this recipe one administrator stores the values and asks the questions. In your app, an administrator stores the values, and each person asks with their own token and the scope `abac:read`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumo.abac.check()`, `checkBulk()`, `setUserAttribute()`, `setResourceAttribute()`. |
-| Python | `lumo.abac.check()`. |
-| Go | `client.Abac.Check()`. |
-| C# / .NET | `[RequireAbac("record", "read", "{id}")]`. |
-| Plain HTTP | `POST /abac/check`, `POST /abac/check-bulk`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Change the department of the user. The same request is refused.
+<RecipeOutput recipe={recipe} />
+
+- Change the department of the caller: run the program again with `DEPARTMENT=oncology`. The first record is now refused too, because no policy allows oncology anything.
+- In the portal, open **Attribute rules** under **Access control**. The **Policy tester** shows which policies matched for a person and a request.
+
+## Limits
+
+- A condition compares one attribute with a fixed value. It cannot compare two attributes, such as "the department of the person equals the department of the record". Write one policy for each department.
+- A check answers only for the person who holds the token. An API key cannot ask, and it cannot store a value on a person or on a resource.
+- A check cannot send the attributes of the resource. LumoAuth reads the stored values. A request can send only the environment attributes that you defined.
+- When no policy matches, the answer is "denied".
+- `environment.ip` is the address of the request that LumoAuth received. When your backend makes the call, that is the address of your backend.
+- Only a full administrator may store an attribute on their own account.

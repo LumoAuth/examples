@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it once." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node agents/ask-before-acting/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/ask.mjs"], "run": "node agents/ask-before-acting/js/ask.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/ask.py"], "run": "python agents/ask-before-acting/python/ask.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/ask-before-acting/go", "checked": "run" },
+    { "key": "java", "files": ["java/AskBeforeActing.java"], "run": "java -cp \"java/lib/*\" agents/ask-before-acting/java/AskBeforeActing.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/AskBeforeActing.cs"], "run": "dotnet run agents/ask-before-acting/csharp/AskBeforeActing.cs", "checked": "run" },
+    { "key": "http", "files": ["http/ask.sh"], "run": "sh agents/ask-before-acting/http/ask.sh", "checked": "run" }
+  ],
+  "output": "invoices:read: allowed, decided by capability\n  reason: Agent has authorized capability for 'invoices:read'.\ninvoices:refund: denied, decided by capability\n  reason: Agent lacks required capability for 'invoices:refund'.\n  audit ID: 2a36ff5b41052fed",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version prints the two answers as JSON."
+}

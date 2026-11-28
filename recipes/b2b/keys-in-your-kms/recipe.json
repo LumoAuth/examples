@@ -1,0 +1,15 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "ACCESS_TOKEN", "text": "An access token of your organization in JWT form, for example the one that your application received at sign-in." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/keys.mjs"], "run": "node b2b/keys-in-your-kms/js/keys.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/keys.py"], "run": "python b2b/keys-in-your-kms/python/keys.py", "checked": "run" }
+  ],
+  "steps": "no",
+  "output": "key set: https://app.lumoauth.dev/orgs/acme-corp/api/v1/.well-known/jwks.json\nkey: acme-corp-rs256-20261128010900-4d38b7b0 (RS256, RSA)\nkey: acme-corp-rs256-20261128020428-b32572e1 (RS256, RSA)\ntoken: signed with acme-corp-rs256-20261128010900-4d38b7b0 (RS256), valid, subject 01a21fe5-5dd1-7837-b49e-f636d1b8073a",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs ran against an organization whose keys LumoAuth stores, with one key and with a second published key. No key service was available, so the portal steps with AWS KMS were not followed."
+}

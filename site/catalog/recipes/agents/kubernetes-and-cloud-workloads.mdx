@@ -3,38 +3,71 @@ title: "Agents in Kubernetes and the cloud"
 description: "Use the identity that a platform already gives a workload: a Kubernetes service account, AWS, Google Cloud, Azure or SPIFFE."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent identity"
   order: 60
-  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  packages: ["@lumoauth/agent"]
   sdks: ["js", "python", "go", "http"]
   frameworks: ["kubernetes"]
   features: ["workload-identity"]
-  standards: ["rfc8693", "spiffe"]
   docs: ["agents/workload-federation", "agents/attestation"]
+  source: "examples/recipes/agents/kubernetes-and-cloud-workloads"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/kubernetes-and-cloud-workloads.json';
 
 ## What it shows
 
-1. Register a binding for the issuer of the platform and the subject of the workload.
-2. The workload reads its platform token: a projected service account token, or a cloud identity token.
-3. It exchanges that token at LumoAuth.
-4. The same code runs in each platform. Only the source of the token changes.
+1. You register an agent with the identity type `workload` and the provider `k8s`. The binding names the issuer of the cluster, a namespace and a service account.
+2. The manifest gives the pod a second service account token. Its audience is the address of the agent, and it expires after 10 minutes.
+3. The program reads that token from a file and sends it to the attestation endpoint of the agent.
+4. LumoAuth checks the signature of the cluster, the audience, the namespace and the service account. It answers with an access token of the agent that is valid for 15 minutes.
+5. The program uses that token. The pod holds no LumoAuth secret.
+
+The same program runs on the other platforms. Only the source of the platform token changes:
+
+| Platform | Provider | Where the workload gets its token |
+|---|---|---|
+| Kubernetes | `k8s` | A projected service account token with the audience of the agent, as in the manifest. |
+| AWS EKS | `aws` | The same projected token. LumoAuth verifies it with the OIDC issuer of the EKS cluster. |
+| Google Cloud | `gcp` | The metadata server: the identity token of the service account, with `audience` and `format=full`. |
+| Azure | `azure` | The endpoint for managed identities, with the audience as `resource`. |
+| SPIFFE | `spiffe` | `spire-agent api fetch jwt -audience` with the audience of the agent. |
 
 ## Before you start
 
-- A cluster or a cloud account to test with.
+- A Kubernetes cluster whose OIDC issuer LumoAuth can reach over `https`.
+- An API key with the scopes `admin:agents:read` and `admin:agents:write`, for the setup script.
 - Check that your plan includes workload identity for your platform in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+Then put the agent ID and the audience into the manifest, build an image with the program, and apply the manifest.
+
+To try the program from your own computer first, ask the cluster for a token of the service account and run the program with that file:
+
+```bash
+kubectl create token order-sync --namespace agents --duration 10m \
+  --audience "https://app.lumoauth.dev/orgs/acme-corp/api/v1/agents/$AGENT_ID" > workload-token
+export WORKLOAD_TOKEN_FILE="$PWD/workload-token"
+```
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/token` with the token-exchange grant type and `subject_token_type=urn:ietf:params:oauth:token-type:jwt`, or `POST /agents/{agentId}/attest`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A pod with another service account is refused.
+<RecipeOutput recipe={recipe} />
+
+- Run a pod with another service account, or in another namespace. The program prints `refused: attestation_rejected`.
+- The answer never says which check failed. In the portal, open **Audit logs** under **Security** and filter for the event `agent.attestation.rejected`. The `reason` of the entry names the check.
+- Run the program twice with the same token file. The second run is refused, because LumoAuth accepts each platform token once.
+
+## Limits
+
+- LumoAuth accepts a platform token once. Read the file again only after the kubelet renewed it, or ask for a new token for each exchange.
+- A platform token that expires more than 24 hours from now is refused. Ask for 10 minutes, as the manifest does.
+- On AWS, only EKS pods with a service account token are supported. A workload on EC2, Lambda or ECS has no OIDC token: use the provider `custom` or SPIFFE there.
+- The Python and Go SDKs have no call for the attestation endpoint, so those two programs send a plain HTTP request.
+- A workload that does not hold its agent ID can send the same token to the token endpoint, with the token-exchange grant and `subject_token_type=urn:ietf:params:oauth:token-type:jwt`. LumoAuth then finds the agent by the subject of the token.

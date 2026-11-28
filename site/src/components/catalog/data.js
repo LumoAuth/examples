@@ -25,7 +25,7 @@ export const STATUS_LABELS = {
 
 export const STATUS_HELP = {
   ready: 'The code on this page runs as written.',
-  draft: 'Working code exists. This page is an outline until the code is moved into the catalog and checked.',
+  draft: 'The code exists, and not all of it has been run for this page yet. The page says what was checked.',
   planned: 'Not built yet. This page is the specification for the example.',
 };
 

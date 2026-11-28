@@ -3,37 +3,64 @@ title: "Sign out of every application"
 description: "End the session at LumoAuth, and tell the other applications of that session to sign the person out."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Accounts and sessions"
   order: 10
-  packages: ["@lumoauth/react", "@lumoauth/express"]
+  packages: ["@lumoauth/express", "lumoauth"]
   sdks: ["js", "python"]
-  frameworks: ["react", "express", "fastapi"]
+  frameworks: ["express", "fastapi"]
   features: ["logout", "sessions"]
   standards: ["oidc-logout"]
   docs: ["oauth/logout"]
+  source: "examples/recipes/accounts/sign-out-everywhere"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/sign-out-everywhere.json';
 
 ## What it shows
 
-1. The app starts RP-initiated logout with the ID token and a return address.
-2. LumoAuth ends the session and calls the back-channel logout address of each application.
-3. Each application verifies the logout token and ends its own session.
+1. A person signs in to two applications of one organization: "Acme Store" and "Acme Help Center". The second sign-in asks for no password.
+2. The person signs out in one application. That application ends its own session, and redirects the browser to the end-session endpoint with the ID token as `id_token_hint`.
+3. LumoAuth ends its session, and sends a signed logout token to the back-channel logout address of each application.
+4. Each application verifies the token: the signature, the issuer, the audience and the logout event. Then it ends its sessions for the `sid` of the token.
+5. LumoAuth redirects the browser to the post-logout address of the first application.
+
+The program starts both applications in one process, so that you see the two sides together.
 
 ## Before you start
 
-- Two applications in one organization, each with a back-channel logout address.
+- Two applications in one organization. The setup script creates them. Its API key needs the scope `admin:clients:write`.
+- A public HTTPS address for each application. LumoAuth calls the back-channel logout address from its own servers, so `localhost` does not work there. On your own machine, use a tunnel that forwards a public HTTPS address to port 3001, and a second one to port 3002.
+
+<RecipeSetup recipe={recipe} />
+
+The logout addresses of an application are set in the portal. Do this for each of the two applications:
+
+1. Open **Applications**, and open the application.
+2. Open the **Configuration** tab, and open the section **Logout** at the end of the form.
+3. In **Post-logout redirect URIs**, enter `http://localhost:3001/` for "Acme Store", or `http://localhost:3002/` for "Acme Help Center".
+4. In **Back-channel logout URI**, enter the public address of that application, followed by `/backchannel-logout`.
+5. Click **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `useAuth().signOut()`, `auth.buildEndSessionUrl()`. In Express: a route that verifies the logout token. |
-| Python | A FastAPI route that verifies the logout token. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Sign out in the first application. The second one shows the signed-out state at its next request.
+1. Open `http://localhost:3001` and sign in. Open `http://localhost:3002` and click **Sign in**: LumoAuth asks for no password.
+2. Click **Sign out** in the store. The browser returns to the store, which shows "Signed out".
+3. Reload the help center. It shows "Signed out" too.
+
+<RecipeOutput recipe={recipe} />
+
+- Without step 4 of the portal steps, the help center stays signed in until its own session ends. The session at LumoAuth is ended in both cases: a new sign-in asks for the password.
+- A sign-out on a LumoAuth page, a session that an administrator revokes, and a blocked account send the same logout token.
+
+## Limits
+
+- LumoAuth sends logout tokens only over HTTPS, and only to an address that is reachable from the internet.
+- The tokens are sent from a queue. An application can receive its token a short time after the browser has returned.
+- An application that received no token keeps its own session. Give your own session a lifetime for that case.
+- A browser-only app has no server for the back-channel call. The [logout page of the docs](https://docs.lumoauth.dev/oauth/logout) describes front-channel logout for that case.
+- The applications of the recipe keep their sessions in memory. With several servers, keep the sessions, or the list of ended sessions, in a shared store.

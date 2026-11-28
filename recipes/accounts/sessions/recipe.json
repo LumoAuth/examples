@@ -1,0 +1,14 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:sessions:read` and `admin:sessions:write`." },
+    { "name": "USER_ID", "text": "The ID of the person (a UUID). `lumo users list --search maya -o json` prints it." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/sessions.sh"], "run": "sh accounts/sessions/cli/sessions.sh", "checked": "run" },
+    { "key": "http", "files": ["http/sessions.sh"], "run": "sh accounts/sessions/http/sessions.sh", "checked": "run" }
+  ],
+  "output": "sessions: 2\n  1033  2026-11-28T01:21:16+00:00  203.0.113.45\n  1032  2026-11-28T01:21:15+00:00  203.0.113.45\nended session 1032\nsessions: 1\n  1033  2026-11-28T01:21:16+00:00  203.0.113.45\nsigned out everywhere\nsessions: 0",
+  "checkedOn": "2026-11-27"
+}

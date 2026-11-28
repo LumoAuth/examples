@@ -3,37 +3,64 @@ title: "Ask a person who is not in the conversation"
 description: "An agent that works in the background asks a named person to approve, with the standard backchannel flow."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Approvals"
   order: 40
+  packages: ["@lumoauth/agent", "lumoauth"]
   sdks: ["http", "python", "js"]
   features: ["async-authorization", "jit"]
   standards: ["ciba", "rfc9396"]
   docs: ["agents/async-authorization"]
+  source: "examples/recipes/approvals/async-authorization"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/async-authorization.json';
 
 ## What it shows
 
-1. The agent sends a backchannel request that names the person, a message and the structured detail.
-2. The person approves on the phone or in the inbox.
-3. The agent polls the token endpoint.
-4. It receives a short-lived token for exactly that detail.
+1. An agent builds a report at night and wants to send it for Sam Rivera. Sam is not there, so no browser can show a consent screen.
+2. The agent sends a backchannel request (CIBA) that names Sam, a message for Sam, and the structured detail of the action.
+3. Sam approves on the phone, or a reviewer approves in the approvals inbox of the portal.
+4. The agent polls the token endpoint, as the standard describes.
+5. It receives a short-lived token for exactly that detail. The token names Sam as the subject and the agent as the actor.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A person who can approve.
-- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An agent with the switch **May act on behalf of users** turned on. The setup script registers the agent "Report agent" with that switch, and creates the user Sam Rivera.
+- A person who decides. Sam can decide in the LumoAuth app on a phone. A reviewer with the permission `jit.approve` can decide in the portal. The owner of an agent cannot decide its requests, so the setup script makes a second user, Maya Chen, the owner. You can then decide as the administrator.
+- The setting **Agents may ask users for approval (agent-initiated CIBA)** of the organization, which is on by default. It is in the portal under **Security**, **Sign-in settings**, **Platform security**.
+- Check that your plan includes acting for users and just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The SDKs have no call for this flow. The JavaScript and Python programs take the token of the agent from the SDK, and send the two requests as plain HTTP.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/bc-authorize` with `login_hint`, `binding_message` and `authorization_details`, then `POST /oauth/token` with `grant_type=urn:openid:params:grant-type:ciba`. |
+<RecipeCode recipe={recipe} />
+
+Each program polls until somebody decides. To decide as a reviewer:
+
+1. Open the portal and go to **AI Agents**, then **Approvals**.
+2. The tab **Waiting** shows the request of "Report agent" with the label **CIBA**, the line "For sam.rivera@example.com" and the message.
+3. Open the menu **…** at the end of the row, and click **Approve** or **Deny**.
 
 ## Check the result
 
+<RecipeOutput recipe={recipe} />
+
+- `subject` is the ID of Sam, and `actor` is the agent. An API that receives the token sees both.
+- After **Deny**, the program prints `decision: access_denied` and gets no token.
+- When nobody decides within 5 minutes, the program prints `decision: expired_token`.
+- Open **Audit logs** under **Security**. The run adds the events `ciba.agent_initiated`, `ciba.agent_approved` and `jit.token_issued`.
+
+## Limits
+
 - No rule approves this request automatically: a person always decides.
+- The approval of the named person is not always enough. A request with a `write`, `delete`, `admin`, `execute`, `transfer`, `publish` or `rotate` action, a critical type, `privileges`, or an action outside the capabilities of the agent also needs a reviewer.
+- A request lives for 300 seconds, and for 600 seconds at most (`requested_expiry`). The token lives for 60 to 900 seconds (`requested_ttl`), and there is no refresh token.
+- One request gives one token. A second poll after the token answers `invalid_grant`.
+- An agent may send 10 requests in 5 minutes for one person.
+- The API that receives the token must compare the detail with the call: see [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).

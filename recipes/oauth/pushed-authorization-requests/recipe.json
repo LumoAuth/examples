@@ -1,0 +1,17 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." },
+    { "name": "REDIRECT_URI", "text": "Optional. Where LumoAuth sends the browser after sign-in. The default is `http://localhost:3000/callback`. Set it before the setup script too." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/pushed-authorization-requests/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/par.mjs"], "run": "node oauth/pushed-authorization-requests/js/par.mjs", "checked": "run" },
+    { "key": "http", "files": ["http/par.sh"], "run": "sh oauth/pushed-authorization-requests/http/par.sh", "checked": "run" }
+  ],
+  "output": "pushed: HTTP 201, the reference is valid for 600 s\nthe address holds: client_id, request_uri\nsigned in: scope openid profile\nthe same address again: HTTP 400\na request without PAR: invalid_request",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program prints two addresses and waits after each one. Open the first one and sign in, then open the second one in the same browser. The curl version asks you to paste the address that the browser ends on, and prints the answers of the server."
+}

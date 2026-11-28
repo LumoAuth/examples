@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `admin:audit:read`. The setup script also needs `admin:users:write`." },
+    { "name": "AUDIT_USER_ID", "text": "The ID of the person whose events you want to read. The setup script prints the ID of its test user." },
+    { "name": "SINCE", "text": "Optional. The start of the period, as ISO 8601, for example `2026-11-01T00:00:00Z`. Default: 24 hours ago." },
+    { "name": "EXPORT_FILE", "text": "Optional. The file that receives the export. Default: `audit-log.csv`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node operations/audit-log-export/setup.mjs",
+    "text": "The setup script creates a test user through the Admin API and prints the address of your sign-in page. You can run it again at any time."
+  },
+  "languages": [
+    { "key": "cli", "files": ["cli/audit.sh"], "run": "sh operations/audit-log-export/cli/audit.sh", "checked": "run" },
+    { "key": "http", "files": ["http/audit.sh"], "run": "sh operations/audit-log-export/http/audit.sh", "checked": "run" }
+  ],
+  "output": "failed sign-ins since 2026-11-26T09:00:00Z: 1\n48211 2026-11-27T08:41:12+00:00 audit-user@example.com: The presented password is invalid.\nevents about 019d6190-9bba-7b5f-a0a5-07a6d10184d2: 3\n48211 login.failed failure\n48212 user.updated success\n48190 user.created success\nexported: audit-log.csv, 57 rows",
+  "checkedOn": "2026-11-27"
+}

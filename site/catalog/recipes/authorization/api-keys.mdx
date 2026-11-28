@@ -3,35 +3,59 @@ title: "Call the API with a scoped key"
 description: "Create an API key that may do one job, use it from a script, and rotate it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Authorization"
   order: 100
+  packages: ["lumo"]
   sdks: ["cli", "http", "python", "js"]
   features: ["api-keys", "admin-api"]
   docs: ["user-guide/applications/api-keys", "api-reference/authentication", "api-reference/rate-limits", "api-reference/errors"]
+  source: "examples/recipes/authorization/api-keys"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/api-keys.json';
 
 ## What it shows
 
-1. Create a key with the scopes of one job.
-2. Call the Admin API with it.
-3. Read the refusal for a call outside its scopes.
-4. Rotate the key.
+1. You create an API key for one job: a nightly report that lists the users. The key gets one scope, `admin:users:read`.
+2. The script lists the users with the key. LumoAuth allows the call.
+3. The script asks for the roles. LumoAuth refuses, and the answer names the missing scope.
+4. You rotate the key in the portal. The old key stops working at once.
 
 ## Before you start
 
-- Permission to manage API keys.
+You create the key in the portal. Your account needs the permission `settings.manage`.
+
+1. In the sidebar, under **Applications & developer tools**, open **API keys**, and click **Create API key**.
+2. Enter the **Name** `Nightly user report`, and choose an **Expiration**, for example **30 days**.
+3. Under **Permissions**, tick `admin:users:read` and nothing else.
+4. Click **Create API key**. The portal can ask you to confirm your sign-in first.
+5. Copy the key from the page **API key created successfully**. LumoAuth shows it only once.
+
+The Python version uses the package `requests`. The CLI version needs the [`lumo` CLI](https://docs.lumoauth.dev/cli).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The header `X-API-Key`. |
-| lumo CLI | `LUMO_API_KEY`, `lumo api <METHOD> <path>`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A call outside the scopes answers 403 and names the missing scope.
+<RecipeOutput recipe={recipe} />
+
+Then rotate the key:
+
+1. On the **API keys** page, click **Rotate** in the row of the key, and confirm.
+2. Run the script again with the old key. Both lines now say "refused, the key is not valid": LumoAuth answers 401.
+3. Copy the new key from the page **API key rotated successfully**, set `REPORT_API_KEY` to it, and run the script again. The output is the same as before the rotation.
+
+The **API keys** page shows when each key was last used, and from which address.
+
+## Limits
+
+- You create, rotate and revoke a key in the portal. The Admin API has no endpoint for that.
+- A write scope does not include the read scope. A job that lists and changes users needs `admin:users:read` and `admin:users:write`.
+- A key acts for the person who created it. LumoAuth refuses a call when that person no longer holds the permission that the endpoint needs, whatever scopes the key has.
+- Send the key in `X-API-Key`, or as `Authorization: ApiKey …`. A key in `Authorization: Bearer` gets the answer 401.
+- A key works only in its own organization, and an organization has at most 25 active keys.

@@ -3,38 +3,65 @@ title: "An approvals inbox in your own app"
 description: "Show pending requests to approvers inside your product, and send their decisions to LumoAuth."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Approvals"
   order: 60
-  packages: ["@lumoauth/backend", "@lumoauth/express"]
+  packages: ["@lumoauth/express", "lumoauth"]
   sdks: ["js", "python", "http"]
-  frameworks: ["nextjs", "express"]
-  features: ["approvals-inbox", "jit", "webhooks"]
-  docs: ["agents/jit", "user-guide/integrations/webhooks"]
+  frameworks: ["express", "fastapi"]
+  features: ["approvals-inbox", "jit"]
+  docs: ["agents/jit"]
+  source: "examples/recipes/approvals/inbox-in-your-app"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/inbox-in-your-app.json';
 
 ## What it shows
 
-1. Your backend lists the pending requests with the token of the approver.
-2. A webhook tells it about a new request, and it pushes that to the browser.
-3. The approver decides, and the backend calls approve or deny.
+1. An approver signs in to your app. The app asks for the scope `jit:approve`.
+2. Your server lists the requests that wait for a person, with the access token of that approver.
+3. The approver clicks **approve** or **deny**, and your server sends the decision to LumoAuth with the same token.
+4. LumoAuth checks who may decide, and the agent gets its answer.
+
+Your server never decides with an API key: an API key cannot hold `jit:approve`. Each decision is made by a person, and the audit log names that person.
 
 ## Before you start
 
-- An approver role.
-- A webhook for `jit.approval_required`.
+- An application through which approvers sign in, with the scope `jit:approve`. The setup script registers the application **Approvals desk**, with the redirect address `http://localhost:3000/auth/callback`.
+- A person who decides. This person needs the permission `jit.approve`. The setup script creates the role **Agent reviewer**, which holds only this permission. With `APPROVER_EMAIL`, it gives the role to that person. Administrators hold the permission already.
+- The approver must not own the agent: the owner of an agent cannot decide the requests of that agent.
+- An agent that asks. The agent of [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission) does, and its setup gives the agent to another owner.
 - Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumo.jit.listPendingRequests()`. |
-| Plain HTTP | `GET /jit/pending`, `POST /jit/approve/{id}`, `POST /jit/deny/{id}`. |
+The two servers do the same: they add the routes for sign-in, `GET /api/approvals` for the list, and `POST /api/approvals/{id}/approve` or `/deny` for a decision. `inbox.html` is a bare page for a first test. In a React app, the [approvals inbox pattern](/components/patterns/approvals-inbox) shows the same list. The curl script shows the same calls of the API, for a server in another language.
+
+To try it:
+
+1. Start a server, and open `http://localhost:3000`. Sign in as the approver.
+2. In a second terminal, run the agent of the recipe for just-in-time permissions. It stops at "waiting for a person".
+3. Reload the page. It shows the request of "Invoice agent": the action `approve`, the type `invoices`, the record `INV-7741` and the reason.
+4. Click **approve** or **deny**.
 
 ## Check the result
 
-- A request that another approver decided leaves your list.
+<RecipeOutput recipe={recipe} />
+
+- The agent prints `request: approved` and collects its token. After **deny**, it prints `request: denied`.
+- The request leaves the list. A second decision on it, from any approver, gets `invalid_request` with "Request is not pending approval".
+- A person without `jit.approve` gets the status 403 and `insufficient_permissions` for the list.
+- Open **Audit logs** under **Security** in the portal. The event `jit.permission_approved` names the approver.
+- `sh approvals/inbox-in-your-app/http/inbox.sh` prints one line for each waiting request, such as `jit_4655… Invoice agent: approve invoices INV-7741 (low)`.
+
+## Limits
+
+- The list does not change by itself. To learn of a new request at once, subscribe a [webhook](https://docs.lumoauth.dev/user-guide/integrations/webhooks) to the event `jit.approval_required`, and reload the list when it arrives. [Receive webhooks](/recipes/operations/receive-webhooks) shows a receiver.
+- The list holds the 50 newest requests that the person may decide. Expired requests are left out.
+- LumoAuth allows 60 calls in a minute for each approver, separately for the list, for approve and for deny.
+- A note of the approver stays in the organization: the audit log and the inbox of the portal show it, the agent does not.
+- The portal and the mobile app can decide several requests at once. The API decides one request in each call.

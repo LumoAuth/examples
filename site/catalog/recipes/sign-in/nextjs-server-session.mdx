@@ -3,7 +3,7 @@ title: "Server-side session in Next.js"
 description: "Keep tokens in an httpOnly cookie, read the session in server components, and protect routes before they render."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 90
   packages: ["@lumoauth/nextjs"]
@@ -12,36 +12,56 @@ catalog:
   features: ["sessions", "auth-code-pkce", "refresh-tokens"]
   standards: ["rfc7636"]
   docs: ["quickstarts/nextjs"]
-  source: "sdk-js/examples/nextjs"
+  source: "examples/recipes/sign-in/nextjs-server-session"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/nextjs-server-session.json';
 
 ## What it shows
 
-1. A route handler under `/api/auth` runs login, callback, session and logout.
-2. The middleware protects the paths that you list and refreshes the session. Next.js 16 names that file `proxy.ts`.
-3. Server components read the session with `auth()` and `currentUser()`.
-4. `protectPage()` sends a signed-out visitor to sign-in.
+1. One route handler under `/api/auth` adds the routes `login`, `callback`, `session` and `logout`.
+2. The link **Sign in** goes to the hosted sign-in page. The callback stores the tokens in the encrypted httpOnly cookie `lumo_session`.
+3. `proxy.ts` sends a signed-out visitor of `/dashboard` to sign-in, and it replaces an access token that is about to expire.
+4. Server components read the session with `auth()` and the profile with `currentUser()`.
+5. `protectPage()` protects `/account` in the page itself, and `/api/auth/logout` ends the session.
+
+The server runs the whole exchange with LumoAuth. No token reaches the JavaScript of the browser.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- A confidential application: the server holds the client secret.
-- The redirect URI `/api/auth/callback` of your app.
+- Node.js 20 or later.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A confidential application with the redirect URI `http://localhost:3000/api/auth/callback`. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app.
+
+Sign-out returns to your app only when the address is registered. The Admin API has no field for it, so add it in the portal:
+
+1. Open **Applications** and select **Next.js server session**.
+2. Open the **Configuration** tab and go to the section **Logout**.
+3. Under **Post-logout redirect URIs**, enter `http://localhost:3000/`.
+4. Select **Save configuration**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `createRouteHandler()`, `lumoAuthMiddleware({ protect })`, `auth()`, `currentUser()`, `protectPage()`, `LumoAuthNextProvider`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The browser holds the cookie `lumo_session` and no token in JavaScript storage.
-- A protected path redirects before any of its HTML is sent.
+Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a user of your organization.
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, pages `/ssr` and `/ssr-protected`.
+- The developer tools of the browser show the cookie `lumo_session`, marked httpOnly. Local storage and session storage hold no token.
+- A signed-out request for `/dashboard` gets a redirect, and none of the HTML of the page.
+- **Sign out** removes the cookie, ends the session at LumoAuth and returns to `/`. The next visit to `/dashboard` shows the sign-in page again.
+
+## Limits
+
+- The package works with the App Router only.
+- `proxy.ts` and `protectPage()` check that a valid session cookie exists. Your API must still check the token and the permissions of the person.
+- `auth()` never refreshes a token, because a server component cannot write a cookie. Without the proxy file, `getToken()` returns `null` after the access token expires.
+- Without the post-logout redirect URI, sign-out still ends the session. The person then stays on a page of LumoAuth that confirms it.
+- Next.js 14 and 15 name the proxy file `middleware.ts`. The content is the same.

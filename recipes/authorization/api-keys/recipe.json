@@ -1,0 +1,15 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "REPORT_API_KEY", "text": "The API key of this recipe, with the one scope `admin:users:read`." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/report.sh"], "run": "sh authorization/api-keys/cli/report.sh", "checked": "run" },
+    { "key": "http", "files": ["http/report.sh"], "run": "sh authorization/api-keys/http/report.sh", "checked": "run" },
+    { "key": "python", "files": ["python/report.py"], "run": "python authorization/api-keys/python/report.py", "checked": "run" },
+    { "key": "js", "files": ["js/report.mjs"], "run": "node authorization/api-keys/js/report.mjs", "checked": "run" }
+  ],
+  "output": "list users -> ok\nlist roles -> refused, missing scope: admin:roles:read",
+  "checkedOn": "2026-11-27"
+}

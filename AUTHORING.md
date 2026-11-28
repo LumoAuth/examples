@@ -62,7 +62,7 @@ Rules that the check enforces:
 | Status | Use it when | The page |
 |---|---|---|
 | `planned` | Nothing is built. | Is the specification: what the example shows, what it needs, which calls it uses. |
-| `draft` | Working code exists in a LumoAuth repository, and it is not yet in this one or not yet checked. | Is still an outline. `source` points at the code, and a section "Where the code is today" says what it covers. |
+| `draft` | The code exists, and not all of it has been run for the page. For a recipe: the code is in `recipes/`, and at least one language has `checked` other than `run`. | Is complete in its text. It says what was checked and what was not. An older draft is still an outline, with a section "Where the code is today". |
 | `ready` | The code is in this repository (or in a published package, for components), and someone ran the page from top to bottom against a new organization. | Is complete. Every command and every snippet works as written. |
 
 Do not mark an entry `ready` from reading the code. Run it.
@@ -134,9 +134,28 @@ To add a view, add a line to the `VIEWS` list of the script: the entry, a key, a
 
 One feature, a few files.
 
-1. **What it shows**: the steps in order. 2. **Before you start**: what must exist in LumoAuth and on the reader's side. 3. **Code**: one tab for each language (`<Tabs groupId="lang">`), the same steps in each. 4. **Run it**. 5. **Check the result**: what the reader sees, and where. 6. **Limits**: what the feature does not do.
+The code of a recipe is a folder in `recipes/`, at the same path as the page. [`recipes/README.md`](recipes/README.md) describes the folder, `recipe.json` and the rules for the code. `recipes/authorization/check-a-permission` and its page are the model.
 
-A recipe page in the outline stage has a table "Calls that the code uses" in place of the code. Replace the table with the tabs when the code exists.
+The page imports the data of its folder and has these sections:
+
+```mdx
+import recipe from '@site/src/generated/recipes/authorization/check-a-permission.json';
+
+## What it shows          the steps in order, four or five
+## Before you start      what must exist in LumoAuth and on the reader's side
+<RecipeSetup recipe={recipe} />     the variables, and the setup script
+## Code
+<RecipeCode recipe={recipe} />      one tab for each language: the files, the command, how far it was checked
+## Check the result
+<RecipeOutput recipe={recipe} />    what the programs print
+## Limits                what the feature does not do
+```
+
+Write no code block for the recipe's own code on the page: the components show the files. A short block is fine for something that is not a file of the recipe, for example one line of settings.
+
+A recipe with no code is a walk through the portal. Its `recipe.json` has an empty `languages` list and a `steps` value, and the page shows `<RecipeSteps recipe={recipe} />` after the steps.
+
+A planned recipe page has a table "Calls that the code uses" in place of the code.
 
 ### Starter
 

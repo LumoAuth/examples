@@ -1,42 +1,53 @@
 ---
 title: "Manage users from your backend"
-description: "Create, find, change and deactivate users from your own code, with a scoped API key."
+description: "Create, find, change and block users from your own code, with a scoped API key."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Accounts and sessions"
   order: 70
-  packages: ["@lumoauth/api-client", "lumoauth-api-client"]
+  packages: ["@lumoauth/api-client", "lumoauth-api-client", "lumo"]
   sdks: ["js", "python", "cli", "http"]
   features: ["user-management", "admin-api", "api-keys", "generated-clients"]
   docs: ["api-reference/users", "api-reference/authentication", "api-reference/pagination"]
+  source: "examples/recipes/accounts/users-with-the-admin-api"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/users-with-the-admin-api.json';
 
 ## What it shows
 
-1. The backend creates a user.
-2. It lists users with paging and a search.
-3. It deactivates a user, which ends the sessions of that user.
+1. Your backend creates the user Lena Hoffmann, with no password. When the address exists from an earlier run, it finds that user instead.
+2. It changes the name of the user. A `PATCH` changes only the fields that it sends.
+3. It blocks the user. LumoAuth ends the sessions of the user and revokes the tokens that were issued to the user.
+4. It lists the blocked users whose email address, name or username contains `hoffmann`, page by page.
+
+The JavaScript and Python programs use the generated API clients, which are made from the description of the Admin API. The CLI script uses `lumo users`, and the HTTP script uses curl.
 
 ## Before you start
 
-- An API key with the user scopes.
+- An API key with the scopes `admin:users:read` and `admin:users:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- For the CLI script: the `lumo` CLI and `jq`. For the HTTP script: curl and `jq`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | The generated client `@lumoauth/api-client`. |
-| Python | The generated client `lumoauth-api-client`. |
-| lumo CLI | `lumo users`, or `lumo api <METHOD> <path>` for any endpoint. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The audit log names the API key as the actor of each change.
+<RecipeOutput recipe={recipe} />
+
+- Run the program again. The output is the same: the user exists, so step 1 finds it.
+- In the portal, open **Users** and search for Lena. The row shows the new name and the state **Blocked**.
+- In the portal, open **Audit logs**. The entries `user.created`, `user.updated` and `user.blocked` name your API key as the actor.
+- A person who is signed in when you block them loses the session at once. Their refresh token answers `invalid_grant`, and their access token is refused.
 
 ## Limits
 
-- The Admin API takes no password hash. People from another system set a new password or sign in with a link.
+- The Admin API takes a password only as plain text, and checks it against the password policy of the organization. It has no field for a password hash from another system. People from another system sign in with a passwordless method or set a password with **Forgot password?**. See [Move users from another provider](/recipes/accounts/migrate-from-auth0).
+- The search is case-sensitive: `hoffmann` finds the email address, `Hoffmann` finds the name.
+- A user does not have free-form metadata. A request with a non-empty `metadata` object is refused.
+- Changing the email address, the active state or the verified state needs a caller who holds every permission of the user.
+- To undo step 3, call `POST /admin/users/{userId}/unblock`, or run `lumo users unblock`.

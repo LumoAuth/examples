@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `authz:check`." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/share.mjs"], "run": "node authorization/share-with-relationships/js/share.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/share.py"], "run": "python authorization/share-with-relationships/python/share.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./authorization/share-with-relationships/go", "checked": "run" },
+    { "key": "php", "files": ["php/share.php"], "run": "php authorization/share-with-relationships/php/share.php", "checked": "run" },
+    { "key": "java", "files": ["java/ShareDocument.java"], "run": "java -cp \"java/lib/*\" authorization/share-with-relationships/java/ShareDocument.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/ShareDocument.cs"], "run": "dotnet run authorization/share-with-relationships/csharp/ShareDocument.cs", "checked": "run" },
+    { "key": "http", "files": ["http/share.sh"], "run": "sh authorization/share-with-relationships/http/share.sh", "checked": "run" }
+  ],
+  "output": "user:maya editor of document:q4-report -> allowed\nuser:noah viewer of document:q4-report -> allowed\nuser:noah owner of document:q4-report -> denied\nuser:priya viewer of document:q4-report -> allowed\nuser:priya editor of document:q4-report -> denied\ncan view document:q4-report: user:maya, user:noah, user:priya",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version prints the JSON answers of the same six requests."
+}

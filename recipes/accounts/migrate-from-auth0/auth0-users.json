@@ -1,0 +1,5 @@
+{"user_id":"auth0|6650a1f0c2e4b0a1b2c3d401","email":"ada.lindqvist@northwind-shop.example.com","email_verified":true,"name":"Ada Lindqvist","given_name":"Ada","family_name":"Lindqvist","created_at":"2024-03-11T09:12:44.000Z","user_metadata":{"newsletter":true},"app_metadata":{"plan":"member"}}
+{"user_id":"google-oauth2|104233817654321098765","email":"ben.carter@northwind-shop.example.com","email_verified":true,"name":"Ben Carter","given_name":"Ben","family_name":"Carter","picture":"https://example.com/avatars/ben.png","created_at":"2024-05-02T16:40:03.000Z"}
+{"user_id":"auth0|6650a1f0c2e4b0a1b2c3d403","email":"chloe.ng@northwind-shop.example.com","email_verified":false,"name":"Chloe Ng","created_at":"2025-01-20T11:05:19.000Z"}
+{"user_id":"auth0|6650a1f0c2e4b0a1b2c3d404","email":"dev.patel@northwind-shop.example.com","email_verified":true,"name":"Dev Patel","given_name":"Dev","family_name":"Patel","blocked":true,"created_at":"2023-11-30T08:22:51.000Z"}
+{"user_id":"sms|6650a1f0c2e4b0a1b2c3d405","phone_number":"+15555550123","phone_verified":true,"created_at":"2025-06-14T19:47:30.000Z"}

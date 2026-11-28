@@ -3,40 +3,62 @@ title: "Pass identity between services"
 description: "Exchange the token that a service received for a narrower token for the next service, with the person still named in it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 60
-  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
-  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  packages: ["@lumoauth/backend", "@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
   features: ["token-exchange", "resource-indicators"]
   standards: ["rfc8693", "rfc8707"]
   docs: ["oauth/token", "tracks/backend"]
+  source: "examples/recipes/oauth/token-exchange"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/token-exchange.json';
 
 ## What it shows
 
-1. Service A receives the token of a person.
-2. It exchanges that token for one whose audience is service B.
-3. Service B sees the person as the subject and service A as the actor.
+1. A person signs in to Acme Orders, service A. Its token is for Acme Orders only.
+2. Acme Orders needs stock levels from the inventory API, service B. It exchanges the token of the person at the token endpoint.
+3. The exchange names the inventory API in `resource` and asks for the scope `inventory:read` only.
+4. The inventory API verifies the new token. The subject is the same person, and `client_id` names Acme Orders.
+5. The first token of the person does not work at the inventory API.
+
+The inventory API learns who the request is for. Acme Orders never passes on its own token, which works at Acme Orders and holds more scopes.
 
 ## Before you start
 
-- Applications for both services. Service A may use token exchange.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application for service A. The setup script creates the application "Acme Orders" and the scope `inventory:read`.
+- Token exchange turned on for Acme Orders. The Admin API cannot change this switch, so use the portal:
+  1. Open **Applications & developer tools**, **Applications**, and select **Acme Orders**.
+  2. Open the **Security** tab.
+  3. Under **Token settings**, turn on **Enable token exchange (RFC 8693)**.
+  4. Keep **JWT (JSON Web Token)** as the **Access token format**, so that the inventory API can verify tokens itself.
+  5. Select **Save token settings**.
+- A user of your organization to sign in with, and a browser.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `delegation.exchange(token, { resource })`. |
-| Python | `delegation.exchange(resource=)`. |
-| Go | `ExchangeForResource()`. |
-| Java | `exchangeForResource()`. |
-| C# / .NET | `ExchangeForResourceAsync()`. |
-| Plain HTTP | `POST /oauth/token` with the token-exchange grant type, `subject_token` and `resource`. |
+The SDKs have an exchange call, for an agent that acts for a person: it sends the token of the agent as `actor_token` and no client secret. An application authenticates with its own secret, so the programs send the exchange as a plain POST. The SDKs do the sign-in and verify the tokens.
 
 ## Check the result
 
-- The new token has the audience of service B and an `act` claim that names service A.
+<RecipeOutput recipe={recipe} />
+
+- The new token has the same `sub` as the token of the person, and the scope `inventory:read` only. Its audience is `https://inventory.example.com`.
+- Turn off the switch for token exchange and run a program again. The exchange answers `400 unauthorized_client`.
+- Send a token that another application received as `subject_token`. The exchange answers `invalid_grant`: an application can exchange only its own tokens.
+- Ask for a scope that Acme Orders does not hold. The exchange answers `invalid_scope`.
+
+## Limits
+
+- Only a confidential application can exchange tokens. A public application gets `unauthorized_client`.
+- The new token never holds a scope that the first token does not hold, and it expires no later than the first token.
+- A token without `actor_token` has no `act` claim. The token of a user or an agent can be the `actor_token`. The token that an application gets with client credentials is refused as `actor_token` with `invalid_grant`.
+- To let an agent act for a person, with the agent in the `act` claim, see [Act for a person, with consent](/recipes/delegation/act-for-a-user).
+- The inventory API cannot introspect the new token. Only Acme Orders, the application that holds it, can.

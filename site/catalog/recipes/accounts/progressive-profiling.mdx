@@ -3,35 +3,60 @@ title: "Collect profile details over time"
 description: "Ask for one more profile detail at a later sign-in, in place of a long sign-up form."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Accounts and sessions"
   order: 40
+  packages: ["@lumoauth/express", "@lumoauth/client"]
   sdks: ["js"]
-  frameworks: ["react"]
+  frameworks: ["express"]
   features: ["progressive-profiling", "hosted-pages"]
   docs: ["user-guide/user-management/progressive-profiling"]
+  source: "examples/recipes/accounts/progressive-profiling"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/progressive-profiling.json';
 
 ## What it shows
 
-1. Sign-up asks for the email address only.
-2. The organization defines traits and the order in which to ask for them.
-3. A later sign-in shows one question before it returns to the app.
-4. The app reads the traits from the profile.
+1. The organization has two profiling rules. Each rule has a trigger and the fields to ask for.
+2. At the next sign-in, LumoAuth shows a page with one question, "Job title", before the browser returns to the app.
+3. The second sign-in asks nothing. The third sign-in asks for the team size, because the trigger of that rule is `login_count >= 3`.
+4. The app has no form for these details. Its server reads the answers with the access token of the session.
+5. No sign-in asks a question that the person has answered.
 
 ## Before you start
 
-- Traits and profiling steps in the portal.
+- Check that your plan includes progressive profiling in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An organization for tests. The rules count for every person who signs in to the organization.
+- A test user with a password, who has not signed in before.
+- An API key with the scopes `admin:clients:write` and `admin:settings:write`, for the setup script.
+
+<RecipeSetup recipe={recipe} />
+
+You can also edit the rules in the portal: open **Sign-in settings**, and open the section **Progressive profiling**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `useUser().claims` for the traits. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The third sign-in asks the second question, and no sign-in asks a question twice.
+1. Open `http://localhost:3000` and click **Sign in**. After the password, LumoAuth asks for the job title. Answer, and click **Save and continue**.
+2. Click **Sign out**, and sign in again. LumoAuth asks nothing.
+3. Sign out and sign in a third time. LumoAuth asks for the team size.
+
+The program prints one line for each visit of the start page:
+
+<RecipeOutput recipe={recipe} />
+
+- The person sees the answers on the hosted page **Personal info**, under **Your answers**.
+- In the portal, the answers are in the **User traits** card of the user.
+- The app reads an answer as the attribute `self_job_title`. The prefix `self_` marks a value that the person typed.
+
+## Limits
+
+- Nobody verifies an answer. Show it, or use it to adapt the page, and do not decide access from it.
+- The answers are not claims of the ID token, and the UserInfo endpoint does not return them.
+- A browser cannot call the endpoint for the attributes of the person: it sends no CORS headers. Read the answers on your server.
+- A rule asks its fields once. An optional field that the person leaves empty counts as answered.
+- A session that "Remember me" restores is not a new sign-in, so it does not count for a trigger with `login_count`.

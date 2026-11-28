@@ -1,47 +1,54 @@
 ---
 title: "Sign in with a form in your app"
-description: "Collect the email and the password in your own form. This is the legacy option, for apps that cannot redirect."
+description: "Send an email and a password that your own form collected to LumoAuth. This is the legacy option, for apps that are not a browser page."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 20
-  packages: ["@lumoauth/react", "@lumoauth/client"]
-  sdks: ["js"]
-  frameworks: ["react", "nextjs"]
-  features: ["email-password"]
-  docs: ["user-guide/authentication/email-password"]
-  source: "sdk-js/examples/nextjs"
+  packages: ["@lumoauth/client"]
+  sdks: ["js", "http"]
+  features: ["email-password", "auth-code-pkce"]
+  standards: ["rfc7636"]
+  docs: ["user-guide/authentication/email-password", "oauth/authorize"]
+  source: "examples/recipes/sign-in/form-in-your-app"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/form-in-your-app.json';
 
 ## What it shows
 
-1. The provider runs with `authStrategy="password"`.
-2. The sign-in card shows fields, and the app sends them to LumoAuth.
-3. The app stores the tokens and shows the signed-in state.
+1. Your form collects the email address and the password.
+2. The app sends both to the JSON login endpoint. LumoAuth answers with a status and a session cookie, never with a token.
+3. The app starts the normal sign-in with PKCE and sends the cookie. LumoAuth answers with the code and shows no sign-in page.
+4. The app exchanges the code for tokens and reads the profile.
+
+The programs stand for an app that is not a browser page: a native app, a command-line tool, or a backend that keeps the cookies itself. A browser app on its own address cannot make this call, see [Limits](#limits).
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- Password sign-in allowed for that application.
+- A public application with a redirect URI. The **Starter App** of a new organization is one. Copy its client ID from **Applications** in the portal.
+- A user who signs in with a password and has no second factor.
+- That user has approved the application once. The first sign-in of a person to an application shows the consent page **Authorize** with the name of the application, and that page needs a browser. Sign in once with [the hosted page recipe](/recipes/sign-in/hosted-page) and click **Authorize**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `<LumoAuthProvider authStrategy="password">`, `<SignIn />`, or `auth.loginWithPassword()` for your own form. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A wrong password shows the refusal of the server in the card.
+<RecipeOutput recipe={recipe} />
+
+- Run it with a wrong password. The first line is `login: invalid_credentials`, and the program stops. An unknown address and a locked account get the same answer.
+- Run it for a user who has not approved the application. The second line is `authorize: no code`, because LumoAuth shows the consent page.
+- The audit log has a `user.login` event for each run. Open **Audit logs** in the portal.
 
 ## Limits
 
-- Passkeys, magic links, social sign-in and MFA are parts of the hosted page. A form in your app does not offer them.
-
-## Where the code is today
-
-The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/embedded`.
+- A page in a browser can call the JSON login only from the address of LumoAuth's own pages: the hosted domain or your custom domain. From another origin the answer is `400` with the status `invalid_request`, also when the origin is under **Browser CORS origins** of the application. A browser app on its own address uses [the hosted page](/recipes/sign-in/hosted-page).
+- LumoAuth does not offer the password grant (`grant_type=password`). The token endpoint answers `unsupported_grant_type`.
+- Sign-in allows 5 failed attempts for each address in 15 minutes. After that the account is locked for 15 minutes.
+- A user with a second factor gets the status `mfa_required` and a `challenge_url`. That page needs a browser.
+- Passkeys, social sign-in and single sign-on are parts of the hosted page. A form in your app does not offer them.

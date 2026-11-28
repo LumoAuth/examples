@@ -3,7 +3,7 @@ title: "Bind an agent token to the agent"
 description: "Make an agent token work only from the process that asked for it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent identity"
   order: 70
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
@@ -11,29 +11,46 @@ catalog:
   features: ["dpop", "agent-credentials"]
   standards: ["rfc9449"]
   docs: ["agents/architecture", "oauth/security"]
+  source: "examples/recipes/agents/dpop-bound-agent-tokens"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/dpop-bound-agent-tokens.json';
 
 ## What it shows
 
-1. The agent creates a DPoP key at start.
-2. It asks for its token with a proof, and the token is bound to the key.
-3. Each call to a tool carries a new proof.
+1. The agent creates a DPoP key when it starts. The key stays in the memory of the process.
+2. The agent asks for its token with a DPoP proof, a short JWT that it signs with that key.
+3. LumoAuth answers with the token type `DPoP`. The token carries the thumbprint of the key in its `cnf.jkt` claim.
+4. The agent calls an API with the token and a new proof. The proof names the method, the address and the token.
+5. The same token without a proof is refused with 401. A copy of the token is therefore of no use without the key.
+
+The API in this recipe is the LumoAuth endpoint `GET /agents/me`. Your own API or MCP server receives the same two headers, `Authorization: DPoP …` and `DPoP`.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- An agent with a client ID and a secret. The setup script registers one with the name "Payout scheduler". Its API key needs the scopes `admin:agents:read` and `admin:agents:write`.
+- The setup script sets `dpopBoundAccessTokens` on the agent. The portal shows this setting on the edit page of the agent as **Only issue DPoP-bound tokens**.
+- For Python, the SDK needs the `cryptography` package. `pip install "lumoauth[dpop]"` installs it, and so does the `requirements.txt` of the recipes.
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `new LumoAgent({ dpop: signer })` with a `DpopProofSigner`, `agent.dpopSigner`, `fetchWithDpop()`. |
-| Python | `LumoAuthAgent(dpop=True)`, `dpop_headers()`. Install `lumoauth[dpop]`. |
-| Go | `AgentConfig{ DPoP: ... }`, `agent.DPoP()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- `agent.tokenType` is `DPoP`.
+<RecipeOutput recipe={recipe} />
+
+- Each run prints another thumbprint, because each process creates its own key.
+- Run the program of [An agent gets its first token](/recipes/agents/first-token) with the credentials of this agent. It sends no proof, and the token endpoint answers 400 with the message `DPoP proof required for this agent`.
+- A call with a proof from another key gets 401 too. The thumbprint of that key does not match the `cnf.jkt` claim of the token.
+
+## Limits
+
+- DPoP protects the token. The client secret can still be copied: [An agent that signs in with a key](/recipes/agents/key-instead-of-secret) replaces it.
+- An API of your own must verify the proof. `verifyAccessToken` of `@lumoauth/agent` does that when you pass it the method, the address and the `DPoP` header of the request.
+- **Only issue DPoP-bound tokens** covers the tokens that the agent requests. Test tokens from the agent page of the portal and just-in-time tokens are not covered.
+- The Java, .NET and PHP SDKs have no DPoP signer for agents.

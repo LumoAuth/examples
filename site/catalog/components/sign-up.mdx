@@ -37,28 +37,9 @@ export default function SignUpPage() {
 }
 ```
 
-## Examples
+## Sign-up in your own form
 
-### A form in your app
-
-With `authStrategy="password"` on the provider, the card shows fields for the first name, the last name, the email address and the password, and a meter for the strength of the password.
-
-<ComponentPreview auth="signed-out" authStrategy="password" minHeight={640} code={`import { LumoAuthProvider, SignUp } from '@lumoauth/react';
-
-export default function App() {
-  return (
-    <LumoAuthProvider
-      domain="https://app.lumoauth.dev"
-      orgId="acme-corp"
-      clientId="YOUR_CLIENT_ID"
-      authStrategy="password"
-    >
-      <SignUp afterSignUpUrl="/welcome" />
-    </LumoAuthProvider>
-  );
-}`}>
-  <Demo />
-</ComponentPreview>
+The provider's `authStrategy="password"` shows fields for the name, the email address and the password. LumoAuth has no API that creates an account from such a form, so in `@lumoauth/react` 1.7.0 the button of this form throws an error. Keep the default strategy: the button opens the hosted sign-up page, which offers every method that your organization turned on.
 
 ## Props
 

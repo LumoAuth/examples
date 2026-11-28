@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node approvals/slack-and-other-channels/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/request.sh"], "run": "sh approvals/slack-and-other-channels/http/request.sh", "checked": "compiled", "note": "The script ran against an organization, and the request was approved in the portal. No Slack, Discord or Teams workspace was connected, so no message in a channel was seen." }
+  ],
+  "output": "request: pending, risk high, decide before 2026-11-27T16:35:47+00:00\nrequest: approved\ntoken: eyJ0eXAiOiJK… valid for 600 seconds\ntask: completed",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The steps for the channel follow the form of the portal and the product documentation. They were not carried out with a real workspace."
+}

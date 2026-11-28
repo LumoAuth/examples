@@ -3,38 +3,67 @@ title: "Passkeys"
 description: "Let people sign in with a fingerprint, a face or a security key, and invite the ones who have a password to add a passkey."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Sign-in"
   order: 50
-  sdks: ["js", "cli"]
+  packages: ["@lumoauth/react"]
+  sdks: ["js"]
   frameworks: ["react"]
   features: ["passkeys", "hosted-pages"]
   standards: ["webauthn"]
   docs: ["user-guide/authentication/passkeys", "integrations/fido-mds"]
+  source: "examples/recipes/sign-in/passkeys"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/passkeys.json';
 
 ## What it shows
 
-1. The organization turns on passkeys and chooses which authenticators it accepts.
-2. A person adds a passkey on the hosted account pages.
-3. At the next sign-in, the hosted page offers the passkey first.
-4. An administrator sees who has a passkey, with `lumo users authenticators`.
+1. The setup script turns on passkey sign-in for the organization.
+2. A person signs in with a password, through the hosted page. The app invites them to add a passkey, with a link to the account page of LumoAuth.
+3. On that page the person creates the passkey. The browser asks for a fingerprint, a face, a screen lock or a security key.
+4. At the next sign-in, the hosted page offers **Sign in with a passkey**. One touch signs the person in, with no password and no second step.
+5. An administrator sees who has a passkey, with the lumo CLI.
+
+The app has no WebAuthn code. The hosted pages create and check the passkey, on the domain of LumoAuth.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- Passkeys turned on in the organization.
+- A public application with a redirect URI, and the origin of your app in its **Allowed origins**. The **Starter App** of a new organization accepts `http://localhost:5173`. [Sign in through the hosted page](/recipes/sign-in/hosted-page) has the steps for an application of your own.
+- A user with a password, and a device that can hold a passkey.
+
+The setup script turns passkeys on through the Admin API. In the portal, open **Sign-in settings**, turn on **Passkeys & biometrics** under **Identity methods**, and click **Save changes**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | No passkey code in the app: the hosted page runs WebAuthn. The app uses the redirect of the hosted sign-in recipe. |
-| lumo CLI | `lumo users authenticators`, `lumo mfa coverage`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The audit log shows the sign-in with the method passkey.
+The setup script prints the first two lines. Open `http://localhost:5173`, click **Sign in** and sign in with the password. The app shows the last two lines.
+
+<RecipeOutput recipe={recipe} />
+
+1. Click **add a passkey**. The **Sign-in & security** page of your account opens in a new tab.
+2. Click **Add a sign-in method**, choose **Passkey**, and click **Create a passkey**. Confirm on your device.
+3. LumoAuth shows your recovery codes once. The passkey is then listed under **Two-step verification**, as **Passkey · Strongest**.
+4. Sign out in the app, open `http://localhost:5173` again and click **Sign in**. Click **Sign in with a passkey**, with or without the email address, and confirm on your device. The app shows the signed-in lines again.
+
+An administrator can list the passkeys of a person with the [lumo CLI](https://docs.lumoauth.dev/cli):
+
+```bash
+lumo users authenticators list maya.chen@example.com
+```
+
+`lumo mfa coverage` counts the people who have a passkey. Under **Audit logs** in the portal, the new passkey appears as `passkey.registered`. The details of the next `user.login` event show the method `passkey`.
+
+## Limits
+
+- A passkey belongs to the domain on which it was created. A passkey created on `app.lumoauth.dev` does not sign in on your custom domain, and the other way round.
+- A passkey signs in only to the organization in which it was created.
+- LumoAuth always asks for user verification. A security key without a PIN asks the person to set one.
+- With **Require FIDO-certified authenticators** on, most passkeys of phones and password managers are refused. See [FIDO Metadata Service](https://docs.lumoauth.dev/integrations/fido-mds).
+- A person who already has a second factor confirms it before they add a passkey.
+- `useUser()` does not say how the person signed in. The tokens do: a passkey sign-in carries `amr` `["hwk", "user", "mfa"]`. [MFA and step-up for one action](/recipes/sign-in/mfa-and-step-up) checks it in an API.

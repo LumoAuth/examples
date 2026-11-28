@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The agent itself needs no API key." },
+    { "name": "AGENT_KEY_FILE", "text": "For the setup script only, and optional: the file that holds the private key. Default: `nightly-reconciler-key.pem` in your home folder." },
+    { "name": "AGENT_CLIENT_ID", "text": "The agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_PRIVATE_KEY", "text": "The private key of the agent, as PEM text. The setup script prints a line that reads it from the key file." },
+    { "name": "AGENT_KEY_ID", "text": "The ID (`kid`) of the registered public key. The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/key-instead-of-secret/setup.mjs",
+    "text": "The setup script creates a key pair, writes the private key to a file outside the repository, and registers the agent with the public key. Run it with `rotate` to start a rotation, and once more without it to end the rotation."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node agents/key-instead-of-secret/js/agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python agents/key-instead-of-secret/python/agent.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/key-instead-of-secret/go", "checked": "run" }
+  ],
+  "output": "key: 0D1wizrYqpdb7vhdzB_eYah0OpKg3zFpGrcyscDupBo (ES256)\ntoken scope: ledger:read ledger:reconcile\nagent: agt_95a58e465cdf2486 (active)",
+  "checkedOn": "2026-11-27"
+}

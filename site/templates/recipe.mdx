@@ -12,8 +12,12 @@ catalog:
   features: []
   standards: []
   docs: []
-  # source: recipes/__SLUG__   (in this repository, once the code exists)
+  # source: examples/recipes/__SLUG__   (once the code exists)
 ---
+
+{/* Once recipes/__SLUG__/recipe.json exists, add this line and the three components below:
+import recipe from '@site/src/generated/recipes/__SLUG__.json';
+*/}
 
 ## What it shows
 
@@ -24,31 +28,15 @@ catalog:
 - What must exist in LumoAuth: an application, an agent, a role.
 - What must exist on the reader's side: a phone, a cluster, an account.
 
+{/* <RecipeSetup recipe={recipe} /> : the variables, and the setup script */}
+
 ## Code
 
-One tab for each language, with the same steps in each. Use `groupId="lang"` so that the choice follows the reader.
-
-<Tabs groupId="lang">
-  <TabItem value="js" label="TypeScript">
-
-```ts
-```
-
-  </TabItem>
-  <TabItem value="python" label="Python">
-
-```python
-```
-
-  </TabItem>
-</Tabs>
-
-## Run it
-
-```bash
-```
+{/* <RecipeCode recipe={recipe} /> : one tab for each language, with its command */}
 
 ## Check the result
+
+{/* <RecipeOutput recipe={recipe} /> : what the programs print */}
 
 - What the reader sees when it works, and where: the terminal, the portal, the audit log.
 

@@ -1,0 +1,29 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`. The setup script and the test client read it. The server does not." },
+    { "name": "LUMOAUTH_MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`). The setup script prints it." },
+    { "name": "MCP_AGENT_ID", "text": "The ID of the test agent (`agt_…`). The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-servers/typescript-sdk/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "label": "Express",
+      "files": ["js/server.mjs", "js/tools.mjs", "js/check.mjs"],
+      "run": "node mcp-servers/typescript-sdk/js/server.mjs\n# In a second terminal:\nnode mcp-servers/typescript-sdk/js/check.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "id": "js-fetch",
+      "label": "Fetch handler",
+      "files": ["js/fetch-server.mjs", "js/tools.mjs", "js/check.mjs"],
+      "run": "node mcp-servers/typescript-sdk/js/fetch-server.mjs\n# In a second terminal:\nnode mcp-servers/typescript-sdk/js/check.mjs",
+      "checked": "run"
+    }
+  ],
+  "output": "no token: 401 Bearer scope=\"invoices:read\", resource_metadata=\"http://localhost:3000/.well-known/oauth-protected-resource/mcp\"\ntools: list_invoices, refund, whoami\nwhoami: agent agt_d14f76250aa280b6\nrefund: refused: Tool 'refund' needs the scope invoices:refund.",
+  "checkedOn": "2026-11-27"
+}

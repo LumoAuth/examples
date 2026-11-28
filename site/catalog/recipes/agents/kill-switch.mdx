@@ -3,36 +3,59 @@ title: "Stop an agent at once"
 description: "Suspend an agent and watch everything that it holds stop working: tokens, approvals in progress and connections."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent permissions"
   order: 50
+  packages: ["lumo", "@lumoauth/agent"]
   sdks: ["cli", "http", "js"]
+  frameworks: ["express"]
   features: ["kill-switch", "governance", "webhooks"]
-  docs: ["agents/governance"]
+  docs: ["agents/governance", "user-guide/integrations/webhooks"]
+  source: "examples/recipes/agents/kill-switch"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/kill-switch.json';
 
 ## What it shows
 
-1. An agent runs a loop of tool calls.
-2. An administrator suspends it.
-3. Its next call is refused, also with a token that was still valid.
-4. Your services learn about it from a webhook.
+1. An agent, "Settlement runner", works in a loop. Before each step it asks LumoAuth whether it may go on.
+2. An administrator suspends the agent, from the lumo CLI or with one call to the Admin API.
+3. The next step of the agent is refused with `401`. The agent still holds the token from its first step, and that token has not expired.
+4. Your services learn about the suspension from a webhook, and drop what they keep for the agent.
+5. The administrator brings the agent back. The agent then requests a new token.
+
+In the same step as the change of status, LumoAuth revokes what the agent holds: its access tokens, its just-in-time requests and tokens, its place on connections of the token vault and its keys at AI gateways.
 
 ## Before you start
 
-- A running agent and a second terminal.
+- An agent in the registry, and its client ID and secret. The setup script registers the agent and prints the values.
+- An API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- For the CLI version: the [lumo CLI](https://docs.lumoauth.dev/cli/). Run `lumo login`, or set `LUMO_API_KEY`, `LUMO_ORG` and `LUMO_BASE_URL`.
+- Two terminals, both with the variables below.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Start the agent in the first terminal, with the command of the tab **Node.js: the agent**. After a few steps, run the suspend script of the **lumo CLI** tab or of the **curl** tab in the second terminal. Run the reactivate script of the same tab afterwards.
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo agents`. |
-| Plain HTTP | Admin API, agents. |
-| JavaScript / TypeScript | A webhook handler for `agent.revoked`. |
+<RecipeCode recipe={recipe} />
+
+To try the webhook handler, start it and forward the events of your organization to it with `lumo tunnel --to http://localhost:3000/webhooks/lumoauth`. The tunnel forwards events without a signature, so leave `WEBHOOK_SECRET` unset for that test. For a deployed service, create a webhook for the events `agent.updated` and `agent.revoked` in the portal or with `POST /admin/webhooks`, and set `WEBHOOK_SECRET` to its signing secret.
 
 ## Check the result
 
-- The loop stops within one call.
+The first terminal:
+
+<RecipeOutput recipe={recipe} />
+
+- The suspend script prints the agent with `"status": "suspended"`.
+- Open **Audit logs** in the portal. The suspension wrote `agent.updated` for the change of status and `agent.credentials_revoked` with a count for each kind of credential.
+- In the portal, the same action is the **Suspend** button on the page of the agent, under **AI Agents**, **Agents**.
+
+## Limits
+
+- Reactivation restores nothing. Tokens, approvals and gateway keys that the suspension revoked stay revoked.
+- `lumo agents disable` sets the status `inactive`, not `suspended`. It stops the agent in the same way.
+- A suspension arrives at a webhook as `agent.updated` with the new status. `agent.revoked` arrives when an agent is revoked for good or deleted. A revoked agent cannot be reactivated.
+- A service that verifies the tokens of the agent offline, with the public keys alone, accepts a token until it expires. Such a service needs the webhook, a [security event](/recipes/agents/security-events) or token introspection.

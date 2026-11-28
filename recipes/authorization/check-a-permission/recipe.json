@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `authz:check`." },
+    { "name": "EDITOR_USER_ID", "text": "The ID of a user who holds the permission. The setup script prints it." },
+    { "name": "READER_USER_ID", "text": "The ID of a user who does not hold it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node authorization/check-a-permission/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/check.mjs"], "run": "node authorization/check-a-permission/js/check.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/check.py"], "run": "python authorization/check-a-permission/python/check.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./authorization/check-a-permission/go", "checked": "run" },
+    { "key": "php", "files": ["php/check.php"], "run": "php authorization/check-a-permission/php/check.php", "checked": "run" },
+    { "key": "java", "files": ["java/CheckPermission.java"], "run": "java -cp \"java/lib/*\" authorization/check-a-permission/java/CheckPermission.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/CheckPermission.cs"], "run": "dotnet run authorization/check-a-permission/csharp/CheckPermission.cs", "checked": "run" },
+    { "key": "http", "files": ["http/check.sh"], "run": "sh authorization/check-a-permission/http/check.sh", "checked": "run" }
+  ],
+  "output": "editor: documents.edit -> allowed\nreader: documents.edit -> denied",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs were run with a built-in permission. On a new organization the setup script stops at the step that adds the new permission to the role."
+}

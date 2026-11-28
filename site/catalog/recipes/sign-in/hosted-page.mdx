@@ -3,38 +3,65 @@ title: "Sign in through the hosted page"
 description: "Send the browser to your organization's sign-in page and come back with tokens. The app never sees a password."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Sign-in"
   order: 10
   packages: ["@lumoauth/react", "@lumoauth/client"]
   sdks: ["js"]
   frameworks: ["react", "vue", "angular"]
   features: ["auth-code-pkce", "hosted-pages", "refresh-tokens"]
-  standards: ["rfc7636", "oidc-core", "rfc6749", "rfc9207"]
+  standards: ["rfc7636", "oidc-core", "rfc6749"]
   docs: ["quickstarts/react", "quickstarts/vue", "quickstarts/angular", "oauth/pkce"]
+  source: "examples/recipes/sign-in/hosted-page"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/hosted-page.json';
 
 ## What it shows
 
 1. The app creates a PKCE verifier and sends the browser to the authorization endpoint.
-2. The person signs in on the hosted page, with whatever methods the organization turned on.
-3. The callback page exchanges the code for tokens and reads the profile.
-4. The app calls its API with the access token, and the SDK refreshes the token before it expires.
+2. The person signs in on the hosted page, with the methods that the organization turned on.
+3. The callback address of the app exchanges the code for tokens and reads the profile.
+4. The app asks the SDK for the access token and calls an API with it. The SDK renews the token before it expires.
+5. Sign-out removes the tokens and ends the session at LumoAuth.
+
+The React version uses the components of `@lumoauth/react`. The Vue and Angular versions use `AuthModule` and `LumoAuthSession` from `@lumoauth/client`, which do the same work without components.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
+You need an application for a browser app: a public client with a redirect URI and an allowed origin.
+
+A new organization has one, the **Starter App**. Open **Applications** in the portal and copy its client ID. It accepts `http://localhost:5173` and `http://localhost:3000`, the two addresses that this recipe uses.
+
+For an application of your own:
+
+1. Open **Applications** and click **New application**.
+2. Enter an **Application name** and choose **Single-page or mobile app**.
+3. Enter the **Redirect URI**, for example `http://localhost:5173/auth/callback`, and click **Create application**.
+4. Open the **Configuration** tab of the application. Under **Browser CORS origins**, enter the origin of your app in **Allowed origins**, for example `http://localhost:5173`.
+5. Click **Save configuration**.
+
+Without step 4 the browser blocks the token request right after sign-in.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | React: `LumoAuthProvider`, `SignInButton`, `AuthCallback`, `useSession().getToken()`. Vue and Angular: `LumoAuth` from `@lumoauth/client` with `auth.buildAuthorizationUrl()` and `auth.exchangeCodeForTokens()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The address bar shows your organization's sign-in page, not a form in your app.
-- After sign-in, the audit log of the organization has a `user.login` event.
+Click **Sign in**. The address bar shows the sign-in page of your organization, not a form in your app. After sign-in the app shows these lines. The third line appears when you click **Call the API**.
+
+<RecipeOutput recipe={recipe} />
+
+- The recipe calls the UserInfo endpoint. Send the access token to your own API in the same way.
+- The audit log of the organization has a `user.login` event for the sign-in. Open **Audit logs** in the portal.
+- Click **Sign out**. The Starter App then stops on the page "You have been logged out" of your organization.
+- To return to your app after sign-out, add its address to the application. Open the **Configuration** tab, and under **Logout** add `http://localhost:5173/` to **Post-logout redirect URIs**.
+
+## Limits
+
+- The tokens are in `sessionStorage`, so each browser tab signs in for itself. [Choose where tokens are stored](/recipes/sign-in/token-storage) compares the other stores.
+- The app gets a refresh token only when the grant types of the application include `refresh_token`. A new application has it. The scope `offline_access` does not change this.
+- The redirect URI is matched exactly. An address with another port or another path is refused.

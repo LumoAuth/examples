@@ -8,4 +8,103 @@ catalog:
 A recipe answers one question, for example "how does an agent ask a person for approval?".
 It lists what to set up in LumoAuth, shows the code in each language, and says how to check the result.
 
+Each language of a recipe says how far it was checked: run against a LumoAuth organization, compiled only, or not run.
+
 <CatalogGrid section="recipes" filters pageSize={30} />
+
+## Run a recipe {#run-a-recipe}
+
+Every recipe is a folder in [`recipes/`](https://github.com/LumoAuth/examples/tree/main/recipes) of the examples repository. You run each one from that folder.
+
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples/recipes
+```
+
+### 1. Set the three values
+
+Every recipe reads the address of LumoAuth, your organization and a credential from the environment. The SDKs read the same names, so the code needs no settings of its own.
+
+```bash
+export LUMOAUTH_URL="https://app.lumoauth.dev"     # or https://eu.app.lumoauth.dev
+export LUMOAUTH_ORG_ID="acme-corp"                 # your organization
+export LUMOAUTH_API_KEY="lmk_..."                  # an API key: portal, Applications & developer tools, API keys
+```
+
+A recipe that needs more values lists them under "Before you start". Most recipes have a setup script that creates what the recipe needs and prints those values.
+
+### 2. Set the folder up once for your language
+
+<Tabs groupId="lang">
+  <TabItem value="js" label="Node.js">
+
+Node.js 20 or later.
+
+```bash
+npm install
+```
+
+  </TabItem>
+  <TabItem value="python" label="Python">
+
+Python 3.10 or later.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+  </TabItem>
+  <TabItem value="go" label="Go">
+
+Go 1.22 or later. There is nothing to install: `go run` fetches the SDK.
+
+  </TabItem>
+  <TabItem value="php" label="PHP">
+
+PHP 8.1 or later, and Composer.
+
+```bash
+composer install
+```
+
+  </TabItem>
+  <TabItem value="java" label="Java">
+
+Java 17 or later, and Maven. Each recipe is one source file that `java` runs directly.
+
+```bash
+mvn -f java/pom.xml dependency:copy-dependencies -DoutputDirectory=lib
+```
+
+  </TabItem>
+  <TabItem value="csharp" label="C#">
+
+The .NET 10 SDK. Each recipe is one file that `dotnet run` builds and runs. The first line of the file names the package.
+
+  </TabItem>
+  <TabItem value="http" label="curl">
+
+`curl`, and a shell.
+
+  </TabItem>
+  <TabItem value="cli" label="lumo CLI">
+
+The [lumo CLI](/starters/lumo-cli). It reads `LUMO_API_KEY`, `LUMO_ORG` and `LUMO_BASE_URL`:
+
+```bash
+export LUMO_API_KEY="$LUMOAUTH_API_KEY" LUMO_ORG="$LUMOAUTH_ORG_ID" LUMO_BASE_URL="$LUMOAUTH_URL"
+```
+
+  </TabItem>
+</Tabs>
+
+### 3. Run it
+
+Each recipe shows its command. For example:
+
+```bash
+node authorization/check-a-permission/setup.mjs
+node authorization/check-a-permission/js/check.mjs
+```

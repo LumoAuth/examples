@@ -3,41 +3,58 @@ title: "Receive webhooks"
 description: "Handle events from LumoAuth in your backend: verify the signature, answer fast, and survive a repeat."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 10
-  packages: ["@lumoauth/express", "lumoauth"]
+  packages: ["lumo"]
   sdks: ["js", "python", "go", "cli"]
   frameworks: ["express", "fastapi", "go-http"]
   features: ["webhooks", "webhook-tunnel"]
   docs: ["user-guide/integrations/webhooks", "api-reference/webhooks", "cli/tunnel"]
+  source: "examples/recipes/operations/receive-webhooks"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/receive-webhooks.json';
 
 ## What it shows
 
-1. Create a webhook and choose its events.
-2. Verify the HMAC signature of each delivery before you read it.
-3. Answer with 200 at once, and do the work afterwards.
-4. Use the delivery ID to ignore a repeat.
-5. Forward deliveries to your laptop with the tunnel.
-6. Rotate the signing secret.
+1. A receiver reads the body of the request as bytes, and checks the HMAC signature and the time of the signature.
+2. The receiver answers with 200 at once, and does its work after the answer.
+3. The receiver remembers the ID of each delivery, so a delivery that arrives twice is handled once.
+4. While you develop, `lumo tunnel` forwards the events of your organization to the receiver on your laptop.
+5. For the deployed receiver, the CLI creates the webhook, sends a test event, and rotates the signing secret.
+
+The receiver is the same in Express, FastAPI and Go. It uses the framework and the standard library only: the signature is plain HMAC-SHA256.
 
 ## Before you start
 
-- An API key that may manage webhooks.
+- The [lumo CLI](https://docs.lumoauth.dev/cli/index) and `jq`, for the scripts of the CLI tab.
+- An API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- For the last step, a receiver at a public HTTPS address. LumoAuth refuses a webhook that points at `localhost` or at a private network. On your laptop, use the tunnel.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Start a receiver in one terminal, and the tunnel in a second one. Then do something in your organization, for example create a user: the event arrives at the receiver.
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo webhooks`, `lumo tunnel --to http://localhost:3000/webhooks`, and replay of a past delivery. |
-| JavaScript / TypeScript | An Express route that reads the headers `X-LumoAuth-Event` and `X-LumoAuth-Delivery`. |
-| Python | The same in FastAPI. |
-| Go | The same in net/http. |
+<RecipeCode recipe={recipe} />
+
+When the receiver is deployed, run `webhook.sh` once with its public address. The script stores the answer of LumoAuth, which holds the signing secret, in a file in your home folder. Give the secret to the deployed receiver as `LUMOAUTH_WEBHOOK_SECRET`, and do not set `ALLOW_UNSIGNED` there.
 
 ## Check the result
 
-- Send `webhook.test`: the handler logs it once, also when you replay it.
+<RecipeOutput recipe={recipe} />
+
+- The first line after the start is a delivery that the receiver accepted. The same delivery a second time gives "repeat, ignored": LumoAuth sends a delivery again when your receiver did not answer with a 2xx status in 5 seconds.
+- A request with a wrong signature, with no signature, or with a signature that is older than five minutes gets the status 401.
+- `lumo webhooks deliveries list <webhook-id>` shows each delivery with its status and the status code that your receiver answered. The portal shows the same list under **Settings**, **Integrations**, in the tab **Webhooks**: open the menu of the webhook and select **Deliveries**.
+- After `rotate.sh`, a receiver that still holds the old secret keeps working for 24 hours. In that time each delivery carries the header `X-LumoAuth-Signature-Previous`, which the receiver also checks.
+
+## Limits
+
+- The tunnel does not sign what it forwards, and it sends the inner `data` object without the envelope. The receiver reads the name of the event from the header `X-LumoAuth-Event` for that reason.
+- A retry of a delivery repeats the delivery ID. A replay from the deliveries list is a new delivery with a new ID, so the receiver handles it again.
+- The receiver keeps the delivery IDs in memory. An app with more than one instance needs a shared store for them.
+- LumoAuth does not follow a redirect. An answer with a 3xx status counts as a failed delivery.
+- A webhook for Slack, Discord or Microsoft Teams gets a formatted message, not this JSON. See [Get alerts for attacks](/recipes/operations/alerts-and-threats).

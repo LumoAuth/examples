@@ -6,50 +6,53 @@ catalog:
   status: "draft"
   group: "Approvals"
   order: 30
-  packages: ["@lumoauth/agent", "@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp"]
-  features: ["push-approval", "delegation"]
+  features: ["push-approval"]
   docs: ["agents/push-approval", "agents/mobile-approvals"]
-  source: "sdk-python/examples/langgraph-approval"
+  source: "examples/recipes/approvals/push-approval"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/push-approval.json';
 
 ## What it shows
 
-1. The agent sends the request with a reason, an impact level and the person to ask.
-2. The phone shows the request in the LumoAuth app.
-3. The agent waits, up to a timeout.
-4. The agent continues on approval, and stops on denial, on timeout, and when the request could not be delivered.
+1. The agent is about to send a wire transfer. It sends an approval request with a reason, an impact level and the person to ask.
+2. The phone of that person shows the request in the LumoAuth app: the name of the agent, the reason, the impact and the rows of detail.
+3. The agent waits for the answer, for 90 seconds at most.
+4. The agent sends the wire only when the answer is "approved". It stops on a denial, when nobody answers, and when the request could not be delivered.
+
+The answer is a yes or a no. LumoAuth gives no token for the action, so your code decides what "approved" allows.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- The switch "May act on behalf of users" on the agent.
-- A test user with the LumoAuth app enrolled.
+- An agent with the switch **May act on behalf of users** turned on. The setup script registers the agent "Payments agent" with that switch.
+- A person with the LumoAuth app on a phone. The person opens **My account**, then **Sign-in & security**, clicks **Add a sign-in method** and chooses **LumoAuth app**. Put the email address of this person in `APPROVER_EMAIL`.
 - Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Three of the SDKs return every answer as a status. The SDKs for Go, Java and .NET return only an approval, and report every other answer as an error. Each program turns both forms into the same lines.
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `agent.approvals.require({ taskId, reason, impact, onBehalfOf, meta })`. |
-| Python | `require_approval(agent, task_id=, reason=, on_behalf_of=, impact=)`. |
-| Go | `client.Approvals.Require(ctx, ApprovalParams{...}, WaitOptions{...})`. |
-| PHP | `$lumo->approvals->require()`. |
-| Java | `lumo.approvals()`. |
-| C# / .NET | `lumo.Approvals.RequireAsync()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Deny on the phone: the agent reports the denial and does not act.
+<RecipeOutput recipe={recipe} />
+
+- Tap **Deny** on the phone: the program prints `approval: denied` and `wire: not sent`.
+- Do not answer: after 90 seconds the program prints `approval: pending`, or `approval: expired` when the request has ended on the server.
+- Name a person who has no phone with the app: the program prints `approval: not delivered (email_fallback_sent)`. LumoAuth sends that person an email which says that an agent asked, and nothing waits for an answer. An address that no user has gets the same answer.
+- Turn off **May act on behalf of users** on the agent: the request is refused with `403` and the error `delegation_not_permitted`.
 
 ## Limits
 
 - An agent may send 10 requests in 5 minutes for one person.
-- A request waits for 120 seconds on the server.
-
-## Where the code is today
-
-`wire_agent.py` in the Python SDK asks before a wire transfer. The template of `create-lumo-agent` has the same call in `app/api/approval/route.ts`.
+- A request waits for 120 seconds on the server. The SDKs wait for 90 seconds unless you set another timeout.
+- The detail (`meta`) holds at most 20 entries, and a text value is cut to 200 characters.
+- The approval gives no access token. When the API that runs the action needs proof of the approval, use [a just-in-time permission](/recipes/approvals/just-in-time-permission) or [the backchannel flow](/recipes/approvals/async-authorization): both end with a token.
+- A token that the agent narrowed with a `scope` cannot create a request. Use a token with all capabilities of the agent.

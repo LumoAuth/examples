@@ -3,44 +3,51 @@ title: "Ask before acting"
 description: "Before each action, the agent asks LumoAuth whether it may do it, and receives the answer with the reason."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 10
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "java", "csharp", "http"]
   features: ["ask-api", "agent-capabilities"]
   docs: ["agents/ask-api"]
+  source: "examples/recipes/agents/ask-before-acting"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/ask-before-acting.json';
 
 ## What it shows
 
-1. The agent asks with an action and its context: the resource, the amount, the target.
-2. The answer says yes or no, why, and what decided: a capability, a policy or a deny rule.
-3. On a no, the agent tells the person, or asks for approval.
+1. An agent, "Billing assistant", holds one capability: `invoices:read`.
+2. Before it reads an invoice, the agent asks LumoAuth. The answer is yes.
+3. Before it refunds the same invoice, it asks again. The answer is no.
+4. Each answer carries a reason and the name of the check that decided: `capability`, `pdp` or `deny_override`.
+5. On a no, the agent stops and can show the reason to the person.
+
+The agent sends the action and a context: the invoice and the amount. Your attribute rules can read that context.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- Capabilities on the agent: one that covers the test action and one that does not.
+- An agent in the registry with the capability `invoices:read`, and its client ID and secret. The setup script registers the agent and prints both values.
+- The setup script needs an API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `agent.ask(action, context)`, `agent.isAllowed(action)`. |
-| Python | `agent.ask()`, `agent.is_allowed()`. |
-| Go | `agent.Ask()`, `agent.IsAllowed()`. |
-| Java | `agent.ask()`, `agent.isAllowed()`. |
-| C# / .NET | `AskAsync()`, `IsAllowedAsync()`. |
-| Plain HTTP | `POST /agents/ask`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The audit log holds the question and the answer.
+<RecipeOutput recipe={recipe} />
+
+- Open **Audit logs** in the portal and filter by the event type `agent.capability_check_denied`. The refusal is there, with the agent as the actor.
+- Add `invoices:refund` to the agent's capabilities and run the program again. Both answers are now "allowed".
+- The **Test this agent** section on the agent's page in the portal makes the same check.
 
 ## Limits
 
-- Plans can limit how many questions an agent asks in a month. For frequent checks, use the local capability check.
+- LumoAuth writes a refusal to the audit log. It does not write an allowed answer, because agents ask at every step.
+- An agent writes the action with `:`. An action with a `.`, such as `invoices.refund`, gets `400 invalid_action`.
+- Each question counts against the [budget of the agent](/recipes/agents/budgets), when it has one.
+- The number of questions for each month depends on the plan. Check that your plan includes the Ask API in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- For a check without a network call, see [Check capabilities without a network call](/recipes/agents/local-capability-checks).

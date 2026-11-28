@@ -1,0 +1,16 @@
+{
+  "name": "lumoauth/examples-recipes",
+  "description": "Dependencies of the PHP recipes. Run `composer install` here once. They go to php/vendor, because a folder named vendor next to go.mod would confuse Go.",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.1",
+    "lumoauth/lumoauth": "^1.7",
+    "guzzlehttp/guzzle": "^7.9",
+    "nyholm/psr7": "^1.8"
+  },
+  "config": {
+    "sort-packages": true,
+    "vendor-dir": "php/vendor"
+  }
+}

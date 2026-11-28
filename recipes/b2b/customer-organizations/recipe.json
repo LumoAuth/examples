@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read`, `admin:users:write` and `admin:roles:read`." },
+    { "name": "SIGNUP_USER_ID", "text": "The ID of the account that becomes the owner of the customer organization. The setup script prints it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "Only for `js/api.mjs`: the client ID of the application that your customers sign in to." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node b2b/customer-organizations/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/customer.sh"], "run": "sh b2b/customer-organizations/http/customer.sh", "checked": "run" },
+    { "key": "js", "files": ["js/customer.mjs", "js/api.mjs"], "run": "node b2b/customer-organizations/js/customer.mjs", "checked": "run" },
+    { "key": "cli", "files": ["cli/customer.sh"], "run": "sh b2b/customer-organizations/cli/customer.sh", "checked": "run" }
+  ],
+  "output": "organization: northwind-labs (01a21fb8-7f58-72cf-b24f-d9a8fbc90258)\nmember: sam.rivera@northwind.example.com as owner\ninvited: maya.chen@northwind.example.com as admin\nportal: https://app.lumoauth.dev/b2b/acme-corp/northwind-labs/",
+  "checkedOn": "2026-11-27",
+  "checkNote": "`js/api.mjs` was run too: it answered a member of Northwind Labs, and it refused the same token for another customer."
+}

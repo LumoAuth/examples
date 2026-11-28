@@ -1,0 +1,77 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`. The curl scripts and the setup script read it."
+    },
+    {
+      "name": "LUMO_API_KEY",
+      "text": "For the lumo CLI, together with `LUMO_ORG` and `LUMO_BASE_URL`: the same three values as above. Not needed after `lumo login`."
+    },
+    {
+      "name": "AGENT_ID",
+      "text": "The ID of the agent (`agt_…`). The setup script prints it."
+    },
+    {
+      "name": "AGENT_CLIENT_ID",
+      "text": "The client ID of the agent, for the loop. The setup script prints it."
+    },
+    {
+      "name": "AGENT_CLIENT_SECRET",
+      "text": "The client secret of the agent. The setup script prints it once."
+    },
+    {
+      "name": "WEBHOOK_SECRET",
+      "text": "For the webhook handler: the signing secret of your webhook. LumoAuth shows it once, when you create the webhook."
+    }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/kill-switch/setup.mjs"
+  },
+  "languages": [
+    {
+      "key": "cli",
+      "files": [
+        "cli/suspend.sh",
+        "cli/reactivate.sh"
+      ],
+      "run": "sh agents/kill-switch/cli/suspend.sh",
+      "checked": "run"
+    },
+    {
+      "key": "http",
+      "files": [
+        "http/suspend.sh",
+        "http/reactivate.sh"
+      ],
+      "run": "sh agents/kill-switch/http/suspend.sh",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "label": "Node.js: the agent",
+      "files": [
+        "js/loop.mjs"
+      ],
+      "run": "node agents/kill-switch/js/loop.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "id": "js-webhook",
+      "label": "Node.js: the webhook handler",
+      "files": [
+        "js/webhook.mjs"
+      ],
+      "run": "node agents/kill-switch/js/webhook.mjs",
+      "checked": "compiled",
+      "note": "The handler was tested with requests that were signed locally in the documented format. It received no event from LumoAuth: the test organization delivered no webhooks."
+    }
+  ],
+  "output": "step 1: allowed\nstep 2: allowed\nstep 3: allowed\nstep 4: refused with 401 (Authentication failed — check your access token.)\nThe agent stops.",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Run the agent in one terminal, and suspend it from a second terminal with the lumo CLI or with curl."
+}

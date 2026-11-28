@@ -3,35 +3,54 @@ title: "Give roles through groups"
 description: "Put people in groups, give the groups roles, and let a person inherit the permissions."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 30
+  packages: ["lumo"]
   sdks: ["cli", "http"]
   features: ["groups", "rbac", "admin-api"]
   docs: ["user-guide/access-control/groups", "api-reference/groups", "api-reference/roles"]
+  source: "examples/recipes/authorization/roles-through-groups"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/roles-through-groups.json';
 
 ## What it shows
 
-1. Create a group and give it a role.
-2. Add a user to the group.
-3. A permission check for the user now says yes.
-4. Remove the user from the group, and the answer changes.
+1. A role holds the permission `invoices.approve`. Maya Chen holds no role, so a permission check for her says no.
+2. The script creates the group Finance and gives it the role.
+3. It adds Maya to the group. The same check now says yes.
+4. It removes her from the group, and the answer is no again.
+
+Nobody gives Maya the role directly. She holds it for as long as she is a member of the group.
 
 ## Before you start
 
-- An API key that may manage roles and groups.
+- An API key with the scopes `admin:groups:write` and `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**.
+- A permission, a role that holds it, and one user. The setup script creates them. Its API key also needs `admin:permissions:write`, `admin:roles:write` and `admin:users:write`.
+- For the CLI version: the [`lumo` CLI](https://docs.lumoauth.dev/cli). With an API key it needs no `lumo login`.
+
+The person who created the API key must hold every permission of the role. LumoAuth refuses the request otherwise, because a group gives its roles to every member.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo groups`, `lumo roles`, `lumo permissions`. |
-| Plain HTTP | Admin API, groups and roles. |
+The CLI has commands for groups and their members. It has no command for the roles of a group, so the script calls that endpoint with `lumo api`.
 
 ## Check the result
 
-- Webhooks `group.member_*` and `role.assigned` arrive.
+<RecipeOutput recipe={recipe} />
+
+- Each script deletes the group at the end, so that it can run again. Remove the last line to keep the group, then open it in the portal: under **Identity**, open **Users**, then the **Groups** tab.
+- The audit log has one entry for each change: `role.assigned` for the role of the group, then `group.member_added` and `group.member_removed`.
+- A webhook endpoint that subscribes to `group.member_added` and `group.member_removed` receives one event for each change of a member.
+
+## Limits
+
+- Groups are flat. A group cannot contain another group.
+- A person keeps a role that they also hold directly. Removing them from the group then changes nothing.
+- A role with a permission that opens the admin portal makes every member an administrator. Each of them takes an admin seat of your plan.
+- LumoAuth sends the webhook `role.assigned` when a user gets a role directly. It sends no webhook when a group gets a role.

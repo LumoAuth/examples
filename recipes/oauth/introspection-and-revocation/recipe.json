@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." },
+    { "name": "LUMOAUTH_API_KEY", "text": "Only for the setup script and the lumo CLI version. The CLI version needs the scopes `admin:sessions:read` and `admin:sessions:write`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/introspection-and-revocation/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/tokens.mjs"], "run": "node oauth/introspection-and-revocation/js/tokens.mjs", "checked": "run" },
+    { "key": "http", "files": ["http/tokens.sh"], "run": "sh oauth/introspection-and-revocation/http/tokens.sh", "checked": "run" },
+    { "key": "cli", "files": ["cli/tokens.sh"], "run": "sh oauth/introspection-and-revocation/cli/tokens.sh", "checked": "run" }
+  ],
+  "output": "first check: active, scope reports:read (asked LumoAuth)\nsecond check: active, scope reports:read (from the cache)\nrevoked\nafter revocation: not active (asked LumoAuth)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The output is that of the Node.js version. The curl version prints the answers of the server. The lumo CLI version shows the other side: an administrator lists the tokens of the application and revokes one."
+}

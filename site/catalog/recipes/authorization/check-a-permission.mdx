@@ -3,41 +3,46 @@ title: "Check a permission"
 description: "Ask LumoAuth whether a person may do something, from each server SDK and from plain HTTP."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 10
   packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
   features: ["rbac", "authz-check"]
   docs: ["authorization/check", "user-guide/access-control/roles-permissions"]
+  source: "examples/recipes/authorization/check-a-permission"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/check-a-permission.json';
 
 ## What it shows
 
-1. A role holds the permission `documents.edit`, and a user holds the role.
-2. The API asks for that user and that permission.
-3. The API returns 403 with the reason when the answer is no.
+1. A role holds the permission `documents.edit`, and one of two users holds the role.
+2. Your backend asks LumoAuth about each user: may this person edit documents?
+3. LumoAuth answers yes for the editor and no for the reader.
+
+Your backend holds an API key and asks about another person, so each request names that person as the subject. A browser never makes this call: it has no API key.
 
 ## Before you start
 
-- A role, a permission and a test user.
-- An API key, or the access token of the user.
+- An API key with the scope `authz:check`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A permission, a role that holds it, and two users. The setup script creates them. Its API key also needs `admin:permissions:write`, `admin:roles:write` and `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumo.permissions.check()`, `checkDetailed()`. |
-| Python | `lumo.permissions.check()`. |
-| Go | `client.Permissions.Check()`. |
-| PHP | `$lumo->permissions->check()`. |
-| Java | `lumo.permissions().check()`. |
-| C# / .NET | `lumo.Permissions.CheckAsync()`. |
-| Plain HTTP | `POST /api/v1/authz/check`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Remove the role from the user. The same request is refused.
+<RecipeOutput recipe={recipe} />
+
+- Remove the role from the editor in the portal, and run the program again: both answers are now "denied".
+- To see which role gives a person a permission, use the **Test access** page of the portal, under **Access control**.
+
+## Limits
+
+- The subject is the ID of a user (a UUID), not an email address.
+- To ask about the caller itself, with the access token of a signed-in person, leave the subject out. The [route protection recipe](/recipes/authorization/protect-routes) does that.
+- A person can also hold a permission through a group. The answer is the same: see [Give roles through groups](/recipes/authorization/roles-through-groups).

@@ -1,0 +1,45 @@
+{
+  "env": [
+    { "name": "LUMOAUTH_WEBHOOK_SECRET", "text": "The receiver reads it: the signing secret of the webhook. `webhook.sh` saves the answer of the creation, so set it with `export LUMOAUTH_WEBHOOK_SECRET=$(jq -r .data.secret ~/lumoauth-webhook.json)`." },
+    { "name": "ALLOW_UNSIGNED", "text": "Set it to `1` only on your laptop, while `lumo tunnel` forwards the events. The tunnel does not sign." },
+    { "name": "PORT", "text": "Optional. The port of the receiver. Default: `3000`." },
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "The CLI scripts read it: an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`." },
+    { "name": "WEBHOOK_URL", "text": "For `webhook.sh`: the public HTTPS address of your deployed receiver, for example `https://api.example.com/webhooks`." },
+    { "name": "WEBHOOK_EVENTS", "text": "Optional, for `webhook.sh`. The events, with commas between them. Default: `user.created,user.login`." },
+    { "name": "WEBHOOK_ID", "text": "For `rotate.sh`: the ID of the webhook. `webhook.sh` prints it." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/receiver.mjs"],
+      "run": "ALLOW_UNSIGNED=1 node operations/receive-webhooks/js/receiver.mjs",
+      "checked": "compiled",
+      "note": "The receiver accepted a `webhook.test` event of an organization through `lumo tunnel`, and it verified requests that were signed with the documented scheme. No signed delivery from an organization reached it: the test organization had no public receiver."
+    },
+    {
+      "key": "python",
+      "files": ["python/receiver.py"],
+      "run": "ALLOW_UNSIGNED=1 python operations/receive-webhooks/python/receiver.py",
+      "checked": "compiled",
+      "note": "The receiver accepted a `webhook.test` event of an organization through `lumo tunnel`, and it verified requests that were signed with the documented scheme. No signed delivery from an organization reached it: the test organization had no public receiver."
+    },
+    {
+      "key": "go",
+      "files": ["go/main.go"],
+      "run": "ALLOW_UNSIGNED=1 go run ./operations/receive-webhooks/go",
+      "checked": "compiled",
+      "note": "The receiver accepted a `webhook.test` event of an organization through `lumo tunnel`, and it verified requests that were signed with the documented scheme. No signed delivery from an organization reached it: the test organization had no public receiver."
+    },
+    {
+      "key": "cli",
+      "files": ["cli/tunnel.sh", "cli/webhook.sh", "cli/rotate.sh"],
+      "run": "sh operations/receive-webhooks/cli/tunnel.sh",
+      "checked": "compiled",
+      "note": "The tunnel, the creation and the rotation ran against an organization. The test event of `webhook.sh` was sent through a tunnel only: the test organization had no public receiver."
+    }
+  ],
+  "output": "listening on http://localhost:3000/webhooks\nwebhook.test 269139cb28c54a5100db88f853c9a586 accepted\nwebhook.test 269139cb28c54a5100db88f853c9a586 repeat, ignored\nrejected: the signature does not match",
+  "checkedOn": "2026-11-27"
+}

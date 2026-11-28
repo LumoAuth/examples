@@ -1,0 +1,23 @@
+{
+  "name": "lumoauth-recipe-hosted-page-angular",
+  "private": true,
+  "scripts": {
+    "start": "ng serve --port 3000 --define \"LUMOAUTH_URL='${LUMOAUTH_URL:-https://app.lumoauth.dev}'\" --define \"LUMOAUTH_ORG_ID='$LUMOAUTH_ORG_ID'\" --define \"LUMOAUTH_CLIENT_ID='$LUMOAUTH_CLIENT_ID'\"",
+    "build": "ng build"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@lumoauth/client": "^1.7.0",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "typescript": "~6.0.2"
+  }
+}

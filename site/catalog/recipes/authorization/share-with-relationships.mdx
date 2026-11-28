@@ -3,41 +3,106 @@ title: "Share a resource with relationships"
 description: "Model owner, editor and viewer of a document as relationships, with folders that pass access down."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Authorization"
   order: 40
   packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
   features: ["rebac", "authz-check"]
   docs: ["authorization/zanzibar", "user-guide/access-control/zanzibar"]
+  source: "examples/recipes/authorization/share-with-relationships"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/share-with-relationships.json';
 
 ## What it shows
 
-1. A namespace says that an editor is also a viewer, and that a folder passes its viewers to its documents.
-2. The app writes a tuple when a person shares a document.
-3. The API checks the relation before it returns the document.
-4. `expand` lists everyone who can see a document, for a "shared with" dialog.
+1. Two namespaces define the rules. An owner of a document is also an editor, and an editor is also a viewer. A viewer of a folder is a viewer of each document in it.
+2. Four relationship tuples say who is related to what. Maya owns a report, Noah edits it, and Priya may view the folder of the report.
+3. Your backend asks about a relation before it returns the document. LumoAuth follows the rules, so Priya may view the report with no tuple of her own for it.
+4. `expand` lists everyone who can view the report, for a "Shared with" dialog.
 
 ## Before you start
 
-- A namespace for documents and folders.
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API key with the scope `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**. The person who creates the key must hold the permission `policies.view`.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, every check answers "denied".
+- Two namespaces and four tuples. You create them in the portal:
+
+1. In the sidebar, under **Access control**, open **Relationships**, and click **Create namespace**.
+2. Enter `folder` as the **Namespace name**. Open **Schema JSON**, replace its text with the schema of the folder below, and click **Create namespace**.
+3. Create the namespace `document` in the same way, with the schema of the document.
+4. Open the **Tuples** tab and click **Add relationship**. Fill in the first row of the table below, and click **Add tuple**. Leave **User relation** empty.
+5. Add the other three rows in the same way.
+
+The schema of the folder:
+
+```json
+{
+  "relations": {
+    "owner": { "_this": { "relation": "owner" } },
+    "viewer": {
+      "union": [
+        { "computed_userset": { "relation": "owner" } },
+        { "_this": { "relation": "viewer" } }
+      ]
+    }
+  }
+}
+```
+
+The schema of the document. The last rule of `viewer` reads the `parent` tuple of the document, and takes the viewers of that folder:
+
+```json
+{
+  "relations": {
+    "parent": { "_this": { "relation": "parent" } },
+    "owner": { "_this": { "relation": "owner" } },
+    "editor": {
+      "union": [
+        { "computed_userset": { "relation": "owner" } },
+        { "_this": { "relation": "editor" } }
+      ]
+    },
+    "viewer": {
+      "union": [
+        { "computed_userset": { "relation": "editor" } },
+        { "_this": { "relation": "viewer" } },
+        { "tuple_to_userset": { "tupleset": { "relation": "parent" }, "computed_userset": { "relation": "viewer" } } }
+      ]
+    }
+  }
+}
+```
+
+The four tuples:
+
+| Object namespace | Object ID | Relation | User namespace | User ID |
+|---|---|---|---|---|
+| `document` | `q4-report` | `owner` | `user` | `maya` |
+| `document` | `q4-report` | `editor` | `user` | `noah` |
+| `document` | `q4-report` | `parent` | `folder` | `finance` |
+| `folder` | `finance` | `viewer` | `user` | `priya` |
+
+The names `maya`, `noah` and `priya` keep the example short. In your app, use the ID of the LumoAuth user: the `sub` claim of the token.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumo.zanzibar.check()`, `expand()`, `isViewer()`, `isEditor()`, `isOwner()`. |
-| Python | `lumo.zanzibar.check()`. |
-| Go | `client.Zanzibar.Check()`. |
-| Java | `lumo.zanzibar()`, and `@lumo.relation(...)` in Spring. |
-| C# / .NET | `[RequireRelation("viewer", "document:{id}")]`. |
-| Plain HTTP | `POST /zanzibar/check`, `POST /zanzibar/expand`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Share a folder. Every document in it becomes visible to the new viewer.
+<RecipeOutput recipe={recipe} />
+
+- Share the folder with one more person: add the tuple `folder:finance#viewer@user:omar` in the portal, and run the program again. The last line now names `user:omar` too.
+- The **Tester** tab of the **Relationships** page answers the same questions in the portal. It also shows the rule that gave the answer.
+
+## Limits
+
+- LumoAuth has no API for writing a tuple or a namespace. You write them in the portal, so your app cannot add a tuple when a person clicks "Share".
+- There is no operation that lists the objects of a person, such as "every document that Priya can view". Ask about each object.
+- A namespace cannot exclude subjects, as in "every viewer except blocked users".
+- `expand` lists a userset such as `team:finance#member` as it is. It does not list the members of the team.
+- When the subject is a LumoAuth user who is blocked or deleted, the answer is "denied", whatever the tuples say.
+- An API key may ask about any subject. A signed-in person who asks with an access token may ask only about themselves, unless they hold the permission `authz.check`.

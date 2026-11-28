@@ -1,0 +1,28 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:social:read` and `admin:social:write`. The app has no API key." },
+    { "name": "GOOGLE_CLIENT_ID", "text": "For the setup script only: the client ID of the OAuth client that you created at Google." },
+    { "name": "GOOGLE_CLIENT_SECRET", "text": "For the setup script only: the client secret of that OAuth client." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/social/setup.mjs",
+    "text": "The setup script adds Google as a provider of the organization and turns it on. It prints the redirect URI that the OAuth client at Google must list. A second run changes nothing."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd sign-in/social/js && npm install && npm run dev",
+      "checked": "compiled",
+      "note": "The app ran against an organization up to the page of Google, and the sign-in with email ran to the end. No Google account was used, so the return from Google was not seen."
+    }
+  ],
+  "output": "google: on, offered to applications: yes\nAdd this redirect URI to the OAuth client at Google: https://app.lumoauth.dev/orgs/acme-corp/auth/social/google/callback\n\nSigned in as maya.chen@example.com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The recipe is a small project with its own `package.json`. Both buttons sent the browser through LumoAuth to Google, with PKCE. The run stopped before the Google page, because the OAuth client at Google was a placeholder."
+}

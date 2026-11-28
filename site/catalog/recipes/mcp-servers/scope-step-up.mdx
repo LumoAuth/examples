@@ -3,7 +3,7 @@ title: "Ask for more scope when a tool needs it"
 description: "Start a client with basic scopes, and ask for one more when it calls a tool that needs it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "MCP servers"
   order: 60
   packages: ["@lumoauth/mcp"]
@@ -12,29 +12,51 @@ catalog:
   features: ["mcp-resource-metadata", "scopes", "mcp-authorization-flow"]
   standards: ["rfc9728", "mcp-authorization"]
   docs: ["mcp/resource-metadata"]
+  source: "examples/recipes/mcp-servers/scope-step-up"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/scope-step-up.json';
 
 ## What it shows
 
-1. The server advertises its basic scopes.
-2. A tool declares the scope that it needs.
-3. A call without it answers `403 insufficient_scope` and names the scope.
-4. The client asks the person, then calls again.
+1. The registration has two scopes, and one of them is a basic scope. The first challenge names only `invoices:read`.
+2. The client signs the person in with that scope and calls a tool.
+3. The `refund` tool declares the scopes that it needs. A call without them answers `403 insufficient_scope` and names them.
+4. The client sends the person to LumoAuth again. The consent screen asks only for the new scope.
+5. The client calls the tool again with the new token.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
-- A scope that is not in the basic set.
+- An MCP server registered in LumoAuth, with `http://localhost:3000/mcp` as its resource URI, the scopes `invoices:read` and `invoices:refund`, and `invoices:read` as the basic scope. The setup script registers it.
+- An application for the client. The setup script creates `Local MCP client`: a public application with the redirect URI `http://localhost:8765/callback`. Its scopes include both scopes of the server.
+- A user of your organization who can sign in.
+- Node.js 20 or later.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `auth.scopeChallenge(scope)` on `registerTool`, `missingScopes()`. |
+The server uses `@modelcontextprotocol/server`, where `registerTool` takes a `scopeChallenge`. The client uses the OAuth support of `@modelcontextprotocol/sdk`.
 
 ## Check the result
 
-- The second consent screen lists only the new scope.
+<RecipeOutput recipe={recipe} />
+
+- The first consent screen names the server and lists `invoices:read`.
+- The second consent screen lists `invoices:refund`, and shows `invoices:read` under "Already granted".
+- Run the client again as the same person: LumoAuth shows no consent screen, because the person approved both scopes for this application and this server.
+- Call the server by hand with the first token to see the challenge of step 3:
+
+```
+HTTP/1.1 403 Forbidden
+WWW-Authenticate: Bearer error="insufficient_scope", error_description="Insufficient scope", scope="invoices:read invoices:refund", resource_metadata="http://localhost:3000/.well-known/oauth-protected-resource/mcp"
+```
+
+## Limits
+
+- An application can only ask for scopes on its own list. Add a new scope in two places: the scopes of the MCP server, and the scopes of each application that may ask for it.
+- The client of this recipe keeps no refresh token. The SDK tries a refresh before it asks the person again, and a refresh cannot add a scope.
+- The new token carries the scopes that the client asked for. That is why the challenge names both scopes, not only the missing one.
+- `scopeChallenge` belongs to `@modelcontextprotocol/server`. With `@modelcontextprotocol/sdk`, `auth.guard()` refuses the call inside the tool result: see [Protect a server built on the MCP TypeScript SDK](/recipes/mcp-servers/typescript-sdk).

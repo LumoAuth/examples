@@ -3,36 +3,80 @@ title: "Enterprise SSO with SAML"
 description: "Connect the identity provider of a company by SAML, and send its people there by their email domain."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "B2B and enterprise"
   order: 30
+  packages: ["lumo"]
   sdks: ["cli"]
+  frameworks: ["docker-compose"]
   features: ["enterprise-sso-saml", "hosted-pages"]
   standards: ["saml2"]
   docs: ["user-guide/authentication/enterprise-sso", "saml/sp", "saml/metadata", "cli/identities"]
+  source: "examples/recipes/b2b/saml-sso"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/saml-sso.json';
 
 ## What it shows
 
-1. Add a SAML connection from the metadata address of the identity provider.
-2. Map its attributes and groups to the profile and to roles.
-3. Route an email domain to the connection.
-4. An account is created at the first sign-in.
-5. Test with a sample identity provider in a container.
+1. You add a SAML connection in the portal, with the entity ID, the sign-in address and the certificate of the identity provider.
+2. You give the connection an email domain. A person who types an address of that domain on the sign-in page goes to the identity provider.
+3. A person with no account signs in, and LumoAuth creates the account from the name and the email address of the assertion.
+4. A person who has an account with a password is refused. An administrator links the account with the CLI, and the next sign-in works.
+
+The recipe uses a sample identity provider in a container. The steps are the same for Okta, Microsoft Entra ID and other providers.
 
 ## Before you start
 
-- A SAML identity provider. The recipe starts one locally.
+- Check that your plan includes enterprise SSO in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Docker, for the sample identity provider. It listens on `http://localhost:8080`. The browser of the person makes the redirect to the identity provider, so a local address works for a test.
+- The [lumo CLI](https://docs.lumoauth.dev/cli) and `jq`, and an API key with the scopes `admin:users:read` and `admin:users:write`.
+- An account with a password for `sam.rivera@northwind.example.com`. The setup script of [One organization for each customer](/recipes/b2b/customer-organizations) creates it.
+
+<RecipeSetup recipe={recipe} />
+
+Start the sample identity provider, and print its certificate and the fingerprint of the certificate:
+
+```bash
+docker compose -f b2b/saml-sso/idp/compose.yaml up -d
+docker compose -f b2b/saml-sso/idp/compose.yaml exec saml-idp cat /var/www/simplesamlphp/cert/server.crt > idp.crt
+openssl x509 -in idp.crt -noout -fingerprint -sha256
+```
+
+Then add the connection in the portal:
+
+1. Open **Settings**, **Integrations**, and the section **Enterprise SSO (SAML)**. Click **Add SAML IdP**.
+2. **Display name**: `Northwind Labs SSO`.
+3. **Entity ID (issuer)**: `http://localhost:8080/simplesaml/saml2/idp/metadata.php`.
+4. **SSO URL**: `http://localhost:8080/simplesaml/saml2/idp/SSOService.php`.
+5. **X.509 certificate (PEM)**: the text of `idp.crt`. **Certificate fingerprint (SHA-256)**: the value that `openssl` printed.
+6. **Allowed email domains**: `northwind.example.com`. Leave **Just-in-time provisioning** on.
+7. In the box **Login page**, turn on **Send people with these email domains here**.
+8. Click **Add identity provider**.
+
+A real identity provider has a metadata address. Paste it under **Import from IdP metadata** and click **Fetch from metadata URL**: the form fills itself. The identity provider needs the metadata of LumoAuth in return. The section shows the address, and the button **Copy SP metadata URL** copies it.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The first three files are the sample identity provider. The script links an account that exists.
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo users identities list`, `link`, `unlink`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A person of that domain never sees a password field.
+Open the sign-in page of your organization, type `maya.chen@northwind.example.com` and continue. The browser goes to the sample identity provider, and no password field of LumoAuth appears. Sign in there as `maya` with the password `password`. LumoAuth creates the account with the name Maya Chen.
+
+Now do the same as `sam` with the address `sam.rivera@northwind.example.com`. LumoAuth refuses: "An account with this email address already exists and is not linked to this identity provider." The account has a password, so LumoAuth does not link it by itself. Run the script:
+
+<RecipeOutput recipe={recipe} />
+
+Sign in as `sam` again: it works. `lumo users identities list maya.chen@northwind.example.com` shows the link of the account that LumoAuth created.
+
+## Limits
+
+- The mapping of attributes is fixed. LumoAuth reads the email address, the first name, the last name and the display name. The portal has no editor for the mapping.
+- A SAML connection gives no roles and reads no groups. A new account starts without roles. Give roles in the portal, through the Admin API or through [SCIM groups](/recipes/b2b/scim-from-an-identity-provider).
+- The certificate must hold an RSA key. LumoAuth refuses signatures that were made with SHA-1.
+- A metadata address must be a public `https` address.
+- A link signs the person out everywhere, and sends them an email.
+- The sample identity provider signs with a key that everybody can download. Remove the connection after the test.

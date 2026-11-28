@@ -1,0 +1,38 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/react/src/main.jsx", "js/react/src/App.jsx", "js/react/vite.config.js"],
+      "run": "cd sign-in/hosted-page/js/react && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    },
+    {
+      "key": "js",
+      "id": "vue",
+      "label": "Vue",
+      "files": ["js/vue/src/auth.js", "js/vue/src/App.vue", "js/vue/vite.config.js"],
+      "run": "cd sign-in/hosted-page/js/vue && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    },
+    {
+      "key": "js",
+      "id": "angular",
+      "label": "Angular",
+      "files": ["js/angular/src/app/auth.ts", "js/angular/src/app/app.ts", "js/angular/package.json"],
+      "run": "cd sign-in/hosted-page/js/angular && npm install && npm start",
+      "checked": "run",
+      "note": "Open `http://localhost:3000`. The start script passes the three variables to the browser code."
+    }
+  ],
+  "output": "Signed in as dana.reyes@example.com\nName: Dana Reyes\nUserInfo with the access token: sub 01a21fb9-10a3-7e59-b71d-8cc6d9bb53ce",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each version is a small project with its own `package.json`. A real browser signed in through each one, called UserInfo, renewed the token and signed out."
+}

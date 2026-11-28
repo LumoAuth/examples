@@ -1,40 +1,50 @@
 ---
 title: "Check capabilities without a network call"
-description: "Decide inside the agent, from the capabilities in its token, with the same matching rules as the server."
+description: "Decide inside the agent, from the list of its capabilities, with the same matching rules as the server."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 20
-  packages: ["lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth", "@lumoauth/mcp"]
+  packages: ["lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth", "@lumoauth/agent", "@lumoauth/mcp"]
   sdks: ["python", "go", "java", "csharp", "js"]
   features: ["agent-capabilities"]
   docs: ["agents/registry"]
+  source: "examples/recipes/agents/local-capability-checks"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/local-capability-checks.json';
 
 ## What it shows
 
-1. The agent reads its capabilities once.
-2. A decorator or a helper guards each tool.
-3. `invoices:*` covers `invoices:refund`, and `*` covers everything.
+1. An agent, "Invoice clerk", holds two capabilities: `invoices:*` and `customers:read`.
+2. The agent reads its capabilities from LumoAuth once and keeps the list.
+3. A guard checks the list before each tool runs. The guard makes no request.
+4. `invoices:*` covers `invoices:refund`, so the refund tool runs. Nothing covers `customers:delete`, so the guard refuses that tool.
+
+The guard uses the matching rules of the server. A capability that ends in `:*` covers every action under that prefix, and `*` alone covers every action. Do not compare capability names with `==`: that test misses the wildcards.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- An agent in the registry with the capabilities `invoices:*` and `customers:read`, and its client ID and secret. The setup script registers the agent and prints both values.
+- The setup script needs an API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Python | `@require_capability("invoices:refund")`, `capability_covers()`, `any_capability_covers()`. |
-| Go | `agent.RequireCapability()`, `CapabilityCovers()`. |
-| Java | `agent.requireCapability()`, `Capabilities`. |
-| C# / .NET | `RequireCapabilityAsync()`, `AgentCapability`. |
-| JavaScript / TypeScript | `capabilityCovered()` from `@lumoauth/mcp`. |
+Each SDK also has the matching function alone, for a list that you hold yourself: `capability_covers()` and `any_capability_covers()` in Python, `CapabilityCovers()` and `AnyCapabilityCovers()` in Go, `Capabilities.covers()` and `Capabilities.anyCovers()` in Java, `AgentCapability.Covers()` and `AgentCapability.AnyCovers()` in .NET, and `capabilityCovered()` in `@lumoauth/mcp`.
 
 ## Check the result
 
-- Remove the capability in the portal. After the next token, the guard refuses the tool.
+<RecipeOutput recipe={recipe} />
+
+- Remove `invoices:*` from the capabilities of the agent, on its edit page in the portal. Run the program again: `refund_invoice` is now "refused".
+
+## Limits
+
+- The guard looks only at the capabilities of the agent. It does not apply your attribute rules, your relationships or the scope of the token. The [Ask API](/recipes/agents/ask-before-acting) applies all of them.
+- A running agent keeps the list that it read. It sees a change after it reads the list again, for example at its next start.
+- A local check sends nothing to LumoAuth, so the audit log has no entry for it.

@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:users:write`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/migrate.sh", "auth0-users.json"],
+      "run": "sh accounts/migrate-from-auth0/cli/migrate.sh",
+      "checked": "run"
+    }
+  ],
+  "output": "→ Loaded 5 user(s) from auth0-users.json\n  --dry-run: no writes will be performed\n  Target tenant: acme-corp\n  Base URL:      https://app.lumoauth.dev\n  Concurrency:   1\n\n  ✓ ada.lindqvist@northwind-shop.example.com\n  ✓ ben.carter@northwind-shop.example.com\n  ✓ chloe.ng@northwind-shop.example.com\n  ✓ dev.patel@northwind-shop.example.com\n  – (no email)  (missing email)\n\nDone. created=4 skipped=1 failed=0\n→ Loaded 2 user(s) from auth0-users.json\n  Target tenant: acme-corp\n  Base URL:      https://app.lumoauth.dev\n  Concurrency:   1\n\n  ✓ ada.lindqvist@northwind-shop.example.com\n  ✓ ben.carter@northwind-shop.example.com\n\nDone. created=2 skipped=0 failed=0\n→ Loaded 5 user(s) from auth0-users.json\n  Target tenant: acme-corp\n  Base URL:      https://app.lumoauth.dev\n  Concurrency:   1\n\n  – ada.lindqvist@northwind-shop.example.com  (already exists)\n  – ben.carter@northwind-shop.example.com  (already exists)\n  ✓ chloe.ng@northwind-shop.example.com\n  ✓ dev.patel@northwind-shop.example.com\n  – (no email)  (missing email)\n\nDone. created=2 skipped=3 failed=0\nAuth0 user_id -> LumoAuth ID\n  auth0|6650a1f0c2e4b0a1b2c3d401 -> 01a21fe5-63e5-7543-8953-ea2947960866\n  google-oauth2|104233817654321098765 -> 01a21fe5-6474-781e-87b2-6953a9a0d2ea\n  auth0|6650a1f0c2e4b0a1b2c3d403 -> 01a21fe5-66f6-7389-8ace-b5379944d9ca\n  auth0|6650a1f0c2e4b0a1b2c3d404 -> 01a21fe5-6791-733f-8d84-b75c6c167064  (blocked)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The export file is a small fictional one, in the shape of the Auth0 users export: one JSON object for each line."
+}

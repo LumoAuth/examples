@@ -3,37 +3,61 @@ title: "Handle rate limits"
 description: "Make a client behave well at a limit: read the headers, wait, and try again."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 60
-  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
-  sdks: ["js", "python", "go", "http"]
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
   features: ["rate-limiting"]
   docs: ["user-guide/security/rate-limiting", "api-reference/rate-limits", "api-reference/errors"]
+  source: "examples/recipes/operations/rate-limits"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/rate-limits.json';
 
 ## What it shows
 
-1. Call an endpoint until it answers 429.
-2. Read how long to wait from the response.
-3. Retry with backoff.
-4. Catch the typed error of the SDK.
+1. A batch job makes many permission checks in a row with one API key.
+2. When the key has made too many requests, LumoAuth answers `429 Too Many Requests` with a `Retry-After` header. The header gives the wait in seconds.
+3. The SDK turns that answer into a typed error, which carries the wait.
+4. The job waits that long, plus a small random part, and sends the same call again. When the header is missing, it waits 1, 2, 4 and then 8 seconds.
+5. After five attempts the job gives up on that call and goes on.
+
+Each SDK reports a 429 in its own way:
+
+| Language | The error | The wait |
+| --- | --- | --- |
+| JavaScript | `LumoAuthRateLimitError` | `retryAfter`: seconds, or `undefined` |
+| Python | `LumoAuthRateLimitError` | `retry_after`: seconds, or `None` |
+| Go | `*lumoauth.APIError`, and `errors.Is(err, lumoauth.ErrRateLimited)` is true | `RetryAfter`: a `time.Duration`, `0` without the header |
+| PHP | `LumoAuth\Error\LumoAuthRateLimitError` | `$retryAfter`: seconds, or `null` |
+| Java | `io.lumoauth.errors.LumoAuthRateLimitException` | `retryAfter()`: an `Optional<Duration>` |
+| C# | `LumoAuth.Errors.LumoAuthRateLimitException` | `RetryAfter`: a `TimeSpan?` |
 
 ## Before you start
 
-- A sandbox organization.
+- An API key with the scope `authz:check`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- A user to ask about. The setup script creates `rate-limit-user@example.com`. Its API key also needs `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `LumoAuthRateLimitError`. |
-| Python | `LumoAuthRateLimitError`. |
-| Go | `AsAPIError()`, `StatusCode()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The script finishes with no failed call.
+<RecipeOutput recipe={recipe} />
+
+- With the default of 20 calls, the batch usually ends with `20 of 20 calls answered, 0 waits`. Twenty checks stay far below the limit.
+- To reach the limit, run the batch with `CALLS=650`. Each API key may make 600 requests in 60 seconds to the Admin API and to the authorization APIs. The calls after that get 429 until the window has room again.
+- Every request of the key counts toward the same budget. Use a key that no other job needs while you try this, because that job waits too.
+- The batch exits with status 1 when a call still gets 429 after five attempts. A scheduler can then run it again later.
+
+## Limits
+
+- No SDK waits and tries again by itself. Your code decides how long to wait and how often to try.
+- Ordinary answers carry no `X-RateLimit-*` headers. You learn about the limit only from the 429.
+- The JavaScript, Python and PHP SDKs read `Retry-After` only as a number of seconds. Go, Java and C# also read the date form of the header.
+- An organization cannot change the limits. To spread the load, give independent jobs their own API keys: each key has its own budget.
+- Sign-in, the token endpoint and other flows have their own limits, listed in [Rate limits](https://docs.lumoauth.dev/api-reference/rate-limits). A refused sign-in is not an error to try again in a loop.

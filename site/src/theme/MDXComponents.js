@@ -10,6 +10,7 @@ import ComponentPreview, {ScreenshotPreview} from '@site/src/components/catalog/
 import HostedPreview from '@site/src/components/catalog/HostedPreview';
 import PatternPreview, {PatternInstall} from '@site/src/components/catalog/PatternPreview';
 import PropsTable from '@site/src/components/catalog/PropsTable';
+import {RecipeSetup, RecipeCode, RecipeOutput, RecipeSteps} from '@site/src/components/catalog/Recipe';
 import CatalogGrid from '@site/src/components/catalog/CatalogGrid';
 import {
   StandardsTable,
@@ -28,6 +29,10 @@ export default {
   HostedPreview,
   PatternPreview,
   PatternInstall,
+  RecipeSetup,
+  RecipeCode,
+  RecipeOutput,
+  RecipeSteps,
   PropsTable,
   CatalogGrid,
   StandardsTable,

@@ -1,0 +1,18 @@
+{
+  "env": [
+    { "name": "COLLECTOR_PORT", "text": "Optional. The port of the collector on your machine. Default: `4318`." },
+    { "name": "COLLECTOR_URL", "text": "Optional, for `sample.sh`. The address of the collector. Default: `http://localhost:4318`." }
+  ],
+  "languages": [
+    {
+      "key": "http",
+      "files": ["http/otel-collector.yaml", "http/compose.yaml", "http/sample.sh"],
+      "run": "docker compose -f operations/stream-to-a-siem/http/compose.yaml up",
+      "checked": "compiled",
+      "note": "The collector ran and printed the record of `sample.sh`. No event of an organization reached it: LumoAuth sends only to a public HTTPS address, and the test had none."
+    }
+  ],
+  "output": "LogRecord #0\nTimestamp: 2026-11-27 09:00:00 +0000 UTC\nSeverityText: WARN\nSeverityNumber: Warn(13)\nBody: Str(Failed password login for maya.chen@example.com)\nAttributes:\n     -> lumoauth.tenant.slug: Str(acme-corp)\n     -> event.name: Str(login.failed)\n     -> event.action: Str(login)\n     -> event.outcome: Str(failure)\n     -> enduser.name: Str(maya.chen@example.com)\n     -> client.address: Str(203.0.113.0/24)\n     -> lumoauth.request_id: Str(2d92dd89-1b75-4e30-83ee-bb8fc05f574c)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The portal steps were followed on an organization up to the saved sink and its row in the list. The test event and the delivery of a real event were not seen."
+}

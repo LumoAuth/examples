@@ -1,40 +1,60 @@
 ---
-title: "Call any endpoint with a generated client"
-description: "Use the generated client of your language for an endpoint that the hand-written SDK does not wrap."
+title: "Call any endpoint of the API"
+description: "Reach an endpoint that the hand-written SDK does not wrap: with the generated client in JavaScript and Python, and with the request method of the SDK in PHP, Java and C#."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Operations"
   order: 120
-  packages: ["@lumoauth/api-client", "lumoauth-api-client", "lumoauth/api-client", "io.lumoauth:lumoauth-api-client", "LumoAuth.ApiClient", "@lumoauth/backend"]
+  packages: ["@lumoauth/backend", "@lumoauth/api-client", "lumoauth", "lumoauth-api-client", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "php", "java", "csharp"]
   features: ["generated-clients", "admin-api"]
-  docs: ["developer/sdks", "api-reference/index"]
+  docs: ["developer/sdks", "api-reference/index", "api-reference/users", "api-reference/pagination"]
+  source: "examples/recipes/operations/any-endpoint"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/any-endpoint.json';
 
 ## What it shows
 
-1. Reach the generated client through the SDK, already set up with your credentials.
-2. Call an Admin API endpoint, with typed requests and responses.
-3. Page through a list.
+1. The SDK gives you a client for the whole API, already set up with your base URL and API key.
+2. The program calls an Admin API endpoint that the hand-written SDK has no method for: the list of users, with a search text and a sort order.
+3. It reads the answer as typed data: each user, and the `pagination` object.
+4. It asks for the next page until `hasNextPage` is false.
+
+Each language reaches the endpoint in its own way:
+
+| Language | What the program uses |
+| --- | --- |
+| JavaScript | `lumo.api.create(AdminUsersApi)` on `LumoAuthBackend`. It needs the package `@lumoauth/api-client`. |
+| Python | `AdminUsersApi(lumo.api)`. It needs the package `lumoauth-api-client`, which `pip install "lumoauth[api]"` installs. |
+| PHP | `$lumo->http()->request(...)` with `$lumo->http()->orgPath(...)`. The answer is an array. |
+| Java | `lumo.request(method, path, body, type)` with `lumo.orgPath(...)`. The answer becomes your own record type. |
+| C# | `lumo.RequestAsync<T>(method, path)` with `lumo.OrgPath(...)`. The answer becomes your own record type. |
+
+In every language the call sends the API key, and an error status becomes one of the typed errors of the SDK.
 
 ## Before you start
 
-- An API key.
+- An API key with the scope `admin:users:read`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- Three users to list. The setup script creates them. Its API key also needs `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumo.api` on `LumoAuthBackend`. |
-| Python | `lumo.api`. Install `lumoauth[api]`. |
-| PHP | `$lumo->api()`. |
-| Java | `lumo.apiClientConfig()`. |
-| C# / .NET | The `LumoAuth.ApiClient` package. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The call appears in the audit log with the API key as the actor.
+<RecipeOutput recipe={recipe} />
+
+- The list has two pages because the program asks for two users on each page. Set `SEARCH` to another text to list other users.
+- The portal shows each request of the key in the audit log, under **Security**, **Audit logs**. The entry is `api_key.used`, and its actor is the name of the API key.
+- The [Users reference](https://docs.lumoauth.dev/api-reference/users) lists every parameter of the list: `active`, `blocked`, `emailVerified`, `role`, `group` and others.
+
+## Limits
+
+- In the generated clients, many calls that create or change something have no parameter for the request body. Examples are `createUser`, `updateUser` and `adminGroupsCreate`. For such a call, use the request method of the SDK, or plain HTTP, and send the JSON body that the [API reference](https://docs.lumoauth.dev/api-reference) describes.
+- A page holds at most 100 users.
+- The search text is case-sensitive.

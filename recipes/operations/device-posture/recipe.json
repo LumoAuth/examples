@@ -1,0 +1,15 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:abac:write` and `admin:clients:write`. Only the setup script uses it." },
+    { "name": "USER_ACCESS_TOKEN", "text": "The access token of a person who signed in through the application of the setup script, with the scope `abac:read`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node operations/device-posture/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/check.sh"], "run": "sh operations/device-posture/http/check.sh", "checked": "run" }
+  ],
+  "output": "export q3-revenue -> denied (No matching policies - default deny)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The check ran against an organization with no device tool, so the answer was \"denied\". The answer \"allowed\" and the portal steps were not seen: they need an account at a device tool."
+}

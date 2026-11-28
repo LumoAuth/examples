@@ -1,0 +1,15 @@
+# The starter reads this section. The values come from the environment.
+lumoauth:
+  url: ${LUMOAUTH_URL:https://app.lumoauth.dev}
+  org-id: ${LUMOAUTH_ORG_ID}
+  login:
+    # Setting the client ID turns sign-in on.
+    client-id: ${LUMOAUTH_CLIENT_ID}
+    client-secret: ${LUMOAUTH_CLIENT_SECRET}
+    # Open to everybody. Every other path needs a session or a bearer token.
+    permit-all: [/, /error, /favicon.ico, /actuator/health/**]
+
+management:
+  endpoint:
+    health:
+      show-details: always

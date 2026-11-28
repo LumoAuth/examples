@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "APPROVER_EMAIL", "text": "The email address of the person to ask. This person needs the LumoAuth app on a phone." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node approvals/push-approval/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node approvals/push-approval/js/agent.mjs", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
+    { "key": "python", "files": ["python/agent.py"], "run": "python approvals/push-approval/python/agent.py", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./approvals/push-approval/go", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
+    { "key": "php", "files": ["php/agent.php"], "run": "php approvals/push-approval/php/agent.php", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
+    { "key": "java", "files": ["java/Agent.java"], "run": "java -cp \"java/lib/*\" approvals/push-approval/java/Agent.java", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
+    { "key": "csharp", "files": ["csharp/Agent.cs"], "run": "dotnet run approvals/push-approval/csharp/Agent.cs", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." }
+  ],
+  "output": "asking maya.chen@example.com on the phone\napproval: approved\nwire: sent",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Every program was run against an organization with a person who has no phone with the LumoAuth app. Each one printed `approval: not delivered (email_fallback_sent)` and `wire: not sent`. The answers of a phone were not seen."
+}

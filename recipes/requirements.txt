@@ -1,0 +1,8 @@
+# Dependencies of the Python recipes. Create a virtual environment here once:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+lumoauth[aauth,dpop,verify,api,fastapi]>=1.7.0
+lumoauth-fastmcp>=1.4.0
+fastapi>=0.115
+uvicorn>=0.30
+requests>=2.32
+PyJWT[crypto]>=2.8

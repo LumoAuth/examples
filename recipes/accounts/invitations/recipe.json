@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `admin:users:read`. The setup script also needs `admin:roles:write`." },
+    { "name": "INVITED_EMAIL", "text": "The address that you invite. Use one whose mail you can read." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node accounts/invitations/setup.mjs" },
+  "languages": [
+    { "key": "cli", "files": ["cli/follow.sh"], "run": "sh accounts/invitations/cli/follow.sh", "checked": "run" },
+    { "key": "http", "files": ["http/follow.sh"], "run": "sh accounts/invitations/http/follow.sh", "checked": "run" }
+  ],
+  "output": "maya.chen@example.com: no account yet\nmaya.chen@example.com: joined, roles: support-agent",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The invitation itself is sent in the portal: neither the Admin API nor the CLI has a call for it. The portal steps were followed on a live organization."
+}

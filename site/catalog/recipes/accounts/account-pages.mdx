@@ -3,35 +3,54 @@ title: "Link to the account pages"
 description: "Send a person to the hosted pages for their profile, security settings, sessions, agents and connected accounts."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Accounts and sessions"
   order: 50
   packages: ["@lumoauth/react"]
   sdks: ["js"]
-  frameworks: ["react", "nextjs"]
+  frameworks: ["react"]
   features: ["account-self-service", "sessions"]
   docs: ["user-guide/user-management/account-self-service"]
+  source: "examples/recipes/accounts/account-pages"
 ---
 
+import recipe from '@site/src/generated/recipes/accounts/account-pages.json';
 
 ## What it shows
 
-1. The user button links to the profile page.
-2. Your settings page links to the security, sessions and agents pages.
-3. The person returns to your app when they are done.
+1. The header of the app has the user button. Its menu item **Manage account** opens the hosted page **Personal info**.
+2. The settings page of the app links to seven hosted pages: the profile, the security settings, the devices, the authorized apps, the agents, the connected accounts and the privacy settings.
+3. The person changes a detail on a hosted page. LumoAuth checks the password or the second factor where a change needs it.
+4. The app shows the new name after its next page load.
+
+Your app builds none of these pages, and it stores no password and no MFA secret.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
+- An application for a browser app, with its client ID. A new organization has the **Starter App**, which accepts `http://localhost:5173`. For an application of your own, follow the steps of [Sign in through the hosted page](/recipes/sign-in/hosted-page).
+- A test user to sign in with.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `<UserButton />`, and links to `/account/profile` and its sibling pages on the domain of your organization. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A change of the name on the hosted page shows in `useUser()` after the next sign-in.
+Click **Sign in**. After sign-in the app shows these lines, each with a link:
+
+<RecipeOutput recipe={recipe} />
+
+- Click each link. The hosted page opens in a new tab, and it asks for no second sign-in: the browser has a session at LumoAuth from the sign-in of the app.
+- Click the avatar in the header, then **Manage account**. The browser opens `/account/profile`.
+- Change **Full name** on **Personal info**, and click **Save changes**. Reload your app: the header and the line "Signed in as" show the new name.
+- On **Your devices**, the row **This device** is the session that your app started.
+
+## Limits
+
+- The account pages are not below `/orgs/{organization}`. The session at LumoAuth selects the account, so a link is the same for every person.
+- When the session at LumoAuth has ended, a link shows the sign-in page first.
+- A link takes no return address, and the hosted pages do not send the person back to your app. Open them in a new tab, as the recipe does.
+- The hosted pages have their own layout. To show account details in the layout of your app, see [A profile page in your app](/recipes/accounts/profile-page).
+- With a custom domain, set `customDomain` on the provider. The links of the recipe then use that domain.

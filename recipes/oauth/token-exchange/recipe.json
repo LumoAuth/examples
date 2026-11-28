@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of Acme Orders, service A. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of Acme Orders. The setup script prints it once, when it creates the application." },
+    { "name": "REDIRECT_URI", "text": "Optional. Where LumoAuth sends the browser after sign-in. The default is `http://localhost:3000/callback`. Set it before the setup script too." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/token-exchange/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/exchange.mjs"], "run": "node oauth/token-exchange/js/exchange.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/exchange.py"], "run": "python oauth/token-exchange/python/exchange.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./oauth/token-exchange/go", "checked": "run" },
+    { "key": "http", "files": ["http/exchange.sh"], "run": "sh oauth/token-exchange/http/exchange.sh", "checked": "run" }
+  ],
+  "output": "Acme Orders: signed in, token for client_3f9c2a7e5b1d4c6a8e0f2b4d6a8c0e1f, scope openid profile inventory:read\nexchanged: urn:ietf:params:oauth:token-type:access_token\ninventory API: accepted, scope inventory:read, same person: yes, client Acme Orders\ninventory API with the token of Acme Orders: refused",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program prints an address first and waits until you have signed in there. The curl version shows both tokens through introspection, and a refused scope, instead of a verification by the API."
+}

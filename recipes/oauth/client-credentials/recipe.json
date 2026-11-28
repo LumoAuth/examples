@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application for the calling service. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of that application. The setup script prints it once, when it creates the application." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/client-credentials/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/service.mjs"], "run": "node oauth/client-credentials/js/service.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/service.py"], "run": "python oauth/client-credentials/python/service.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./oauth/client-credentials/go", "checked": "run" },
+    { "key": "http", "files": ["http/service.sh"], "run": "sh oauth/client-credentials/http/service.sh", "checked": "run" }
+  ],
+  "output": "token: scope reports:read, expires in 3600 s\nsecond call: the cached token\nverified: client client_1268c348467d6d30e21f80345a19f6d0, scope reports:read\nreports:write -> refused (invalid_scope)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version makes the two token requests and prints the answers of the server. It does not verify the token."
+}

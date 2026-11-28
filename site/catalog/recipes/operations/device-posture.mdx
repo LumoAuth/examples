@@ -1,36 +1,62 @@
 ---
-title: "Let only healthy devices in"
-description: "Use the state of a device from CrowdStrike Falcon, Microsoft Intune, Jamf Pro or Kandji in sign-in rules."
+title: "Use device posture in access rules"
+description: "Use the state of a person's managed device from CrowdStrike Falcon, Microsoft Intune, Jamf Pro or Kandji in attribute policies and in the risk score of a sign-in."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 50
   sdks: ["http"]
-  features: ["device-posture", "adaptive-mfa"]
-  docs: ["integrations/device-posture"]
+  features: ["device-posture", "abac"]
+  docs: ["integrations/device-posture", "authorization/abac", "user-guide/authentication/adaptive-mfa"]
+  source: "examples/recipes/operations/device-posture"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/device-posture.json';
 
 ## What it shows
 
-1. Connect the device tool.
-2. Write a rule: a device that is not compliant must use a second factor, or is refused.
-3. Sign in from a compliant device and from one that is not.
+1. Connect the device tool in the portal, and test the lookup with one person.
+2. Write an attribute policy: a person may export a report only when their managed device is trusted and compliant.
+3. Ask LumoAuth for the decision with the access token of the person.
+4. Let the same state raise the risk score of a sign-in.
+
+LumoAuth looks a person up in the device tool by email address, and reads the managed device that was last seen for that person. The answer is about the person, not about the device that sends the request. A person with one compliant laptop is compliant from every device.
 
 ## Before you start
 
-- An account at one of the device tools.
 - Check that your plan includes device posture in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An account at one of the device tools, and an API credential there that may read devices.
+- An API key with the scopes `admin:abac:write` and `admin:clients:write`, for the setup script. Create it in the portal under **Applications & developer tools**, **API keys**.
+- The access token of a person who signed in through the application **Acme Reports** with the scope `abac:read`. The setup script creates the application. The [Express sign-in recipe](/recipes/sign-in/express) shows how to sign in and read the token.
+
+Connect the device tool. The steps are for Microsoft Intune, and the other tools differ only in the fields of the credential:
+
+1. In the portal, open **Settings**, **Integrations**, and select the tab **Inbound signals & device posture**.
+2. On the card **Microsoft Intune**, select **Configure**.
+3. Enter the **Entra tenant ID**, the **Application (client) ID** and the **Client secret** of an app registration. The registration needs the application permission `DeviceManagementManagedDevices.Read.All`.
+4. Switch on **Use Microsoft Intune for device posture**, and select **Save configuration**.
+5. Under **Test with a user**, enter the email address of a person with an enrolled device. The page shows the device, its operating system and the verdict.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | No code. The audit log shows the posture that the rule used. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The refusal tells the person what to fix.
+<RecipeOutput recipe={recipe} />
+
+- With no device tool, the `device` attributes do not exist. The policy does not match, and the answer is "denied".
+- With a device tool, a person with a trusted and compliant device gets "allowed", and the reason names the policy. A person with no managed device, or with a device that is not compliant, gets "denied".
+- LumoAuth keeps the answer of the device tool for 5 minutes for each person. A device that just became compliant can still read as not compliant for that time.
+- For sign-in, open **Security**, **Adaptive security**, **Detection signals**. The signal **Device posture** adds to the risk score when the person has no managed device, or when the device is not trusted or not compliant. See [Adaptive MFA and bot protection](/recipes/sign-in/adaptive-mfa).
+
+## Limits
+
+- The attributes do not prove which device sends the request. To bind a session to a managed device, require a passkey that lives on that device.
+- A policy can read `device.known`, `device.trusted`, `device.compliant`, `device.os`, `device.name`, `device.source` and `device.lastSeen`.
+- When the lookup at the device tool fails, the signal for sign-in adds nothing to the risk score.
+- The address of the device tool must be a public HTTPS address.
+- LumoAuth answers with a decision and a reason. Your app writes the message that tells the person what to fix.

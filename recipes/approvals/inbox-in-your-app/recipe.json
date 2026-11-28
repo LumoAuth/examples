@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:clients:read`, `admin:clients:write`, `admin:roles:read`, `admin:roles:write` and `admin:users:read`. The inbox itself uses the token of the approver." },
+    { "name": "APPROVER_EMAIL", "text": "Optional, for the setup script: the email address of a person who gets the role **Agent reviewer**." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application **Approvals desk**. The setup script prints it." },
+    { "name": "PORT", "text": "Optional. The port of the server, and of the redirect address that the setup script registers. Default: `3000`." },
+    { "name": "SESSION_SECRET", "text": "Optional. The secret that signs the session cookie. Without it, every start of the server signs everybody out." },
+    { "name": "APPROVER_ACCESS_TOKEN", "text": "For `inbox.sh` only: the access token of a signed-in approver, with the scope `jit:approve`. Your app gets it at sign-in." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "APPROVER_EMAIL=riley.park@example.com node approvals/inbox-in-your-app/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/server.mjs", "inbox.html"], "run": "node approvals/inbox-in-your-app/js/server.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/server.py", "inbox.html"], "run": "python approvals/inbox-in-your-app/python/server.py", "checked": "run" },
+    { "key": "http", "files": ["http/inbox.sh"], "run": "sh approvals/inbox-in-your-app/http/inbox.sh", "checked": "run" }
+  ],
+  "output": "inbox: http://localhost:3000\njit_4655efb5727b7a9748026588321611f3: approved",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each version was run with the agent of the recipe for just-in-time permissions. An approver signed in, saw the request, and approved or denied it. A person without the role got 403."
+}

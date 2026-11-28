@@ -3,7 +3,7 @@ title: "Protect a FastMCP server"
 description: "Add LumoAuth to a FastMCP server in three lines: discovery, the 401 challenge and token checks."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "MCP servers"
   order: 20
   packages: ["lumoauth-fastmcp", "lumoauth"]
@@ -12,33 +12,48 @@ catalog:
   features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-authorization-flow"]
   standards: ["rfc9728", "mcp-authorization", "rfc9068"]
   docs: ["mcp/server-implementation"]
-  source: "mcp-fastmcp/examples/invoices_server.py"
+  source: "examples/recipes/mcp-servers/fastmcp"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/fastmcp.json';
 
 ## What it shows
 
 1. The provider reads the registration of the server from LumoAuth at start.
-2. It serves the protected resource metadata and answers a request without a token with a challenge.
-3. It verifies each token: issuer, audience, expiry and scopes.
+2. It serves the protected resource metadata, and answers a request without a token with a challenge.
+3. It verifies each token: signature, issuer, audience, expiry and type.
 4. A tool reads who is calling: a person, an agent, or an agent for a person.
+5. A tool names the scope that it needs. A caller without that scope does not see the tool.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- An MCP server registered in LumoAuth, with `http://localhost:3000/mcp` as its resource URI. The setup script registers it. [Register an MCP server](/recipes/mcp-servers/register) explains each setting.
+- An agent for the test client. The setup script creates `invoice-reader`, which holds the capability `invoices:read`.
+- Python 3.10 or later.
+
+<RecipeSetup recipe={recipe} />
+
+The server needs only `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID`, and `LUMOAUTH_URL` for the EU region. It holds no secret.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Python | `FastMCP("Invoices", auth=LumoAuthProvider())`, `require_scopes("mcp:read")`, `require_user()`, `require_agent()`, `current_caller()`. |
+The test client connects to `http://localhost:3000/mcp`. Use that spelling everywhere: a token for `localhost` does not work at `127.0.0.1`, which the start banner of FastMCP prints.
 
 ## Check the result
 
-- `curl` without a token answers 401 with `WWW-Authenticate` and a `resource_metadata` address.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- The first line is the challenge. An MCP client reads `resource_metadata` from it and finds your organization in that document.
+- The agent holds `invoices:read`, so its token carries that scope. The list of tools has no `refund`, and a call to it is refused.
+- A token that the server cannot verify is refused with `401`, and `error_description` in the challenge gives the reason.
+- With the lumo CLI, `lumo mcp test <server-id> <agent-id>` gets a token for the agent and sends `tools/list` to the server.
 
-`examples/invoices_server.py` in the package repository.
+To sign in as a person from a real client, see [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).
+
+## Limits
+
+- The provider reads the registration once, at start. Restart the server after you change the registration.
+- The checks apply to the HTTP transport. A server on stdio has no OAuth step, and `current_caller()` returns `None` there.
+- A tool with `auth=require_scopes(...)` is hidden from a caller that lacks the scope. For an `insufficient_scope` answer that a client can act on, see [Ask for more scope when a tool needs it](/recipes/mcp-servers/scope-step-up).

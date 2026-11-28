@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/resource-indicators/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/audience.mjs"], "run": "node oauth/resource-indicators/js/audience.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/audience.py"], "run": "python oauth/resource-indicators/python/audience.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./oauth/resource-indicators/go", "checked": "run" },
+    { "key": "http", "files": ["http/audience.sh"], "run": "sh oauth/resource-indicators/http/audience.sh", "checked": "run" }
+  ],
+  "output": "requested resource: https://orders.example.com\norders API: accepted, audience https://orders.example.com\nbilling API: refused",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version reads the audience with introspection, and shows the answer to a resource that is not an address."
+}

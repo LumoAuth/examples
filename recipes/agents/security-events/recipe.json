@@ -1,0 +1,42 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`." },
+    { "name": "RECEIVER_URL", "text": "The public https address of the receiver, for example `https://signals.example.com/security-events`." },
+    { "name": "SSF_AUDIENCE", "text": "The name of the receiver, usually its base address: `https://signals.example.com`. Every event carries it in `aud`." },
+    { "name": "SSF_BEARER_TOKEN", "text": "A long random value that you choose, for example from `openssl rand -hex 32`. LumoAuth sends it with each event, and the receiver checks it." },
+    { "name": "PORT", "text": "Optional: the port of the receiver. The default is 3000." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/security-events/setup.mjs",
+    "text": "The setup script creates the stream through the stream API and asks for one verification event. Start a receiver first."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/receiver.mjs"],
+      "run": "node agents/security-events/js/receiver.mjs",
+      "checked": "compiled",
+      "note": "The receiver was tested with events from a local stand-in. LumoAuth delivers only to a public https address, which the test had not."
+    },
+    {
+      "key": "python",
+      "files": ["python/receiver.py"],
+      "run": "python agents/security-events/python/receiver.py",
+      "checked": "compiled",
+      "note": "The receiver was tested with events from a local stand-in. LumoAuth delivers only to a public https address, which the test had not."
+    },
+    {
+      "key": "go",
+      "files": ["go/main.go"],
+      "run": "go run ./agents/security-events/go",
+      "checked": "compiled",
+      "note": "The receiver was tested with events from a local stand-in. LumoAuth delivers only to a public https address, which the test had not."
+    }
+  ],
+  "output": "Waiting for security events on http://localhost:3000/security-events\nverification: state hello-from-setup\nsession-revoked: dropped everything for agent_agt_0123456789abcdef",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The setup script did not run on the test organization: the stream API answered `401` to an API key."
+}

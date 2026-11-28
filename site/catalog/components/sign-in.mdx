@@ -51,9 +51,11 @@ The provider decides, with its `authStrategy` prop.
 | Strategy | What the card shows | Where the password is typed |
 |---|---|---|
 | `pkce` (default) | One button. It starts the authorization code flow with PKCE. | On the hosted sign-in page of your organization, with every method that you turned on: passkeys, magic links, social sign-in, MFA. |
-| `password` | An email field and a password field. | In your app. This is the legacy option: the hosted methods are not available. |
+| `password` | An email field and a password field. | In your app. The form calls the OAuth password grant, which LumoAuth does not offer, so a sign-in from it fails. |
 
-Use `pkce` unless you have a reason not to. A method that you turn on in the portal then appears for your users without a change to your app.
+Keep the default, `pkce`. A method that you turn on in the portal then appears for your users without a change to your app.
+
+A program that is not a web page can sign a person in without the hosted page. The recipe [Sign in with a form in your app](/recipes/sign-in/form-in-your-app) shows how, and why a web page cannot do it.
 
 ## Examples
 
@@ -63,27 +65,6 @@ Each button goes straight to that provider. A provider that your organization ha
 
 <ComponentPreview code={SocialDemoSource} auth="signed-out" minHeight={460}>
   <SocialDemo />
-</ComponentPreview>
-
-### A form in your app
-
-Set `authStrategy="password"` on the provider. The same component then shows the form.
-
-<ComponentPreview auth="signed-out" authStrategy="password" minHeight={520} code={`import { LumoAuthProvider, SignIn } from '@lumoauth/react';
-
-export default function App() {
-  return (
-    <LumoAuthProvider
-      domain="https://app.lumoauth.dev"
-      orgId="acme-corp"
-      clientId="YOUR_CLIENT_ID"
-      authStrategy="password"
-    >
-      <SignIn afterSignInUrl="/dashboard" />
-    </LumoAuthProvider>
-  );
-}`}>
-  <Demo />
 </ComponentPreview>
 
 ## Props

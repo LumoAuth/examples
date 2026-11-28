@@ -3,35 +3,67 @@ title: "Approve routine requests by rule"
 description: "Let a rule approve the requests that are always fine, so that people see only the ones that need a decision."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Approvals"
   order: 20
   sdks: ["http"]
   features: ["jit", "governance"]
   docs: ["agents/jit", "agents/governance"]
+  source: "examples/recipes/approvals/auto-approve-rules"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/auto-approve-rules.json';
 
 ## What it shows
 
-1. Write a rule: refunds under an amount, for agents of one team, are approved.
-2. A request inside the rule is approved at once, and the record says which rule did it.
-3. A request outside the rule goes to a person.
-4. A review rule sends some of the automatic approvals to a person afterwards.
+1. An agent may read and write invoices. A request to write still waits for a person, because a write is medium risk.
+2. You write a rule in the portal: for this agent, the type `invoices` and the action `write` are approved.
+3. A request inside the rule is approved at once, and the portal records which rule did it.
+4. A request with an action that the rule does not name waits for a person.
+5. A request to delete waits for a person, whatever a rule says.
+
+A rule stands in for the person who wrote it. It works for a limited time, 7 days at most.
 
 ## Before you start
 
-- A working just-in-time request, from the recipe before this one.
+- An agent whose capabilities cover the action of the rule. The setup script registers the agent "Bookkeeping agent" with the capabilities `invoices:read` and `invoices:write`.
+- The owner of an agent cannot write a rule for that agent, and the owner is the person who registered it. The setup script therefore makes a second user, Maya Chen, the owner. You can then write the rule as the administrator.
 - Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+Then write the rule in the portal:
+
+1. Go to **AI Agents**, then **Agent rules**, and open the tab **Auto-approve rules**.
+2. Click **Create rule**.
+3. Under **Agent**, choose "Bookkeeping agent".
+4. Under **Authorization type**, enter `invoices`.
+5. Under **Actions the rule may approve**, enter `write`.
+6. Under **Expires in**, keep "1 day", and click **Create rule**.
+
+The list now shows the rule with an ID that starts with `aap_`.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The agent needs no change for a rule. It sends the same request as in [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission), and the answer says `approved` or `pending`.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The same `POST /jit/request`. The answer shows the state `approved` and the rule. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Raise the amount above the limit of the rule: the request waits for a person.
+<RecipeOutput recipe={recipe} />
+
+- Run the script before you create the rule: the first line also says `pending`.
+- In the portal, open **AI Agents**, then **Approvals**, and the tab **Approved**. The first request shows "Auto-approved by rule" and the ID of the rule.
+- Open **Audit logs** under **Security**. The approval is the event `jit.permission_policy_approved`.
+- To stop a rule, open the menu **…** of its row and click **Revoke**. The next request waits for a person again.
+
+## Limits
+
+- A rule matches a type and a list of actions, for one agent or for every agent. It cannot read an amount or the identifier of a record.
+- A rule approves only requests of medium risk. Today those are the requests with a `write` action. Requests with a `delete`, `admin`, `execute`, `transfer`, `publish` or `rotate` action always wait for a person.
+- No rule can exist for the types `payment`, `user_data`, `credentials` and `admin_action`.
+- A rule never approves a request that is outside the capabilities of the agent, or that carries `privileges`.
+- Read-only requests inside the capabilities of the agent need no rule: LumoAuth approves them at once.
+- The answer to the agent does not name the rule. The portal and the audit log do.
+- Rules are written in the portal. The API has no call for them.

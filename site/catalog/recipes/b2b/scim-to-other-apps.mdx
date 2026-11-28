@@ -3,36 +3,64 @@ title: "Provision users to other applications"
 description: "Let LumoAuth create and remove accounts in the tools that your people use, with a preset for each."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 70
   sdks: ["http"]
   features: ["scim-outbound", "groups"]
   standards: ["scim"]
-  docs: ["integrations/scim-presets"]
+  docs: ["integrations/scim-presets", "api-reference/settings"]
+  source: "examples/recipes/b2b/scim-to-other-apps"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/scim-to-other-apps.json';
 
 ## What it shows
 
-1. Add a target from a preset: Slack, GitHub Enterprise Cloud, Atlassian Cloud, Salesforce, Zoom and others.
-2. Choose which groups to push.
-3. Create a user here, and see the account appear there.
-4. Remove the user, and the account is deactivated.
+1. You connect a target application from a preset, here Slack. The preset applies the habits of that vendor to every request.
+2. You choose which changes LumoAuth pushes: new users, changes, deletions and groups.
+3. A new person in LumoAuth gets an account in the target. A group with that person is created there too.
+4. The person leaves, and you block the account in LumoAuth. The target gets the person with `active` set to `false`.
+
+LumoAuth is the SCIM client here: it sends the changes. To let an identity provider send changes to LumoAuth, see [Provision users from an identity provider](/recipes/b2b/scim-from-an-identity-provider).
 
 ## Before you start
 
-- An administrator token for the target application.
-- Check that your plan includes outbound SCIM in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes SCIM outbound provisioning and the Admin API in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A target application with a SCIM API, and a token for it from its administrator. The address must be public HTTPS.
+- An API key with the scopes that the variables below name.
+- `curl` and `jq`.
+
+You can also connect the target in the portal, and test it there:
+
+1. Open **Settings**, **Integrations**, then the tab **SCIM provisioning**.
+2. On the card **Outbound SCIM**, click **Set up**.
+3. Choose the vendor under **Target preset**, and fill in the address and the token.
+4. Click **Save configuration**, then **Test connection**.
+5. Switch on **Enable outbound SCIM provisioning** and the changes to push, and save again.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+`connect.sh` saves the target through the Admin API. `changes.sh` makes three changes that LumoAuth pushes: a new person, a group, and a block.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | No code. The recipe shows the settings and a test target that logs each request. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The log of the test target shows a `PATCH` that sets `active` to `false`.
+<RecipeOutput recipe={recipe} />
+
+- In the admin console of the target, Jordan Lee has an account, and it is deactivated. The group **Support** lists Jordan Lee.
+- The portal page **Outbound SCIM provisioning** shows the preset and the address that `connect.sh` saved.
+- A push that the target refuses is listed on the **Audit logs** page as `scim_outbound.push_failed`, with the status that the target answered.
+
+LumoAuth sends each change in the background, usually within seconds. The request that made the change never waits for the target.
+
+## Limits
+
+- LumoAuth pushes every group of the organization. You cannot choose single groups.
+- Some targets have no groups, for example GitHub Enterprise Cloud and Microsoft Entra ID. For them, group changes are not sent.
+- A blocked or deactivated person is never created on the target. The account is created when the person is active again.
+- **Batch sync** in the portal brings the whole target up to date at a fixed interval, also after a push that failed.
+- The Admin API has no call for **Test connection** or **Sync now**: both are buttons of the portal page.

@@ -1,0 +1,26 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "AGENT_PRIVATE_KEY", "text": "The Ed25519 private key of the agent, as PEM. The setup script writes it to a file and prints the command that sets the variable." },
+    { "name": "RESOURCE_PRIVATE_KEY", "text": "The Ed25519 private key of the resource, the API that the agent calls. The setup script writes it to a file as well." },
+    { "name": "AAUTH_AGENT", "text": "Optional. The agent identifier that you registered. Default: `https://supplier-lookup.example.com`." },
+    { "name": "AAUTH_RESOURCE", "text": "Optional. The resource identifier that you registered. Default: `https://suppliers.example.com`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/aauth-signed-requests/setup.mjs",
+    "text": "The setup script creates the two key pairs and prints the public keys for the portal. It calls no API and needs no API key."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/aauth.mjs"], "run": "node agents/aauth-signed-requests/js/aauth.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/aauth.py"], "run": "python agents/aauth-signed-requests/python/aauth.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/aauth-signed-requests/go", "checked": "run" },
+    { "key": "php", "files": ["php/aauth.php"], "run": "php agents/aauth-signed-requests/php/aauth.php", "checked": "run" },
+    { "key": "java", "files": ["java/SignedRequests.java"], "run": "java -cp \"java/lib/*\" agents/aauth-signed-requests/java/SignedRequests.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/SignedRequests.cs"], "run": "dotnet run agents/aauth-signed-requests/csharp/SignedRequests.cs", "checked": "run" }
+  ],
+  "output": "auth token: auth+jwt, valid for 3600 seconds\nsigned: @method @authority @path signature-key content-digest content-type authorization\nrequest as signed: accepted, agent https://supplier-lookup.example.com, scope suppliers:read\nrequest after a change: refused: the body does not match its digest",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program plays the agent and the resource. The signed request goes to the check of the resource inside the program, not over the network."
+}

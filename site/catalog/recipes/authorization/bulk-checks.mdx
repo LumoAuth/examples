@@ -3,36 +3,48 @@ title: "Check many permissions at once"
 description: "Decide what a page shows with one request: every button of a toolbar, or every row of a table."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 60
-  packages: ["@lumoauth/client", "@lumoauth/react", "@lumoauth/backend"]
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
   sdks: ["js", "python", "go", "http"]
-  frameworks: ["react"]
   features: ["authz-check", "rbac"]
   docs: ["authorization/check", "authorization/permissions"]
+  source: "examples/recipes/authorization/bulk-checks"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/bulk-checks.json';
 
 ## What it shows
 
-1. The page asks for a list of permissions in one call.
-2. It renders each control from the answer.
-3. "Any of" and "all of" checks for a compound rule.
+1. A toolbar has four buttons: view, edit, delete and share. Each button needs one permission.
+2. Your backend sends the four permissions in one request. The answer has one result for each.
+3. The page shows a button when its result is true. Maya holds a role with three of the permissions, so the delete button stays hidden.
+4. Two more requests answer a compound rule: "any of" these permissions, and "all of" them.
+
+Your backend can send the results with the data of the page. The browser then needs no request of its own.
 
 ## Before you start
 
-- Roles with different permissions.
+- An API key with the scope `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**.
+- Four permissions, a role that holds three of them, and one user. The setup script creates them. Its API key also needs `admin:permissions:write`, `admin:roles:write` and `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `permissions.checkBulk()`, `checkAny()`, `checkAll()`, `list()`. |
-| Plain HTTP | `POST /api/v1/authz/check-bulk`, `/check-any`, `/check-all`, `GET /api/v1/authz/permissions`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The network panel shows one request for the whole toolbar.
+<RecipeOutput recipe={recipe} />
+
+- Add `documents.delete` to the role in the portal, and run the program again: the third line says "show", and "all of" is allowed.
+- To ask from the browser, with the token of the signed-in person, use the same call on the client of `@lumoauth/react`. The page [usePermission](/components/use-permission) shows it. The network panel of the browser then shows one request for the whole toolbar.
+
+## Limits
+
+- One request takes at most 100 permissions. A longer list gets the answer 400 with the code `TOO_MANY_PERMISSIONS`: split it.
+- The results hide controls. Check the permission again in the API that does the work, because a browser can be changed.
+- "Any of" and "all of" answer with one yes or no. They do not say which permission decided.
+- The endpoint that lists every permission of a person, `GET /api/v1/authz/permissions`, takes only an access token with the scope `authz:read`. An API key cannot call it.

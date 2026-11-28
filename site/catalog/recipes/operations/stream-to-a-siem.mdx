@@ -3,34 +3,65 @@ title: "Stream events to your SIEM"
 description: "Send every audit event to Splunk, Microsoft Sentinel, Datadog, Amazon S3 or another destination, as it happens."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 30
   sdks: ["http"]
+  frameworks: ["docker-compose"]
   features: ["siem-log-export", "observability", "audit-logs"]
   docs: ["integrations/siem-log-export", "user-guide/integrations/observability"]
+  source: "examples/recipes/operations/stream-to-a-siem"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/stream-to-a-siem.json';
 
 ## What it shows
 
-1. Add a destination and test it.
-2. Choose a format: the destination's own, or OCSF for generic HTTP and S3.
-3. Sign in, and find the event at the destination.
-4. Read the delivery state when a destination is down.
+1. Run an OpenTelemetry Collector that prints each log record that it receives.
+2. Add the collector as a log sink in the portal, and send a test event.
+3. Sign in to your organization, and find the event at the collector.
+4. Read the state of the sink when the destination does not answer.
+
+The collector stands for your SIEM. Each destination has its own form in the portal, and the steps are the same for all of them.
 
 ## Before you start
 
-- A destination. The recipe uses an OpenTelemetry collector in a container.
+- Check that your plan includes SIEM log export in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An account in the portal that holds the permission `settings.manage`.
+- Docker, for the collector.
+- A public HTTPS address for the collector. LumoAuth refuses a destination on `localhost` or in a private network, so put a reverse proxy with a certificate in front of the collector.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Start the collector, and run `sample.sh` in a second terminal. The collector prints one record: it accepts the form that LumoAuth sends.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | No code. The collector prints each event that it receives. |
+<RecipeCode recipe={recipe} />
+
+Then add the sink:
+
+1. In the portal, open **Settings**, **Integrations**, and select the tab **SIEM & log export**.
+2. On the card **OpenTelemetry (OTLP/HTTP)**, select **Configure**. The portal can ask for your password again.
+3. Enter a **Display name**, for example `Collector`.
+4. In **Collector endpoint**, enter the public address of your collector, for example `https://otel.example.com`. LumoAuth adds `/v1/logs`.
+5. If your proxy asks for a credential, enter it in **Authorization header**. LumoAuth stores it encrypted and does not show it again.
+6. Select **Create sink**. The page of the sink opens.
+7. Select **Send test event**. The page shows the result, and the collector prints a record with the event `integration.test`.
 
 ## Check the result
 
-- The event at the destination has the same ID as in the portal.
+<RecipeOutput recipe={recipe} />
+
+- Sign in to your organization, or make a failed sign-in. The collector prints one record for each audit event. The name of the event is in `event.name`, and the result is in `event.outcome`.
+- To match a record with an entry of the audit log, compare `lumoauth.request_id` with the `requestId` of the entry. `lumo logs get <id>` prints it.
+- The list under **SIEM & log export** has one row for each sink, with the columns **Status**, **Delivered**, **Failed** and **Last success**.
+- Stop the collector and sign in again. **Failed** grows by four for each event: the first attempt and three retries. After five failed attempts in a row the sink shows **Paused**.
+
+## Limits
+
+- The kind of the sink decides the format. OpenTelemetry gets OTLP/HTTP JSON, Amazon S3 and Generic HTTP get OCSF 1.3, and the other destinations get the JSON format of LumoAuth.
+- A record in the OTLP format does not carry the ID of the audit entry. The OCSF format carries it as `metadata.uid`.
+- An event that fails four times, or that happens while the sink is paused, is not sent later. It stays in the audit log: see [Query and export the audit log](/recipes/operations/audit-log-export).
+- LumoAuth shortens the IP address of the caller to its network before it sends the event.
+- Log sinks have no Admin API. You manage them in the portal.

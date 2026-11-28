@@ -3,42 +3,55 @@ title: "Receive security events"
 description: "Let your services learn at once that a session or an agent was revoked, with signed events in a standard format."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent permissions"
   order: 70
   sdks: ["js", "python", "go"]
-  frameworks: ["express", "fastapi"]
+  frameworks: ["express", "fastapi", "go-http"]
   features: ["shared-signals", "kill-switch"]
   standards: ["ssf-caep", "rfc8417", "rfc8935"]
   docs: ["agents/shared-signals", "user-guide/ai-agents/caep"]
+  source: "examples/recipes/agents/security-events"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/security-events.json';
 
 ## What it shows
 
-1. Create a stream that pushes to your service.
-2. The service verifies the signature of each event.
-3. On `session-revoked`, it drops what it cached for that subject.
-4. Send a verification event to test the stream.
+1. A stream tells LumoAuth where your service receives security events. LumoAuth sends each event as a signed token in one POST request.
+2. The receiver checks the bearer token of the request, then the signature, the issuer, the audience and the type of the event token.
+3. On a verification event, the receiver logs the `state` value. You use this event to test the stream.
+4. On `session-revoked`, the receiver drops what it keeps for the subject. LumoAuth sends this event when an agent is suspended, revoked, deactivated or deleted.
+5. The receiver answers `202`. LumoAuth sends an event again after any other answer, with the same `jti`.
+
+The events follow the OpenID Shared Signals Framework and its CAEP profile. Any receiver that follows these standards works with the stream.
 
 ## Before you start
 
-- A public https address for the receiver. `lumo tunnel` gives one for local work.
 - Check that your plan includes shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A public https address for the receiver. LumoAuth refuses local and private addresses. For local work, use a tunnel service that gives a port of your machine a public https address.
+- The setup script needs an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`, from a person who holds `settings.manage`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- You can also create the stream in the portal: open **AI Agents**, **Agent activity**, **Security signals**, and click **Create stream** on the **Streams (outbound)** tab. Enter the same three values under **Delivery endpoint**, **Audience** and **Bearer token**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Start one receiver, then run the setup script in a second terminal.
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | An Express route that verifies a security event token. |
-| Python | The same in FastAPI. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Suspend the agent. The receiver logs the event within seconds.
+<RecipeOutput recipe={recipe} />
+
+- The line `verification` arrives after the setup script. In the portal, **Send verification** on the stream sends the same event.
+- Suspend an agent, for example with the [kill switch recipe](/recipes/agents/kill-switch). The receiver logs `session-revoked` with the subject `agent_` followed by the ID of the agent. That subject is the `sub` claim of the agent's access tokens.
+- The audit log holds `ssf.set_delivered` for each delivery, and `ssf.set_delivery_failed` for each failed attempt.
 
 ## Limits
 
-- LumoAuth delivers by push. A receiver cannot poll.
+- LumoAuth delivers by push only. A receiver cannot poll a stream.
+- The receivers of this recipe keep the IDs of the events in memory. A service with more than one instance needs a shared store for them.
+- The stream of this recipe asks for `session-revoked` only. The other event types are in the [event catalog](https://docs.lumoauth.dev/agents/shared-signals#event-catalog).
+- LumoAuth never returns the bearer token of a stream. The setup script therefore replaces the stream when you run it again.

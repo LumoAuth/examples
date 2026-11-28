@@ -3,39 +3,68 @@ title: "Call an outside API from a tool"
 description: "Inside an MCP tool, get a token for the caller's GitHub or Google account from LumoAuth, and call that API."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "MCP servers"
   order: 90
-  packages: ["@lumoauth/mcp", "lumoauth-fastmcp"]
+  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "@lumoauth/agent", "lumoauth"]
   sdks: ["js", "python"]
   frameworks: ["mcp-ts-sdk", "fastmcp"]
   features: ["token-vault", "mcp-token-verification"]
   docs: ["agents/token-vault"]
+  source: "examples/recipes/mcp-servers/outside-apis-from-a-tool"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/outside-apis-from-a-tool.json';
 
 ## What it shows
 
-1. The tool takes the person from the verified token of the call.
-2. It asks for a token of one connection for that person.
-3. It calls the outside API.
-4. When the person has not linked the account, the tool says where to do that.
+1. The tool `my_github_issues` runs only when a person stands behind the call: the person, or an agent that acts for the person.
+2. The tool asks the Token Vault of LumoAuth for a GitHub token. The packages send the person from the verified token of the call.
+3. The vault returns a short-lived token for that person's GitHub account, and the tool calls the GitHub API with it.
+4. When the person has not linked a GitHub account, the tool says where to link it.
+
+The MCP server stores no GitHub credential, and it never sends the person's LumoAuth token to GitHub. The vault answers only to an agent, so the server signs in as its own agent, `engineering-mcp`.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
-- A connection in the organization, and a linked account for the test user.
 - Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An OAuth app at GitHub, with its client ID and client secret.
+- The registration of the server, the agents and the application of the test client. The setup script creates them. `engineering-mcp` may act for users, which the vault requires for the token of a person.
+
+<RecipeSetup recipe={recipe} />
+
+Then create the connection in the portal. The Admin API has no call for it.
+
+1. Go to **AI Agents**, then **Agents**, and open the tab **Connections**. Click **Add connection**.
+2. Enter a **Connection name**, for example `GitHub`, and choose `GitHub` as the **Provider template**.
+3. Under **Whose account is used**, choose **User-delegated**.
+4. Paste the **Client ID** and the **Client secret** of your GitHub app. Leave **Scopes** empty to use the defaults of the template.
+5. Under **Agent access**, keep **Only selected agents**, and choose `engineering-mcp` under **Permitted agents**. Click **Add Connection**.
+6. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Put the ID in `CONNECTION_ID`, and register the callback URL in the settings of your GitHub app.
+
+Each person links their own account:
+
+1. Open **Accounts agents can use** in your account, at `https://app.lumoauth.dev/account/connections`.
+2. Under **Agents that may use this account once linked**, tick `engineering-mcp`, and click **Link account**. Approve on the GitHub page.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `auth.vaultToken(connectionId, extra)`. |
-| Python | `auth.vault_token()`, `LumoVaultClient`, `resolve_vault_user_id()`. |
+The test client prints an address after `person: open`. Open it in a browser, sign in and approve. The Python client opens the browser itself.
 
 ## Check the result
 
-- The MCP server stores no credential of the outside service.
+<RecipeOutput recipe={recipe} />
+
+- `agent:` is the call of `triage-bot`, which acts for nobody. The JavaScript server refuses it with the text above. The Python server hides the tool, so the answer is `Unknown tool`.
+- The last line is the answer before the person links GitHub. Link the account as described above, and run the client again: the line lists the open issues that are assigned to the person.
+- On the page of the connection in the portal, the table **Grants** shows the linked account and the agents that may use it.
+- In **Audit logs**, each token that the vault returns adds an event `vault.token_issued`, with the agent, the connection and the person. It never holds the token.
+
+## Limits
+
+- The vault answers only to an agent, with a token that carries all of the agent's capabilities. The token of an application is refused.
+- The person decides which agents may use the linked account. If the person did not tick `engineering-mcp`, the vault answers `403 delegation_not_allowed`.
+- **Unlink** on the account page stops the access at once. The vault then answers `404` or `409`, and the tool asks the person to link again.
+- The packages keep a vault token in memory until 30 seconds before it expires. The vault returns at most 60 tokens a minute to one agent.

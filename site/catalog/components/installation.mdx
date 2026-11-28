@@ -57,7 +57,7 @@ export default function AuthCallbackPage() {
   {name: 'domain', type: 'string', description: 'The LumoAuth host, for example https://app.lumoauth.dev. Required unless customDomain is set.'},
   {name: 'orgId', type: 'string', description: 'Your organization ID, for example acme-corp. Required on the LumoAuth host.'},
   {name: 'customDomain', type: 'string', description: 'Your organization\'s custom domain, for example auth.acme.com. When it is set, sign-in, sign-out, the hosted pages and every API call use it, and domain is not used.'},
-  {name: 'authStrategy', type: "'pkce' | 'password'", default: "'pkce'", description: 'pkce sends the person to the hosted sign-in page (authorization code with PKCE). password shows a form in your app and is the legacy option.'},
+  {name: 'authStrategy', type: "'pkce' | 'password'", default: "'pkce'", description: 'pkce sends the person to the hosted sign-in page (authorization code with PKCE). password shows a form in your app that calls the OAuth password grant, which LumoAuth does not offer: keep the default.'},
   {name: 'redirectUri', type: 'string', description: 'The address of your callback page. Required in PKCE mode.'},
   {name: 'scope', type: 'string', default: "'openid profile email'", description: 'Scopes to request, separated by spaces. Add abac:read for useAbac and <Protect abac>, and authz:read to list permissions.'},
   {name: 'afterSignInUrl', type: 'string', description: 'Where to go after sign-in. Defaults to the current page.'},

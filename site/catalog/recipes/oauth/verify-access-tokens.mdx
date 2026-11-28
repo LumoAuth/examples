@@ -3,7 +3,7 @@ title: "Verify access tokens in your API"
 description: "Check a token inside your service with the published keys: signature, issuer, audience, expiry and scopes."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 20
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
@@ -12,31 +12,42 @@ catalog:
   features: ["token-verification", "scopes", "signing-keys"]
   standards: ["rfc9068", "rfc7517", "rfc7519", "rfc8414"]
   docs: ["oauth/token-management", "mcp/server-implementation"]
+  source: "examples/recipes/oauth/verify-access-tokens"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/verify-access-tokens.json';
 
 ## What it shows
 
-1. The service reads the discovery document and caches the key set.
-2. For each request, it verifies the token and that the audience is this service.
-3. It reads scopes, the agent flag and the actor chain from the claims.
-4. A key rotation needs no restart: the cache fetches a key ID that it has not seen.
+1. The API reads the discovery document of the organization once and caches the key set.
+2. For each request, it verifies the token: the signature, the issuer, the expiry, and that the audience is this API.
+3. Each route checks its scope. A token without the scope gets 403.
+4. The API reads the subject, the scopes, the agent flag and the actor chain from the claims.
+5. A token for another API gets 401, and so does a request with no token.
+
+The API makes no call to LumoAuth for a request. After a key rotation, the cache fetches the key set again when a token names a key ID that the cache does not hold. The API needs no restart.
 
 ## Before you start
 
-- The identifier of your API as a resource, so that tokens carry it as the audience.
+- The identifier of your API: an `https` address such as `https://reports.example.com`. A client names it as `resource` in the token request, and the token carries it as the audience. The address does not have to answer requests.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- An application that calls the API. The setup script creates the application "Reports dashboard", which may request `reports:read`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `createAccessTokenVerifier()`, `verifyAccessToken()`, `accessTokenScopes()`. |
-| Python | `AccessTokenVerifier`, `verify_access_token()`, and in FastAPI `require_access_token(issuer=, resource=, scopes=)`. |
-| Go | `VerifyAccessToken()`, the middleware `RequireAccessToken(opts)`, `AccessTokenFromContext()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A token for another audience is refused, and the error says so.
-- A test token is refused.
+<RecipeOutput recipe={recipe} />
+
+- The body of each refused answer has an `error_description` that says why. For the third request, it says that the audience is wrong.
+- The subject of this token is an application, so `agent` is `false` and `actors` is empty. The token of an agent has `agent: true`. A token from a [token exchange](/recipes/oauth/token-exchange) lists the service that acts for the person in `actors`.
+
+## Limits
+
+- This check works for JWT access tokens. An application with opaque tokens needs [introspection](/recipes/oauth/introspection-and-revocation).
+- A verified token can be revoked before it expires, and this check does not see that. Keep the lifetime of access tokens short, or introspect the token for a sensitive action.
+- For a token that is bound to a key, the verifier also needs the DPoP proof of the request. See [Bind tokens to a key with DPoP](/recipes/oauth/dpop).

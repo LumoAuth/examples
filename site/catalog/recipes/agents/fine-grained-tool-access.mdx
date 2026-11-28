@@ -3,38 +3,52 @@ title: "Say which agent may call which tool"
 description: "Give one agent access to one tool of one MCP server, with a relationship, and check it at the server."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 30
-  packages: ["@lumoauth/backend", "lumoauth"]
+  packages: ["@lumoauth/agent", "lumoauth"]
   sdks: ["js", "python", "http"]
   features: ["agent-fga", "rebac", "mcp-tool-authorization"]
   docs: ["agents/fine-grained-authz", "mcp/server-implementation"]
+  source: "examples/recipes/agents/fine-grained-tool-access"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/fine-grained-tool-access.json';
 
 ## What it shows
 
-1. Write a tuple: the agent may invoke the tool `refund_invoice` of the billing server.
-2. Or one tuple for every tool of the server.
-3. The MCP server asks LumoAuth before it runs the tool.
-4. A deny overrides a grant.
+1. A grant says that the agent "Refund desk agent" may call the tool `refund_invoice` of the MCP server "Billing tools".
+2. LumoAuth stores the grant as a relationship: `mcp_tool:<serverId>/refund_invoice#invoke@agent:<agentId>`.
+3. Before the MCP server runs a tool, it asks LumoAuth about the caller and the tool.
+4. The answer is yes for `refund_invoice` and no for `delete_invoice`, which has no grant.
+
+The MCP server asks with a token of its own application. It never sends the token that it received from its caller.
 
 ## Before you start
 
-- A registered MCP server and a registered agent.
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, every tool is refused.
+- A registered MCP server, an application for that server, an agent and a grant. The setup script creates all four and prints their IDs.
+- The application of the MCP server uses the client credentials grant with the scope `mcp:authorize`. The MCP server names it under **Per-tool authorization** (`tool_authorizer_client_ids` in the Admin API).
+- The setup script needs an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | Tuples of the form `mcp_tool:<serverId>/<toolName>#invoke@agent:<id>`, and `POST /mcp/servers/{serverId}/tools/authorize`. |
-| JavaScript / TypeScript | `mcp.authorizeTool()`. |
-| Python | `lumo.mcp.authorize_tool()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Remove the tuple. The next call of the tool is refused.
+<RecipeOutput recipe={recipe} />
+
+- Allow every tool of the server: send `{"all_tools": true}` with `PUT /admin/mcp/servers/{serverId}/grants/{agentId}`. Run the program again: both answers are "allowed".
+- Remove the grants with `DELETE` on the same path. The next call of each tool is "denied".
+- The portal lists the same relationships under **Relationships**, on the **Tuples** tab.
+- Each decision is in the audit log with the event type `mcp.tool.authorization`.
+
+## Limits
+
+- Every tool is refused until a grant exists.
+- The answer of this endpoint comes from the grants alone. It does not read your attribute rules.
+- A tool name may not contain `/`, `:`, `#` or `*`.
+- An agent can ask about itself before it calls a tool, with `agents.authorizeMcpTool(serverId, tool)`. An MCP server does not use that call, because it would have to send the token of its caller.

@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:audit:read` and `admin:users:read`. Its creator needs the permissions `audit.view` and `audit.export`." },
+    { "name": "AGENT_ID", "text": "The ID of the agent whose rows you read. The setup script prints it." },
+    { "name": "SINCE", "text": "The time from which the rows are read, in ISO 8601. The setup script prints the time before the agent acted." },
+    { "name": "AUDIT_FILE", "text": "Optional. The file for the export. Default: `expense-report-agent-audit.json` in the current folder." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/audit-trail/setup.mjs",
+    "text": "The setup script registers the agent and lets it act: it gets a token, asks for `expenses:read`, which it holds, and asks for `expenses:approve`, which it does not hold. Its API key also needs `admin:agents:read` and `admin:agents:write`."
+  },
+  "languages": [
+    { "key": "cli", "files": ["cli/trail.sh"], "run": "sh agents/audit-trail/cli/trail.sh", "checked": "run" },
+    { "key": "http", "files": ["http/trail.sh"], "run": "sh agents/audit-trail/http/trail.sh", "checked": "run" }
+  ],
+  "output": "what the agent did:\n  oauth.agent_token_issued  success\n  abac_check  failure\n  permission_check  failure\n  abac_check  failure\n  permission_check  failure\n  agent.capability_check_denied  success\nrefused: expenses:approve, reason capability_mismatch, decided by capability\nregistered by: api_key \"Recipes key\", person maya.chen@example.com\nexported: 6 rows to expense-report-agent-audit.json",
+  "checkedOn": "2026-11-27"
+}

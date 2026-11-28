@@ -3,36 +3,62 @@ title: "Provision users from an identity provider"
 description: "Let Okta, Entra ID or another provider create, change and remove users and groups in your organization with SCIM."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "B2B and enterprise"
   order: 60
   sdks: ["http"]
   features: ["scim-inbound", "groups", "sessions"]
   standards: ["scim"]
   docs: ["user-guide/integrations/scim", "scim/index", "scim/users", "scim/groups", "scim/bulk", "scim/discovery"]
+  source: "examples/recipes/b2b/scim-from-an-identity-provider"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/scim-from-an-identity-provider.json';
 
 ## What it shows
 
-1. Create a SCIM client and give its address and token to the identity provider.
-2. The provider creates users and groups.
-3. Groups map to roles.
-4. Removing a person in the provider ends their sessions here.
-5. Test the endpoint by hand with a few requests.
+1. You switch SCIM provisioning on and give the identity provider an address and a token.
+2. The provider creates a person and a group. It searches first, so a second sync creates nothing new.
+3. A SCIM group is a role of your organization. The members of the group hold the role.
+4. The person leaves the company, and the provider sets `active` to `false`. LumoAuth blocks sign-in and ends the sessions and tokens of the person.
+5. The person comes back, and the provider sets `active` to `true` again.
+
+The script plays the identity provider with `curl`. It sends the same requests as Okta or Microsoft Entra ID, so you can test the address and the token before you connect the real provider.
 
 ## Before you start
 
-- An identity provider that speaks SCIM, or `curl`.
+- `curl` and `jq`.
+- The provisioning token. Create it in the portal, or run the setup script below.
+  1. Open **Settings**, **Integrations**, then the tab **SCIM provisioning**.
+  2. On the card **Inbound SCIM**, click **Set up**.
+  3. Under **Bearer token**, click **Generate bearer token**. Copy the token: it is shown once.
+  4. Under **Provisioning**, switch **Enable SCIM provisioning** on and click **Save changes**.
+- The setup script does the same through the Admin API. Its API key needs the scope `admin:settings:write`. Check that your plan includes the Admin API in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+The address for the identity provider is `https://app.lumoauth.dev/orgs/<your organization>/api/v1/scim2.0`. The **Endpoint** card of the **Inbound SCIM** page shows it with a **Copy** button.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `/Users`, `/Groups`, `/Bulk`, and the discovery endpoints of SCIM 2.0. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Deactivate a user through SCIM: the next request of their session is refused.
+<RecipeOutput recipe={recipe} />
+
+- Run the script again: the lines are the same. The search finds the person and the group of the first run.
+- A person who was signed in before the run is signed out. An access token of that session gets `401` from the UserInfo endpoint, and its refresh token gets `invalid_grant`. The hosted pages ask for a new sign-in.
+- To try that, the test person needs a way to sign in. The provider can send a password in the `password` attribute, or the person signs in with single sign-on.
+- The **Audit logs** page lists each write as a `scim.*` event, for example `scim.user.patch`, with the actor type `scim`.
+
+To connect Okta or Microsoft Entra ID, paste the address and the token into the provisioning settings of the provider. The [SCIM guide](https://docs.lumoauth.dev/user-guide/integrations/scim) has the steps for each one.
+
+## Limits
+
+- A group can never give a role that makes its members administrators. Such a request gets `403`. Give administrator roles in the portal.
+- `roles` is read-only on a user. A role comes only from the members of a group.
+- A block that an administrator set in LumoAuth stays. `active: true` from the provider lifts only a block that SCIM set.
+- What `DELETE /Users/{id}` does depends on the **Deprovisioning action** of the **Inbound SCIM** page. The default is a soft delete, which an administrator can undo.
+- Attributes that are not in the user schema, such as `title` or `department`, are not stored.
+- `/Bulk` takes up to 100 operations in one request, and an organization can send 10 such requests in an hour.

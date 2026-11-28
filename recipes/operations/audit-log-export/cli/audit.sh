@@ -1,0 +1,41 @@
+#!/bin/sh
+# Query the audit log with the lumo CLI: the failed sign-ins of a period,
+# every event about one person, and an export of the period as CSV.
+#
+#   sh operations/audit-log-export/cli/audit.sh
+#
+# The script needs the lumo CLI and jq.
+set -eu
+
+# The CLI has its own names for the three values of the recipes.
+export LUMO_BASE_URL="$LUMOAUTH_URL" LUMO_ORG="$LUMOAUTH_ORG_ID" LUMO_API_KEY="$LUMOAUTH_API_KEY"
+
+# The start of the period. Default: 24 hours ago (GNU date, then BSD date).
+SINCE="${SINCE:-$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1d +%Y-%m-%dT%H:%M:%SZ)}"
+EXPORT_FILE="${EXPORT_FILE:-audit-log.csv}"
+
+# 1. Filter by action, by result and by time. A failed sign-in has the action
+#    "login" and the status "failure".
+FAILED=$(lumo logs list --action login --status failure --from "$SINCE" --limit 100 -o json)
+echo "failed sign-ins since $SINCE: $(echo "$FAILED" | jq '.meta.total')"
+
+# 2. The list leaves the details out. Read one entry for the reason.
+for ID in $(echo "$FAILED" | jq -r '.data[:5][].id'); do
+  lumo logs get "$ID" -o json | jq -r '.data | "\(.id) \(.createdAt) \(.targetName): \(.context.reason)"'
+done
+
+# 3. Every event about one person, page by page. `lumo logs list --user`
+#    filters by the actor. The person of a failed sign-in is the target of the
+#    entry, and `lumo api` sends that filter.
+PAGE=1
+while :; do
+  ANSWER=$(lumo api GET /admin/audit-logs -Q "targetId=$AUDIT_USER_ID" -Q "page=$PAGE" -Q "limit=${PAGE_SIZE:-100}")
+  [ "$PAGE" = 1 ] && echo "events about $AUDIT_USER_ID: $(echo "$ANSWER" | jq '.meta.total')"
+  echo "$ANSWER" | jq -r '.data[] | "\(.id) \(.eventType) \(.status)"'
+  [ "$(echo "$ANSWER" | jq '.meta.hasNextPage')" = "true" ] || break
+  PAGE=$((PAGE + 1))
+done
+
+# 4. Export the period. The answer is the file itself.
+lumo logs export --export-format csv --from "$SINCE" > "$EXPORT_FILE"
+echo "exported: $EXPORT_FILE, $(($(wc -l < "$EXPORT_FILE") - 1)) rows"

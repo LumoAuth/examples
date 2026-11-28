@@ -3,35 +3,62 @@ title: "Let customers manage their own members"
 description: "Give the administrators of a customer a portal in which they invite people and assign roles, with no work for your team."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 20
   sdks: ["http"]
   features: ["b2b-portal", "customer-organizations", "invitations"]
   docs: ["tracks/b2b", "user-guide/user-management/organizations"]
+  source: "examples/recipes/b2b/customer-admin-portal"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/customer-admin-portal.json';
 
 ## What it shows
 
-1. Choose which changes customers may make themselves.
-2. Link from your app to the portal of the customer.
-3. An administrator invites a colleague and gives them a role.
-4. Your app learns about it from a webhook.
+1. You choose which people the administrators of a customer may invite: only people with an account, or any address.
+2. Your product links to the portal of the customer, at `/b2b/{orgId}/{slug}/`.
+3. An owner or administrator of the customer invites a colleague there, and gives them a role.
+4. LumoAuth sends a webhook event for each change, so that your app can update its own records.
 
 ## Before you start
 
-- A customer organization with one administrator.
-- Check that your plan includes self-service for customer organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A customer organization with one owner or administrator. [One organization for each customer](/recipes/b2b/customer-organizations) creates Northwind Labs with an owner.
+- Check that your plan includes self-service for customer organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it the portal shows its pages, and offers no form for invitations or role changes.
+- An API key with the scopes `admin:settings:read`, `admin:settings:write` and `admin:users:read`. The script needs `jq`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | A link to `/b2b/{orgId}/{slug}/`, and a webhook handler for `organization.*`. |
+The same switch is in the portal: open **Identity**, **Customer organizations**, and look for **Customer portal invitations** at the bottom of the page.
+
+Then the customer does the rest. Sign in as the owner of Northwind Labs and follow these steps:
+
+1. Open the address that the script printed. The sidebar shows **Dashboard**, **Your access**, **Members**, **Invitations**, **Roles**, **Applications**, **Agents** and **Settings**.
+2. Open **Invitations**. Under **Send an invitation**, enter the **Email** of the colleague, choose a **Role**, and click **Send invitation**. The page answers "Invitation sent."
+3. The colleague opens the link of the email, creates an account, and arrives in the portal as a member.
+4. Open **Members**. In the row of the colleague, choose another role in the **Role** list. The page answers "Role updated."
 
 ## Check the result
 
-- A member who is not an administrator cannot open the portal.
+<RecipeOutput recipe={recipe} />
+
+- A member with the role **Member** sees the portal with fewer pages: **Invitations** and **Settings** are missing. The address of the invitations page answers "This page is for Northwind Labs administrators".
+- A member cannot change their own role: their own row on **Members** has no list.
+- In your portal, the **Members** tab of the customer organization shows the new member and the role.
+
+Your app learns about each change from the webhook events `organization.invitation.accepted`, `organization.member.added`, `organization.member.updated` and `organization.member.removed`. [Receive webhooks](/recipes/operations/receive-webhooks) shows the handler. While you develop, the CLI forwards the events to your machine:
+
+```bash
+lumo tunnel --to http://localhost:3000/webhooks --filter organization.member.added --filter organization.member.updated
+```
+
+## Limits
+
+- The setting applies to all your customer organizations. You cannot turn it on for one customer only.
+- With the setting off, an invitation to an address without an account sends no email. The form gives the same answer for every address, so an administrator cannot find out who has an account.
+- Only an owner can change the slug of the organization or deactivate it.
+- A person who is not signed in gets the sign-in page first. Link to the portal from a page of your product that people see after sign-in.

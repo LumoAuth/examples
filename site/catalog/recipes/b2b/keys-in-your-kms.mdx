@@ -3,35 +3,64 @@ title: "Keep signing keys in your own KMS"
 description: "Sign tokens with a key that stays in AWS KMS, Google Cloud KMS, Azure Key Vault or an HSM, and rotate it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 90
-  sdks: ["http"]
+  sdks: ["js", "python"]
   features: ["key-storage", "signing-keys"]
   standards: ["rfc7517"]
   docs: ["integrations/key-storage", "user-guide/applications/signing-keys"]
+  source: "examples/recipes/b2b/keys-in-your-kms"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/keys-in-your-kms.json';
 
 ## What it shows
 
-1. Connect the key provider and create a key in it.
-2. Make it the signing key of the organization.
-3. Read the published key set, and verify a token.
-4. Rotate: both keys are published while old tokens are still valid.
+1. You create a signing key in your key service, here AWS KMS. The private key never leaves the service: AWS signs each token.
+2. The new key is published in the key set first, and it signs nothing yet.
+3. You make it the key that signs new tokens.
+4. A program reads the key set from the discovery document, and verifies a token with it.
+5. During a rotation both keys are in the key set, so tokens that the old key signed stay valid.
+
+LumoAuth stores only the public key and the ID of the key in the service. The key set and the check of signatures therefore keep working when the key service is unreachable for a moment. Signing does not.
 
 ## Before you start
 
-- A key provider that LumoAuth can reach on a public https address.
+- Check that your plan includes Bring-your-own signing keys in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An AWS access key that may use these KMS actions: `CreateKey`, `CreateAlias`, `GetPublicKey`, `Sign`, `Verify` and `ScheduleKeyDeletion`.
+- An access token of your organization, to verify. The programs need no API key: the key set is public.
+
+## Create the key in the portal
+
+The signing keys have no Admin API: you create them in the portal.
+
+1. Open **Security**, **Signing keys**, and click **Generate new key**.
+2. Under **Algorithm**, choose **RSA** with **RS256**, the algorithm that every JWT library supports.
+3. Under **Key storage**, choose **AWS KMS**. Enter the **Region**, the **Access key ID** and the **Secret access key**.
+4. Under **Activation and rotation**, switch off **Sign new tokens with this key**. The key is then published first, and applications can read it before it signs.
+5. Click **Generate key**. The key list shows the new key with the provider **AWS KMS**.
+6. Run a program below: the key set now holds two keys.
+7. Open the new key and click **Set as primary**. New tokens carry its `kid`.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `GET` the JWKS address from the discovery document. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The private key never appears in LumoAuth: only signatures do.
+<RecipeOutput recipe={recipe} />
+
+- Run a program with a token from before step 7, and with a new one. Both are valid, and each names the key that signed it.
+- To rotate, click **Rotate** on the row of the primary key. The replacement uses the same key storage. The old key stays in the key set for the grace period, 24 hours by default.
+- The audit log records `signing_key.rotated`.
+
+## Limits
+
+- No provider accepts a private key that you already have. The key is created in the service.
+- Disabling or deleting the key in AWS stops LumoAuth from signing with it at once. Keep a second key if you want a fallback.
+- **Delete** on the page of a key also deletes the key in the service, or schedules the deletion where the service has a waiting period.
+- Google Cloud KMS cannot sign with `RS384`, `PS384` or `ES512`. Akeyless cannot sign with `ES512` or the `PS` algorithms.
+- SAML responses are signed with the SAML certificate of the organization, not with these keys.

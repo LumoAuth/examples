@@ -3,37 +3,66 @@ title: "Approve in Slack, Discord or Teams"
 description: "Send approval requests to the place where your team already works, and route them by impact."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Approvals"
   order: 50
   sdks: ["http"]
   frameworks: ["slack", "discord"]
-  features: ["approval-channels", "jit", "approvals-inbox"]
+  features: ["approval-channels", "jit"]
   docs: ["integrations/approval-channels"]
+  source: "examples/recipes/approvals/slack-and-other-channels"
 ---
 
+import recipe from '@site/src/generated/recipes/approvals/slack-and-other-channels.json';
 
 ## What it shows
 
-1. Connect a channel: Slack, Discord, Microsoft Teams, ServiceNow or Jira Service Management.
-2. Route by impact: low to a channel, critical to the on-call person.
-3. An approver answers with a button in the message.
-4. The agent continues exactly as with the portal inbox.
+1. You connect a channel in the portal: Slack, Discord, Microsoft Teams, ServiceNow or Jira Service Management.
+2. Each channel has a filter: a minimum risk level, and optionally a list of agents. A second channel with "High and above" can go to the people on call.
+3. An agent sends a request that needs a person. LumoAuth posts it to every channel whose filter it passes.
+4. A reviewer answers with a button in the message. The same rules apply as in the portal.
+5. The agent continues exactly as with the portal inbox. Its code does not change.
 
 ## Before you start
 
-- A workspace of the chat tool and the right to add an app to it.
-- A working just-in-time request.
-- Check that your plan includes approval channels in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A workspace of the chat tool, and the right to add an app to it.
+- Reviewers with the permission `jit.approve`. In Slack, LumoAuth finds the reviewer by the email address of the Slack profile, so that address must belong to a user of your organization.
+- An agent that sends a request of high risk. The setup script registers the agent "Archive agent", and makes a second user, Maya Chen, its owner: the owner of an agent cannot decide its requests in any channel.
+- Check that your plan includes approval channels and just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+### Connect a Slack channel
+
+1. In Slack, create an app "From scratch" at `api.slack.com/apps`. Under **OAuth & Permissions**, add the bot scopes `chat:write`, `users:read` and `users:read.email`. Install the app, and copy the **Bot User OAuth Token**.
+2. In the portal of LumoAuth, open **Settings**, then **Integrations**, then **Approval channels**. Under **Add a channel**, click **Slack**. The portal may ask for your password first.
+3. The page shows the address for Slack under **Set up Slack**. In your Slack app, turn on **Interactivity & Shortcuts**, and paste the address as the Request URL.
+4. From **Basic Information** of the Slack app, copy the **Signing Secret**.
+5. Invite the bot to the Slack channel, and copy the channel ID from the details of the channel.
+6. In the form of the portal, fill **Name**, **Channel ID**, **Bot user OAuth token** and **Signing secret**. Under **Minimum risk level**, choose "High and above".
+7. Click **Add channel**. Then open the channel in the portal and click **Test connection**. The test posts a message and stores the ID of your Slack workspace. LumoAuth accepts button presses only from that workspace.
+
+Discord, Microsoft Teams, ServiceNow and Jira Service Management have their own forms on the same page. [Approval channels](https://docs.lumoauth.dev/integrations/approval-channels) in the product documentation has the steps for each one.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The agent sends an ordinary just-in-time request. Nothing in it names a channel.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | No change to the agent. The same `POST /jit/request`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The message changes to "approved by" after the click, for everyone in the channel.
+<RecipeOutput recipe={recipe} />
+
+- The Slack channel shows a message with the request and the buttons **Approve** and **Deny**. After the click, the message shows the outcome and the buttons are gone, for everyone in the channel.
+- The request is also in the approvals inbox of the portal. The first decision counts, wherever it is made.
+- Open **Audit logs** under **Security**. A decision in a channel is the event `approval_channel.decision`. A refused attempt is `approval_channel.decision_rejected`.
+- A request with a `write` action is medium risk. A channel with "High and above" does not receive it.
+
+## Limits
+
+- A request in Slack, Discord or Teams waits for 5 minutes, as in the portal. A ServiceNow or Jira channel has its own time to decide: 60 minutes unless you change it, and 24 hours at most.
+- A channel can decide only the requests that were posted to it.
+- The reviewer in the channel needs `jit.approve`, and cannot be the owner of the agent or the person for whom the agent acts.
+- ServiceNow and Jira channels need a list of allowed reviewers, because the ticket system names the reviewer.
+- A Teams channel with only an incoming webhook shows the request with a link to the inbox, and no buttons.

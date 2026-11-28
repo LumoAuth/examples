@@ -1,0 +1,50 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The workload needs no API key and no secret." },
+    { "name": "K8S_ISSUER", "text": "For the setup script only: the OIDC issuer of your cluster, an `https` address that LumoAuth can reach." },
+    { "name": "K8S_NAMESPACE", "text": "For the setup script only, and optional: the namespace of the pod. Default: `agents`." },
+    { "name": "K8S_SERVICE_ACCOUNT", "text": "For the setup script only, and optional: the service account of the pod. Default: `order-sync`." },
+    { "name": "AGENT_ID", "text": "The agent ID (`agt_…`). The setup script prints it." },
+    { "name": "WORKLOAD_TOKEN_FILE", "text": "The file that holds the token of the platform. Default: `/var/run/secrets/lumoauth/token`, the path of the manifest." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "K8S_ISSUER=https://oidc.cluster.example.com node agents/kubernetes-and-cloud-workloads/setup.mjs",
+    "text": "The setup script registers the agent with the identity type `workload`, bound to one service account of one cluster. It prints the audience for the manifest."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["manifest.yaml", "js/agent.mjs"],
+      "run": "node agents/kubernetes-and-cloud-workloads/js/agent.mjs",
+      "checked": "compiled",
+      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+    },
+    {
+      "key": "python",
+      "files": ["manifest.yaml", "python/agent.py"],
+      "run": "python agents/kubernetes-and-cloud-workloads/python/agent.py",
+      "checked": "compiled",
+      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+    },
+    {
+      "key": "go",
+      "files": ["manifest.yaml", "go/main.go"],
+      "run": "go run ./agents/kubernetes-and-cloud-workloads/go",
+      "checked": "compiled",
+      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+    },
+    {
+      "key": "http",
+      "files": ["manifest.yaml", "http/agent.sh"],
+      "run": "sh agents/kubernetes-and-cloud-workloads/http/agent.sh",
+      "checked": "compiled",
+      "note": "The script ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+    }
+  ],
+  "output": "workload: k8s:agents/order-sync\ntoken: Bearer, valid for 900 seconds\nscope: orders:read orders:sync\nagent: agt_3f9a51c07be24d18 (active)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The setup script and the refusal of a wrong token were run against an organization. The accepted exchange was not run: it needs a cluster. The manifest was not applied to a cluster. The output below follows the response format of the docs."
+}

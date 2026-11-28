@@ -3,35 +3,51 @@ title: "Refresh tokens that rotate"
 description: "Handle a refresh token that changes at each use, in one tab and in several, and recover when a refresh fails."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 40
   packages: ["@lumoauth/client"]
   sdks: ["js", "http"]
   features: ["refresh-tokens", "sessions"]
-  docs: ["oauth/token-management", "oauth/security"]
+  docs: ["oauth/token-management", "oauth/security", "oauth/clients"]
+  source: "examples/recipes/oauth/refresh-token-rotation"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/refresh-token-rotation.json';
 
 ## What it shows
 
-1. Each refresh returns a new refresh token, and the old one stops working.
-2. Several tabs choose one tab to refresh, so that they do not race.
-3. A refresh that fails ends the session and sends the person to sign-in.
+1. A person signs in to a browser app. The app receives an access token and a refresh token.
+2. Two tabs need a new access token at the same moment. One tab sends the refresh request, and the other tab takes the result.
+3. The refresh returns a new refresh token. The old one stops working.
+4. Somebody uses the old refresh token again. LumoAuth refuses it and ends the whole sign-in.
+5. The next refresh of the app fails. The session ends in both tabs, and the app sends the person to sign-in.
 
 ## Before you start
 
-- An application that issues refresh tokens.
+- An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
+- A public application with the refresh token grant. The setup script creates the application "Acme Notes".
+- A user of your organization to sign in with, and a browser.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `LumoAuthSession`: `getToken()`, `refresh()`, `subscribe()`. |
-| Plain HTTP | `POST /oauth/token` with `grant_type=refresh_token`. |
+`LumoAuthSession` refreshes by itself, about one minute before the access token ends. Your app calls `getToken()` before each request to its API and `subscribe()` to learn that the session ended. The program cannot wait an hour for that, so it tells the session twice that the token ends in 20 seconds.
 
 ## Check the result
 
-- Use an old refresh token a second time: the server refuses it.
+<RecipeOutput recipe={recipe} />
+
+- The second line is the reason for the Web Lock. Without it, each tab sends its own refresh request with the same refresh token, and the slower tab is refused.
+- The curl version shows the same rule without an SDK. The first refresh returns a new refresh token, and both later requests answer `invalid_grant`.
+- In a browser, pass `localStorageAdapter()` as the storage, so that the tabs share the tokens.
+
+## Limits
+
+- The refresh tokens of a public application always rotate. A confidential application can keep one refresh token: in the portal, open the application, the **Security** tab, **Token settings**, and set **Refresh token rotation** to **Keep the same token**.
+- A refresh token is valid for 30 days unless the application sets another lifetime. The chain of refresh tokens of one sign-in ends after 90 days, or after the lifetime of the application if that is longer.
+- After the second use of an old refresh token, the app cannot recover the session. The person signs in again.
+- A failed refresh always ends the session, also when the cause is a network error. `getSnapshot().error` is `refresh_failed` in both cases.

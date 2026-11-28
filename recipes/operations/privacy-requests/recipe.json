@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:audit:read`. The setup script also needs `admin:users:write`." },
+    { "name": "PRIVACY_USER_PASSWORD", "text": "For the setup script only: the password that you choose for the test person." },
+    { "name": "PRIVACY_USER_ID", "text": "The ID of the test person. The setup script prints it." },
+    { "name": "PRIVACY_USER_EMAIL", "text": "Optional. The email address to look for. Default: `privacy-user@example.com`." },
+    { "name": "PRIVACY_USER_NAME", "text": "Optional. The name to look for. Default: `Sam Taylor`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node operations/privacy-requests/setup.mjs",
+    "text": "The setup script creates the test person `privacy-user@example.com` with the password in `PRIVACY_USER_PASSWORD`. The recipe erases this person, so run the script again for each new try."
+  },
+  "languages": [
+    { "key": "http", "files": ["http/check.sh"], "run": "sh operations/privacy-requests/http/check.sh", "checked": "run" }
+  ],
+  "steps": "run",
+  "output": "account: anonymized_47aa790734cf61d2@deleted.invalid (Deleted User), active: false\naudit log entries of the person: 11\n  user.created actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  user.login actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  user.updated actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  gdpr.consent.granted actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=-\n  data.exported actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  gdpr.dsr.created actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=-\n  gdpr.dsr.identity_verified actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=-\n  user.updated actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  session.revoked_all actor=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030 target=-\n  user.access_revoked actor=Offboarding target=erased:4bbbc3bea917f89f95eab9303b773bcbf59eb030\n  gdpr.erasure.completed actor=Avery Stone target=-\nentries that hold the email address or the name: 0",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The output is the run after the erasure, with the default erasure type, Anonymize."
+}

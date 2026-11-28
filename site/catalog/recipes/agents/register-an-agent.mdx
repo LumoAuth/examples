@@ -3,39 +3,60 @@ title: "Register an agent"
 description: "Give an agent its own identity in the registry, choose how it proves that identity, and say what it may do."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent identity"
   order: 10
   sdks: ["cli", "http"]
   features: ["agent-registry", "agent-capabilities", "agent-credentials", "cli", "admin-api"]
   docs: ["agents/registry", "user-guide/ai-agents/overview", "quickstarts/ai-agent-security"]
+  source: "examples/recipes/agents/register-an-agent"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/register-an-agent.json';
 
 ## What it shows
 
-1. Create the agent in the portal, with the CLI, or through the Admin API.
-2. Choose the identity type: workload, AAuth key, private key JWT, client secret or API key.
-3. List its capabilities in the form `<resource>:<action>`, for example `invoices:read`.
-4. Read the agent back and see its state.
+1. The script looks for an agent with the name "Invoice intake agent". A name is a label, so LumoAuth accepts the same name twice.
+2. It registers the agent with the identity type `client_secret` and two capabilities, `invoices:read` and `invoices:propose`.
+3. LumoAuth answers with the agent ID (`agt_…`) and the client secret. The script saves the answer in a file, because the secret is shown once.
+4. The script reads the agent back and prints its state.
+5. It tries to add `invoices.pay`, a capability in the dot form. LumoAuth refuses the request with 400 and stores nothing.
+
+The identity type says how the agent proves who it is. The Admin API and the CLI take six values:
+
+| Value | The agent proves its identity with |
+|---|---|
+| `api_key` | An API key (`agk_…`). This is the default. |
+| `client_secret` | Its agent ID as the client ID, and a secret. |
+| `private_key_jwt` | An assertion that it signs with its own private key. See [An agent that signs in with a key](/recipes/agents/key-instead-of-secret). |
+| `workload` | A token from the platform that runs it. See [An agent in GitHub Actions with no secret](/recipes/agents/github-actions). |
+| `aauth` | A signature on each request. See [Sign every request with AAuth](/recipes/agents/aauth-signed-requests). |
+| `custom` | A method of your own. LumoAuth stores the agent and issues no credential. |
+
+You can also register an agent in the portal. Open **AI Agents**, then **Agents**, and select **Register agent**. The three steps of the form ask for the same values: **Who is this agent**, **How it proves its identity** and **What it may do**.
 
 ## Before you start
 
-- Permission to manage agents, or an API key with `admin:agents:write`.
+- An API key with the scopes `admin:agents:read` and `admin:agents:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- `curl` and `jq`. The CLI version also needs the [lumo CLI](https://docs.lumoauth.dev/cli).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo agents`. |
-| Plain HTTP | `POST /admin/agents`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A capability in the old dot form is refused with 400.
+<RecipeOutput recipe={recipe} />
+
+- Run the script again. It finds the agent and prints `already registered` with the same agent ID.
+- In the portal, open **AI Agents**, then **Agents**. The list shows the agent with its identity type and its status.
+- The file that `AGENT_FILE` names holds the answer of the registration. The member `clientSecret` is the secret, and `agentId` is the client ID. [An agent gets its first token](/recipes/agents/first-token) uses both.
 
 ## Limits
 
-- The identity type of an agent cannot be changed after registration.
+- The identity type of an agent is fixed at registration. An update that sends another `identityType` does not change it.
+- LumoAuth stores a capability in lower case: `Invoices:Read` becomes `invoices:read`.
+- The secret cannot be read again. When you lose it, rotate the credential with `lumo agents rotate-credentials`, which ends the old secret at once.
+- Two settings of an agent exist in the portal only: who may use the agent for just-in-time requests, and its A2A agent card.

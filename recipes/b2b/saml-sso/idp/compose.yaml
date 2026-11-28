@@ -1,0 +1,16 @@
+# A sample SAML identity provider (SimpleSAMLphp) for tests on your machine.
+# It signs with a key that everybody can download. Never use it for real people.
+#
+#   docker compose -f b2b/saml-sso/idp/compose.yaml up -d
+services:
+  saml-idp:
+    image: kenchan0130/simplesamlphp
+    ports:
+      - "8080:8080"
+    environment:
+      # The service provider is your LumoAuth organization.
+      SIMPLESAMLPHP_SP_ENTITY_ID: ${LUMOAUTH_URL:-https://app.lumoauth.dev}/orgs/${LUMOAUTH_ORG_ID}/saml/sp/metadata
+      SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE: ${LUMOAUTH_URL:-https://app.lumoauth.dev}/orgs/${LUMOAUTH_ORG_ID}/saml/sp/acs
+    volumes:
+      - ./authsources.php:/var/www/simplesamlphp/config/authsources.php:ro
+      - ./saml20-idp-hosted.php:/var/www/simplesamlphp/metadata/saml20-idp-hosted.php:ro

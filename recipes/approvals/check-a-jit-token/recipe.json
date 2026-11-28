@@ -1,0 +1,35 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup scripts only: an API key with the scopes `admin:clients:read` and `admin:clients:write`, and for the setup of the agent also `admin:agents:read`, `admin:agents:write` and `admin:users:write`. The API and the agent do not read it." },
+    { "name": "API_CLIENT_ID", "text": "The API reads it: the client ID of the application **Invoice API**. The setup script prints it." },
+    { "name": "API_CLIENT_SECRET", "text": "The API reads it: the client secret of the application **Invoice API**. The setup script prints it." },
+    { "name": "PORT", "text": "Optional. The port of the API. Default: `3000`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The agent reads it: the client ID of the agent, which is its agent ID (`agt_…`). The setup of the agent prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The agent reads it: the client secret of the agent. The setup of the agent prints it." },
+    { "name": "INVOICE_API_URL", "text": "Optional. The address of the API for the agent. Default: `http://localhost:3000`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node approvals/just-in-time-permission/setup.mjs\nnode approvals/check-a-jit-token/setup.mjs",
+    "text": "The first script registers the agent of the recipe for just-in-time permissions. The second one registers the application of the API."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/api.mjs", "js/agent.mjs"],
+      "run": "node approvals/check-a-jit-token/js/api.mjs\n# In a second terminal:\nnode approvals/check-a-jit-token/js/agent.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "python",
+      "files": ["python/api.py", "python/agent.py"],
+      "run": "python approvals/check-a-jit-token/python/api.py\n# In a second terminal:\npython approvals/check-a-jit-token/python/agent.py",
+      "checked": "run"
+    }
+  ],
+  "output": "request: waiting for a person\nrequest: approved\nINV-7741: 200 approved\nINV-7742: 403 insufficient_authorization_details\n  ask for: {\"type\":\"invoices\",\"actions\":[\"approve\"],\"identifier\":\"INV-7742\"}\ntask: completed\nINV-7741: 401 invalid_token",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each API and each agent was run, and a person approved the request in the approvals inbox of the portal. The JavaScript version was also run on a second organization, from the setup on."
+}

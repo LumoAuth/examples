@@ -3,40 +3,62 @@ title: "Tools that need a person's approval"
 description: "Mark a tool as high-risk. An agent sees it in the list, and a call returns the approval that it must ask for."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "MCP servers"
   order: 80
-  packages: ["lumoauth-fastmcp", "@lumoauth/mcp", "lumoauth (npm)"]
+  packages: ["lumoauth-fastmcp", "@lumoauth/mcp", "lumoauth", "@lumoauth/agent"]
   sdks: ["python", "js"]
   frameworks: ["fastmcp", "mcp-ts-sdk"]
   features: ["jit", "mcp-tool-authorization"]
   standards: ["rfc9396"]
   docs: ["agents/jit", "mcp/server-implementation"]
+  source: "examples/recipes/mcp-servers/tools-that-need-approval"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/tools-that-need-approval.json';
 
 ## What it shows
 
-1. The tool declares the approval that it needs: a type, the actions and, at run time, the record.
-2. A call with a normal token answers with an `insufficient_authorization_details` hint.
-3. The agent asks for a just-in-time permission with that detail.
-4. The call with the approved token runs.
+1. The tool `refund` names the approval that it needs: the type `payment_initiation`, the action `refund`, and the invoice of the call.
+2. The agent calls the tool with its normal token. The call fails with `insufficient_authorization_details`, and the error holds the detail to ask for.
+3. The agent opens a task and asks for exactly that detail. A person approves it in the portal.
+4. The agent calls the tool again and sends the approval in the header `X-LumoAuth-Jit-Token`.
+5. The approval names one invoice, so a refund of another invoice is refused.
+
+The check is in the body of the tool. The tool therefore stays in the list of tools, and an agent can find out what to ask for.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
-- A working just-in-time request.
+- An MCP server registered in LumoAuth. The setup script registers `Invoices` at `http://localhost:3000/mcp`, with the scopes `invoices:read` and `invoices:refund`.
+- An agent whose capabilities do not cover a refund. The setup script creates `refund-desk-agent` with the single capability `invoices:read`.
+- A person who decides, with the permission `jit.approve`. The owner of an agent cannot decide its requests, so the setup script makes Maya Chen the owner. You can then approve as the administrator.
 - Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Python | `@mcp.tool(auth=require_jit("payment_initiation", actions=["refund"]))`, `ensure_jit(..., identifier=invoice_id)`. |
-| JavaScript / TypeScript | The `jit` option of the tool policy; with the proxy, `--jit`. |
+The agent stops at "waiting for a person" until somebody decides:
+
+1. Open the portal and go to **AI Agents**, then **Approvals**.
+2. The tab **Waiting** shows the request of `refund-desk-agent`, with the reason, the type `payment_initiation` and the action `refund`.
+3. Open the menu **…** at the end of the row, and click **Approve**.
 
 ## Check the result
 
-- A token approved for one invoice is refused for another.
+<RecipeOutput recipe={recipe} />
+
+- The second line is the answer of the server to the normal token. It names the type, the action and the invoice.
+- The last refund line shows the limit of the approval: it covers `INV-1001`, and the server asks again for `INV-1002`.
+- In the portal, the tab **Approved** of the **Approvals** page shows the request and the name of the person who approved it.
+
+## Limits
+
+- The approval is valid for 300 seconds here, and never longer than its task. When the agent completes the task, LumoAuth revokes the JIT token.
+- The packages check the signature and the detail of the JIT token. They do not ask LumoAuth whether it was revoked. For a refund, also call [token introspection](https://docs.lumoauth.dev/oauth/introspect) on each call.
+- A detail has a fixed form: `type`, `identifier`, and the lists `actions`, `privileges`, `locations` and `datatypes`. An amount cannot be part of it.
+- To ask for approval without an MCP server, see [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).

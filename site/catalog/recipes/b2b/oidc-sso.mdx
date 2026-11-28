@@ -3,39 +3,62 @@ title: "Enterprise SSO with OpenID Connect"
 description: "Connect an OpenID Connect identity provider, such as Entra ID, Okta or Google Workspace."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 40
+  packages: ["lumo"]
   sdks: ["cli"]
   features: ["enterprise-sso-oidc", "hosted-pages"]
   standards: ["oidc-core"]
   docs: ["user-guide/authentication/enterprise-sso", "federation"]
+  source: "examples/recipes/b2b/oidc-sso"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/oidc-sso.json';
 
 ## What it shows
 
-1. Add the connection with the issuer, the client ID and the secret.
-2. Link the identity of each person to their account.
-3. Route an email domain to the connection.
-4. Sign in through the identity provider.
+1. You add the connection in the portal, with the issuer, the client ID and the client secret.
+2. An administrator links the account of each person to the connection. The script does that for one account.
+3. You give the connection an email domain, and send people of that domain to the identity provider.
+4. A linked person signs in through the identity provider.
 
 ## Before you start
 
-- An OpenID Connect identity provider with a client for LumoAuth.
+- An OpenID Connect identity provider on a public `https` address. LumoAuth refuses any other issuer with "The issuer must be a public HTTPS URL."
+- Check that your plan includes enterprise SSO in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The [lumo CLI](https://docs.lumoauth.dev/cli) and `jq`, and an API key with the scopes `admin:users:read` and `admin:users:write`.
+- An account for the person. The setup script of [One organization for each customer](/recipes/b2b/customer-organizations) creates `sam.rivera@northwind.example.com`.
+
+<RecipeSetup recipe={recipe} />
+
+Add the connection in the portal:
+
+1. Open **Settings**, **Integrations**, and the section **Enterprise SSO (OIDC)**. Under **Add a provider**, choose your provider, or **Any OpenID Connect provider**.
+2. The form shows **Your callback URL**: `https://app.lumoauth.dev/orgs/acme-corp/oidc/rp/callback`. Register it as a redirect URI of a web application at the identity provider.
+3. Enter the **Display name**, the **Issuer URL**, the **Client ID** and the **Client secret**. Leave the endpoints empty: LumoAuth reads them from the discovery document of the issuer.
+4. Leave **User identifier claim** at `sub (subject)`.
+5. In the box **Login page**, enter the **Email domains** of the company. Leave **Send people with these email domains here** off for now.
+6. Click **Add identity provider**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo users identities link`. |
+The portal does the same: open the user under **Users**, go to **Federated identities**, and choose **Link OpenID Connect identity**.
 
 ## Check the result
 
-- Sign-in works after the link exists.
+<RecipeOutput recipe={recipe} />
+
+- When every account of the domain is linked, edit the connection and turn on **Send people with these email domains here**. A person who types an address of the domain on the sign-in page then goes to the identity provider.
+- A person whose account is not linked sees "Your account is not linked to this identity provider yet." after the identity provider sent them back.
+- To remove a link, call `lumo api DELETE /users/{id}/identities/oidc`.
 
 ## Limits
 
-- This connection creates no accounts. An administrator links each identity first.
+- This connection creates no accounts, and it does not link an account by its email address. An administrator links each identity first.
+- A sign-in through the connection does not change the profile of the account.
+- An account signs in through one outside source at a time. LumoAuth refuses the link while the account is linked to SAML, LDAP or a social provider.
+- The link stores the value of the user identifier claim. If you change that claim on the connection, link each account again with the new value.
+- A link signs the person out everywhere, and sends them an email.

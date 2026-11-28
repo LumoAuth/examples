@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- A bare page for a first test of the server. In a React app, the
+     approvals inbox pattern shows the same list. -->
+<meta charset="utf-8">
+<title>Approvals</title>
+<h1>Approvals</h1>
+<ul id="list"></ul>
+<script>
+  async function load() {
+    const rows = await (await fetch('/api/approvals')).json();
+    const items = rows.map((row) => {
+      const item = document.createElement('li');
+      const { type, actions = [], identifier = '' } = row.authorization_details;
+      // An agent writes these texts, so the page shows them as text, never as HTML.
+      item.textContent = `${row.agent_name}: ${actions.join(', ')} ${type} ${identifier} (${row.risk_level}). ${row.justification ?? ''} `;
+      for (const decision of ['approve', 'deny']) {
+        const button = document.createElement('button');
+        button.textContent = decision;
+        button.onclick = async () => {
+          await fetch(`/api/approvals/${row.request_id}/${decision}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ note: 'Decided in the approvals desk.' }),
+          });
+          load();
+        };
+        item.append(button);
+      }
+      return item;
+    });
+    document.getElementById('list').replaceChildren(...items);
+  }
+  load();
+</script>

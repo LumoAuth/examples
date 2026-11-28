@@ -390,6 +390,42 @@ a.cat-chip:hover {
   background: var(--lumo-bg);
 }
 
+/* === Recipes === */
+.cat-recipe__lead {
+  color: var(--lumo-fg-muted);
+  font-size: 0.9375rem;
+}
+
+.cat-recipe__check {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--lumo-fg-muted);
+}
+
+.cat-recipe__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lumo-fg-subtle);
+  transform: translateY(-1px);
+}
+
+.cat-recipe__check--run .cat-recipe__dot {
+  background: var(--lumo-success);
+}
+
+.cat-recipe__check--compiled .cat-recipe__dot {
+  background: var(--lumo-warning);
+}
+
+.cat-recipe__details {
+  margin-bottom: 1rem;
+}
+
 /* === Patterns: the host of the shadow root === */
 .cat-pattern__host {
   display: block;

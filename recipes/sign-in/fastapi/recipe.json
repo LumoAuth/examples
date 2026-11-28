@@ -1,0 +1,28 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:clients:read` and `admin:clients:write`. Only the setup script uses it." },
+    { "name": "APP_URL", "text": "Optional. The address of your app, when it is not `http://localhost:8000`. The setup script and the app read it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "LUMOAUTH_CLIENT_SECRET", "text": "The client secret of the application. The setup script prints it." },
+    { "name": "SESSION_SECRET", "text": "The session middleware signs its cookie with this value. The setup script prints a random value." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/fastapi/setup.mjs",
+    "text": "The setup script creates the application through the Admin API and prints the variables of the app. LumoAuth shows a client secret only once, so each run makes a new secret."
+  },
+  "languages": [
+    {
+      "key": "python",
+      "label": "FastAPI",
+      "files": ["python/main.py"],
+      "run": "python sign-in/fastapi/python/main.py",
+      "checked": "run"
+    }
+  ],
+  "output": "Signed out\n  GET /            200  Nobody is signed in.\n  GET /dashboard   302  /auth/login?return_to=/dashboard\n  GET /api/me      401  {\"detail\":{\"error\":\"unauthenticated\"}}\n\nSigned in\n  GET /            200  Signed in as maya.chen@example.com.\n  GET /dashboard   200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\n  GET /api/me      200  {\"sub\":\"0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\",\"email\":\"maya.chen@example.com\",\"name\":\"Maya Chen\"}",
+  "checkedOn": "2026-11-27",
+  "checkNote": "A browser signed in and out through the hosted page."
+}

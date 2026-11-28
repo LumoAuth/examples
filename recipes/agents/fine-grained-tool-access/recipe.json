@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`." },
+    { "name": "MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`), not its Resource URI. The setup script prints it." },
+    { "name": "LUMOAUTH_MCP_CLIENT_ID", "text": "The client ID of the MCP server's own application. The setup script prints it." },
+    { "name": "LUMOAUTH_MCP_CLIENT_SECRET", "text": "The client secret of that application. The setup script prints it once." },
+    { "name": "AGENT_ID", "text": "The ID of the agent that calls the tool (`agt_…`). The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node agents/fine-grained-tool-access/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/authorize.mjs"], "run": "node agents/fine-grained-tool-access/js/authorize.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/authorize.py"], "run": "python agents/fine-grained-tool-access/python/authorize.py", "checked": "run" },
+    { "key": "http", "files": ["http/authorize.sh"], "run": "sh agents/fine-grained-tool-access/http/authorize.sh", "checked": "run" }
+  ],
+  "output": "refund_invoice: allowed\ndelete_invoice: denied",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version prints the two answers as JSON."
+}

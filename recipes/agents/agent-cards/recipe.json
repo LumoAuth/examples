@@ -1,0 +1,15 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The agent ID (`agt_…`) of the agent that publishes the card. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of that agent. The script uses it to get the token for the verification." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node agents/agent-cards/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/cards.sh"], "run": "sh agents/agent-cards/http/cards.sh", "checked": "run" }
+  ],
+  "output": "card: Travel booking agent, endpoint https://travel.example.com/a2a\nskills: search-trips book-trip\npublished cards: Travel booking agent\ncard as received: valid, key acme-corp-rs256-20261128005246-2a88e48c\ncard after a change: not valid (Signature verification failed: Signature verification failed)",
+  "checkedOn": "2026-11-27"
+}

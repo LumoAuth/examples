@@ -1,0 +1,27 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key with the scopes `admin:settings:read`, `admin:settings:write` and `admin:users:read`. Its creator needs the permission `settings.manage`."
+    },
+    {
+      "name": "CUSTOMER_SLUG",
+      "text": "Optional. The slug of the customer organization. The default is `northwind-labs`."
+    }
+  ],
+  "languages": [
+    {
+      "key": "http",
+      "files": [
+        "http/portal.sh"
+      ],
+      "run": "sh b2b/customer-admin-portal/http/portal.sh",
+      "checked": "run"
+    }
+  ],
+  "output": "customer administrators may invite people with no account: true\nmembers of northwind-labs: 1\nportal: https://app.lumoauth.dev/b2b/acme-corp/northwind-labs/",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script and the portal steps were run: an owner invited a new person, the person joined, and the owner changed the role. The webhook events were not seen, because the test organization delivered no webhooks."
+}

@@ -1,0 +1,26 @@
+{
+  "env": [
+    { "name": "LUMOAUTH_WEBHOOK_SECRET", "text": "The signing secret of the webhook. LumoAuth shows it once, when you create the webhook." },
+    { "name": "PORT", "text": "Optional. The port of the receiver. Default: `3000`." },
+    "LUMOAUTH_URL",
+    { "name": "LUMOAUTH_ORG_ID", "text": "For the setup script: your sandbox organization." },
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script: an API key of the sandbox organization with the scope `admin:users:write`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node operations/alerts-and-threats/setup.mjs",
+    "text": "The setup script creates five test users in the sandbox organization, for the test of the rule. You can run it again at any time."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/incidents.mjs"],
+      "run": "node operations/alerts-and-threats/js/incidents.mjs",
+      "checked": "compiled",
+      "note": "The receiver handled requests that were signed with the documented scheme and had the documented fields. No incident of an organization reached it: the test organization had no public receiver, and no incident was opened there."
+    }
+  ],
+  "output": "listening on http://localhost:3000/webhooks\nopened password_spraying (medium) 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: open a ticket\nresolved password_spraying 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: close the ticket",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The portal steps for the alert channel were followed on an organization with an email channel: the test alert arrived. The steps for the rule and for the incident were written from the docs and from the pages of the portal."
+}

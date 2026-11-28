@@ -1,0 +1,17 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The agent itself needs no API key." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node agents/dpop-bound-agent-tokens/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node agents/dpop-bound-agent-tokens/js/agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python agents/dpop-bound-agent-tokens/python/agent.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./agents/dpop-bound-agent-tokens/go", "checked": "run" }
+  ],
+  "output": "token type: DPoP\nkey thumbprint: j1tJzOiLv_6oCnxN4fhQo_1DopUxFNV8mkFZZQ55MVE\nwith a proof: 200\nwithout a proof: 401",
+  "checkedOn": "2026-11-27"
+}

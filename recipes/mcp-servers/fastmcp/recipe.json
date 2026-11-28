@@ -1,0 +1,35 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`. The setup script and the test client read it. The server does not."
+    },
+    {
+      "name": "LUMOAUTH_MCP_SERVER_ID",
+      "text": "The ID of the registered MCP server (`mcp_\u2026`). The setup script prints it."
+    },
+    {
+      "name": "MCP_AGENT_ID",
+      "text": "The ID of the test agent (`agt_\u2026`). The setup script prints it."
+    }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node mcp-servers/fastmcp/setup.mjs"
+  },
+  "languages": [
+    {
+      "key": "python",
+      "files": [
+        "python/server.py",
+        "python/check.py"
+      ],
+      "run": "python mcp-servers/fastmcp/python/server.py\n# In a second terminal:\npython mcp-servers/fastmcp/python/check.py",
+      "checked": "run"
+    }
+  ],
+  "output": "no token: 401 Bearer scope=\"invoices:read\", resource_metadata=\"http://localhost:3000/.well-known/oauth-protected-resource/mcp\"\ntools: list_invoices, whoami\nwhoami: agent agt_d14f76250aa280b6\nrefund: refused: Unknown tool: 'refund'",
+  "checkedOn": "2026-11-27"
+}

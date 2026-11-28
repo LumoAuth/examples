@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`." },
+    { "name": "REGISTRY", "text": "The start of the agent IDs of your registry: `entra-agent-id`, `okta-agent-sso`, `aws-agentcore` or `salesforce-agentforce`." },
+    { "name": "AGENT_ID", "text": "The ID of the imported agent that you activate, as the list shows it." },
+    { "name": "CAPABILITIES", "text": "The capabilities for that agent, separated by commas, for example `tickets:read,tickets:reply`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/activate.sh"],
+      "run": "sh agents/import-from-another-registry/cli/activate.sh",
+      "checked": "compiled",
+      "note": "The script ran against an organization on an agent that was created and deactivated by hand. No outside registry was at hand, so it did not run on an imported agent."
+    }
+  ],
+  "steps": "no",
+  "output": "okta-agent-sso-0oa1b2c3d4e5f6g7h8i9: Helpdesk triage (inactive)\nokta-agent-sso-0oa9z8y7x6w5v4u3t2s1: Knowledge base writer (inactive)\nupdate: Agent updated successfully\nactivate: Agent activated\nokta-agent-sso-0oa1b2c3d4e5f6g7h8i9: active, workload, capabilities tickets:read tickets:reply",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The names of the pages, fields and buttons were read in the portal. The connection and the sync need an account at the outside registry."
+}

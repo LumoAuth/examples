@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "REDIRECT_URI", "text": "Optional. Where LumoAuth sends the browser after sign-in. The default is `http://localhost:3000/callback`. Set it before the setup script too." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/refresh-token-rotation/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/session.mjs"], "run": "node oauth/refresh-token-rotation/js/session.mjs", "checked": "run" },
+    { "key": "http", "files": ["http/refresh.sh"], "run": "sh oauth/refresh-token-rotation/http/refresh.sh", "checked": "run" }
+  ],
+  "output": "signed in: the access token is valid for 3600 s\ntwo tabs refreshed: 1 request to the token endpoint, same token in both: yes\nrefresh token changed: yes\nold refresh token -> refused (invalid_grant)\nnext refresh in tab A -> signed out (refresh_failed)\ntab B: signed out (the other tab signed out), go to sign-in",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Both programs print an address first and wait until you have signed in there. The Node.js version runs the session class of the browser package in Node.js, with two sessions that stand for two tabs. The curl version prints the answers of the server."
+}

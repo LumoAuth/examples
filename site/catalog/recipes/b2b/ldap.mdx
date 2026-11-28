@@ -3,36 +3,66 @@ title: "Sign in against a directory"
 description: "Check passwords against LDAP or Active Directory, so that people keep the account they already have."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "B2B and enterprise"
   order: 50
+  packages: ["lumo"]
   sdks: ["cli"]
   features: ["ldap"]
   standards: ["ldap"]
-  docs: ["user-guide/authentication/enterprise-sso"]
+  docs: ["user-guide/authentication/enterprise-sso", "cli/identities"]
+  source: "examples/recipes/b2b/ldap"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/ldap.json';
 
 ## What it shows
 
-1. Add the directory with its address and a bind account, over TLS.
-2. Map directory attributes and groups.
-3. A person signs in with the directory password.
-4. Test with a directory in a container.
+1. You add the directory in the portal, with its address, a bind account and TLS.
+2. You name the directory attributes that fill the profile.
+3. A person signs in on the hosted page with the directory password. LumoAuth creates the account at the first sign-in.
+4. An account that has its own password is not linked by itself. An administrator links it with the CLI.
 
 ## Before you start
 
-- A directory that LumoAuth can reach on a public address.
+- A directory that LumoAuth can reach on a public address, with a certificate from a public certificate authority. LumoAuth refuses a private address when you save: "LDAP server host must be a public, resolvable hostname or IP address". A directory in a container on your machine therefore does not work.
+- A bind account in the directory that may search for users.
 - Check that your plan includes LDAP in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The [lumo CLI](https://docs.lumoauth.dev/cli), and an API key with the scopes `admin:users:read` and `admin:users:write`.
+
+<RecipeSetup recipe={recipe} />
+
+Add the directory in the portal:
+
+1. Open **Settings**, **Integrations**, and the section **Directory sign-in (LDAP/AD)**. Click **Add LDAP/AD directory**.
+2. **Display name**: `Northwind Labs directory`.
+3. **LDAP server URL**: for example `ldaps://ldap.northwind.example.com:636`. The protocol and the port of the address set **Use SSL (LDAPS)** and **Port** when you save.
+4. **Base DN**: for example `dc=northwind,dc=example,dc=com`.
+5. **Bind DN** and **Bind password**: the bind account.
+6. **User search filter**: `(uid={username})` for OpenLDAP, or `(sAMAccountName={username})` for Active Directory.
+7. **Username attribute**, **Email attribute**, **Name attribute**, **Given name attribute** and **Surname attribute**: for OpenLDAP `uid`, `mail`, `displayName`, `givenName` and `sn`.
+8. Leave **Just-in-time provisioning** on, so that the first sign-in creates the account.
+9. Click **Test and save**. LumoAuth tests the connection first, and saves the directory only when the test passes.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo users` shows the accounts that the directory created. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A person who is disabled in the directory cannot sign in.
+Open the sign-in page of your organization. With a directory, the first field has the label **Email or username**. Sign in with a directory username and the directory password: LumoAuth creates the account, and fills the profile from the attributes.
+
+A person who has an account with its own password is not linked at sign-in. Run the script for that account:
+
+<RecipeOutput recipe={recipe} />
+
+- `lumo users identities list` on an account that the directory created shows the same kind of line, with the note "LDAP only".
+- LumoAuth sends the typed password to the directory, and the directory decides. A password that the directory refuses does not sign the person in.
+
+## Limits
+
+- LumoAuth contacts the directory only when a person signs in. No job copies the directory. An account stays active when its entry leaves the directory, so block the account in LumoAuth too.
+- LumoAuth reads no groups and no phone numbers from the directory. Give roles in the portal or through the Admin API.
+- One of **Use TLS (STARTTLS)** and **Use SSL (LDAPS)** is required, and LumoAuth always verifies the certificate of the server.
+- An account that just-in-time provisioning created signs in with the directory password only. Passkeys, magic links and social sign-in still work for it.
+- An account signs in through one outside source at a time. LumoAuth refuses the link while the account is linked to SAML or to an OpenID Connect connection.

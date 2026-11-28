@@ -3,34 +3,61 @@ title: "Publish an agent card"
 description: "Describe an agent to other agents with an A2A agent card, and verify a card that you received."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent identity"
   order: 80
   sdks: ["http"]
   features: ["a2a-agent-cards", "agent-registry"]
   standards: ["a2a"]
   docs: ["agents/registry"]
+  source: "examples/recipes/agents/agent-cards"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/agent-cards.json';
 
 ## What it shows
 
-1. Read the card of one agent.
-2. Read the list of cards of the organization.
-3. Verify a card that another party sent.
+An A2A agent card is a JSON document that describes an agent to other agents: its name, the address where it answers, its skills and how a caller authenticates. LumoAuth builds the card from the registration of the agent and signs it with a key of your organization.
+
+1. You give the agent an A2A endpoint in the portal and publish its card.
+2. The script reads the signed card of the agent. The request needs no credential.
+3. It reads the list of all cards that the organization publishes.
+4. It sends the card to the verification endpoint, with the token of an agent. LumoAuth answers that the signature is valid.
+5. It changes one value of the card and sends it again. The card no longer verifies.
 
 ## Before you start
 
-- A registered agent.
+- An API key with the scopes `admin:agents:read` and `admin:agents:write`, for the setup script.
+- `curl` and `jq`.
+
+<RecipeSetup recipe={recipe} />
+
+The setup script registers the agent "Travel booking agent" and prints the address of its edit page. The card settings exist in the portal only:
+
+1. Open **AI Agents**, then **Agents**, and select the agent "Travel booking agent".
+2. Select **Edit agent**.
+3. Open the section **A2A agent card**.
+4. In **A2A endpoint URL**, enter the address where other agents reach this agent, for example `https://travel.example.com/a2a`.
+5. In **A2A skills**, enter one skill on each line, in the form `id | name | description`. For example `search-trips | Search trips | Finds flights and hotels for given dates`.
+6. Turn on **Publish at the well-known location**, and select **Save changes**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `GET /agents/{agentId}/agent-card`, `GET /orgs/{orgId}/.well-known/agent.json`, `POST /agents/agent-card/verify`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A card that was changed after signing does not verify.
+<RecipeOutput recipe={recipe} />
+
+- Open `https://app.lumoauth.dev/orgs/<your organization>/.well-known/agent.json` in a browser. The list holds the agent, with the address of its card.
+- The card names the capabilities of the agent as OAuth scopes, and the token endpoint of your organization as the place to get a token.
+- Turn off **Publish at the well-known location** and run the script again. The first request gets 404, because a card is public only while the switch is on.
+- In the portal, open **Audit logs** under **Security**. The refused card is an entry with the event `a2a.card_verify_failed`.
+
+## Limits
+
+- A card describes how to authenticate. It is not a credential, and publishing it gives nobody access.
+- LumoAuth publishes a card only for an active agent that has an A2A endpoint.
+- The verification endpoint accepts the token of an agent or of a signed-in user of the organization. It checks the card with the keys of your organization. For a card from another issuer, send `{"card": {...}, "jwks_uri": "https://..."}` with the address of the key set of that issuer.
+- Both public addresses are cached for 5 minutes and have a rate limit for each client address.
+- LumoAuth does not run the A2A endpoint. Your agent answers at that address.

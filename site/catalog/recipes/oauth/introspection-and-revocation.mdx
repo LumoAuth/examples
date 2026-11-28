@@ -3,36 +3,57 @@ title: "Introspect and revoke tokens"
 description: "Ask LumoAuth whether a token is still active, and end a token before it expires."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 30
-  sdks: ["http", "js", "cli"]
+  packages: ["@lumoauth/backend"]
+  sdks: ["js", "http", "cli"]
   features: ["introspection-revocation"]
   standards: ["rfc7662", "rfc7009"]
   docs: ["oauth/introspect", "oauth/token"]
+  source: "examples/recipes/oauth/introspection-and-revocation"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/introspection-and-revocation.json';
 
 ## What it shows
 
-1. A gateway introspects each opaque token and caches the answer for a short time.
-2. A client revokes its refresh token at sign-out.
-3. The next introspection says that the token is not active.
+1. The backend of an application asks LumoAuth whether a token is active. The answer of an active token holds its scope, its subject and its expiry.
+2. The backend caches the answer for 30 seconds, so that it does not ask for each request.
+3. The application revokes the token, for example at sign-out.
+4. The next introspection says that the token is not active.
+
+Introspection is the only way to check an opaque token. For a JWT, it adds what a check of the signature cannot see: that the token was revoked.
 
 ## Before you start
 
-- A confidential application for the gateway.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application. The setup script creates the application "Reports backend", which may request `reports:read`.
+
+<RecipeSetup recipe={recipe} />
+
+The Node.js version and the curl version work with JWT access tokens and with opaque ones. The lumo CLI version lists opaque access tokens, so give the application that format first:
+
+1. In the portal, open **Applications** and the application "Reports backend".
+2. Open the **Security** tab.
+3. Under **Token settings**, **Access token format**, choose **Opaque tokens**.
+4. Choose **Save token settings**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/introspect`, `POST /oauth/revoke`. |
-| JavaScript / TypeScript | `auth.revokeToken()`. |
-| lumo CLI | `lumo tokens`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- After revocation, `active` is `false`.
+<RecipeOutput recipe={recipe} />
+
+- The curl version ends with `{"active":false}`. The answer of the server is the same for a revoked token, an expired token and a token that never existed.
+- Introspect the token with the credentials of another application: the answer is `{"active":false}` too.
+- The lumo CLI version prints the newest tokens of the application before and after the revocation, with "valid" or "revoked" on each line.
+
+## Limits
+
+- Only the application that a token was issued to can introspect it. A public application cannot introspect at all.
+- A cached answer stays in use until its entry ends. A revoked token therefore works at your backend for up to 30 seconds more. Choose the time for your risk.
+- The revocation endpoint answers 200 for every token, also for one that it does not hold. `revokeToken()` of the SDK returns nothing and does not throw.
+- The Node.js packages have no call for introspection, so the code sends the request with `fetch`.

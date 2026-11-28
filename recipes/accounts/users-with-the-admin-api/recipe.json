@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:users:read` and `admin:users:write`." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/users.mjs"], "run": "node accounts/users-with-the-admin-api/js/users.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/users.py"], "run": "python accounts/users-with-the-admin-api/python/users.py", "checked": "run" },
+    { "key": "cli", "files": ["cli/users.sh"], "run": "sh accounts/users-with-the-admin-api/cli/users.sh", "checked": "run" },
+    { "key": "http", "files": ["http/users.sh"], "run": "sh accounts/users-with-the-admin-api/http/users.sh", "checked": "run" }
+  ],
+  "output": "user: lena.hoffmann@example.com (01a21fe2-6db0-7771-acc8-387816ffa0d4)\nupdated: Lena Hoffmann-Weber\nblocked: lena.hoffmann@example.com\nblocked users matching \"hoffmann\": 1\n  lena.hoffmann@example.com  Lena Hoffmann-Weber",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The JavaScript program uses the generated client for every call. In Python, `create_user` and `patch_user` of the generated client send no body, so the program uses `requests` for these two calls."
+}

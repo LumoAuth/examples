@@ -1,0 +1,65 @@
+---
+title: usePermission, useZanzibar, useAbac
+sidebar_label: usePermission
+description: Hooks that ask LumoAuth whether the signed-in person may do something, with one hook for each authorization model.
+catalog:
+  type: component
+  status: ready
+  group: Hooks
+  order: 30
+  packages: ['@lumoauth/react', '@lumoauth/nextjs', '@lumoauth/client']
+  frameworks: [react, nextjs]
+  features: [rbac, rebac, abac, authz-check]
+  docs: [authorization/check, authorization/zanzibar, authorization/abac]
+  source: sdk-js/packages/react/src/hooks.ts
+---
+
+import Demo from '@site/src/previews/use-permission';
+import DemoSource from '!!raw-loader!@site/src/previews/use-permission';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={220}>
+  <Demo />
+</ComponentPreview>
+
+In this preview the sample person holds `documents.edit`, is a viewer of the Q3 report, and may read documents. The person does not hold `billing.manage`.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+import { usePermission } from '@lumoauth/react';
+
+export function DeleteButton({ onDelete }) {
+  const { allowed, isLoading } = usePermission('documents.delete');
+  if (isLoading || !allowed) return null;
+  return <button onClick={onDelete}>Delete</button>;
+}
+```
+
+To wrap a block of UI, [`Protect`](/components/protect) does the same with less code. These hooks hide UI only: check again in your API.
+
+## Hooks
+
+Each hook returns `{ allowed, isLoading }`.
+
+<PropsTable kind="argument" rows={[
+  {name: 'usePermission(slug)', type: 'string', description: 'A permission of the roles and permissions model, for example documents.edit.'},
+  {name: 'useZanzibar(request)', type: '{ object, relation, subject? }', description: 'A relationship check, for example viewer of document:q3-report.'},
+  {name: 'useAbac(request)', type: '{ resourceType, action, resourceId? }', description: 'An attribute policy check. Needs the scope abac:read on the provider.'},
+]} />
+
+## The client behind the hooks
+
+`useLumoAuth()` returns the `LumoAuth` client of `@lumoauth/client`, already set up with the token of the session. Use it for calls that have no hook, such as a bulk check for a table of rows.
+
+```tsx
+import { useLumoAuth } from '@lumoauth/react';
+
+const lumo = useLumoAuth();
+const results = await lumo.permissions.checkBulk(['documents.edit', 'documents.delete']);
+```

@@ -1,0 +1,36 @@
+---
+title: "Agent skills"
+description: "Skills that teach a coding agent how to add LumoAuth to a project, for each framework and feature."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "Tools"
+  order: 30
+  packages: ["lumoauth/agent-skills"]
+  sdks: ["cli"]
+  frameworks: ["mcp-client"]
+  features: ["agent-skills", "scaffolding"]
+  docs: ["developer/sdks"]
+  source: "agent-skills"
+---
+
+
+## What you get
+
+- One skill for each framework: Next.js, React, Vue, Angular, Express, FastAPI, Go, Spring Boot, ASP.NET Core, Laravel, Symfony.
+- Skills for features: agent identity, approvals, MCP servers, enterprise SSO, SCIM, webhooks and more.
+- A skill for the LumoAuth MCP server.
+
+## Create it
+
+```bash
+npx skills add lumoauth/agent-skills
+```
+
+Then ask your coding agent to "add LumoAuth sign-in to this app".
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| None | The skill asks for your organization and the client ID when it needs them. |

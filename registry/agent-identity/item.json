@@ -1,0 +1,6 @@
+{
+  "title": "Agent identity",
+  "description": "A badge and a card that say which agent this is, how it proves its identity, and whom it acts for.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "card"]
+}

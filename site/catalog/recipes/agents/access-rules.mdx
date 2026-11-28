@@ -1,0 +1,34 @@
+---
+title: "Rules that every agent must meet"
+description: "Refuse agents that are dormant, that proved their workload too long ago, or that call from an unknown network."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 60
+  features: ["governance"]
+  docs: ["agents/governance"]
+---
+
+
+## What it shows
+
+1. Set the rules: maximum age of the attestation, dormancy, maximum risk, address ranges.
+2. An agent outside a rule is refused, and the refusal names the rule.
+3. An agent whose owner leaves the organization is suspended.
+
+## Before you start
+
+- Access to the agent policies page of the portal.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo agents` shows the state of each agent. |
+
+## Check the result
+
+- Call from an address outside the range: the token request is refused.

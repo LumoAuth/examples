@@ -1,0 +1,52 @@
+---
+title: Auth callback
+sidebar_label: AuthCallback
+description: The page that the browser returns to after the hosted sign-in. It exchanges the code for tokens and sends the person on.
+catalog:
+  type: component
+  status: ready
+  group: Authentication
+  order: 30
+  packages: ['@lumoauth/react']
+  frameworks: [react]
+  features: [auth-code-pkce]
+  standards: [rfc7636, rfc6749]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/components/AuthCallback.tsx
+---
+
+This component has no preview: it works only on the address that the hosted sign-in page redirects to, with a `code` in the query string.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+Render it on the route that you gave the provider as `redirectUri`.
+
+```tsx title="src/pages/AuthCallback.tsx"
+import { AuthCallback } from '@lumoauth/react';
+
+export default function AuthCallbackPage() {
+  return (
+    <AuthCallback
+      afterSignInUrl="/dashboard"
+      loading={<p>Signing you in…</p>}
+      error={(message) => <p role="alert">Sign-in did not finish: {message}</p>}
+    />
+  );
+}
+```
+
+Next.js apps do not need this component. The route handler of `@lumoauth/nextjs` finishes the sign-in on the server. See the [Next.js starter](/starters/nextjs).
+
+## Props
+
+<PropsTable rows={[
+  {name: 'afterSignInUrl', type: 'string', description: 'Where to go when sign-in is complete. Defaults to the afterSignInUrl of the provider.'},
+  {name: 'loading', type: 'ReactNode', description: 'What to show while the code is exchanged.'},
+  {name: 'error', type: 'ReactNode | (error: string) => ReactNode', description: 'What to show when the exchange fails. A function receives the reason.'},
+]} />

@@ -1,0 +1,37 @@
+---
+title: "Approve routine requests by rule"
+description: "Let a rule approve the requests that are always fine, so that people see only the ones that need a decision."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Approvals"
+  order: 20
+  sdks: ["http"]
+  features: ["jit", "governance"]
+  docs: ["agents/jit", "agents/governance"]
+---
+
+
+## What it shows
+
+1. Write a rule: refunds under an amount, for agents of one team, are approved.
+2. A request inside the rule is approved at once, and the record says which rule did it.
+3. A request outside the rule goes to a person.
+4. A review rule sends some of the automatic approvals to a person afterwards.
+
+## Before you start
+
+- A working just-in-time request, from the recipe before this one.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | The same `POST /jit/request`. The answer shows the state `approved` and the rule. |
+
+## Check the result
+
+- Raise the amount above the limit of the rule: the request waits for a person.

@@ -1,0 +1,50 @@
+---
+title: "Email-first sign-in with a magic link"
+description: "Ask for the email address first, then offer the next step: a password, a passkey, or a link by email."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 30
+  packages: ["@lumoauth/react", "@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["magic-link"]
+  docs: ["user-guide/authentication/magic-link"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. The card asks for the email address and calls the email check.
+2. It shows the methods that the organization offers.
+3. For a magic link, it asks LumoAuth to send one.
+4. The link signs the person in and returns them to the app, where the provider finishes the sign-in.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- Magic links turned on in the organization.
+- The origin of your app in the allowed origins of the application.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `useEmailFirst().checkEmail()`, `useMagicLink().sendMagicLink(email, returnTo)`. |
+
+## Check the result
+
+- The message arrives, and the link returns to the page that asked for it.
+- The answer of the email check is the same for an address with an account and for one without.
+
+## Limits
+
+- A link is valid for 15 minutes.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/sign-in`.

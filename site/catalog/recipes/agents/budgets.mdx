@@ -1,0 +1,42 @@
+---
+title: "Give an agent a budget"
+description: "Limit the calls, the tokens and the cost of an agent for each hour, day and month, and stop it at the limit."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 40
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "java", "csharp"]
+  features: ["budgets", "governance"]
+  docs: ["agents/registry", "agents/governance"]
+---
+
+
+## What it shows
+
+1. Set a budget on the agent.
+2. The agent reports what each model call used.
+3. It reads what is left before a large task.
+4. At the limit, the server refuses with `budget_exceeded`.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- Check that your plan includes agent budgets in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `agent.reportUsage()`, `agent.budget()`, `LumoAuthBudgetExceededError`. |
+| Python | `report_usage()`, `get_budget_status()`, `is_budget_exhausted()`. |
+| Go | `ReportUsage()`, `Budget()`, `CheckBudget()`. |
+| Java | `reportUsage()`, `checkBudget()`. |
+| C# / .NET | `ReportUsageAsync()`, `CheckBudgetAsync()`. |
+
+## Check the result
+
+- A webhook `agent.budget_exhausted` arrives at the limit.

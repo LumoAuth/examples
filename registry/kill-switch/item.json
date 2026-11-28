@@ -1,0 +1,6 @@
+{
+  "title": "Kill switch",
+  "description": "A control that suspends an agent at once, with a confirmation that says what stops.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "card", "input"]
+}

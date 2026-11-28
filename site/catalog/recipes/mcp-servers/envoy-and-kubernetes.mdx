@@ -1,0 +1,43 @@
+---
+title: "Check tokens at the gateway"
+description: "Run the token check next to an MCP server in Kubernetes, as a sidecar or as an external authorization service for Envoy."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP servers"
+  order: 100
+  packages: ["lumoauth (npm)"]
+  sdks: ["js"]
+  frameworks: ["kubernetes"]
+  features: ["mcp-token-verification", "mcp-tool-authorization"]
+  docs: ["mcp/server-implementation"]
+  source: "mcp-typescript/deploy"
+---
+
+
+## What it shows
+
+1. As a sidecar: the proxy runs in the pod, in front of the server.
+2. With Envoy: the gateway asks the authorization service for each request.
+3. The server receives headers that say who is calling.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- A cluster.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumoauth secure --upstream`, `lumoauth ext-authz`. |
+
+## Check the result
+
+- A request that goes around the gateway reaches nothing.
+
+## Where the code is today
+
+`deploy/kubernetes-sidecar.yaml` and `deploy/envoy-ext-authz.yaml` in the repository.

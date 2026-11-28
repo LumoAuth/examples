@@ -1,0 +1,36 @@
+---
+title: "Stream events to your SIEM"
+description: "Send every audit event to Splunk, Microsoft Sentinel, Datadog, Amazon S3 or another destination, as it happens."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 30
+  sdks: ["http"]
+  features: ["siem-log-export", "observability", "audit-logs"]
+  docs: ["integrations/siem-log-export", "user-guide/integrations/observability"]
+---
+
+
+## What it shows
+
+1. Add a destination and test it.
+2. Choose a format: the destination's own, or OCSF for generic HTTP and S3.
+3. Sign in, and find the event at the destination.
+4. Read the delivery state when a destination is down.
+
+## Before you start
+
+- A destination. The recipe uses an OpenTelemetry collector in a container.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | No code. The collector prints each event that it receives. |
+
+## Check the result
+
+- The event at the destination has the same ID as in the portal.

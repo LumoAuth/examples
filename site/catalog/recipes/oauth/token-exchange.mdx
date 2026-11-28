@@ -1,0 +1,42 @@
+---
+title: "Pass identity between services"
+description: "Exchange the token that a service received for a narrower token for the next service, with the person still named in it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 60
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  features: ["token-exchange", "resource-indicators"]
+  standards: ["rfc8693", "rfc8707"]
+  docs: ["oauth/token", "tracks/backend"]
+---
+
+
+## What it shows
+
+1. Service A receives the token of a person.
+2. It exchanges that token for one whose audience is service B.
+3. Service B sees the person as the subject and service A as the actor.
+
+## Before you start
+
+- Applications for both services. Service A may use token exchange.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `delegation.exchange(token, { resource })`. |
+| Python | `delegation.exchange(resource=)`. |
+| Go | `ExchangeForResource()`. |
+| Java | `exchangeForResource()`. |
+| C# / .NET | `ExchangeForResourceAsync()`. |
+| Plain HTTP | `POST /oauth/token` with the token-exchange grant type, `subject_token` and `resource`. |
+
+## Check the result
+
+- The new token has the audience of service B and an `act` claim that names service A.

@@ -1,0 +1,715 @@
+{
+  "sign-in": {
+    "email": {
+      "label": "Email step",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in/email-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in/email-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in/email-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in/email-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in/email-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in/email-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "methods": {
+      "label": "Method choice",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in/methods-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in/methods-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "password": {
+      "label": "Password step",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in/password-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in/password-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in/password-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in/password-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in/password-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in/password-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "sign-up": {
+    "register": {
+      "label": "Sign-up",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-up/register-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-up/register-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-up/register-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-up/register-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-up/register-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-up/register-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "invitation": {
+      "label": "Invitation",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/sign-up/invitation-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      }
+    }
+  },
+  "mfa": {
+    "challenge": {
+      "label": "Code from an authenticator app",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/challenge-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/mfa/challenge-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/mfa/challenge-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/mfa/challenge-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "passkey": {
+      "label": "Passkey",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/passkey-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/mfa/passkey-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/mfa/passkey-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/mfa/passkey-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "push": {
+      "label": "Push with a number",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/push-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/mfa/push-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/mfa/push-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      }
+    },
+    "other-ways": {
+      "label": "Another way",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/other-ways-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      }
+    },
+    "enroll": {
+      "label": "Add a second step",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/enroll-light-desktop.webp",
+          "width": 2560,
+          "height": 3472
+        },
+        "light-phone": {
+          "src": "/img/hosted/mfa/enroll-light-phone.webp",
+          "width": 780,
+          "height": 3976
+        },
+        "dark-phone": {
+          "src": "/img/hosted/mfa/enroll-dark-phone.webp",
+          "width": 780,
+          "height": 3976
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/mfa/enroll-dark-desktop.webp",
+          "width": 2560,
+          "height": 3472
+        }
+      }
+    },
+    "methods": {
+      "label": "Choose a method",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/mfa/methods-light-desktop.webp",
+          "width": 2560,
+          "height": 3472
+        }
+      }
+    }
+  },
+  "consent": {
+    "application": {
+      "label": "An application asks",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/consent/application-light-desktop.webp",
+          "width": 2560,
+          "height": 1962
+        },
+        "light-phone": {
+          "src": "/img/hosted/consent/application-light-phone.webp",
+          "width": 780,
+          "height": 2084
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/consent/application-dark-desktop.webp",
+          "width": 2560,
+          "height": 1962
+        },
+        "dark-phone": {
+          "src": "/img/hosted/consent/application-dark-phone.webp",
+          "width": 780,
+          "height": 2084
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/consent/application-brand-desktop.webp",
+          "width": 2560,
+          "height": 2152
+        },
+        "brand-phone": {
+          "src": "/img/hosted/consent/application-brand-phone.webp",
+          "width": 780,
+          "height": 2324
+        }
+      }
+    }
+  },
+  "device-activation": {
+    "code": {
+      "label": "Enter the code",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/device-activation/code-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/device-activation/code-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/device-activation/code-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/device-activation/code-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/device-activation/code-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/device-activation/code-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "account": {
+    "overview": {
+      "label": "Overview",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/overview-light-desktop.webp",
+          "width": 2560,
+          "height": 1846
+        },
+        "light-phone": {
+          "src": "/img/hosted/account/overview-light-phone.webp",
+          "width": 780,
+          "height": 3306
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/overview-dark-desktop.webp",
+          "width": 2560,
+          "height": 1846
+        },
+        "dark-phone": {
+          "src": "/img/hosted/account/overview-dark-phone.webp",
+          "width": 780,
+          "height": 3306
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "profile": {
+      "label": "Personal info",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/profile-light-desktop.webp",
+          "width": 2560,
+          "height": 5026
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/profile-dark-desktop.webp",
+          "width": 2560,
+          "height": 5026
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "security": {
+      "label": "Sign-in and security",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/security-light-desktop.webp",
+          "width": 2560,
+          "height": 3180
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/security-dark-desktop.webp",
+          "width": 2560,
+          "height": 3180
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "sessions": {
+      "label": "Devices",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/sessions-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/sessions-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "authorized-apps": {
+      "label": "Authorized apps",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/authorized-apps-light-desktop.webp",
+          "width": 2560,
+          "height": 2324
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/authorized-apps-dark-desktop.webp",
+          "width": 2560,
+          "height": 2324
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "connections": {
+      "label": "Accounts agents can use",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/connections-light-desktop.webp",
+          "width": 2560,
+          "height": 3362
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/connections-dark-desktop.webp",
+          "width": 2560,
+          "height": 3362
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "my-agents": {
+      "label": "AI agents acting for you",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/my-agents-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/my-agents-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    },
+    "privacy": {
+      "label": "Privacy and data",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/account/privacy-light-desktop.webp",
+          "width": 2560,
+          "height": 3108
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/account/privacy-dark-desktop.webp",
+          "width": 2560,
+          "height": 3108
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+    }
+  },
+  "customer-portal": {
+    "overview": {
+      "label": "Dashboard",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/customer-portal/overview-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/customer-portal/overview-light-phone.webp",
+          "width": 780,
+          "height": 2378
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/customer-portal/overview-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/customer-portal/overview-dark-phone.webp",
+          "width": 780,
+          "height": 2378
+        }
+      },
+      "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
+    },
+    "members": {
+      "label": "Members",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/customer-portal/members-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/customer-portal/members-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      },
+      "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
+    },
+    "invitations": {
+      "label": "Invitations",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/customer-portal/invitations-light-desktop.webp",
+          "width": 2560,
+          "height": 2180
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/customer-portal/invitations-dark-desktop.webp",
+          "width": 2560,
+          "height": 2180
+        }
+      },
+      "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
+    },
+    "roles": {
+      "label": "Roles",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/customer-portal/roles-light-desktop.webp",
+          "width": 2560,
+          "height": 2248
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/customer-portal/roles-dark-desktop.webp",
+          "width": 2560,
+          "height": 2248
+        }
+      },
+      "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
+    },
+    "access": {
+      "label": "Your access",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/customer-portal/access-light-desktop.webp",
+          "width": 2560,
+          "height": 2404
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/customer-portal/access-dark-desktop.webp",
+          "width": 2560,
+          "height": 2404
+        }
+      },
+      "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
+    }
+  },
+  "push-approval": {
+    "waiting": {
+      "label": "The sign-in page waits",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/push-approval/waiting-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/push-approval/waiting-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/push-approval/waiting-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        }
+      }
+    },
+    "notification": {
+      "label": "Notification",
+      "shots": {
+        "dark-phone": {
+          "src": "/img/hosted/push-approval/notification-dark-phone.webp",
+          "width": 720,
+          "height": 1564
+        }
+      },
+      "note": "The LumoAuth app on an iPhone: the notification on the lock screen.",
+      "plain": true
+    },
+    "sign-in-request": {
+      "label": "Sign-in request",
+      "shots": {
+        "dark-phone": {
+          "src": "/img/hosted/push-approval/sign-in-request-dark-phone.webp",
+          "width": 720,
+          "height": 1564
+        }
+      },
+      "note": "The LumoAuth app on an iPhone: a sign-in request with three numbers.",
+      "plain": true
+    },
+    "agent-request": {
+      "label": "Agent approval request",
+      "shots": {
+        "dark-phone": {
+          "src": "/img/hosted/push-approval/agent-request-dark-phone.webp",
+          "width": 720,
+          "height": 1564
+        }
+      },
+      "note": "The LumoAuth app on an iPhone: an agent asks for approval.",
+      "plain": true
+    }
+  },
+  "email": {
+    "magic-link": {
+      "label": "Sign-in link",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/magic-link-light-desktop.webp",
+          "width": 1520,
+          "height": 1180
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/magic-link-light-phone.webp",
+          "width": 780,
+          "height": 1260
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    },
+    "verification": {
+      "label": "Email verification",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/verification-light-desktop.webp",
+          "width": 1520,
+          "height": 1008
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/verification-light-phone.webp",
+          "width": 780,
+          "height": 1088
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    },
+    "password-reset": {
+      "label": "Password reset",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/password-reset-light-desktop.webp",
+          "width": 1520,
+          "height": 1268
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/password-reset-light-phone.webp",
+          "width": 780,
+          "height": 1388
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    },
+    "invitation": {
+      "label": "Invitation",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/invitation-light-desktop.webp",
+          "width": 1520,
+          "height": 1264
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/invitation-light-phone.webp",
+          "width": 780,
+          "height": 1444
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    },
+    "code": {
+      "label": "Sign-in code",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/code-light-desktop.webp",
+          "width": 1520,
+          "height": 1012
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/code-light-phone.webp",
+          "width": 780,
+          "height": 980
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    },
+    "approval": {
+      "label": "Approval request",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/approval-light-desktop.webp",
+          "width": 1520,
+          "height": 1670
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/approval-light-phone.webp",
+          "width": 780,
+          "height": 2006
+        }
+      },
+      "note": "The default message, for a sample organization named Acme Corp."
+    }
+  }
+}

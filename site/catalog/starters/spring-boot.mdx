@@ -1,0 +1,46 @@
+---
+title: "Spring Boot"
+description: "A Spring Boot app with sign-in from properties, bearer tokens for its API, and a permission annotation."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "APIs and services"
+  order: 40
+  packages: ["io.lumoauth:lumo-auth-spring-boot-starter"]
+  sdks: ["java"]
+  frameworks: ["spring-boot"]
+  features: ["auth-code-pkce", "sessions", "rbac", "token-verification"]
+  standards: ["oidc-core"]
+  docs: ["developer/sdks"]
+---
+
+
+## What you get
+
+- Sign-in with no security configuration class.
+- A controller method with `@RequirePermission`.
+- The `lumoauth` health indicator.
+
+## Create it
+
+Add the starter to a Spring Boot project:
+
+```xml
+<dependency>
+  <groupId>io.lumoauth</groupId>
+  <artifactId>lumo-auth-spring-boot-starter</artifactId>
+</dependency>
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `lumoauth.url` | `https://app.lumoauth.dev` |
+| `lumoauth.org-id` | Your organization. |
+| `lumoauth.login.client-id` | The client ID of a confidential application. |
+| `lumoauth.login.client-secret` | Its secret. |
+
+## Next steps
+
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

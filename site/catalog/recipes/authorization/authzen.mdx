@@ -1,0 +1,37 @@
+---
+title: "Ask with the AuthZEN API"
+description: "Send an authorization question in the standard AuthZEN shape, alone or as a batch."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 80
+  sdks: ["http"]
+  features: ["authzen", "authz-check"]
+  standards: ["authzen"]
+  docs: ["agents/fine-grained-authz"]
+---
+
+
+## What it shows
+
+1. One evaluation: subject, action and resource.
+2. A batch of evaluations in one request.
+3. The same policies answer as for the other check endpoints.
+
+## Before you start
+
+- Policies or relationships to ask about.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /api/v1/authz/v1/evaluation`, `POST /api/v1/authz/v1/evaluations`. |
+
+## Check the result
+
+- The answer matches the answer of `POST /api/v1/authz/check` for the same question.

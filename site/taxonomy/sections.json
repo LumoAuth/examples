@@ -1,0 +1,75 @@
+[
+  {
+    "key": "components",
+    "label": "Components",
+    "indexLabel": "Overview",
+    "summary": "Sign-in, account and access-control components, rendered on the page, with their props and theme variables.",
+    "groups": [
+      "Get started",
+      "Authentication",
+      "User",
+      "Access control",
+      "Buttons",
+      "Hooks",
+      "Agent patterns",
+      "Hosted pages"
+    ]
+  },
+  {
+    "key": "recipes",
+    "label": "Recipes",
+    "indexLabel": "Overview",
+    "collapsed": true,
+    "summary": "One feature in a few files, in each SDK that supports it. Copy one into an app that you already have.",
+    "groups": [
+      "Sign-in",
+      "Accounts and sessions",
+      "Authorization",
+      "OAuth and OpenID Connect",
+      "Agent identity",
+      "Agent permissions",
+      "Approvals",
+      "Delegation and connections",
+      "Agent frameworks",
+      "MCP servers",
+      "MCP clients",
+      "Personal agents",
+      "B2B and enterprise",
+      "Operations"
+    ]
+  },
+  {
+    "key": "starters",
+    "label": "Starters",
+    "indexLabel": "Overview",
+    "summary": "A new project with LumoAuth already connected, for each framework that has an SDK.",
+    "groups": [
+      "Web applications",
+      "APIs and services",
+      "AI agents",
+      "MCP servers",
+      "Tools"
+    ]
+  },
+  {
+    "key": "apps",
+    "label": "Applications",
+    "indexLabel": "Overview",
+    "summary": "Complete applications that you can clone and run. Each one is a believable product with people, agents and rules.",
+    "groups": [
+      "Agents, end to end",
+      "Product applications",
+      "Protocol corners"
+    ]
+  },
+  {
+    "key": "reference",
+    "label": "Coverage",
+    "indexLabel": "Overview",
+    "home": false,
+    "summary": "What the catalog covers: features, standards and packages, each with the entries that show it.",
+    "groups": [
+      "Reference"
+    ]
+  }
+]

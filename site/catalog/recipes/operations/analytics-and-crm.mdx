@@ -1,0 +1,36 @@
+---
+title: "Send sign-up events to analytics and CRM"
+description: "Tell Segment, Mixpanel, Amplitude, PostHog, Salesforce or HubSpot when a person signs up or signs in."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 90
+  sdks: ["js"]
+  features: ["analytics-crm", "webhooks"]
+  docs: ["integrations/analytics-and-crm", "user-guide/compliance/analytics"]
+---
+
+
+## What it shows
+
+1. Connect a destination and choose the events.
+2. Sign up a test user.
+3. Find the event at the destination.
+4. For a tool with no connector, do the same from a webhook.
+
+## Before you start
+
+- An account at one destination.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | A webhook handler for `user.created` and `user.login`. |
+
+## Check the result
+
+- The event carries the user ID and no credential.

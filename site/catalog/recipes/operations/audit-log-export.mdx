@@ -1,0 +1,41 @@
+---
+title: "Query and export the audit log"
+description: "Find who did what, and export a period as CSV or JSON for a review."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 20
+  sdks: ["cli", "http"]
+  features: ["audit-logs", "admin-api", "cli"]
+  docs: ["user-guide/compliance/audit-logs", "api-reference/audit-logs", "user-guide/compliance/data-export"]
+---
+
+
+## What it shows
+
+1. Filter by actor, by action and by time.
+2. Page through the result.
+3. Export it.
+4. Follow new events from the terminal.
+
+## Before you start
+
+- An API key that may read audit logs.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo logs`. |
+| Plain HTTP | Admin API, audit logs. |
+
+## Check the result
+
+- A failed sign-in appears with its reason.
+
+## Limits
+
+- How long events are kept depends on the plan.

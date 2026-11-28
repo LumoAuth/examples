@@ -1,0 +1,42 @@
+---
+title: "Tools that need a person's approval"
+description: "Mark a tool as high-risk. An agent sees it in the list, and a call returns the approval that it must ask for."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 80
+  packages: ["lumoauth-fastmcp", "@lumoauth/mcp", "lumoauth (npm)"]
+  sdks: ["python", "js"]
+  frameworks: ["fastmcp", "mcp-ts-sdk"]
+  features: ["jit", "mcp-tool-authorization"]
+  standards: ["rfc9396"]
+  docs: ["agents/jit", "mcp/server-implementation"]
+---
+
+
+## What it shows
+
+1. The tool declares the approval that it needs: a type, the actions and, at run time, the record.
+2. A call with a normal token answers with an `insufficient_authorization_details` hint.
+3. The agent asks for a just-in-time permission with that detail.
+4. The call with the approved token runs.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- A working just-in-time request.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `@mcp.tool(auth=require_jit("payment_initiation", actions=["refund"]))`, `ensure_jit(..., identifier=invoice_id)`. |
+| JavaScript / TypeScript | The `jit` option of the tool policy; with the proxy, `--jit`. |
+
+## Check the result
+
+- A token approved for one invoice is refused for another.

@@ -1,0 +1,47 @@
+---
+title: "Server-side session in Next.js"
+description: "Keep tokens in an httpOnly cookie, read the session in server components, and protect routes before they render."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 90
+  packages: ["@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["nextjs"]
+  features: ["sessions", "auth-code-pkce", "refresh-tokens"]
+  standards: ["rfc7636"]
+  docs: ["quickstarts/nextjs"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. A route handler under `/api/auth` runs login, callback, session and logout.
+2. The middleware protects the paths that you list and refreshes the session. Next.js 16 names that file `proxy.ts`.
+3. Server components read the session with `auth()` and `currentUser()`.
+4. `protectPage()` sends a signed-out visitor to sign-in.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- A confidential application: the server holds the client secret.
+- The redirect URI `/api/auth/callback` of your app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `createRouteHandler()`, `lumoAuthMiddleware({ protect })`, `auth()`, `currentUser()`, `protectPage()`, `LumoAuthNextProvider`. |
+
+## Check the result
+
+- The browser holds the cookie `lumo_session` and no token in JavaScript storage.
+- A protected path redirects before any of its HTML is sent.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, pages `/ssr` and `/ssr-protected`.

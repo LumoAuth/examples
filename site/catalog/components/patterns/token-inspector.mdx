@@ -1,0 +1,84 @@
+---
+title: "Token inspector"
+description: "A decoded token with its claims explained: audience, scopes, the actor chain and the key that it is bound to."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 120
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["token-verification", "dpop", "resource-indicators", "delegation"]
+  standards: ["rfc9068", "rfc9449", "rfc8707"]
+  docs: ["oauth/token-management"]
+  source: "examples/registry/token-inspector"
+---
+
+
+<PatternPreview name="token-inspector" minHeight={640} />
+
+A teaching tool. It decodes a token in the browser and says, in one line each, what the claims that matter mean. The applications in this catalog use it in their "How this works" panel.
+
+## Installation
+
+<PatternInstall name="token-inspector" />
+
+## Usage
+
+Pass a token. Pass `verified` only when your server checked the signature.
+
+```tsx title="components/debug-token.tsx"
+import { TokenInspector } from '@/components/token-inspector';
+
+export function DebugToken({ token, verified }: { token: string; verified?: boolean }) {
+  return <TokenInspector token={token} verified={verified} title="Token for the invoices API" />;
+}
+```
+
+The inspector decodes. It does not verify. A browser cannot be trusted with that check, so do it on your server:
+
+```ts title="app/api/token/verify.ts"
+import { AccessTokenError, createAccessTokenVerifier } from '@lumoauth/agent';
+
+const verifier = createAccessTokenVerifier({
+  issuer: 'https://app.lumoauth.dev/orgs/acme-corp/api/v1',
+  resource: 'https://api.acme.example/invoices',
+});
+
+export async function isVerified(token: string) {
+  try {
+    await verifier.verify(token);
+    return true;
+  } catch (error) {
+    if (error instanceof AccessTokenError) return false;
+    throw error;
+  }
+}
+```
+
+Show a token only to the person or the agent that it belongs to, and only in a tool for developers. An access token is a credential.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The claims | The token itself. Nothing is sent anywhere. |
+| The signature check | `verifyAccessToken()` or `createAccessTokenVerifier()` of `@lumoauth/agent`, on your server |
+| An opaque token | Token introspection, `POST /oauth/introspect` |
+
+## States
+
+<PatternPreview name="token-inspector" story="States" minHeight={640} />
+
+- **Not checked.** Without `verified`, the badge says that nobody checked the signature.
+- **Expired**, with a signature that is not valid.
+- **Not a JWT.** An opaque token has no claims to read.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "token", "type": "string", "description": "A JWT: an access token or an ID token.", "required": true},
+  {"name": "verified", "type": "boolean", "description": "The result of the signature check that your server made. Leave it out when the token was not verified."},
+  {"name": "title", "type": "string", "description": "A name for the token.", "default": "'Token'"},
+  {"name": "className", "type": "string", "description": "Class name for the panel."},
+]} />

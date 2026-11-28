@@ -1,0 +1,38 @@
+---
+title: "A client for the FAPI 2.0 profile"
+description: "Build a client for the strictest profile: pushed requests, key-based client authentication, sender-constrained tokens and signed responses."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 100
+  sdks: ["http", "js"]
+  features: ["fapi2", "par", "dpop", "private-key-jwt"]
+  standards: ["fapi2", "rfc9126", "rfc9449", "rfc7523", "rfc9101", "jarm", "rfc9207"]
+  docs: ["oauth/fapi", "oauth/security"]
+---
+
+
+## What it shows
+
+1. The application uses the FAPI profile.
+2. The client pushes a signed request object.
+3. It authenticates with a signed assertion and binds the token with DPoP.
+4. It checks the `iss` of the response, or reads a signed response.
+
+## Before you start
+
+- An application with the FAPI 2.0 profile and registered keys.
+- Check that your plan includes the FAPI 2.0 profile in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/par`, `GET /oauth/authorize`, `POST /oauth/token` with `client_assertion` and a `DPoP` header. |
+
+## Check the result
+
+- A request that leaves out one of the parts is refused, and the error names the part.

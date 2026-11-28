@@ -1,0 +1,44 @@
+---
+title: "Sign-in for a Go web app"
+description: "Add sign-in to a net/http app with a cookie session, and protect handlers with middleware."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 120
+  packages: ["github.com/lumoauth/lumo-auth-go"]
+  sdks: ["go"]
+  frameworks: ["go-http"]
+  features: ["auth-code-pkce", "sessions", "logout"]
+  docs: ["quickstarts/go"]
+  source: "cli/cmd/templates/init/go"
+---
+
+
+## What it shows
+
+1. `WebAuth` gives a router with `/login`, `/callback` and `/logout`.
+2. Middleware loads the session, and `RequireAuth` refuses a request without one.
+3. Handlers read the person from the context.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- A confidential application.
+- A session secret.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Go | `NewWebAuth(WebConfig{...})`, `Router()`, `Middleware`, `RequireAuth`, `RequireAuthRedirect`, `UserFromContext`. |
+
+## Check the result
+
+- A protected handler redirects to `/login` without a session.
+
+## Where the code is today
+
+`lumo init --framework go` writes this code.

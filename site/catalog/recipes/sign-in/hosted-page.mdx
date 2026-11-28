@@ -1,0 +1,40 @@
+---
+title: "Sign in through the hosted page"
+description: "Send the browser to your organization's sign-in page and come back with tokens. The app never sees a password."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 10
+  packages: ["@lumoauth/react", "@lumoauth/client"]
+  sdks: ["js"]
+  frameworks: ["react", "vue", "angular"]
+  features: ["auth-code-pkce", "hosted-pages", "refresh-tokens"]
+  standards: ["rfc7636", "oidc-core", "rfc6749", "rfc9207"]
+  docs: ["quickstarts/react", "quickstarts/vue", "quickstarts/angular", "oauth/pkce"]
+---
+
+
+## What it shows
+
+1. The app creates a PKCE verifier and sends the browser to the authorization endpoint.
+2. The person signs in on the hosted page, with whatever methods the organization turned on.
+3. The callback page exchanges the code for tokens and reads the profile.
+4. The app calls its API with the access token, and the SDK refreshes the token before it expires.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | React: `LumoAuthProvider`, `SignInButton`, `AuthCallback`, `useSession().getToken()`. Vue and Angular: `LumoAuth` from `@lumoauth/client` with `auth.buildAuthorizationUrl()` and `auth.exchangeCodeForTokens()`. |
+
+## Check the result
+
+- The address bar shows your organization's sign-in page, not a form in your app.
+- After sign-in, the audit log of the organization has a `user.login` event.

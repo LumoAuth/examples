@@ -1,0 +1,103 @@
+---
+title: useAuth, useSession, useSignIn
+sidebar_label: useAuth
+description: Hooks for the session. Read whether a person is signed in, get an access token for your API, and start sign-in or sign-out from your own UI.
+catalog:
+  type: component
+  status: ready
+  group: Hooks
+  order: 10
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions, auth-code-pkce, logout, refresh-tokens]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/hooks.ts
+---
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+### Call your API with the access token
+
+`getToken()` returns a token that is still valid. It refreshes the token first when it is about to expire.
+
+```tsx
+import { useSession } from '@lumoauth/react';
+
+export function useApi() {
+  const { getToken } = useSession();
+
+  return async (path: string, init: RequestInit = {}) => {
+    const token = await getToken();
+    return fetch(`https://api.acme.com${path}`, {
+      ...init,
+      headers: { ...init.headers, Authorization: `Bearer ${token}` },
+    });
+  };
+}
+```
+
+### Your own sign-in and sign-out controls
+
+```tsx
+import { useAuth } from '@lumoauth/react';
+
+export function AccountMenu() {
+  const { isLoaded, isSignedIn, signInWithRedirect, signInWithSocial, signOut } = useAuth();
+
+  if (!isLoaded) return null;
+  if (!isSignedIn) {
+    return (
+      <>
+        <button onClick={() => signInWithRedirect()}>Sign in</button>
+        <button onClick={() => signInWithSocial('google')}>Continue with Google</button>
+      </>
+    );
+  }
+  return <button onClick={() => signOut({ afterSignOutUrl: '/' })}>Sign out</button>;
+}
+```
+
+## useAuth
+
+Returns the whole auth state and every action.
+
+<PropsTable kind="return" rows={[
+  {name: 'status', type: "'loading' | 'authenticated' | 'unauthenticated'", description: 'The state of the session.'},
+  {name: 'isLoaded', type: 'boolean', description: 'False until the provider has read the stored session.'},
+  {name: 'isSignedIn', type: 'boolean', description: 'True when a person is signed in.'},
+  {name: 'user', type: 'LumoAuthUser | null', description: 'The signed-in person. See useUser.'},
+  {name: 'signIn', type: '(email?, password?) => Promise<void> | void', description: 'PKCE mode: call it with no arguments to go to the hosted sign-in page. Password mode: call it with the email and the password.'},
+  {name: 'signInWithRedirect', type: '() => void', description: 'Go to the hosted sign-in page.'},
+  {name: 'signInWithSocial', type: '(provider: string) => void', description: 'Go straight to a social provider.'},
+  {name: 'signUp', type: '({ email, password, firstName?, lastName? }) => Promise<void>', description: 'Create an account. Password mode only.'},
+  {name: 'signOut', type: '({ afterSignOutUrl? }?) => Promise<void>', description: 'Revoke the access token, clear the stored tokens and end the session at LumoAuth.'},
+  {name: 'getToken', type: '() => Promise<string | null>', description: 'A valid access token, refreshed first when needed.'},
+  {name: 'handleCallback', type: '() => Promise<void>', description: 'Exchange the code on the callback page. AuthCallback calls it for you.'},
+  {name: 'sendMagicLink', type: '(email, returnTo?, { captchaToken? }?) => Promise<void>', description: 'Ask for a sign-in link by email. See useMagicLink.'},
+  {name: 'checkEmail', type: '(email) => Promise<EmailCheckResult>', description: 'Ask which sign-in methods the organization offers. See useEmailFirst.'},
+  {name: 'authStrategy', type: "'pkce' | 'password'", description: 'The strategy of the provider.'},
+  {name: 'config', type: 'object', description: 'The provider settings: domain, orgId, customDomain, clientId, redirectUri and the three after-URLs.'},
+]} />
+
+## useSession
+
+<PropsTable kind="return" rows={[
+  {name: 'isLoaded', type: 'boolean', description: 'False until the provider has read the stored session.'},
+  {name: 'isActive', type: 'boolean', description: 'True when a person is signed in.'},
+  {name: 'status', type: "'loading' | 'authenticated' | 'unauthenticated'", description: 'The state of the session.'},
+  {name: 'getToken', type: '() => Promise<string | null>', description: 'A valid access token, refreshed first when needed.'},
+]} />
+
+## useSignIn
+
+<PropsTable kind="return" rows={[
+  {name: 'signIn', type: '(email?, password?) => Promise<void> | void', description: 'The same function as in useAuth.'},
+  {name: 'signInWithRedirect', type: '() => void', description: 'Go to the hosted sign-in page.'},
+  {name: 'isLoading', type: 'boolean', description: 'True while the session loads.'},
+]} />

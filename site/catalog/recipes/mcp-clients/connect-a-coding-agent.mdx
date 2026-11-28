@@ -1,0 +1,43 @@
+---
+title: "Connect Claude Code, Cursor or VS Code"
+description: "Point a coding agent at your protected MCP server. It finds LumoAuth, signs the person in, and calls the tools."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP clients"
+  order: 10
+  sdks: ["cli"]
+  frameworks: ["mcp-client"]
+  features: ["mcp-authorization-flow", "cimd"]
+  standards: ["mcp-authorization", "cimd", "rfc9728", "rfc7636"]
+  docs: ["mcp/authorization-flow", "mcp/client-id-metadata-documents"]
+---
+
+
+## What it shows
+
+1. Add the address of the server to the client.
+2. The client receives the challenge and reads the metadata.
+3. It identifies itself with its metadata document, with no registration step.
+4. The browser opens for sign-in and consent.
+5. The client lists and calls the tools.
+
+## Before you start
+
+- A protected MCP server from the recipes in the group before this one.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | The "add MCP server" command of each client: Claude Code, Cursor, VS Code, Codex. |
+
+## Check the result
+
+- The Authorized apps list of the person shows the client.
+
+## Limits
+
+- A server that requires DPoP refuses clients that do not send proofs.

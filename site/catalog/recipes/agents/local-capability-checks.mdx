@@ -1,0 +1,40 @@
+---
+title: "Check capabilities without a network call"
+description: "Decide inside the agent, from the capabilities in its token, with the same matching rules as the server."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 20
+  packages: ["lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth", "@lumoauth/mcp"]
+  sdks: ["python", "go", "java", "csharp", "js"]
+  features: ["agent-capabilities"]
+  docs: ["agents/registry"]
+---
+
+
+## What it shows
+
+1. The agent reads its capabilities once.
+2. A decorator or a helper guards each tool.
+3. `invoices:*` covers `invoices:refund`, and `*` covers everything.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `@require_capability("invoices:refund")`, `capability_covers()`, `any_capability_covers()`. |
+| Go | `agent.RequireCapability()`, `CapabilityCovers()`. |
+| Java | `agent.requireCapability()`, `Capabilities`. |
+| C# / .NET | `RequireCapabilityAsync()`, `AgentCapability`. |
+| JavaScript / TypeScript | `capabilityCovered()` from `@lumoauth/mcp`. |
+
+## Check the result
+
+- Remove the capability in the portal. After the next token, the guard refuses the tool.

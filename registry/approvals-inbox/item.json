@@ -1,0 +1,6 @@
+{
+  "title": "Approvals inbox",
+  "description": "The list of requests that wait for a person, with the request that they selected next to it.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "approval-request"]
+}

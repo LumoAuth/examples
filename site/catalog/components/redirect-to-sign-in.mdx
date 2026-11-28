@@ -1,0 +1,50 @@
+---
+title: Redirect to sign-in
+sidebar_label: RedirectToSignIn
+description: Sends the browser to sign-in when it renders. Put it in the signed-out branch of a page that needs a session.
+catalog:
+  type: component
+  status: ready
+  group: Access control
+  order: 30
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions, auth-code-pkce]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/components/Control.tsx
+---
+
+This component has no preview: it leaves the page as soon as it renders.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx title="src/pages/Dashboard.tsx"
+import { SignedIn, SignedOut, RedirectToSignIn } from '@lumoauth/react';
+
+export default function DashboardPage() {
+  return (
+    <>
+      <SignedIn>
+        <Dashboard />
+      </SignedIn>
+      <SignedOut>
+        <RedirectToSignIn />
+      </SignedOut>
+    </>
+  );
+}
+```
+
+In a Next.js app, protect the route on the server instead, so that the page is never sent to a signed-out browser. See the [server-side session recipe](/recipes/sign-in/nextjs-server-session).
+
+## Props
+
+<PropsTable rows={[
+  {name: 'signInUrl', type: 'string', description: 'Your own sign-in page. Used in password mode only: in PKCE mode the component starts the hosted sign-in.'},
+]} />

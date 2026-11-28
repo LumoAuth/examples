@@ -1,0 +1,37 @@
+---
+title: "Sign in to a SAML application"
+description: "Use LumoAuth as the identity provider of an application that speaks SAML."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 150
+  sdks: ["cli"]
+  features: ["saml-idp", "signing-keys"]
+  standards: ["saml2"]
+  docs: ["saml/idp", "saml/metadata", "user-guide/applications/saml"]
+---
+
+
+## What it shows
+
+1. Create a SAML application and give the service provider the metadata address of LumoAuth.
+2. Map attributes of the user to the assertion.
+3. Sign in from the application, and from the LumoAuth side.
+4. Rotate the signing certificate.
+
+## Before you start
+
+- A SAML service provider to test with. The recipe runs one in a container.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo apps`. |
+
+## Check the result
+
+- The assertion carries the mapped attributes.

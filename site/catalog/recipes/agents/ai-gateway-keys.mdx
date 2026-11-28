@@ -1,0 +1,34 @@
+---
+title: "A model key for each agent"
+description: "Give each agent its own key at your AI gateway, with the cost limit of the agent, and revoke it with the agent."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 90
+  features: ["ai-gateways", "budgets", "kill-switch"]
+  docs: ["agents/ai-gateways"]
+---
+
+
+## What it shows
+
+1. Connect LiteLLM, Portkey, Kong AI Gateway or Cloudflare AI Gateway.
+2. LumoAuth creates a virtual key for each agent and copies the cost limit to it.
+3. Suspend the agent: the key at the gateway stops working.
+
+## Before you start
+
+- An account at one of the gateways.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | The agent calls the gateway with its own virtual key. |
+
+## Check the result
+
+- The gateway shows spending for each agent, not one total.

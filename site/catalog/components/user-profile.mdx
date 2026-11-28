@@ -1,0 +1,71 @@
+---
+title: User profile
+sidebar_label: UserProfile
+description: A card with the account of the signed-in person. It shows the email, verification state, MFA, roles and groups, and a sign-out button.
+catalog:
+  type: component
+  status: ready
+  group: User
+  order: 30
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions, account-self-service, rbac, groups, mfa]
+  docs: [quickstarts/react, oauth/userinfo]
+  source: sdk-js/packages/react/src/components/UserProfile.tsx
+---
+
+import Demo from '@site/src/previews/user-profile';
+import DemoSource from '!!raw-loader!@site/src/previews/user-profile';
+import CompactDemo from '@site/src/previews/user-profile-compact';
+import CompactDemoSource from '!!raw-loader!@site/src/previews/user-profile-compact';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={560}>
+  <Demo />
+</ComponentPreview>
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx title="src/pages/Account.tsx"
+import { UserProfile } from '@lumoauth/react';
+
+export default function AccountPage() {
+  return <UserProfile afterSignOutUrl="/" />;
+}
+```
+
+The card is read-only. To let a person change the profile, link to the hosted account pages: the [user button](/components/user-button) does that with its "Manage account" item.
+
+## What it shows
+
+The card reads the UserInfo response. A row appears only when the response holds its claim.
+
+| Row | Claim |
+|---|---|
+| Name, email, verified badge | `name`, `email`, `email_verified` |
+| MFA | `mfa_enabled` |
+| Roles | `roles` |
+| Groups | `groups` |
+
+## Examples
+
+### Compact
+
+`mode="compact"` shows the account details only.
+
+<ComponentPreview code={CompactDemoSource} auth="signed-in" minHeight={320}>
+  <CompactDemo />
+</ComponentPreview>
+
+## Props
+
+<PropsTable rows={[
+  {name: 'mode', type: "'full' | 'compact'", default: "'full'", description: 'full shows the account, security and roles sections. compact shows the account details only.'},
+  {name: 'afterSignOutUrl', type: 'string', description: 'Where to go after sign-out. Defaults to the afterSignOutUrl of the provider.'},
+  {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this card. See Theming.'},
+]} />

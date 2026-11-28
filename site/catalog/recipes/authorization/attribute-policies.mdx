@@ -1,0 +1,42 @@
+---
+title: "Decide by attributes"
+description: "Allow an action by the attributes of the person and of the resource: department, clearance, working hours, network."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 50
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  features: ["abac"]
+  docs: ["authorization/abac", "authorization/attributes", "authorization/policies"]
+---
+
+
+## What it shows
+
+1. Define attributes for users and for resources.
+2. Write a policy: a clinician may read a record of their own department.
+3. The API sends the resource and the action. The server adds the address and the time of the request itself.
+4. A deny policy overrides an allow.
+
+## Before you start
+
+- Attribute definitions and one policy.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumo.abac.check()`, `checkBulk()`, `setUserAttribute()`, `setResourceAttribute()`. |
+| Python | `lumo.abac.check()`. |
+| Go | `client.Abac.Check()`. |
+| C# / .NET | `[RequireAbac("record", "read", "{id}")]`. |
+| Plain HTTP | `POST /abac/check`, `POST /abac/check-bulk`. |
+
+## Check the result
+
+- Change the department of the user. The same request is refused.

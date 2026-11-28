@@ -1,0 +1,38 @@
+---
+title: "Stop an agent at once"
+description: "Suspend an agent and watch everything that it holds stop working: tokens, approvals in progress and connections."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 50
+  sdks: ["cli", "http", "js"]
+  features: ["kill-switch", "governance", "webhooks"]
+  docs: ["agents/governance"]
+---
+
+
+## What it shows
+
+1. An agent runs a loop of tool calls.
+2. An administrator suspends it.
+3. Its next call is refused, also with a token that was still valid.
+4. Your services learn about it from a webhook.
+
+## Before you start
+
+- A running agent and a second terminal.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo agents`. |
+| Plain HTTP | Admin API, agents. |
+| JavaScript / TypeScript | A webhook handler for `agent.revoked`. |
+
+## Check the result
+
+- The loop stops within one call.

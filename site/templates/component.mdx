@@ -1,0 +1,53 @@
+---
+title: __TITLE__
+description: One sentence that says what the component is and what it does for the person who uses the app.
+catalog:
+  type: component
+  status: planned
+  group: __GROUP__
+  order: 500
+  packages: ['@lumoauth/react']
+  frameworks: [react, nextjs]
+  features: []
+  standards: []
+  docs: []
+  # Where the component is defined, as a path inside the LumoAuth repositories.
+  # A ready entry needs it.
+  source: sdk-js/packages/react/src/components/__NAME__.tsx
+---
+
+{/*
+  The demo is a normal React file under src/previews/. The page shows it
+  running and shows its source, so the two cannot differ.
+
+  import Demo from '@site/src/previews/__SLUG__';
+  import DemoSource from '!!raw-loader!@site/src/previews/__SLUG__';
+
+  <ComponentPreview code={DemoSource} auth="signed-in">
+    <Demo />
+  </ComponentPreview>
+
+  auth="signed-out" | "signed-in" puts the demo inside a real provider that
+  answers from sample data. Leave it out for a demo that needs no provider.
+*/}
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+```
+
+## Examples
+
+### A second variant
+
+## Props
+
+<PropsTable rows={[
+  {name: 'example', type: 'string', default: "''", description: 'What it changes.'},
+]} />

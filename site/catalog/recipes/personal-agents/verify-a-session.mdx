@@ -1,0 +1,45 @@
+---
+title: "Verify a personal agent's session in your API"
+description: "Check the session header of each request from a personal agent, with one helper in each framework."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Personal agents"
+  order: 60
+  packages: ["@lumoauth/express", "@lumoauth/nextjs", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/symfony-bundle", "lumoauth/laravel", "io.lumoauth:lumo-auth-spring-boot-starter", "LumoAuth.AspNetCore"]
+  sdks: ["js", "python", "go", "php", "java", "csharp"]
+  frameworks: ["express", "nextjs", "fastapi", "go-http", "symfony", "laravel", "spring-boot", "aspnetcore"]
+  features: ["poppy-session-verification", "personal-agent-protocol"]
+  standards: ["personal-agent-protocol"]
+  docs: ["agents/personal-agent-protocol-verify", "api-reference/personal-agent-protocol"]
+---
+
+
+## What it shows
+
+1. The helper sends the protocol headers of the request to LumoAuth.
+2. The handler receives the verified agent, the person, the session and the account.
+3. A refused request is answered with the response of LumoAuth, unchanged.
+4. Your service can end a session.
+
+## Before you start
+
+- A confidential application with the scope `poppy:verify`. Its ID and secret go in `LUMOAUTH_CLIENT_ID` and `LUMOAUTH_CLIENT_SECRET`.
+- The public address of your service.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | Express: `poppySession()`. Next.js: `withPoppySession()`. |
+| Python | FastAPI: `LumoAuthPoppy(lumo, public_origin).install(app)`. |
+| Go | `client.Poppy.Middleware(PoppyMiddlewareOptions{...})`, `PoppyFromContext()`. |
+| PHP | Symfony: `#[RequirePoppySession]`. Laravel: the middleware `lumoauth.poppy`. |
+| Java | `@RequirePoppySession`. |
+| C# / .NET | `UsePoppySessions()`, `.RequirePoppySession()`. |
+
+## Check the result
+
+- A request with a session that the person ended is refused.

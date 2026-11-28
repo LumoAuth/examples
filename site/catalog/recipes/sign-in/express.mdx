@@ -1,0 +1,44 @@
+---
+title: "Sign-in for an Express app"
+description: "Add login, callback and logout routes to an Express app, and protect the routes that need a session."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 100
+  packages: ["@lumoauth/express"]
+  sdks: ["js"]
+  frameworks: ["express"]
+  features: ["auth-code-pkce", "sessions", "logout"]
+  docs: ["quickstarts/express", "quickstarts/node"]
+  source: "cli/cmd/templates/init/express"
+---
+
+
+## What it shows
+
+1. The middleware mounts `/auth/login`, `/auth/callback` and `/auth/logout`.
+2. It keeps the session on the server and sets `req.user`.
+3. `requireAuth()` protects a route and can ask for scopes.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- A confidential application.
+- `express-session` in the app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumoAuthMiddleware({ organization, clientId, clientSecret })`, `requireAuth({ scopes })`. |
+
+## Check the result
+
+- `/auth/login` goes to the hosted page, and a protected route answers 401 without a session.
+
+## Where the code is today
+
+`lumo init --framework express` writes this code.

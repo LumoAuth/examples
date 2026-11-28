@@ -1,0 +1,6 @@
+{
+  "title": "How this works panel",
+  "description": "A panel that shows the requests of the current flow, the tokens in them, and the docs page for each step.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "token-inspector"]
+}

@@ -1,0 +1,43 @@
+---
+title: "ASP.NET Core"
+description: "An ASP.NET Core app with cookie sign-in, bearer tokens for its API, and permission attributes."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "APIs and services"
+  order: 50
+  packages: ["LumoAuth.AspNetCore"]
+  sdks: ["csharp"]
+  frameworks: ["aspnetcore"]
+  features: ["auth-code-pkce", "sessions", "rbac", "token-verification"]
+  standards: ["oidc-core"]
+  docs: ["quickstarts/aspnetcore"]
+---
+
+
+## What you get
+
+- `AddLumoAuth()` and `AddLumoAuthWebAppAuthentication()` in `Program.cs`.
+- A minimal API endpoint with `.RequirePermission(...)`.
+- A health check.
+
+## Create it
+
+```bash
+dotnet new web -n MyApp
+cd MyApp
+dotnet add package LumoAuth.AspNetCore
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LumoAuth:BaseUrl` | `https://app.lumoauth.dev` |
+| `LumoAuth:OrgId` | Your organization. |
+| `LumoAuth:Login:ClientId` | The client ID of a confidential application. |
+| `LumoAuth:Login:ClientSecret` | Its secret. |
+
+## Next steps
+
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

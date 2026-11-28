@@ -1,0 +1,40 @@
+---
+title: "Social sign-in buttons"
+description: "Add \"Continue with Google\" and other providers to your own sign-in page. Each button goes straight to its provider."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 40
+  packages: ["@lumoauth/react"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["social-login"]
+  docs: ["user-guide/authentication/social-login"]
+---
+
+
+## What it shows
+
+1. The organization turns on the providers in the portal.
+2. The sign-in card lists the same providers in `socialProviders`.
+3. A button sends the browser to the provider and back through LumoAuth, with PKCE kept.
+4. A first sign-in creates the account. A later one links to it by the rules of the organization.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- At least one social provider turned on, with its client ID and secret.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `<SignIn socialProviders={[...]} />`, or `useAuth().signInWithSocial(provider)` for your own buttons. |
+| lumo CLI | `lumo social` lists and creates the providers. |
+
+## Check the result
+
+- A provider that is not turned on opens the hosted sign-in page.

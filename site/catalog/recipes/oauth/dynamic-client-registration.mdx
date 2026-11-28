@@ -1,0 +1,41 @@
+---
+title: "Let clients register themselves"
+description: "Accept a registration request, return a client ID, and control which clients may register."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 130
+  sdks: ["http"]
+  features: ["dcr"]
+  standards: ["rfc7591"]
+  docs: ["oauth/register"]
+---
+
+
+## What it shows
+
+1. A client posts its name and redirect URIs.
+2. It receives a client ID, and a secret when it is confidential.
+3. It reads its own registration later.
+
+## Before you start
+
+- Dynamic registration allowed in the organization.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /connect/register`. |
+
+## Check the result
+
+- A redirect URI without https is refused for a web client.
+
+## Limits
+
+- A client can read its registration. Changing and deleting it through the registration endpoint is not available.
+- For MCP, client ID metadata documents are the preferred way.

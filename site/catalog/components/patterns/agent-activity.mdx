@@ -1,0 +1,84 @@
+---
+title: "Agent activity timeline"
+description: "What an agent did, in order: tokens, tool calls, approvals and refusals, each with its trace."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 160
+  packages: ["@lumoauth/backend"]
+  frameworks: ["react", "shadcn"]
+  features: ["audit-logs", "tracing", "tool-call-receipts"]
+  standards: ["trace-context"]
+  docs: ["user-guide/compliance/audit-logs", "agents/tracing"]
+  source: "examples/registry/agent-activity"
+---
+
+
+<PatternPreview name="agent-activity" minHeight={640} />
+
+The audit record of one agent, in a form that a person can read. Use it on the page of an agent and after an incident. Events of one task stand together, and each can link to its trace.
+
+## Installation
+
+<PatternInstall name="agent-activity" />
+
+## Usage
+
+Map the audit events of your organization to the events of the timeline.
+
+```tsx title="app/agents/[id]/activity.tsx"
+import { AgentActivity, type ActivityEvent } from '@/components/agent-activity';
+
+export function Activity({ events, onLoadMore }: { events: ActivityEvent[]; onLoadMore: () => void }) {
+  return (
+    <AgentActivity
+      events={events}
+      traceHref={(traceId) => `https://cloud.langfuse.com/trace/${traceId}`}
+      onLoadMore={onLoadMore}
+    />
+  );
+}
+```
+
+Your API route reads the audit log with a credential that may read it, filtered by the agent. Write the `summary` of each event in your own words: the audit log gives the event type and its data, and your product knows what they mean to its users.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The events of one agent | Admin API, audit logs, filtered by the agent |
+| From the terminal | `lumo logs` |
+| The trace of an event | The trace ID that LumoAuth stores with each audit row, from the `traceparent` header of the request |
+| New events as they happen | Webhooks, for the event types that you chose |
+
+## States
+
+<PatternPreview name="agent-activity" story="States" minHeight={460} />
+
+- **A quiet agent.** Nothing has happened yet.
+- **A run of refusals.** The filter "Refused" counts them, and each shows its reason.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "events", "type": "ActivityEvent[]", "description": "The events, newest first.", "required": true},
+  {"name": "traceHref", "type": "(traceId: string) => string", "description": "Builds the link to a trace in your tracing tool."},
+  {"name": "onLoadMore", "type": "() => void", "description": "Load older events. The button appears when you pass it."},
+  {"name": "className", "type": "string", "description": "Class name for the timeline."},
+]} />
+
+### ActivityEvent
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The ID of the event.", "required": true},
+  {"name": "time", "type": "string", "description": "When it happened.", "required": true},
+  {"name": "type", "type": "string", "description": "The event type of the audit log.", "required": true},
+  {"name": "summary", "type": "string", "description": "The event in plain words.", "required": true},
+  {"name": "outcome", "type": "'success' | 'refused' | 'approval' | 'failed'", "description": "The outcome.", "required": true},
+  {"name": "reason", "type": "string | null", "description": "The reason of a refusal or a failure."},
+  {"name": "onBehalfOf", "type": "string | null", "description": "The person that the agent acted for."},
+  {"name": "taskId", "type": "string | null", "description": "Events with the same task are shown as one group."},
+  {"name": "taskName", "type": "string | null", "description": "A name for the task."},
+  {"name": "traceId", "type": "string | null", "description": "The trace ID of the event."},
+]} />

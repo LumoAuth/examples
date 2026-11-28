@@ -1,0 +1,33 @@
+---
+title: Applications
+description: Complete applications that you can clone and run against your own organization. Each one is a believable product with people, agents and rules.
+catalog:
+  type: guide
+---
+
+An application is a product, not a feature demo. LumoAuth features appear where that product needs them.
+Every application follows the same rules:
+
+- **One file of settings.** A `.env` file holds the organization and the credentials. The first screen says which value is missing and links to the portal page that creates it.
+- **A seed script.** `npm run seed` creates the applications, agents, roles and policies that the application needs, through the Admin API. You can run it again at any time.
+- **It explains itself.** A "How this works" panel shows the requests, the decoded tokens and the docs page for each step.
+
+## Agents, end to end
+
+In these applications an agent has its own identity, asks before a risky action, and leaves a record.
+
+<CatalogGrid section="apps" group="Agents, end to end" />
+
+## Product applications
+
+<CatalogGrid section="apps" group="Product applications" />
+
+## Protocol corners
+
+<CatalogGrid section="apps" group="Protocol corners" />
+
+## What each application covers
+
+A dot means that the application shows the feature. The same table for every kind of entry is on the [feature coverage](/reference/features) page.
+
+<CoverageMatrix />

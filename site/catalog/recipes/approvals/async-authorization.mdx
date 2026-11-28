@@ -1,0 +1,39 @@
+---
+title: "Ask a person who is not in the conversation"
+description: "An agent that works in the background asks a named person to approve, with the standard backchannel flow."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Approvals"
+  order: 40
+  sdks: ["http", "python", "js"]
+  features: ["async-authorization", "jit"]
+  standards: ["ciba", "rfc9396"]
+  docs: ["agents/async-authorization"]
+---
+
+
+## What it shows
+
+1. The agent sends a backchannel request that names the person, a message and the structured detail.
+2. The person approves on the phone or in the inbox.
+3. The agent polls the token endpoint.
+4. It receives a short-lived token for exactly that detail.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- A person who can approve.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/bc-authorize` with `login_hint`, `binding_message` and `authorization_details`, then `POST /oauth/token` with `grant_type=urn:openid:params:grant-type:ciba`. |
+
+## Check the result
+
+- No rule approves this request automatically: a person always decides.

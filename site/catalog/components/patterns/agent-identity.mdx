@@ -1,0 +1,83 @@
+---
+title: "Agent identity"
+description: "A badge and a card that say which agent this is, how it proves its identity, and whom it acts for."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 50
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["agent-registry", "delegation", "agent-capabilities"]
+  docs: ["agents/registry", "agents/delegation"]
+  source: "examples/registry/agent-identity"
+---
+
+
+<PatternPreview name="agent-identity" minHeight={420} />
+
+The answer to "who did this?" wherever an agent appears next to people: comment threads, activity feeds, ticket histories. The pattern has two parts: a badge for a line of text, and a card.
+
+## Installation
+
+<PatternInstall name="agent-identity" />
+
+## Usage
+
+Use the badge wherever you show the name of an actor, and the card on the page of an agent.
+
+```tsx title="components/activity-line.tsx"
+import { AgentBadge, AgentIdentityCard, type AgentIdentityData } from '@/components/agent-identity';
+
+export function ActivityLine({ agent, text }: { agent: AgentIdentityData; text: string }) {
+  return (
+    <p>
+      <AgentBadge agent={agent} /> {text}
+    </p>
+  );
+}
+
+export function AgentPage({ agent }: { agent: AgentIdentityData }) {
+  return <AgentIdentityCard agent={agent} />;
+}
+```
+
+A struck-through badge marks an agent that is suspended, revoked or not registered. The badge also carries the words "AI agent" for screen readers.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The agent itself | `GET /agents/me`, or `agent.getCurrentAgent()` |
+| Its capabilities | `agent.capabilities()` |
+| An agent that called your API | The claims of the verified access token: the agent flag, and `act` for the person behind it |
+| Any agent, for an administrator | Admin API, agents |
+
+## States
+
+<PatternPreview name="agent-identity" story="States" minHeight={640} />
+
+- **Acts for itself**, with a workload identity.
+- **Suspended.**
+- **Revoked.**
+- **Not registered.** The card says to treat its actions as those of an unknown caller.
+- **In a line of text**, with and without a person behind the agent.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "agent", "type": "AgentIdentityData", "description": "The agent. Both the badge and the card take it.", "required": true},
+  {"name": "className", "type": "string", "description": "Class name for the root element."},
+]} />
+
+### AgentIdentityData
+
+<PropsTable kind="option" rows={[
+  {"name": "name", "type": "string", "description": "The name of the agent.", "required": true},
+  {"name": "id", "type": "string", "description": "The agent ID."},
+  {"name": "identityType", "type": "'workload' | 'aauth' | 'private_key_jwt' | 'client_secret' | 'api_key' | 'custom'", "description": "How the agent proves its identity."},
+  {"name": "status", "type": "'active' | 'inactive' | 'suspended' | 'revoked'", "description": "The state of the agent.", "default": "'active'"},
+  {"name": "onBehalfOf", "type": "string | null", "description": "The person that the agent acts for now."},
+  {"name": "registered", "type": "boolean", "description": "False for an agent that is not in the registry of your organization."},
+  {"name": "capabilities", "type": "string[]", "description": "Capabilities to list on the card."},
+]} />

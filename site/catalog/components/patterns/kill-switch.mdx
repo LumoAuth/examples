@@ -1,0 +1,69 @@
+---
+title: "Kill switch"
+description: "A control that suspends an agent at once, with a confirmation that says what stops."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 100
+  packages: ["@lumoauth/backend"]
+  frameworks: ["react", "shadcn"]
+  features: ["kill-switch", "governance", "shared-signals"]
+  docs: ["agents/governance"]
+  source: "examples/registry/kill-switch"
+---
+
+
+<PatternPreview name="kill-switch" minHeight={420} />
+
+The control that an administrator reaches for when an agent misbehaves. It is easy to find and hard to press by accident: the person types the name of the agent to confirm. Try it in the preview.
+
+## Installation
+
+<PatternInstall name="kill-switch" />
+
+## Usage
+
+Give the control the agent and two callbacks.
+
+```tsx title="app/agents/[id]/kill-switch.tsx"
+'use client';
+
+import { KillSwitch, type KillSwitchAgent } from '@/components/kill-switch';
+
+export function AgentControl({ agent, canManage }: { agent: KillSwitchAgent; canManage: boolean }) {
+  const post = (action: 'suspend' | 'resume') => async (id: string) => {
+    await fetch(`/api/agents/${id}/${action}`, { method: 'POST' });
+  };
+  return <KillSwitch agent={agent} canManage={canManage} onSuspend={post('suspend')} onResume={post('resume')} />;
+}
+```
+
+Your API route changes the state of the agent through the Admin API, with a credential that may manage agents. Check the permission of the person in that route too: `canManage` only hides the button.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Suspend, resume and revoke | Admin API, agents |
+| Tell your services at once | The webhook `agent.revoked`, or a `session-revoked` security event |
+| Whether the person may suspend | A permission check for the signed-in person |
+
+## States
+
+<PatternPreview name="kill-switch" story="States" minHeight={520} />
+
+- **Suspended**, with who did it and when, and a button to resume.
+- **Revoked.** It cannot be resumed.
+- **No permission.** The person sees the state and no button.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "agent", "type": "KillSwitchAgent", "description": "The agent: id, name, status, and suspendedBy and suspendedAt for a suspended agent.", "required": true},
+  {"name": "onSuspend", "type": "(id: string) => void | Promise<void>", "description": "Called after the person confirmed."},
+  {"name": "onResume", "type": "(id: string) => void | Promise<void>", "description": "Called for a suspended agent."},
+  {"name": "canManage", "type": "boolean", "description": "False when the person lacks the permission to suspend agents.", "default": "true"},
+  {"name": "stops", "type": "string[]", "description": "What stops when the agent is suspended. The confirmation lists it."},
+  {"name": "className", "type": "string", "description": "Class name for the card."},
+]} />

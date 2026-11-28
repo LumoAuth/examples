@@ -1,0 +1,42 @@
+---
+title: "Protect routes in each framework"
+description: "Refuse a request before the handler runs, with the idiom of each framework: middleware, a dependency, an attribute or an annotation."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 20
+  packages: ["@lumoauth/express", "@lumoauth/nextjs", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-spring-boot-starter", "LumoAuth.AspNetCore", "lumoauth/laravel", "lumoauth/symfony-bundle"]
+  sdks: ["js", "python", "go", "java", "csharp", "php"]
+  frameworks: ["express", "nextjs", "fastapi", "go-http", "spring-boot", "aspnetcore", "laravel", "symfony"]
+  features: ["rbac", "authz-check", "token-verification", "scopes"]
+  docs: ["quickstarts/app-security", "developer/sdks"]
+---
+
+
+## What it shows
+
+1. The same three routes in each framework: public, signed-in, and "needs `documents.edit`".
+2. The framework helper checks the session or the bearer token.
+3. The permission check runs before the handler.
+
+## Before you start
+
+- A role with `documents.edit`, and two test users: one with the role and one without.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | Express: `requireAuth({ scopes, authorize })`. Next.js: `lumoAuthMiddleware({ protect })`, `protectPage()`. |
+| Python | FastAPI: `require_auth(scopes)`, `require_access_token(...)`. |
+| Go | `RequireAuth`, `RequireAccessToken(opts)`. |
+| Java | `@RequirePermission("documents.edit")`, or `@PreAuthorize("@lumo.can('documents.edit')")`. |
+| C# / .NET | `[RequirePermission("documents.edit")]`, or `.RequirePermission(...)` on an endpoint. |
+| PHP | Laravel: the middleware `lumoauth.permission:documents.edit`. Symfony: `LumoAuthAccessTokenHandler` as the token handler of the firewall. |
+
+## Check the result
+
+- Each framework answers 401 without a token and 403 without the permission.

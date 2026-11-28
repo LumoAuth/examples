@@ -1,0 +1,50 @@
+---
+title: "Email messages"
+description: "The messages that LumoAuth sends for your organization: sign-in links, verification, password reset, invitations, codes and security notices."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 90
+  features: ["email-templates", "message-delivery", "branding", "invitations", "magic-link"]
+  docs: ["user-guide/integrations/email-templates", "integrations/sms-and-email"]
+---
+
+<HostedPreview entry="email" />
+
+## What the messages do
+
+Every message has one layout: the logo, the name of your organization, one clear action, and the time at which the link or the code expires. Nine of them are templates that you can replace.
+
+| Message | Sent when |
+|---|---|
+| **Sign-up link** | Someone asks to sign up. The link opens the form that creates the account. |
+| **Email verification** | An account that exists must confirm its address. |
+| **Magic link** | A person asks to sign in without a password. |
+| **Password reset** | A person asks to reset the password. |
+| **MFA code** | The second step is a code by email. |
+| **User invitation** | An administrator invites a person. |
+| **Organization invitation** | A person is invited to a customer organization. |
+| **Password changed** | The password of an account changed. The notice has a link to reset it. |
+| **Account exists** | Someone signs up with an address that has an account already. |
+
+LumoAuth also sends notices that are not templates, such as the request to an approver when an agent waits for a decision (the last view above).
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Branding | With your custom login page on, the default messages show your logo in place of the LumoAuth logo, and their buttons use your button colour. | [Branding](https://docs.lumoauth.dev/user-guide/integrations/email-templates#branding) |
+| The footer | "Sent by LumoAuth on behalf of your organization", or "Sent by your organization" with the "Secured by LumoAuth" badge off. | [Badge](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#secured-by-badge) |
+| The text of a template | The subject and the HTML body, with variables for the name, the link and the expiry. | [Email templates](https://docs.lumoauth.dev/user-guide/integrations/email-templates) |
+| A version for one language or one application | LumoAuth sends the most specific version that exists. | [Languages and applications](https://docs.lumoauth.dev/user-guide/integrations/email-templates#languages-and-applications) |
+| The sender | Your own email provider and From address: Amazon SES, SendGrid, Mailgun, Resend, Postmark or SMTP. | [SMS and email delivery](https://docs.lumoauth.dev/integrations/sms-and-email) |
+
+## When a person receives one
+
+When a flow on the hosted pages needs to reach them by email. A message is in the language that the person used on your sign-in pages, or in your default language.
+
+## Limits
+
+- Your wording for the sign-in pages does not change the messages. To change a message, edit its template.
+- Check that your plan includes custom email templates in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

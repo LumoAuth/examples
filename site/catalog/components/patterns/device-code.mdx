@@ -1,0 +1,89 @@
+---
+title: "Device code"
+description: "The code that a person types on another device, with the address to open and the state of the wait."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 140
+  packages: ["@lumoauth/client"]
+  frameworks: ["react", "shadcn"]
+  features: ["device-flow", "agent-enrollment"]
+  standards: ["rfc8628"]
+  docs: ["oauth/device", "agents/personal-agents"]
+  source: "examples/registry/device-code"
+---
+
+
+<PatternPreview name="device-code" minHeight={520} />
+
+The screen of a TV app, of a CLI in a browser tab, or of an agent that enrolls itself. It shows a short code, says where to type it, and waits. The preview "approves" by itself after a few seconds.
+
+## Installation
+
+<PatternInstall name="device-code" />
+
+## Usage
+
+`fromDeviceAuthorization` maps the answer of the device authorization endpoint. Your code polls the token endpoint and sets the status.
+
+```tsx title="app/tv/sign-in.tsx"
+'use client';
+
+import * as React from 'react';
+import { DeviceCode, fromDeviceAuthorization, type DeviceCodeData, type DeviceCodeStatus } from '@/components/device-code';
+
+export function TvSignIn() {
+  const [code, setCode] = React.useState<DeviceCodeData | null>(null);
+  const [status, setStatus] = React.useState<DeviceCodeStatus>('waiting');
+
+  const start = React.useCallback(async () => {
+    const response = await fetch('/api/device/start', { method: 'POST' }).then((r) => r.json());
+    setCode(fromDeviceAuthorization(response));
+    setStatus('waiting');
+  }, []);
+  React.useEffect(() => void start(), [start]);
+
+  // Poll your backend, which polls the token endpoint with the device code.
+  React.useEffect(() => {
+    if (!code || (status !== 'waiting' && status !== 'slow_down')) return;
+    const timer = setInterval(async () => {
+      const { state } = await fetch('/api/device/poll').then((r) => r.json());
+      if (state !== 'authorization_pending') setStatus(state === 'access_denied' ? 'denied' : state === 'expired_token' ? 'expired' : state);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [code, status]);
+
+  return code ? <DeviceCode code={code} status={status} deviceName="this TV" onRestart={start} /> : null;
+}
+```
+
+The pattern has no QR library of its own. Pass a QR code of `verificationUriComplete` as `qr`, drawn with the library that your project uses. The page that the person opens is the hosted [device activation page](/components/hosted/device-activation).
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The code and the address | `POST /oauth/device_authorization`: `user_code`, `verification_uri`, `verification_uri_complete`, `expires_in`, `interval` |
+| The wait | `POST /oauth/token` with the device grant type: `authorization_pending`, `slow_down`, `access_denied`, `expired_token` |
+| An agent that enrolls itself | `POST /agents/enrollments`, then `POST /agents/enrollments/token` |
+
+## States
+
+<PatternPreview name="device-code" story="States" minHeight={620} />
+
+- **Slow down.** The server asked for a longer interval.
+- **Connected.**
+- **Denied**, with "Get a new code".
+- **Expired.** A waiting code whose time ran out shows this state by itself.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "code", "type": "DeviceCodeData", "description": "The code: userCode, verificationUri, verificationUriComplete and expiresAt.", "required": true},
+  {"name": "status", "type": "'waiting' | 'slow_down' | 'connected' | 'denied' | 'expired'", "description": "The state of the wait.", "required": true},
+  {"name": "deviceName", "type": "string", "description": "What connects, for example \"this TV\".", "default": "'this device'"},
+  {"name": "qr", "type": "ReactNode", "description": "A QR code of verificationUriComplete."},
+  {"name": "onRestart", "type": "() => void", "description": "Ask for a new code. The button appears when the code expired or was denied."},
+  {"name": "className", "type": "string", "description": "Class name for the card."},
+]} />

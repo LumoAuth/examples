@@ -1,0 +1,37 @@
+---
+title: "Let customers manage their own members"
+description: "Give the administrators of a customer a portal in which they invite people and assign roles, with no work for your team."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 20
+  sdks: ["http"]
+  features: ["b2b-portal", "customer-organizations", "invitations"]
+  docs: ["tracks/b2b", "user-guide/user-management/organizations"]
+---
+
+
+## What it shows
+
+1. Choose which changes customers may make themselves.
+2. Link from your app to the portal of the customer.
+3. An administrator invites a colleague and gives them a role.
+4. Your app learns about it from a webhook.
+
+## Before you start
+
+- A customer organization with one administrator.
+- Check that your plan includes self-service for customer organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | A link to `/b2b/{orgId}/{slug}/`, and a webhook handler for `organization.*`. |
+
+## Check the result
+
+- A member who is not an administrator cannot open the portal.

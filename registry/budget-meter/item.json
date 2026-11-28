@@ -1,0 +1,6 @@
+{
+  "title": "Budget meter",
+  "description": "How much of its budget an agent has used: calls, tokens and cost, for the hour, the day and the month.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["card"]
+}

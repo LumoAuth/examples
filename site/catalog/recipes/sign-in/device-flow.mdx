@@ -1,0 +1,37 @@
+---
+title: "Sign in from a CLI or a TV"
+description: "Sign in on a device that has no browser: the device shows a code, and the person approves it on a phone."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 160
+  sdks: ["http", "js", "python", "go"]
+  features: ["device-flow"]
+  standards: ["rfc8628"]
+  docs: ["oauth/device", "user-guide/authentication/device-flow"]
+---
+
+
+## What it shows
+
+1. The device asks for a device code and shows the user code and the address.
+2. The person opens the address, signs in and approves.
+3. The device polls the token endpoint and handles `authorization_pending` and `slow_down`.
+4. The device stores the tokens and refreshes them.
+
+## Before you start
+
+- An application that allows the device grant.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/device_authorization`, then `POST /oauth/token` with the device grant type. |
+
+## Check the result
+
+- Denying on the phone ends the polling with `access_denied`.

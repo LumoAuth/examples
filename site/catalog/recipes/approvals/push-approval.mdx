@@ -1,0 +1,55 @@
+---
+title: "Ask the person on their phone"
+description: "Before a risky action, the agent sends an approval request to the phone of the person it acts for, and waits for the answer."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Approvals"
+  order: 30
+  packages: ["@lumoauth/agent", "@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp"]
+  features: ["push-approval", "delegation"]
+  docs: ["agents/push-approval", "agents/mobile-approvals"]
+  source: "sdk-python/examples/langgraph-approval"
+---
+
+
+## What it shows
+
+1. The agent sends the request with a reason, an impact level and the person to ask.
+2. The phone shows the request in the LumoAuth app.
+3. The agent waits, up to a timeout.
+4. The agent continues on approval, and stops on denial, on timeout, and when the request could not be delivered.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- The switch "May act on behalf of users" on the agent.
+- A test user with the LumoAuth app enrolled.
+- Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `agent.approvals.require({ taskId, reason, impact, onBehalfOf, meta })`. |
+| Python | `require_approval(agent, task_id=, reason=, on_behalf_of=, impact=)`. |
+| Go | `client.Approvals.Require(ctx, ApprovalParams{...}, WaitOptions{...})`. |
+| PHP | `$lumo->approvals->require()`. |
+| Java | `lumo.approvals()`. |
+| C# / .NET | `lumo.Approvals.RequireAsync()`. |
+
+## Check the result
+
+- Deny on the phone: the agent reports the denial and does not act.
+
+## Limits
+
+- An agent may send 10 requests in 5 minutes for one person.
+- A request waits for 120 seconds on the server.
+
+## Where the code is today
+
+`wire_agent.py` in the Python SDK asks before a wire transfer. The template of `create-lumo-agent` has the same call in `app/api/approval/route.ts`.

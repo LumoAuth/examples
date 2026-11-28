@@ -1,0 +1,47 @@
+---
+title: "Act for a person, with consent"
+description: "A person allows an agent to act for them. The agent then holds a token that names both: the person as subject, the agent as actor."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 10
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp"]
+  features: ["delegation", "token-exchange"]
+  standards: ["rfc8693", "actor-profile"]
+  docs: ["agents/delegation"]
+---
+
+
+## What it shows
+
+1. The app sends the person to the consent screen for the agent.
+2. The agent receives the token of the person from the callback.
+3. It exchanges that token for one in which it is the actor.
+4. An API sees who asked and who acts.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- The switch "May act on behalf of users" on the agent.
+- An application for the consent step.
+- Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `delegation.getConsentUrl()`, `handleConsentCallback()`, `exchange()`. |
+| Python | `DelegationChain`: `get_consent_url()`, `handle_consent_callback()`, `exchange()`. |
+| Go | `NewDelegationChain()`, `ConsentURL()`, `HandleConsentCallback()`, `Exchange()`. |
+| PHP | `$lumo->delegation->consentUrl()`, `exchangeCode()`, `exchange()`. |
+| Java | `DelegationChain`: `consentUrl()`, `handleConsentCallback()`, `exchange()`. |
+| C# / .NET | `DelegationChain.Of(...)`, `ConsentUrl()`, `HandleConsentCallbackAsync()`, `ExchangeAsync()`. |
+
+## Check the result
+
+- Without the switch on the agent, the exchange answers `403 delegation_not_permitted`.
+- The audit log has an `oauth.token_exchange` event.

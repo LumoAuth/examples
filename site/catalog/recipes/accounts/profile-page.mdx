@@ -1,0 +1,42 @@
+---
+title: "A profile page in your app"
+description: "Show the account of the signed-in person in your own layout, with roles, groups and the MFA state."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Accounts and sessions"
+  order: 60
+  packages: ["@lumoauth/react", "@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["sessions", "account-self-service"]
+  docs: ["quickstarts/react", "oauth/userinfo"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. The page redirects a signed-out visitor to sign-in.
+2. It shows the profile card and the avatar.
+3. It reads single fields with `useUser()` for your own layout.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `RedirectToSignIn`, `UserProfile`, `UserAvatar`, `useUser()`, `useSession()`. |
+
+## Check the result
+
+- The roles on the page match the roles of the user in the portal.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/dashboard`.

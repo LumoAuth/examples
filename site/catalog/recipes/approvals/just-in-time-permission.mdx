@@ -1,0 +1,53 @@
+---
+title: "Ask a person for a permission, for one task"
+description: "An agent that lacks a permission asks for it with a reason. A person approves, and the agent gets a token for that task only."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Approvals"
+  order: 10
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth", "lumoauth/lumoauth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  features: ["jit", "approvals-inbox"]
+  standards: ["rfc9396"]
+  docs: ["agents/jit", "quickstarts/ai-agent-mcp-5min"]
+  source: "server/examples"
+---
+
+
+## What it shows
+
+1. The agent opens a task and asks for a permission, with structured detail: the action, the resource, the amount.
+2. The request appears in the approvals inbox of the portal.
+3. A person approves or denies it.
+4. The agent collects a token that is valid for minutes and for this task.
+5. The agent closes the task, and the permission ends.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- An approver with access to the approvals inbox.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `agent.jit.createTask()`, `requestPermission()`, `getRequestStatus()`, `getToken()`, `completeTask()`. |
+| Python | `with JITContext(agent) as jit:` then `request_permission()`, `get_token()`, or `call_with_escalation()`. |
+| Go | `NewJITContext()`, `RequestPermission()`, `Token()`, `CallWithEscalation()`, `Close()`. |
+| PHP | `$lumo->jit->createTask()`, `request()`, `status()`, `token()`. |
+| Java | `try (JitContext jit = ...)`, `requestPermission()`, `token()`. |
+| C# / .NET | `await using var jit = ...`, `RequestPermissionAsync()`, `TokenAsync()`. |
+| Plain HTTP | `POST /jit/task`, `POST /jit/request`, `GET /jit/request/{id}/status`, `POST /jit/request/{id}/token`, `POST /jit/task/{id}/complete`. |
+
+## Check the result
+
+- The token expires within 15 minutes and cannot be refreshed.
+- The audit log shows who approved.
+
+## Where the code is today
+
+`agent.mjs` and `agent.py` in the examples folder of the server repository create the request and continue after approval.

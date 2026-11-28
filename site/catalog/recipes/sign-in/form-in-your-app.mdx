@@ -1,0 +1,47 @@
+---
+title: "Sign in with a form in your app"
+description: "Collect the email and the password in your own form. This is the legacy option, for apps that cannot redirect."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 20
+  packages: ["@lumoauth/react", "@lumoauth/client"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["email-password"]
+  docs: ["user-guide/authentication/email-password"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. The provider runs with `authStrategy="password"`.
+2. The sign-in card shows fields, and the app sends them to LumoAuth.
+3. The app stores the tokens and shows the signed-in state.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- Password sign-in allowed for that application.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `<LumoAuthProvider authStrategy="password">`, `<SignIn />`, or `auth.loginWithPassword()` for your own form. |
+
+## Check the result
+
+- A wrong password shows the refusal of the server in the card.
+
+## Limits
+
+- Passkeys, magic links, social sign-in and MFA are parts of the hosted page. A form in your app does not offer them.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/embedded`.

@@ -1,0 +1,44 @@
+---
+title: "Protect a FastMCP server"
+description: "Add LumoAuth to a FastMCP server in three lines: discovery, the 401 challenge and token checks."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP servers"
+  order: 20
+  packages: ["lumoauth-fastmcp", "lumoauth"]
+  sdks: ["python"]
+  frameworks: ["fastmcp"]
+  features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-authorization-flow"]
+  standards: ["rfc9728", "mcp-authorization", "rfc9068"]
+  docs: ["mcp/server-implementation"]
+  source: "mcp-fastmcp/examples/invoices_server.py"
+---
+
+
+## What it shows
+
+1. The provider reads the registration of the server from LumoAuth at start.
+2. It serves the protected resource metadata and answers a request without a token with a challenge.
+3. It verifies each token: issuer, audience, expiry and scopes.
+4. A tool reads who is calling: a person, an agent, or an agent for a person.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `FastMCP("Invoices", auth=LumoAuthProvider())`, `require_scopes("mcp:read")`, `require_user()`, `require_agent()`, `current_caller()`. |
+
+## Check the result
+
+- `curl` without a token answers 401 with `WWW-Authenticate` and a `resource_metadata` address.
+
+## Where the code is today
+
+`examples/invoices_server.py` in the package repository.

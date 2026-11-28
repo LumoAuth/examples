@@ -1,0 +1,67 @@
+---
+title: Protect
+description: Shows its children only when the signed-in person passes an authorization check. The check can be a permission, a relationship or an attribute policy.
+catalog:
+  type: component
+  status: ready
+  group: Access control
+  order: 10
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [rbac, rebac, abac, authz-check]
+  docs: [authorization/check, authorization/zanzibar, authorization/abac]
+  source: sdk-js/packages/react/src/components/Protect.tsx
+---
+
+import Demo from '@site/src/previews/protect';
+import DemoSource from '!!raw-loader!@site/src/previews/protect';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={240}>
+  <Demo />
+</ComponentPreview>
+
+In this preview the sample person holds `documents.edit` and is a viewer of the Q3 report, and does not hold `billing.manage`.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+import { Protect } from '@lumoauth/react';
+
+<Protect permission="documents.edit" fallback={<ReadOnlyBanner />}>
+  <Editor />
+</Protect>
+```
+
+`Protect` asks LumoAuth with the access token of the signed-in person, and shows a spinner until the answer arrives. It shows `fallback` when the answer is no and when nobody is signed in.
+
+:::warning[This hides UI. It does not protect data.]
+A person can change what a browser shows. Check the same permission again in your API before you return or change anything. The [route protection recipe](/recipes/authorization/protect-routes) shows that check in each server SDK.
+:::
+
+## Three kinds of check
+
+Give exactly one of the three props.
+
+| Prop | Model | Question |
+|---|---|---|
+| `permission` | Roles and permissions | Does a role of this person hold the permission `documents.edit`? |
+| `zanzibar` | Relationships | Is this person a `viewer` of `document:q3-report`? |
+| `abac` | Attribute policies | Do the policies allow this person to `read` a `document`, given the attributes of both? |
+
+The `abac` check needs the scope `abac:read`. Add it to the `scope` prop of the provider.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'permission', type: 'string', description: 'The permission to check, for example documents.edit.'},
+  {name: 'zanzibar', type: '{ object: string; relation: string; subject?: string }', description: 'A relationship check. Without subject, the subject is the signed-in person.'},
+  {name: 'abac', type: '{ resourceType: string; action: string; resourceId?: string }', description: 'An attribute policy check.'},
+  {name: 'fallback', type: 'ReactNode', description: 'What to show when access is denied.'},
+  {name: 'children', type: 'ReactNode', required: true, description: 'What to show when access is granted.'},
+]} />

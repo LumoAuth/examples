@@ -1,0 +1,41 @@
+---
+title: "Bind tokens to a key with DPoP"
+description: "Make a stolen token useless: the client proves, at each request, that it holds the key that the token is bound to."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 80
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go"]
+  features: ["dpop", "token-verification"]
+  standards: ["rfc9449"]
+  docs: ["oauth/token", "oauth/security"]
+---
+
+
+## What it shows
+
+1. The client creates a key and sends a proof with the token request.
+2. The token carries the thumbprint of the key.
+3. Each API request carries a new proof.
+4. The API verifies the proof, the binding and that the proof was not used before.
+5. The client answers a `use_dpop_nonce` challenge and tries again.
+
+## Before you start
+
+- An application or an agent that may request DPoP-bound tokens.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `DpopProofSigner`, `fetchWithDpop()`, and in the API `verifyDpopProof()` with `InMemoryDpopReplayCache`. |
+| Python | `DpopKey`, `DpopProofSigner`, `verify_access_token(require_dpop=True, dpop=DpopRequest(...))`. |
+| Go | `NewDPoPSigner()`, `AuthorizeRequest()`, `VerifyAccessToken()` with `RequireDPoP`. |
+
+## Check the result
+
+- Replay a captured request from another machine: the API refuses it.

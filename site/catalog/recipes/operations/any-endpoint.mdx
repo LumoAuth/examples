@@ -1,0 +1,40 @@
+---
+title: "Call any endpoint with a generated client"
+description: "Use the generated client of your language for an endpoint that the hand-written SDK does not wrap."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 120
+  packages: ["@lumoauth/api-client", "lumoauth-api-client", "lumoauth/api-client", "io.lumoauth:lumoauth-api-client", "LumoAuth.ApiClient", "@lumoauth/backend"]
+  sdks: ["js", "python", "php", "java", "csharp"]
+  features: ["generated-clients", "admin-api"]
+  docs: ["developer/sdks", "api-reference/index"]
+---
+
+
+## What it shows
+
+1. Reach the generated client through the SDK, already set up with your credentials.
+2. Call an Admin API endpoint, with typed requests and responses.
+3. Page through a list.
+
+## Before you start
+
+- An API key.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumo.api` on `LumoAuthBackend`. |
+| Python | `lumo.api`. Install `lumoauth[api]`. |
+| PHP | `$lumo->api()`. |
+| Java | `lumo.apiClientConfig()`. |
+| C# / .NET | The `LumoAuth.ApiClient` package. |
+
+## Check the result
+
+- The call appears in the audit log with the API key as the actor.

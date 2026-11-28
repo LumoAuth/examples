@@ -1,0 +1,73 @@
+---
+title: "Delegation chain"
+description: "The chain of actors behind a token: the person, the agent that acts for the person, and each sub-agent after it."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 70
+  packages: ["@lumoauth/backend", "@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["delegation", "token-exchange"]
+  standards: ["rfc8693", "actor-profile"]
+  docs: ["agents/delegation"]
+  source: "examples/registry/delegation-chain"
+---
+
+
+<PatternPreview name="delegation-chain" minHeight={400} />
+
+A small diagram for audit views and for "How this works" panels. It shows the person on whose behalf the work is done, then each agent in the order in which it received the work.
+
+## Installation
+
+<PatternInstall name="delegation-chain" />
+
+## Usage
+
+Build the chain yourself, or read it from a token with `chainFromToken`.
+
+```tsx title="app/audit/chain.tsx"
+import { DelegationChain, chainFromToken } from '@/components/delegation-chain';
+
+export function Chain({ token }: { token: string }) {
+  const chain = chainFromToken(token);
+  if (!chain) return null;
+  return <DelegationChain chain={chain} maxDepth={5} />;
+}
+```
+
+`chainFromToken` reads the token and does not check its signature. Verify the token on your server first, with `verifyAccessToken()` of `@lumoauth/agent`.
+
+The `act` claim of a token names the caller, and each nested `act` names the actor before it. The pattern turns that order around, so the chain reads from the person to the caller. To show names in place of IDs, set `label` on the subject and on each actor.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The chain of a token | The `sub` and the nested `act` claim of the access token |
+| The same, with the SDK | `DelegationModule.parseActorChain(token)`, `DelegationModule.getSubject(token)` |
+| Create a link of the chain | `delegation.exchange()`, `delegation.delegateToSubAgent()` |
+
+## States
+
+<PatternPreview name="delegation-chain" story="States" minHeight={480} />
+
+- **No delegation.** The subject made the call directly.
+- **From a token.** The middle chain is read from a token with a nested `act` claim.
+- **At the largest length.** With `maxDepth`, the last step says that it cannot hand the work on.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "chain", "type": "DelegationChainData", "description": "The subject and the actors.", "required": true},
+  {"name": "maxDepth", "type": "number", "description": "The largest number of actors that a chain may have."},
+  {"name": "className", "type": "string", "description": "Class name for the list."},
+]} />
+
+### DelegationChainData
+
+<PropsTable kind="option" rows={[
+  {"name": "subject", "type": "{ id: string; label?: string }", "description": "The person or the service on whose behalf the work is done.", "required": true},
+  {"name": "actors", "type": "ChainActor[]", "description": "The actors in the order in which they received the work. Each has id, label and scopes.", "required": true},
+]} />

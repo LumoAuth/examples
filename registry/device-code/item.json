@@ -1,0 +1,6 @@
+{
+  "title": "Device code",
+  "description": "The code that a person types on another device, with the address to open and the state of the wait.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "card"]
+}

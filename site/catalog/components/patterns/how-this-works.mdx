@@ -1,0 +1,92 @@
+---
+title: "How this works panel"
+description: "A side panel that shows the requests of the current flow, the tokens in them, and the docs page for each step."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 130
+  packages: []
+  frameworks: ["react", "shadcn"]
+  features: ["auth-code-pkce", "token-exchange", "mcp-authorization-flow"]
+  docs: ["agents/architecture"]
+  source: "examples/registry/how-this-works"
+---
+
+
+<PatternPreview name="how-this-works" minHeight={720} />
+
+Every application in this catalog explains itself with this panel. A visitor sees the protocol while they use the product: each request, its answer, the token that came back, and the docs page of the step.
+
+## Installation
+
+<PatternInstall name="how-this-works" />
+
+## Usage
+
+Record a step wherever your app makes a request, and give the list to the panel.
+
+```tsx title="components/explain.tsx"
+'use client';
+
+import * as React from 'react';
+import { HowThisWorks, type FlowStep } from '@/components/how-this-works';
+
+const FlowContext = React.createContext<(step: FlowStep) => void>(() => {});
+export const useRecordStep = () => React.useContext(FlowContext);
+
+export function Explain({ children }: { children: React.ReactNode }) {
+  const [steps, setSteps] = React.useState<FlowStep[]>([]);
+  // A step with a known id replaces the earlier one: pending, then done.
+  const record = React.useCallback((step: FlowStep) => {
+    setSteps((list) => (list.some((s) => s.id === step.id) ? list.map((s) => (s.id === step.id ? step : s)) : [...list, step]));
+  }, []);
+  return (
+    <FlowContext.Provider value={record}>
+      {children}
+      <HowThisWorks steps={steps} />
+    </FlowContext.Provider>
+  );
+}
+```
+
+The panel shows tokens. Use it in a demo or in a tool for developers, not in a product that real people sign in to.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The steps | Your own app: record each request where you make it |
+| A token of a step | The answer of the token endpoint. The [token inspector](/components/patterns/token-inspector) decodes it. |
+| The docs link of a step | A page of docs.lumoauth.dev |
+
+## States
+
+<PatternPreview name="how-this-works" story="States" minHeight={200} />
+
+- **Closed.** The panel is a button until the reader opens it.
+- **A step that failed** shows the refusal in plain words (step 4 of the first preview).
+- **A step that runs** and **steps that have not started** (steps 5 and 6).
+
+## Props
+
+<PropsTable rows={[
+  {"name": "steps", "type": "FlowStep[]", "description": "The steps of the flow, in order.", "required": true},
+  {"name": "title", "type": "string", "description": "The title of the panel.", "default": "'How this works'"},
+  {"name": "defaultOpen", "type": "boolean", "description": "Open the panel at first.", "default": "true"},
+  {"name": "className", "type": "string", "description": "Class name for the panel."},
+]} />
+
+### FlowStep
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "An ID for the step.", "required": true},
+  {"name": "title", "type": "string", "description": "What happens, in plain words.", "required": true},
+  {"name": "state", "type": "'pending' | 'active' | 'done' | 'failed'", "description": "The state of the step.", "required": true},
+  {"name": "request", "type": "{ method: string; url: string }", "description": "The request of the step."},
+  {"name": "status", "type": "number", "description": "The HTTP status of the answer."},
+  {"name": "note", "type": "string", "description": "One or two sentences on what LumoAuth did."},
+  {"name": "error", "type": "string", "description": "The refusal, for a step that failed."},
+  {"name": "token", "type": "string", "description": "A token that the step returned. It is shown decoded."},
+  {"name": "docsHref", "type": "string", "description": "The docs page of this step."},
+]} />

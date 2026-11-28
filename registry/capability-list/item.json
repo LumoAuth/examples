@@ -1,0 +1,6 @@
+{
+  "title": "Capability list",
+  "description": "What an agent may do, as a list of capabilities grouped by resource, with a mark for the ones that need approval.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "input"]
+}

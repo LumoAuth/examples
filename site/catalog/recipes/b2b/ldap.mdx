@@ -1,0 +1,38 @@
+---
+title: "Sign in against a directory"
+description: "Check passwords against LDAP or Active Directory, so that people keep the account they already have."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 50
+  sdks: ["cli"]
+  features: ["ldap"]
+  standards: ["ldap"]
+  docs: ["user-guide/authentication/enterprise-sso"]
+---
+
+
+## What it shows
+
+1. Add the directory with its address and a bind account, over TLS.
+2. Map directory attributes and groups.
+3. A person signs in with the directory password.
+4. Test with a directory in a container.
+
+## Before you start
+
+- A directory that LumoAuth can reach on a public address.
+- Check that your plan includes LDAP in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo users` shows the accounts that the directory created. |
+
+## Check the result
+
+- A person who is disabled in the directory cannot sign in.

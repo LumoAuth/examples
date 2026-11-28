@@ -1,0 +1,42 @@
+---
+title: "Manage users from your backend"
+description: "Create, find, change and deactivate users from your own code, with a scoped API key."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 70
+  packages: ["@lumoauth/api-client", "lumoauth-api-client"]
+  sdks: ["js", "python", "cli", "http"]
+  features: ["user-management", "admin-api", "api-keys", "generated-clients"]
+  docs: ["api-reference/users", "api-reference/authentication", "api-reference/pagination"]
+---
+
+
+## What it shows
+
+1. The backend creates a user.
+2. It lists users with paging and a search.
+3. It deactivates a user, which ends the sessions of that user.
+
+## Before you start
+
+- An API key with the user scopes.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | The generated client `@lumoauth/api-client`. |
+| Python | The generated client `lumoauth-api-client`. |
+| lumo CLI | `lumo users`, or `lumo api <METHOD> <path>` for any endpoint. |
+
+## Check the result
+
+- The audit log names the API key as the actor of each change.
+
+## Limits
+
+- The Admin API takes no password hash. People from another system set a new password or sign in with a link.

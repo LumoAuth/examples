@@ -1,0 +1,38 @@
+---
+title: "Sign-in in a mobile app"
+description: "Sign in from a React Native app through the system browser, and keep the tokens in secure storage."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 150
+  packages: ["@lumoauth/client"]
+  sdks: ["js"]
+  frameworks: ["react-native"]
+  features: ["auth-code-pkce", "refresh-tokens"]
+  standards: ["rfc8252", "rfc7636"]
+  docs: ["quickstarts/react-native"]
+---
+
+
+## What it shows
+
+1. The app opens the authorization address in the system browser, with PKCE.
+2. The redirect returns to the app through its own URL scheme.
+3. The app exchanges the code and stores the tokens with a storage adapter of its own.
+
+## Before you start
+
+- A public application with the redirect URI of the app scheme.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `auth.buildAuthorizationUrl()`, `auth.exchangeCodeForTokens()`, `auth.refreshToken()`, a custom `TokenStorage`. |
+
+## Check the result
+
+- The app never shows a sign-in form in a web view.

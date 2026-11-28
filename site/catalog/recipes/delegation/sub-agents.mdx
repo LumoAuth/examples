@@ -1,0 +1,46 @@
+---
+title: "Hand work to a sub-agent"
+description: "An agent passes part of a task to another agent, with fewer scopes, and the token records the whole chain."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 20
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "java", "csharp"]
+  frameworks: ["crewai", "langgraph"]
+  features: ["delegation", "token-exchange"]
+  standards: ["rfc8693", "actor-profile"]
+  docs: ["agents/delegation"]
+---
+
+
+## What it shows
+
+1. The first agent holds a delegated token.
+2. It exchanges the token for the sub-agent, with a subset of the scopes.
+3. The sub-agent calls an API.
+4. The API reads the chain: person, first agent, sub-agent.
+
+## Before you start
+
+- Two registered agents.
+- A delegated token from the recipe before this one.
+- Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `delegation.delegateToSubAgent()`, `DelegationModule.parseActorChain()`. |
+| Python | `delegate_to_sub_agent()`, `parse_actor_chain()`. |
+| Go | `DelegateToSubAgent()`, `ActorChain()`. |
+| Java | `delegateToSubAgent()`, `actorChain()`. |
+| C# / .NET | `DelegateToSubAgentAsync()`, `ActorChain()`. |
+
+## Check the result
+
+- A sub-agent that asks for a scope that the first agent does not hold is refused.
+- A chain cannot grow past the maximum depth.

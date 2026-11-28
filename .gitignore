@@ -1,0 +1,18 @@
+node_modules
+# built by site/scripts/build-patterns.mjs
+site/src/generated
+site/static/r
+.docusaurus
+.cache-loader
+build
+dist
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+__pycache__
+.venv

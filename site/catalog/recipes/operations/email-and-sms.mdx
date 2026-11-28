@@ -1,0 +1,36 @@
+---
+title: "Send messages through your own provider"
+description: "Use your own email and SMS provider and your own templates for the messages of LumoAuth."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 80
+  sdks: ["http"]
+  features: ["email-templates", "message-delivery"]
+  docs: ["user-guide/integrations/email-templates", "integrations/sms-and-email"]
+---
+
+
+## What it shows
+
+1. Connect an email provider: SendGrid, Mailgun, Postmark, Resend, Amazon SES or SMTP.
+2. Connect an SMS provider: Twilio, Vonage, MessageBird or AWS SNS.
+3. Change the text of the magic-link message.
+4. Send a test, and read it in a local mail catcher.
+
+## Before you start
+
+- An account at a provider, or a local SMTP catcher.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | No code. The recipe ships a Docker Compose file with a mail catcher. |
+
+## Check the result
+
+- The message comes from your own sender address.

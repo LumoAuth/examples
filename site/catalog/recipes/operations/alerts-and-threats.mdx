@@ -1,0 +1,39 @@
+---
+title: "Get alerts for attacks"
+description: "Send an alert to Slack or PagerDuty when LumoAuth detects password spraying, credential stuffing or a replayed token."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 40
+  sdks: ["js"]
+  frameworks: ["slack"]
+  features: ["alerting", "threat-detection", "webhooks"]
+  docs: ["integrations/alerting", "user-guide/security/threat-detection"]
+---
+
+
+## What it shows
+
+1. Add an alert destination: Slack, Microsoft Teams, PagerDuty, Opsgenie or email.
+2. Choose the automatic response for each kind of incident.
+3. Run a script that makes many failed sign-ins against a sandbox.
+4. Read the incident and its summary.
+5. React in your own systems from the webhook.
+
+## Before you start
+
+- A sandbox organization for the test.
+- Check that your plan includes threat detection in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | A webhook handler for `threat.incident.opened` and `threat.incident.resolved`. |
+
+## Check the result
+
+- The alert arrives while the script still runs.

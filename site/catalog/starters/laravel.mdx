@@ -1,0 +1,40 @@
+---
+title: "Laravel"
+description: "A Laravel API that accepts LumoAuth tokens and checks a permission in route middleware."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "APIs and services"
+  order: 60
+  packages: ["lumoauth/laravel", "lumoauth/lumoauth"]
+  sdks: ["php"]
+  frameworks: ["laravel"]
+  features: ["rbac", "authz-check", "token-verification"]
+  docs: ["developer/sdks"]
+---
+
+
+## What you get
+
+- The service provider and the `LumoAuth` facade.
+- A route with the middleware `lumoauth.permission:documents.edit`.
+- The published config file.
+
+## Create it
+
+```bash
+composer require lumoauth/laravel
+php artisan vendor:publish --tag=lumoauth-config
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_API_KEY` | An API key for the permission checks. |
+
+## Next steps
+
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

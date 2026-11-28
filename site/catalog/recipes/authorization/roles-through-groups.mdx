@@ -1,0 +1,37 @@
+---
+title: "Give roles through groups"
+description: "Put people in groups, give the groups roles, and let a person inherit the permissions."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 30
+  sdks: ["cli", "http"]
+  features: ["groups", "rbac", "admin-api"]
+  docs: ["user-guide/access-control/groups", "api-reference/groups", "api-reference/roles"]
+---
+
+
+## What it shows
+
+1. Create a group and give it a role.
+2. Add a user to the group.
+3. A permission check for the user now says yes.
+4. Remove the user from the group, and the answer changes.
+
+## Before you start
+
+- An API key that may manage roles and groups.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo groups`, `lumo roles`, `lumo permissions`. |
+| Plain HTTP | Admin API, groups and roles. |
+
+## Check the result
+
+- Webhooks `group.member_*` and `role.assigned` arrive.

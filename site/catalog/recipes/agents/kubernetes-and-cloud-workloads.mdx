@@ -1,0 +1,40 @@
+---
+title: "Agents in Kubernetes and the cloud"
+description: "Use the identity that a platform already gives a workload: a Kubernetes service account, AWS, Google Cloud, Azure or SPIFFE."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 60
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
+  frameworks: ["kubernetes"]
+  features: ["workload-identity"]
+  standards: ["rfc8693", "spiffe"]
+  docs: ["agents/workload-federation", "agents/attestation"]
+---
+
+
+## What it shows
+
+1. Register a binding for the issuer of the platform and the subject of the workload.
+2. The workload reads its platform token: a projected service account token, or a cloud identity token.
+3. It exchanges that token at LumoAuth.
+4. The same code runs in each platform. Only the source of the token changes.
+
+## Before you start
+
+- A cluster or a cloud account to test with.
+- Check that your plan includes workload identity for your platform in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/token` with the token-exchange grant type and `subject_token_type=urn:ietf:params:oauth:token-type:jwt`, or `POST /agents/{agentId}/attest`. |
+
+## Check the result
+
+- A pod with another service account is refused.

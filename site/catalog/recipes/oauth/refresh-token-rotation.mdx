@@ -1,0 +1,37 @@
+---
+title: "Refresh tokens that rotate"
+description: "Handle a refresh token that changes at each use, in one tab and in several, and recover when a refresh fails."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 40
+  packages: ["@lumoauth/client"]
+  sdks: ["js", "http"]
+  features: ["refresh-tokens", "sessions"]
+  docs: ["oauth/token-management", "oauth/security"]
+---
+
+
+## What it shows
+
+1. Each refresh returns a new refresh token, and the old one stops working.
+2. Several tabs choose one tab to refresh, so that they do not race.
+3. A refresh that fails ends the session and sends the person to sign-in.
+
+## Before you start
+
+- An application that issues refresh tokens.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `LumoAuthSession`: `getToken()`, `refresh()`, `subscribe()`. |
+| Plain HTTP | `POST /oauth/token` with `grant_type=refresh_token`. |
+
+## Check the result
+
+- Use an old refresh token a second time: the server refuses it.

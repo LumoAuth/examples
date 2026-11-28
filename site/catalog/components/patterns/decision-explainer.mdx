@@ -1,0 +1,78 @@
+---
+title: "Decision explainer"
+description: "A panel that answers \"why was this refused?\" with the rule that decided and the next step."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 110
+  packages: ["@lumoauth/agent", "@lumoauth/backend"]
+  frameworks: ["react", "shadcn"]
+  features: ["ask-api", "authz-check", "agent-fga"]
+  docs: ["agents/ask-api", "authorization/check"]
+  source: "examples/registry/decision-explainer"
+---
+
+
+<PatternPreview name="decision-explainer" minHeight={400} />
+
+Identity systems refuse often. This panel turns a refusal into something that a developer or an administrator can act on: the question, the reason, what decided, and the next step.
+
+## Installation
+
+<PatternInstall name="decision-explainer" />
+
+## Usage
+
+`fromAskResult` maps the answer of the Ask API. Add the next steps that make sense in your app.
+
+```tsx title="components/refusal.tsx"
+import { DecisionExplainer, fromAskResult } from '@/components/decision-explainer';
+
+export function Refusal({ agentName, answer, onAskApproval }: { agentName: string; answer: any; onAskApproval: () => void }) {
+  return (
+    <DecisionExplainer
+      decision={fromAskResult(agentName, answer)}
+      nextSteps={answer.decided_by === 'deny_override' ? [] : [{ label: 'Ask for approval', onClick: onAskApproval }]}
+    />
+  );
+}
+```
+
+Offer no approval for a deny rule: a deny rule wins over every grant, so an approval cannot lift it.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| A decision for an agent | `agent.ask(action, context)`: `allowed`, `reason`, `decided_by`, `audit_id` |
+| A decision for a person | `lumo.permissions.checkDetailed()` |
+| The audit record | Admin API, audit logs |
+
+## States
+
+<PatternPreview name="decision-explainer" story="States" minHeight={560} />
+
+- **Allowed.**
+- **Refused by a policy.**
+- **Refused by a deny rule**, with the audit ID.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "decision", "type": "DecisionData", "description": "The decision.", "required": true},
+  {"name": "nextSteps", "type": "{ label: string; onClick?: () => void; href?: string }[]", "description": "What the reader can do next. A step with href is a link, the others are buttons."},
+  {"name": "className", "type": "string", "description": "Class name for the panel."},
+]} />
+
+### DecisionData
+
+<PropsTable kind="option" rows={[
+  {"name": "allowed", "type": "boolean", "description": "The answer.", "required": true},
+  {"name": "subject", "type": "string", "description": "Who asked: the name of the agent or of the person.", "required": true},
+  {"name": "action", "type": "string", "description": "The action that was asked about.", "required": true},
+  {"name": "resource", "type": "string | null", "description": "The resource, when the question named one."},
+  {"name": "reason", "type": "string | null", "description": "The reason that LumoAuth gave."},
+  {"name": "decidedBy", "type": "'capability' | 'pdp' | 'deny_override'", "description": "What decided: a capability of the agent, a policy, or a deny rule."},
+  {"name": "auditId", "type": "string | null", "description": "The ID of the audit record."},
+]} />

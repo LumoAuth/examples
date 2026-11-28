@@ -1,0 +1,42 @@
+---
+title: "Show and hide UI by permission"
+description: "Hide what a person may not use, with a component or a hook for each authorization model."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Authorization"
+  order: 70
+  packages: ["@lumoauth/react", "@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["rbac", "rebac", "abac"]
+  docs: ["quickstarts/app-security"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. `Protect` wraps a block and shows a fallback.
+2. A hook decides a single control.
+3. The API repeats the check, because a browser can be changed.
+
+## Before you start
+
+- A role, a relationship tuple and an attribute policy for the test user.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `<Protect permission>`, `<Protect zanzibar>`, `<Protect abac>`, `usePermission()`, `useZanzibar()`, `useAbac()`. |
+
+## Check the result
+
+- Sign in as a user without the role: the block shows its fallback.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/authorization`.

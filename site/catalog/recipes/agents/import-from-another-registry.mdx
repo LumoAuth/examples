@@ -1,0 +1,36 @@
+---
+title: "Bring in agents from another registry"
+description: "Import the agents that you already keep in Microsoft Entra Agent ID, Okta, AWS AgentCore Identity or Salesforce Agentforce."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 90
+  features: ["registry-import", "agent-registry"]
+  docs: ["agents/registry", "agents/registry-msft"]
+---
+
+
+## What it shows
+
+1. Connect the outside registry.
+2. Review the agents that it lists.
+3. Import them. They arrive inactive.
+4. Give each agent its capabilities, then activate it.
+
+## Before you start
+
+- Read access to the outside registry.
+- Check that your plan includes registry sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo agents` lists the imported agents. |
+
+## Check the result
+
+- An imported agent cannot get a token until you activate it.

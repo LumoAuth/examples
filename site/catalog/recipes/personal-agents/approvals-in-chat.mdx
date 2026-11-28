@@ -1,0 +1,38 @@
+---
+title: "Approve a personal agent from Slack or Discord"
+description: "Send the approval requests of a guarded agent to your own Slack or Discord, and answer there."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Personal agents"
+  order: 40
+  sdks: ["http"]
+  frameworks: ["slack", "discord", "openclaw", "hermes"]
+  features: ["approval-channels", "guard", "push-approval"]
+  docs: ["agents/personal-agents", "integrations/approval-channels"]
+---
+
+
+## What it shows
+
+1. Connect Slack or Discord as an approval channel.
+2. The plugin sends a request with the tool and its arguments.
+3. Only the owner of the agent can answer.
+4. The agent shows "waiting for approval in Slack" until then.
+
+## Before you start
+
+- A guarded agent from one of the first two recipes of this group.
+- Check that your plan includes approval channels in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /agents/me/approvals`, `GET /agents/me/approvals/{token}/status`. |
+
+## Check the result
+
+- Another member of the channel cannot approve.

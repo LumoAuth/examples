@@ -1,0 +1,39 @@
+---
+title: "Sign out of every application"
+description: "End the session at LumoAuth, and tell the other applications of that session to sign the person out."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 10
+  packages: ["@lumoauth/react", "@lumoauth/express"]
+  sdks: ["js", "python"]
+  frameworks: ["react", "express", "fastapi"]
+  features: ["logout", "sessions"]
+  standards: ["oidc-logout"]
+  docs: ["oauth/logout"]
+---
+
+
+## What it shows
+
+1. The app starts RP-initiated logout with the ID token and a return address.
+2. LumoAuth ends the session and calls the back-channel logout address of each application.
+3. Each application verifies the logout token and ends its own session.
+
+## Before you start
+
+- Two applications in one organization, each with a back-channel logout address.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `useAuth().signOut()`, `auth.buildEndSessionUrl()`. In Express: a route that verifies the logout token. |
+| Python | A FastAPI route that verifies the logout token. |
+
+## Check the result
+
+- Sign out in the first application. The second one shows the signed-out state at its next request.

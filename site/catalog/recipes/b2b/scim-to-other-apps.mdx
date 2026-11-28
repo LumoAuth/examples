@@ -1,0 +1,38 @@
+---
+title: "Provision users to other applications"
+description: "Let LumoAuth create and remove accounts in the tools that your people use, with a preset for each."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 70
+  sdks: ["http"]
+  features: ["scim-outbound", "groups"]
+  standards: ["scim"]
+  docs: ["integrations/scim-presets"]
+---
+
+
+## What it shows
+
+1. Add a target from a preset: Slack, GitHub Enterprise Cloud, Atlassian Cloud, Salesforce, Zoom and others.
+2. Choose which groups to push.
+3. Create a user here, and see the account appear there.
+4. Remove the user, and the account is deactivated.
+
+## Before you start
+
+- An administrator token for the target application.
+- Check that your plan includes outbound SCIM in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | No code. The recipe shows the settings and a test target that logs each request. |
+
+## Check the result
+
+- The log of the test target shows a `PATCH` that sets `active` to `false`.

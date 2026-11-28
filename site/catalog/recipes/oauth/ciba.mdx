@@ -1,0 +1,38 @@
+---
+title: "Approve on another device"
+description: "Start a sign-in or an approval from a backend, for a person who is not at this browser, and wait for the answer from their phone."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 110
+  sdks: ["http"]
+  features: ["ciba", "push-auth"]
+  standards: ["ciba"]
+  docs: ["oauth/ciba"]
+---
+
+
+## What it shows
+
+1. A call-centre app asks for approval for a known customer, with a message that both sides can read.
+2. The customer approves on the phone.
+3. The app polls the token endpoint and receives the tokens.
+
+## Before you start
+
+- An application that may use CIBA.
+- A test user with an enrolled phone.
+- Check that your plan includes backchannel authentication in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/bc-authorize` with `login_hint` and `binding_message`, then `POST /oauth/token` with the CIBA grant type. |
+
+## Check the result
+
+- A denial on the phone ends the polling with `access_denied`.

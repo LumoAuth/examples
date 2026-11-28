@@ -1,0 +1,40 @@
+---
+title: "Passkeys"
+description: "Let people sign in with a fingerprint, a face or a security key, and invite the ones who have a password to add a passkey."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 50
+  sdks: ["js", "cli"]
+  frameworks: ["react"]
+  features: ["passkeys", "hosted-pages"]
+  standards: ["webauthn"]
+  docs: ["user-guide/authentication/passkeys", "integrations/fido-mds"]
+---
+
+
+## What it shows
+
+1. The organization turns on passkeys and chooses which authenticators it accepts.
+2. A person adds a passkey on the hosted account pages.
+3. At the next sign-in, the hosted page offers the passkey first.
+4. An administrator sees who has a passkey, with `lumo users authenticators`.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- Passkeys turned on in the organization.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | No passkey code in the app: the hosted page runs WebAuthn. The app uses the redirect of the hosted sign-in recipe. |
+| lumo CLI | `lumo users authenticators`, `lumo mfa coverage`. |
+
+## Check the result
+
+- The audit log shows the sign-in with the method passkey.

@@ -1,0 +1,39 @@
+---
+title: "Bind an agent token to the agent"
+description: "Make an agent token work only from the process that asked for it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 70
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go"]
+  features: ["dpop", "agent-credentials"]
+  standards: ["rfc9449"]
+  docs: ["agents/architecture", "oauth/security"]
+---
+
+
+## What it shows
+
+1. The agent creates a DPoP key at start.
+2. It asks for its token with a proof, and the token is bound to the key.
+3. Each call to a tool carries a new proof.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `new LumoAgent({ dpop: signer })` with a `DpopProofSigner`, `agent.dpopSigner`, `fetchWithDpop()`. |
+| Python | `LumoAuthAgent(dpop=True)`, `dpop_headers()`. Install `lumoauth[dpop]`. |
+| Go | `AgentConfig{ DPoP: ... }`, `agent.DPoP()`. |
+
+## Check the result
+
+- `agent.tokenType` is `DPoP`.

@@ -1,0 +1,42 @@
+---
+title: "TypeScript MCP server"
+description: "An Express server on the MCP TypeScript SDK with one tool, protected by LumoAuth."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "MCP servers"
+  order: 20
+  packages: ["@lumoauth/mcp"]
+  sdks: ["js"]
+  frameworks: ["mcp-ts-sdk", "express"]
+  features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-registration"]
+  standards: ["rfc9728", "mcp-authorization"]
+  docs: ["mcp/server-implementation", "mcp/registration"]
+  source: "mcp-typescript/packages/mcp"
+---
+
+
+## What you get
+
+- `auth.router()` for discovery and `auth.protect()` on the MCP route.
+- A tool that reads the caller.
+
+## Create it
+
+```bash
+npm install @lumoauth/mcp @modelcontextprotocol/sdk express
+```
+
+Then add the server file of the quick start.
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_MCP_SERVER_ID` | The ID of the registered server, `mcp_...`. |
+
+## Next steps
+
+- [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
+- [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).

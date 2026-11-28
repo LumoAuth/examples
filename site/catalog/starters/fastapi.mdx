@@ -1,0 +1,50 @@
+---
+title: "FastAPI"
+description: "A FastAPI service with sign-in routes and one protected route."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "APIs and services"
+  order: 20
+  packages: ["lumoauth"]
+  sdks: ["python"]
+  frameworks: ["fastapi"]
+  features: ["auth-code-pkce", "sessions", "scaffolding", "logout"]
+  standards: ["rfc7636", "oidc-core"]
+  docs: ["quickstarts/fastapi", "cli/init"]
+  source: "cli/cmd/templates/init/fastapi"
+---
+
+
+## What you get
+
+- `lumo_auth_router()` with login, callback and logout routes.
+- A route with the dependency `get_current_user`.
+- A `.env` file with your organization and client.
+
+## Create it
+
+Install the [lumo CLI](/starters/lumo-cli), then run:
+
+```bash
+lumo init --framework fastapi
+```
+
+The command asks for your organization and the client ID, and writes the project and its `.env` file.
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_CLIENT_ID` | The client ID of a confidential application. |
+| `LUMOAUTH_CLIENT_SECRET` | Its secret. |
+
+## Next steps
+
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
+
+## Where the code is today
+
+`lumo init --framework fastapi` writes this project.

@@ -1,0 +1,44 @@
+---
+title: "Sign-in for a FastAPI app"
+description: "Add login, callback and logout routes to a FastAPI app, and read the signed-in person in a dependency."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 110
+  packages: ["lumoauth"]
+  sdks: ["python"]
+  frameworks: ["fastapi"]
+  features: ["auth-code-pkce", "sessions", "logout"]
+  docs: ["quickstarts/fastapi", "quickstarts/python"]
+  source: "cli/cmd/templates/init/fastapi"
+---
+
+
+## What it shows
+
+1. The router mounts `/login`, `/callback` and `/logout`.
+2. A dependency returns the signed-in person.
+3. `require_auth(scopes)` protects a route.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- A confidential application.
+- Starlette `SessionMiddleware` in the app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `lumo_auth_router(...)`, `get_current_user`, `require_auth(scopes)` from `lumoauth.fastapi`. |
+
+## Check the result
+
+- A protected route answers 401 without a session.
+
+## Where the code is today
+
+`lumo init --framework fastapi` writes this code.

@@ -1,0 +1,44 @@
+---
+title: "Receive security events"
+description: "Let your services learn at once that a session or an agent was revoked, with signed events in a standard format."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 70
+  sdks: ["js", "python", "go"]
+  frameworks: ["express", "fastapi"]
+  features: ["shared-signals", "kill-switch"]
+  standards: ["ssf-caep", "rfc8417", "rfc8935"]
+  docs: ["agents/shared-signals", "user-guide/ai-agents/caep"]
+---
+
+
+## What it shows
+
+1. Create a stream that pushes to your service.
+2. The service verifies the signature of each event.
+3. On `session-revoked`, it drops what it cached for that subject.
+4. Send a verification event to test the stream.
+
+## Before you start
+
+- A public https address for the receiver. `lumo tunnel` gives one for local work.
+- Check that your plan includes shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | An Express route that verifies a security event token. |
+| Python | The same in FastAPI. |
+
+## Check the result
+
+- Suspend the agent. The receiver logs the event within seconds.
+
+## Limits
+
+- LumoAuth delivers by push. A receiver cannot poll.

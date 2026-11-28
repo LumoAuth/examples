@@ -1,0 +1,42 @@
+[
+  {
+    "key": "js",
+    "label": "JavaScript / TypeScript",
+    "short": "JS/TS"
+  },
+  {
+    "key": "python",
+    "label": "Python",
+    "short": "Python"
+  },
+  {
+    "key": "go",
+    "label": "Go",
+    "short": "Go"
+  },
+  {
+    "key": "php",
+    "label": "PHP",
+    "short": "PHP"
+  },
+  {
+    "key": "java",
+    "label": "Java",
+    "short": "Java"
+  },
+  {
+    "key": "csharp",
+    "label": "C# / .NET",
+    "short": "C#"
+  },
+  {
+    "key": "http",
+    "label": "Plain HTTP",
+    "short": "HTTP"
+  },
+  {
+    "key": "cli",
+    "label": "lumo CLI",
+    "short": "CLI"
+  }
+]

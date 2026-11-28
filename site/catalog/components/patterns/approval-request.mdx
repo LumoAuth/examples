@@ -1,0 +1,90 @@
+---
+title: "Approval request"
+description: "A card that shows what an agent wants to do, why, and for how long, with Approve and Deny."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 10
+  packages: ["@lumoauth/backend"]
+  frameworks: ["react", "shadcn"]
+  features: ["jit", "approvals-inbox", "push-approval"]
+  standards: ["rfc9396"]
+  docs: ["agents/jit", "agents/push-approval"]
+  source: "examples/registry/approval-request"
+---
+
+<PatternPreview name="approval-request" minHeight={560} />
+
+The single request that a person decides on. The agent has stopped, and it continues only after a person answers. Press a button: the preview waits a moment, as a real request would, then shows the decision.
+
+## Installation
+
+<PatternInstall name="approval-request" />
+
+## Usage
+
+The card takes one request and two callbacks. `fromJitRequest` maps a row of the pending list, or the payload of the `jit.approval_required` webhook, to the request.
+
+```tsx title="app/approvals/[id]/approval.tsx"
+'use client';
+
+import { ApprovalRequest, fromJitRequest } from '@/components/approval-request';
+
+export function Approval({ row }: { row: Record<string, unknown> }) {
+  const decide = (decision: 'approve' | 'deny') => async (id: string, note: string) => {
+    await fetch(`/api/approvals/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ note }) });
+  };
+
+  return <ApprovalRequest request={fromJitRequest(row)} onApprove={decide('approve')} onDeny={decide('deny')} />;
+}
+```
+
+Your API route makes the call to LumoAuth with the access token of the approver. Never call LumoAuth from the browser with a secret.
+
+## Where the data comes from
+
+| What the card shows | Call |
+|---|---|
+| The pending requests | `GET /jit/pending`, or `lumo.jit.listPendingRequests()` |
+| A request as it arrives | The webhook `jit.approval_required` |
+| Approve or deny | `POST /jit/approve/{id}`, `POST /jit/deny/{id}` |
+| The state of one request | `GET /jit/request/{id}/status`, or `lumo.jit.getRequestStatus()` |
+
+The card shows the fields of the request as LumoAuth sends them: `summary`, `justification`, `risk_level`, `authorization_details`, `requested_ttl`, `expires_at` and `on_behalf_of`.
+
+## States
+
+<PatternPreview name="approval-request" story="States" minHeight={760} />
+
+- **Approved** and **denied**, with who decided and when.
+- **Approved by a rule.** Pass the name of the rule as `decidedBy`.
+- **Expired.** A pending request whose time ran out shows this state by itself.
+- **Not yours to decide.** `disabledReason` disables the buttons and says why.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'request', type: 'ApprovalRequestData', required: true, description: 'The request. Its state is pending unless you set state.'},
+  {name: 'onApprove', type: '(id: string, note: string) => void | Promise<void>', description: 'Called when the person approves. Return a promise, and the button shows progress until it settles.'},
+  {name: 'onDeny', type: '(id: string, note: string) => void | Promise<void>', description: 'Called when the person denies.'},
+  {name: 'disabledReason', type: 'string', description: 'Why this person cannot decide. The buttons are disabled and the note field gives way to this text.'},
+  {name: 'className', type: 'string', description: 'Class name for the card.'},
+]} />
+
+### ApprovalRequestData
+
+<PropsTable kind="option" rows={[
+  {name: 'id', type: 'string', required: true, description: 'The request ID (request_id).'},
+  {name: 'agentName', type: 'string', required: true, description: 'The name of the agent.'},
+  {name: 'summary', type: 'string', required: true, description: 'The action in plain words.'},
+  {name: 'onBehalfOf', type: 'string | null', description: 'The person that the agent acts for.'},
+  {name: 'justification', type: 'string | null', description: 'The reason that the agent gave.'},
+  {name: 'impact', type: "'low' | 'medium' | 'high' | 'critical'", description: 'The risk level of the request.'},
+  {name: 'details', type: 'Record<string, unknown>[]', description: 'The structured detail: authorization_details.'},
+  {name: 'ttlSeconds', type: 'number | null', description: 'How long the permission lasts after approval.'},
+  {name: 'expiresAt', type: 'string | null', description: 'When the request stops waiting. The card counts down to it.'},
+  {name: 'state', type: "'pending' | 'approved' | 'denied' | 'expired'", default: "'pending'", description: 'The state of the request.'},
+  {name: 'decidedBy', type: 'string | null', description: 'Who decided, or the rule that approved the request.'},
+  {name: 'decidedAt', type: 'string | null', description: 'When the decision was made.'},
+]} />

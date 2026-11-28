@@ -1,0 +1,36 @@
+---
+title: "List and end sessions"
+description: "Show the active sessions of a person, and end one of them or all of them."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 20
+  sdks: ["cli", "http"]
+  features: ["sessions", "admin-api"]
+  docs: ["user-guide/user-management/sessions", "api-reference/sessions"]
+---
+
+
+## What it shows
+
+1. An administrator lists the sessions of a user.
+2. The administrator ends one session.
+3. The application of that session loses its refresh token, and a `session.revoked` webhook arrives.
+
+## Before you start
+
+- An API key with the session scopes.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo sessions`, `lumo tokens`. |
+| Plain HTTP | Admin API, sessions. |
+
+## Check the result
+
+- The next refresh of the ended session fails.

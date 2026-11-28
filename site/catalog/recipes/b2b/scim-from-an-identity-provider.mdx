@@ -1,0 +1,38 @@
+---
+title: "Provision users from an identity provider"
+description: "Let Okta, Entra ID or another provider create, change and remove users and groups in your organization with SCIM."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 60
+  sdks: ["http"]
+  features: ["scim-inbound", "groups", "sessions"]
+  standards: ["scim"]
+  docs: ["user-guide/integrations/scim", "scim/index", "scim/users", "scim/groups", "scim/bulk", "scim/discovery"]
+---
+
+
+## What it shows
+
+1. Create a SCIM client and give its address and token to the identity provider.
+2. The provider creates users and groups.
+3. Groups map to roles.
+4. Removing a person in the provider ends their sessions here.
+5. Test the endpoint by hand with a few requests.
+
+## Before you start
+
+- An identity provider that speaks SCIM, or `curl`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `/Users`, `/Groups`, `/Bulk`, and the discovery endpoints of SCIM 2.0. |
+
+## Check the result
+
+- Deactivate a user through SCIM: the next request of their session is refused.

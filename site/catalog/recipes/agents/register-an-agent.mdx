@@ -1,0 +1,41 @@
+---
+title: "Register an agent"
+description: "Give an agent its own identity in the registry, choose how it proves that identity, and say what it may do."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 10
+  sdks: ["cli", "http"]
+  features: ["agent-registry", "agent-capabilities", "agent-credentials", "cli", "admin-api"]
+  docs: ["agents/registry", "user-guide/ai-agents/overview", "quickstarts/ai-agent-security"]
+---
+
+
+## What it shows
+
+1. Create the agent in the portal, with the CLI, or through the Admin API.
+2. Choose the identity type: workload, AAuth key, private key JWT, client secret or API key.
+3. List its capabilities in the form `<resource>:<action>`, for example `invoices:read`.
+4. Read the agent back and see its state.
+
+## Before you start
+
+- Permission to manage agents, or an API key with `admin:agents:write`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo agents`. |
+| Plain HTTP | `POST /admin/agents`. |
+
+## Check the result
+
+- A capability in the old dot form is refused with 400.
+
+## Limits
+
+- The identity type of an agent cannot be changed after registration.

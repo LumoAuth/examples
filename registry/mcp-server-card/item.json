@@ -1,0 +1,6 @@
+{
+  "title": "MCP server card",
+  "description": "An MCP server as a card: its address, the scopes it asks for, and whether this client is connected.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "card"]
+}

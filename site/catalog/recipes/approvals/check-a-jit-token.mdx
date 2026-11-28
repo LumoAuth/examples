@@ -1,0 +1,40 @@
+---
+title: "Accept a just-in-time token in your API"
+description: "Make an API perform a sensitive action only with a token that a person approved for exactly this action."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Approvals"
+  order: 70
+  packages: ["lumoauth", "lumoauth-fastmcp", "@lumoauth/mcp"]
+  sdks: ["python", "js"]
+  frameworks: ["fastapi"]
+  features: ["jit", "token-verification", "introspection-revocation"]
+  standards: ["rfc9396", "rfc7662"]
+  docs: ["agents/jit", "mcp/server-implementation"]
+---
+
+
+## What it shows
+
+1. The API verifies the token.
+2. It reads the approved detail from `authorization_details`.
+3. It compares the detail with the request: the same action, the same record, an amount within the limit.
+4. It refuses with a hint that tells the agent which approval to ask for.
+
+## Before you start
+
+- A just-in-time token from the first recipe of this group.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `AccessTokenClaims.is_jit`, `authorization_details`; in FastMCP `require_jit()`, `ensure_jit()`, `authorization_detail_covered()`. |
+| JavaScript / TypeScript | `authorizationDetailCovered()`, `missingAuthorizationDetails()` from `@lumoauth/mcp`. |
+
+## Check the result
+
+- A token that was approved for invoice 41 is refused for invoice 42.

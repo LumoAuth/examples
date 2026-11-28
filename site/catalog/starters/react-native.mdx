@@ -1,0 +1,43 @@
+---
+title: "React Native"
+description: "A mobile app that signs in through the system browser and keeps its tokens in secure storage."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "Web applications"
+  order: 50
+  packages: ["@lumoauth/client"]
+  sdks: ["js"]
+  frameworks: ["react-native"]
+  features: ["auth-code-pkce", "refresh-tokens"]
+  standards: ["rfc8252", "rfc7636"]
+  docs: ["quickstarts/react-native"]
+---
+
+
+## What you get
+
+- Sign-in with PKCE in the system browser.
+- A redirect back to the app through its URL scheme.
+- A token store on the secure storage of the device.
+- A call to an API with the access token.
+
+## Create it
+
+Create an Expo project, then:
+
+```bash
+npm install @lumoauth/client
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| Domain | `https://app.lumoauth.dev` |
+| Organization | Your organization. |
+| Client ID | The client ID of a public application with the redirect URI of your app scheme. |
+
+## Next steps
+
+- [Sign-in in a mobile app](/recipes/sign-in/react-native) explains each step.

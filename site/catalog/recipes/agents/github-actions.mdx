@@ -1,0 +1,42 @@
+---
+title: "An agent in GitHub Actions with no secret"
+description: "Let a workflow prove its identity with the token that GitHub gives it, and receive a LumoAuth token in exchange."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 50
+  packages: ["@lumoauth/agent"]
+  sdks: ["js", "http"]
+  frameworks: ["github-actions"]
+  features: ["workload-identity", "agent-registry"]
+  standards: ["rfc8693"]
+  docs: ["agents/workload-federation", "agents/attestation"]
+---
+
+
+## What it shows
+
+1. Register an agent with the identity type workload, bound to one repository and branch.
+2. The workflow asks GitHub for its OIDC token.
+3. It sends that token to the attestation endpoint of the agent.
+4. It receives a token that is valid for 15 minutes.
+
+## Before you start
+
+- A repository on GitHub.
+- A workload binding for that repository.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `attestWorkload()`. |
+| Plain HTTP | `POST /agents/{agentId}/attest` with `attestation_token` and `scope`. |
+
+## Check the result
+
+- The same workflow on another branch is refused.
+- The repository holds no LumoAuth secret.

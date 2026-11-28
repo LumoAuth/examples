@@ -1,0 +1,44 @@
+---
+title: "Guard an OpenClaw agent"
+description: "Install LumoAuth Guard in OpenClaw. Each tool call is checked against what you allowed, and risky ones ask you first."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Personal agents"
+  order: 10
+  packages: ["@lumoauth/openclaw"]
+  sdks: ["js"]
+  frameworks: ["openclaw"]
+  features: ["guard", "agent-enrollment", "tool-call-receipts", "agent-capabilities"]
+  docs: ["agents/personal-agents"]
+  source: "openclaw"
+---
+
+
+## What it shows
+
+1. Install the plugin and run setup.
+2. Setup shows a code. You approve it in the portal, and the agent is enrolled with a key of its own.
+3. Choose a preset: Observer, Personal assistant or Builder.
+4. The plugin decides each tool call from the capabilities of the agent.
+5. Lock the agent from the terminal or from the portal.
+
+## Before you start
+
+- OpenClaw 2026.11.5 or later.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `openclaw plugins install npm:@lumoauth/openclaw`, then `lumoauth setup`, `status`, `doctor`, `lock`, `unlock`. |
+
+## Check the result
+
+- Suspend the agent in the portal. Within a minute, every tool call is refused.
+
+## Limits
+
+- Guard is not a sandbox. The agent runs with your user account.

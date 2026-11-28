@@ -1,0 +1,46 @@
+---
+title: "Ask before acting"
+description: "Before each action, the agent asks LumoAuth whether it may do it, and receives the answer with the reason."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 10
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "java", "csharp", "http"]
+  features: ["ask-api", "agent-capabilities"]
+  docs: ["agents/ask-api"]
+---
+
+
+## What it shows
+
+1. The agent asks with an action and its context: the resource, the amount, the target.
+2. The answer says yes or no, why, and what decided: a capability, a policy or a deny rule.
+3. On a no, the agent tells the person, or asks for approval.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- Capabilities on the agent: one that covers the test action and one that does not.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `agent.ask(action, context)`, `agent.isAllowed(action)`. |
+| Python | `agent.ask()`, `agent.is_allowed()`. |
+| Go | `agent.Ask()`, `agent.IsAllowed()`. |
+| Java | `agent.ask()`, `agent.isAllowed()`. |
+| C# / .NET | `AskAsync()`, `IsAllowedAsync()`. |
+| Plain HTTP | `POST /agents/ask`. |
+
+## Check the result
+
+- The audit log holds the question and the answer.
+
+## Limits
+
+- Plans can limit how many questions an agent asks in a month. For frequent checks, use the local capability check.

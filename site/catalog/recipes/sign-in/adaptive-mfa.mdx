@@ -1,0 +1,39 @@
+---
+title: "Adaptive MFA and bot protection"
+description: "Ask for a second factor only when a sign-in looks risky, and stop automated sign-up with a CAPTCHA."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 70
+  sdks: ["cli"]
+  features: ["adaptive-mfa", "bot-protection"]
+  docs: ["user-guide/authentication/adaptive-mfa", "integrations/risk-and-bot-protection"]
+---
+
+
+## What it shows
+
+1. Risk rules: a new device, a new country, impossible travel, a network outside the trusted ranges.
+2. A risky sign-in gets a second-factor step. A normal one does not.
+3. A CAPTCHA on sign-up and on the magic-link request.
+4. The app handles `captcha_required` from the magic-link hook.
+
+## Before you start
+
+- A second factor enrolled for the test user.
+- A CAPTCHA provider: Turnstile, hCaptcha or reCAPTCHA Enterprise.
+- Check that your plan includes adaptive MFA and the risk signals that you use in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo mfa policy` to read and set the policy. |
+| JavaScript / TypeScript | `sendMagicLink(email, returnTo, { captchaToken })`. |
+
+## Check the result
+
+- A sign-in from a new browser asks for the second factor. The next one from the same browser does not.

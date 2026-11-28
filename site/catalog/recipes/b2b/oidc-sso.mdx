@@ -1,0 +1,41 @@
+---
+title: "Enterprise SSO with OpenID Connect"
+description: "Connect an OpenID Connect identity provider, such as Entra ID, Okta or Google Workspace."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 40
+  sdks: ["cli"]
+  features: ["enterprise-sso-oidc", "hosted-pages"]
+  standards: ["oidc-core"]
+  docs: ["user-guide/authentication/enterprise-sso", "federation"]
+---
+
+
+## What it shows
+
+1. Add the connection with the issuer, the client ID and the secret.
+2. Link the identity of each person to their account.
+3. Route an email domain to the connection.
+4. Sign in through the identity provider.
+
+## Before you start
+
+- An OpenID Connect identity provider with a client for LumoAuth.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo users identities link`. |
+
+## Check the result
+
+- Sign-in works after the link exists.
+
+## Limits
+
+- This connection creates no accounts. An administrator links each identity first.

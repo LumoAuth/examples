@@ -1,0 +1,40 @@
+---
+title: "An approvals inbox in your own app"
+description: "Show pending requests to approvers inside your product, and send their decisions to LumoAuth."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Approvals"
+  order: 60
+  packages: ["@lumoauth/backend", "@lumoauth/express"]
+  sdks: ["js", "python", "http"]
+  frameworks: ["nextjs", "express"]
+  features: ["approvals-inbox", "jit", "webhooks"]
+  docs: ["agents/jit", "user-guide/integrations/webhooks"]
+---
+
+
+## What it shows
+
+1. Your backend lists the pending requests with the token of the approver.
+2. A webhook tells it about a new request, and it pushes that to the browser.
+3. The approver decides, and the backend calls approve or deny.
+
+## Before you start
+
+- An approver role.
+- A webhook for `jit.approval_required`.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumo.jit.listPendingRequests()`. |
+| Plain HTTP | `GET /jit/pending`, `POST /jit/approve/{id}`, `POST /jit/deny/{id}`. |
+
+## Check the result
+
+- A request that another approver decided leaves your list.

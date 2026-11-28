@@ -1,0 +1,42 @@
+---
+title: "Verify access tokens in your API"
+description: "Check a token inside your service with the published keys: signature, issuer, audience, expiry and scopes."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 20
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go"]
+  frameworks: ["express", "fastapi", "go-http"]
+  features: ["token-verification", "scopes", "signing-keys"]
+  standards: ["rfc9068", "rfc7517", "rfc7519", "rfc8414"]
+  docs: ["oauth/token-management", "mcp/server-implementation"]
+---
+
+
+## What it shows
+
+1. The service reads the discovery document and caches the key set.
+2. For each request, it verifies the token and that the audience is this service.
+3. It reads scopes, the agent flag and the actor chain from the claims.
+4. A key rotation needs no restart: the cache fetches a key ID that it has not seen.
+
+## Before you start
+
+- The identifier of your API as a resource, so that tokens carry it as the audience.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `createAccessTokenVerifier()`, `verifyAccessToken()`, `accessTokenScopes()`. |
+| Python | `AccessTokenVerifier`, `verify_access_token()`, and in FastAPI `require_access_token(issuer=, resource=, scopes=)`. |
+| Go | `VerifyAccessToken()`, the middleware `RequireAccessToken(opts)`, `AccessTokenFromContext()`. |
+
+## Check the result
+
+- A token for another audience is refused, and the error says so.
+- A test token is refused.

@@ -1,0 +1,6 @@
+{
+  "title": "Connected accounts",
+  "description": "The outside services that an agent can use for a person, with connect and disconnect for each.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button"]
+}

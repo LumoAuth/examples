@@ -1,0 +1,37 @@
+---
+title: "Link to the account pages"
+description: "Send a person to the hosted pages for their profile, security settings, sessions, agents and connected accounts."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 50
+  packages: ["@lumoauth/react"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["account-self-service", "sessions"]
+  docs: ["user-guide/user-management/account-self-service"]
+---
+
+
+## What it shows
+
+1. The user button links to the profile page.
+2. Your settings page links to the security, sessions and agents pages.
+3. The person returns to your app when they are done.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `<UserButton />`, and links to `/account/profile` and its sibling pages on the domain of your organization. |
+
+## Check the result
+
+- A change of the name on the hosted page shows in `useUser()` after the next sign-in.

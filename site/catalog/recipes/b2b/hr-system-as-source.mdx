@@ -1,0 +1,37 @@
+---
+title: "Make the HR system the source of truth"
+description: "Create and remove accounts from the records of an HR system, so that a leaver loses access on the last day."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 80
+  sdks: ["http"]
+  features: ["hris-sync", "sessions", "kill-switch"]
+  docs: ["integrations/hris-sync", "agents/governance"]
+---
+
+
+## What it shows
+
+1. Connect BambooHR, Workday, Rippling, HiBob, Personio or Finch.
+2. Map fields and departments.
+3. A new employee gets an account.
+4. A leaver is deactivated, their sessions end, and the agents that they own are suspended.
+
+## Before you start
+
+- An account at one of the HR systems.
+- Check that your plan includes HRIS sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | No code. Webhooks `user.*` and `agent.revoked` show the effect. |
+
+## Check the result
+
+- Mark a test employee as terminated: their agent stops within one call.

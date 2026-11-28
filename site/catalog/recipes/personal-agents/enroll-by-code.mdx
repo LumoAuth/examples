@@ -1,0 +1,37 @@
+---
+title: "Enroll an agent with a code"
+description: "Let an agent register itself: it shows a code, a person approves the code in the portal, and the agent receives its identity."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Personal agents"
+  order: 30
+  sdks: ["http"]
+  features: ["agent-enrollment", "agent-registry", "dpop"]
+  standards: ["rfc9449"]
+  docs: ["agents/personal-agents"]
+---
+
+
+## What it shows
+
+1. The agent creates a key and asks for an enrollment.
+2. It shows the code and the address.
+3. A person approves on the enrollment page of the portal.
+4. The agent polls, and receives a token that is bound to its key.
+
+## Before you start
+
+- A person who may register agents.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /agents/enrollments`, then `POST /agents/enrollments/token`. |
+
+## Check the result
+
+- The setup never holds an administrator token or an API key.

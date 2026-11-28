@@ -1,0 +1,42 @@
+---
+title: "Move users from another provider"
+description: "Import the users of an Auth0 export with the CLI, and read the paths for Clerk, Okta, Cognito and Firebase."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 80
+  sdks: ["cli"]
+  features: ["migrations", "cli", "user-management"]
+  docs: ["migrations/index", "migrations/auth0", "cli/migrate"]
+---
+
+
+## What it shows
+
+1. Export the users from the old provider.
+2. Run the import against a sandbox first.
+3. Run it against the organization.
+4. Change the app to the LumoAuth SDK and test sign-in.
+
+## Before you start
+
+- An export file.
+- An API key that may create users.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo migrate auth0 --file`. |
+
+## Check the result
+
+- The count of users in the organization matches the export.
+
+## Limits
+
+- Password hashes are not imported.
+- For Clerk, Okta, Cognito and Firebase the docs describe the steps by hand.

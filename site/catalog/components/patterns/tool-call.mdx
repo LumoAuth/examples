@@ -1,0 +1,87 @@
+---
+title: "Tool call with a decision"
+description: "One tool call of an agent, with the authorization decision next to it: allowed, needs approval, or refused with the reason."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 40
+  packages: ["@lumoauth/agent", "@lumoauth/mcp"]
+  frameworks: ["react", "shadcn"]
+  features: ["ask-api", "mcp-tool-authorization", "agent-capabilities"]
+  docs: ["agents/ask-api", "mcp/server-implementation"]
+  source: "examples/registry/tool-call"
+---
+
+
+<PatternPreview name="tool-call" minHeight={380} />
+
+The record of one tool call in an agent interface. It shows the decision before the result, so a reader can see that the agent asked first. Open the second call to see its arguments.
+
+## Installation
+
+<PatternInstall name="tool-call" />
+
+## Usage
+
+Ask LumoAuth before the tool runs, and render the answer with the call. `fromAskResult` maps the answer of the Ask API.
+
+```tsx title="app/chat/tool-calls.tsx"
+import { ToolCall, fromAskResult } from '@/components/tool-call';
+
+// `answer` is what `agent.ask(action, context)` returned on your server.
+export function RefundCall({ id, args, answer }: { id: string; args: Record<string, unknown>; answer: any }) {
+  return (
+    <ToolCall
+      call={{ id, tool: 'refund_invoice', server: 'Invoices MCP', args, ...fromAskResult(answer) }}
+      auditHref={(auditId) => `/admin/audit/${auditId}`}
+    />
+  );
+}
+```
+
+The Ask API answers yes or no. Set the decision to `needs_approval` yourself when your app turns a refusal into an approval request, and to `budget_exceeded` when the SDK throws `LumoAuthBudgetExceededError`.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The decision for an action | `agent.ask(action, context)`: `allowed`, `reason`, `decided_by`, `audit_id` |
+| The decision for one MCP tool, in the agent | `agent.authorizeMcpTool()` |
+| The decision for one MCP tool, in the server | `lumo.mcp.authorizeTool({ serverId, subject, tool })` |
+| A spent budget | `429 budget_exceeded`, `LumoAuthBudgetExceededError` |
+
+## States
+
+<PatternPreview name="tool-call" story="States" minHeight={620} />
+
+- **Allowed and running.**
+- **Needs approval**, with a button that starts the request.
+- **Refused**, with the reason and what decided.
+- **Budget spent.**
+- **Allowed, and the tool failed.**
+
+## Props
+
+<PropsTable rows={[
+  {"name": "call", "type": "ToolCallData", "description": "The tool call and its decision.", "required": true},
+  {"name": "onRequestApproval", "type": "(id: string) => void", "description": "Shows \"Ask for approval\" on a call that needs approval."},
+  {"name": "auditHref", "type": "(auditId: string) => string", "description": "Builds the link to the audit record."},
+  {"name": "defaultOpen", "type": "boolean", "description": "Show the arguments at first.", "default": "false"},
+  {"name": "className", "type": "string", "description": "Class name for the block."},
+]} />
+
+### ToolCallData
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "An ID for the call.", "required": true},
+  {"name": "tool", "type": "string", "description": "The name of the tool.", "required": true},
+  {"name": "decision", "type": "'allowed' | 'needs_approval' | 'refused' | 'budget_exceeded'", "description": "The decision.", "required": true},
+  {"name": "server", "type": "string", "description": "The MCP server or the service that holds the tool."},
+  {"name": "args", "type": "Record<string, unknown>", "description": "The arguments. They are collapsed at first."},
+  {"name": "reason", "type": "string | null", "description": "The reason that LumoAuth gave."},
+  {"name": "decidedBy", "type": "string | null", "description": "What decided: capability, pdp (a policy) or deny_override."},
+  {"name": "status", "type": "'running' | 'done' | 'error'", "description": "The state of an allowed call."},
+  {"name": "result", "type": "ReactNode", "description": "The result of the tool, or the message of its failure."},
+  {"name": "auditId", "type": "string | null", "description": "The ID of the audit record."},
+]} />

@@ -1,0 +1,40 @@
+---
+title: "Say which agent may call which tool"
+description: "Give one agent access to one tool of one MCP server, with a relationship, and check it at the server."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 30
+  packages: ["@lumoauth/backend", "lumoauth"]
+  sdks: ["js", "python", "http"]
+  features: ["agent-fga", "rebac", "mcp-tool-authorization"]
+  docs: ["agents/fine-grained-authz", "mcp/server-implementation"]
+---
+
+
+## What it shows
+
+1. Write a tuple: the agent may invoke the tool `refund_invoice` of the billing server.
+2. Or one tuple for every tool of the server.
+3. The MCP server asks LumoAuth before it runs the tool.
+4. A deny overrides a grant.
+
+## Before you start
+
+- A registered MCP server and a registered agent.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | Tuples of the form `mcp_tool:<serverId>/<toolName>#invoke@agent:<id>`, and `POST /mcp/servers/{serverId}/tools/authorize`. |
+| JavaScript / TypeScript | `mcp.authorizeTool()`. |
+| Python | `lumo.mcp.authorize_tool()`. |
+
+## Check the result
+
+- Remove the tuple. The next call of the tool is refused.

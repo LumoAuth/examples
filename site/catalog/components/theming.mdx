@@ -1,0 +1,95 @@
+---
+title: Theming
+description: Change colours, radius and type with CSS variables, choose light or dark, or override one component with the appearance prop.
+catalog:
+  type: guide
+  group: Get started
+  order: 20
+  packages: ['@lumoauth/react']
+---
+
+import ThemedDemo from '@site/src/previews/sign-in-themed';
+import ThemedDemoSource from '!!raw-loader!@site/src/previews/sign-in-themed';
+
+<ComponentPreview code={ThemedDemoSource} auth="signed-out" minHeight={420}>
+  <ThemedDemo />
+</ComponentPreview>
+
+Every component reads CSS variables that start with `--la-`. You can set them in three places:
+
+1. **In your stylesheet**, for the whole app. Set the variables on `:root` or on any element that contains the components.
+2. **With a theme switch.** Put the class `la-light` or `la-dark`, or the attribute `data-lumoauth-theme="light"` or `"dark"`, on an ancestor. Without one, the components follow the colour scheme of the operating system.
+3. **On one component**, with the `appearance` prop.
+
+## The appearance prop
+
+`SignIn`, `SignUp`, `UserButton`, `UserAvatar` and `UserProfile` accept `appearance`.
+
+<PropsTable kind="option" rows={[
+  {name: 'theme', type: "'light' | 'dark'", description: 'Use the light or the dark theme for this component, whatever its ancestors say.'},
+  {name: 'variables', type: 'Record<string, string>', description: 'CSS variables to set on the component, for example {"--la-primary": "#4f46e5"}.'},
+  {name: 'className', type: 'string', description: 'A class name to add to the root element of the component.'},
+]} />
+
+## Set the variables in CSS
+
+```css title="app.css"
+:root {
+  --la-primary: #4f46e5;
+  --la-primary-hover: #4338ca;
+  --la-primary-text: #ffffff;
+  --la-radius-md: 10px;
+  --la-font-family: 'Inter', sans-serif;
+}
+
+/* Follow the theme switch of your own app */
+[data-theme='dark'] {
+  --la-bg: #0b0b0f;
+  --la-text: #f4f4f5;
+  --la-border: #27272a;
+}
+```
+
+## Variables
+
+### Colour
+
+<PropsTable kind="variable" rows={[
+  {name: '--la-bg', description: 'Background of cards and menus.'},
+  {name: '--la-bg-subtle', description: 'Background of quiet areas, for example a card header.'},
+  {name: '--la-bg-muted', description: 'Background of inputs that are disabled and of tags.'},
+  {name: '--la-bg-hover', description: 'Background of a row or a button under the pointer.'},
+  {name: '--la-border', description: 'Border of cards, inputs and dividers.'},
+  {name: '--la-border-focus', description: 'Border of the input that has focus.'},
+  {name: '--la-text', description: 'Main text.'},
+  {name: '--la-text-secondary', description: 'Secondary text, for example a subtitle.'},
+  {name: '--la-text-muted', description: 'Hints and placeholders.'},
+  {name: '--la-primary', description: 'Fill of the main button.'},
+  {name: '--la-primary-hover', description: 'Fill of the main button under the pointer.'},
+  {name: '--la-primary-text', description: 'Text on the main button, and the initials in an avatar.'},
+  {name: '--la-link', description: 'Links.'},
+  {name: '--la-danger', description: 'Error text and the sign-out action.'},
+  {name: '--la-danger-bg', description: 'Background of an error message.'},
+  {name: '--la-success', description: 'Success text.'},
+  {name: '--la-success-bg', description: 'Background of a success message.'},
+  {name: '--la-badge-success-bg', description: 'Background of a positive badge. Its text is --la-badge-success-text.'},
+  {name: '--la-badge-warning-bg', description: 'Background of a warning badge. Its text is --la-badge-warning-text.'},
+  {name: '--la-badge-muted-bg', description: 'Background of a neutral badge.'},
+  {name: '--la-overlay', description: 'The layer behind a menu.'},
+  {name: '--la-card-shadow', description: 'Shadow of a card.'},
+]} />
+
+### Type, radius and motion
+
+<PropsTable kind="variable" rows={[
+  {name: '--la-font-family', description: 'Font of every component.'},
+  {name: '--la-font-size-sm … 2xl', description: 'The five sizes: sm, base, lg, xl and 2xl.'},
+  {name: '--la-font-weight-normal | medium | semibold', description: 'The three weights.'},
+  {name: '--la-radius-sm … full', description: 'Corner radius: sm, md, lg, xl and full.'},
+  {name: '--la-shadow-sm … xl', description: 'Shadows: sm, md, lg and xl.'},
+  {name: '--la-transition', description: 'Timing of hover and focus changes.'},
+]} />
+
+## Class names
+
+Every element has a class that starts with `la-`, for example `la-card`, `la-input`, `la-btn-primary` and `la-user-dropdown`. Use them for changes that the variables do not cover. Variables are the stable way to theme: prefer them where one exists.

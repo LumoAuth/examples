@@ -1,0 +1,87 @@
+---
+title: Buttons
+sidebar_label: SignInButton, SignUpButton, SignOutButton
+description: Three buttons with no style of their own. Each starts one action, and takes your class name or wraps your own element.
+catalog:
+  type: component
+  status: ready
+  group: Buttons
+  order: 10
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [auth-code-pkce, logout]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/components/Control.tsx
+---
+
+import Demo from '@site/src/previews/buttons';
+import DemoSource from '!!raw-loader!@site/src/previews/buttons';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={160}>
+  <Demo />
+</ComponentPreview>
+
+The SDK adds no style. The first two buttons here use the button classes of this site, and the third wraps a link.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+There are two ways to use each button.
+
+**With a class name.** The component renders a `<button>` with a default label ("Sign in", "Sign up", "Sign out") and your class.
+
+```tsx
+import { SignInButton } from '@lumoauth/react';
+import { buttonVariants } from '@/components/ui/button';
+
+<SignInButton className={buttonVariants({ variant: 'outline' })} />
+```
+
+**With children.** The component wraps your element and adds the action to it. Use this for your own label or icon. `className` is not applied in this form: style the child.
+
+```tsx
+import { SignOutButton } from '@lumoauth/react';
+
+<SignOutButton afterSignOutUrl="/goodbye">
+  <span className="menu-item">Sign out</span>
+</SignOutButton>
+```
+
+## What each button does
+
+| Button | Action |
+|---|---|
+| `SignInButton` | PKCE mode: goes to the hosted sign-in page of your organization. Password mode: goes to `signInUrl`, your own sign-in page. |
+| `SignUpButton` | Goes to `signUpUrl`, your own sign-up page. Without it, to the `afterSignUpUrl` of the provider, or `/sign-up`. |
+| `SignOutButton` | Revokes the access token, clears the stored tokens, ends the session at LumoAuth, and goes to `afterSignOutUrl`. |
+
+## Props
+
+### SignInButton
+
+<PropsTable rows={[
+  {name: 'children', type: 'ReactNode', description: 'Your own element. The component wraps it and adds the action.'},
+  {name: 'signInUrl', type: 'string', description: 'Your own sign-in page. Used in password mode only: in PKCE mode the button goes to the hosted sign-in page.'},
+  {name: 'className', type: 'string', description: 'Class name for the default button. Not applied when you pass children.'},
+]} />
+
+### SignUpButton
+
+<PropsTable rows={[
+  {name: 'children', type: 'ReactNode', description: 'Your own element. The component wraps it and adds the action.'},
+  {name: 'signUpUrl', type: 'string', description: 'Your sign-up page. Defaults to the afterSignUpUrl of the provider, then to /sign-up.'},
+  {name: 'className', type: 'string', description: 'Class name for the default button. Not applied when you pass children.'},
+]} />
+
+### SignOutButton
+
+<PropsTable rows={[
+  {name: 'children', type: 'ReactNode', description: 'Your own element. The component wraps it and adds the action.'},
+  {name: 'afterSignOutUrl', type: 'string', description: 'Where to go after sign-out. Defaults to the afterSignOutUrl of the provider, then to /.'},
+  {name: 'className', type: 'string', description: 'Class name for the default button. Not applied when you pass children.'},
+]} />

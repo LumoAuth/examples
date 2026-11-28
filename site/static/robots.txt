@@ -1,0 +1,39 @@
+# examples.lumoauth.dev
+#
+# Everything on this site is public: example code and its documentation.
+# Search engines and AI assistants are welcome to crawl all of it.
+#
+# Keep in step with the robots.txt of docs.lumoauth.dev.
+
+User-agent: *
+Allow: /
+Disallow: /search
+
+# AI crawlers and answer engines: explicitly allowed. Listing them by name
+# guards against a CDN or WAF "block AI bots" rule silently dropping them.
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: GoogleOther
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: CCBot
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Amazonbot
+User-agent: meta-externalagent
+User-agent: DuckAssistBot
+User-agent: YouBot
+User-agent: cohere-ai
+User-agent: MistralAI-User
+Allow: /
+Disallow: /search
+
+Sitemap: https://examples.lumoauth.dev/sitemap.xml

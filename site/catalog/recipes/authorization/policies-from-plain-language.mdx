@@ -1,0 +1,35 @@
+---
+title: "Write a policy in plain language"
+description: "Describe who may do what in a sentence, review the roles or relationships that LumoAuth proposes, and apply them."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 90
+  features: ["ai-policy-authoring", "rbac", "rebac"]
+  docs: ["user-guide/access-control/ai-policy-authoring"]
+---
+
+
+## What it shows
+
+1. Type the rule: "support leads may refund up to their own team's tickets".
+2. Read the proposal: roles and permissions, or relationship tuples.
+3. Change it, then apply it.
+4. Test it with a permission check.
+
+## Before you start
+
+- Access to the policy authoring page of the portal.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo roles` and `lumo permissions` show what was created. |
+
+## Check the result
+
+- Nothing changes until you apply the proposal.

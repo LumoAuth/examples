@@ -1,0 +1,41 @@
+---
+title: "Use a person's outside accounts"
+description: "An agent calls Google, GitHub or Slack for a person and never holds their credentials. LumoAuth keeps the connection and hands out short-lived tokens."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 50
+  packages: ["@lumoauth/agent", "lumoauth", "@lumoauth/mcp", "lumoauth-fastmcp"]
+  sdks: ["js", "python", "http"]
+  features: ["token-vault", "account-self-service"]
+  docs: ["agents/token-vault"]
+---
+
+
+## What it shows
+
+1. Add a connection from a template: Google, Microsoft Graph, Slack, GitHub, Notion and others.
+2. The person links their account on the hosted connections page, for this agent.
+3. The agent asks LumoAuth for a token of that connection, for that person.
+4. The agent calls the outside API with it.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- An OAuth app at the outside service, with its client ID and secret in the connection.
+- Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `GET /agents/me/connections`, `POST /agents/me/connections/{connection_id}/token` with `user_id`. |
+| JavaScript / TypeScript | In an MCP server: `auth.vaultToken(connectionId, extra)`. |
+| Python | In FastMCP: `LumoVaultClient`, `auth.vault_token()`. |
+
+## Check the result
+
+- The person removes the link on the account page. The next request for a token is refused.

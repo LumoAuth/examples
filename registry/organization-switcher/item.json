@@ -1,0 +1,6 @@
+{
+  "title": "Organization switcher",
+  "description": "A menu that shows the customer organization that a person works in, and lets the person change it.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["avatar", "badge", "button", "dropdown-menu"]
+}

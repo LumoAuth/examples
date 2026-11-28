@@ -1,0 +1,38 @@
+---
+title: "Push sign-in with number matching"
+description: "Sign in by approving a request in the LumoAuth app. The person picks the number that the sign-in page shows."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 80
+  sdks: ["js"]
+  features: ["push-auth", "mfa"]
+  docs: ["user-guide/authentication/push-auth"]
+---
+
+
+## What it shows
+
+1. A person enrolls a phone from the hosted account pages.
+2. At sign-in, the page shows a number and the phone shows three.
+3. The person picks the matching number in the app.
+4. The same enrollment works as a second factor and for step-up.
+
+## Before you start
+
+- Push turned on in the organization.
+- The LumoAuth app on a phone.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | No push code in the app: the hosted page runs the flow. |
+
+## Check the result
+
+- A wrong number refuses the sign-in.
+- Webhooks `mfa.push.*` arrive for each step.

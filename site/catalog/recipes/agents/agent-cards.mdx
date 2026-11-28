@@ -1,0 +1,36 @@
+---
+title: "Publish an agent card"
+description: "Describe an agent to other agents with an A2A agent card, and verify a card that you received."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 80
+  sdks: ["http"]
+  features: ["a2a-agent-cards", "agent-registry"]
+  standards: ["a2a"]
+  docs: ["agents/registry"]
+---
+
+
+## What it shows
+
+1. Read the card of one agent.
+2. Read the list of cards of the organization.
+3. Verify a card that another party sent.
+
+## Before you start
+
+- A registered agent.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `GET /agents/{agentId}/agent-card`, `GET /orgs/{orgId}/.well-known/agent.json`, `POST /agents/agent-card/verify`. |
+
+## Check the result
+
+- A card that was changed after signing does not verify.

@@ -1,0 +1,386 @@
+[
+  {
+    "key": "rfc6749",
+    "label": "RFC 6749",
+    "title": "OAuth 2.0",
+    "area": "OAuth and OpenID Connect",
+    "use": "The authorization and token endpoints, and every grant.",
+    "url": "https://www.rfc-editor.org/rfc/rfc6749"
+  },
+  {
+    "key": "oauth21",
+    "label": "OAuth 2.1",
+    "title": "OAuth 2.1 (draft)",
+    "area": "OAuth and OpenID Connect",
+    "use": "The baseline for MCP: PKCE always, no implicit or password grant.",
+    "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/"
+  },
+  {
+    "key": "rfc6750",
+    "label": "RFC 6750",
+    "title": "Bearer token usage",
+    "area": "OAuth and OpenID Connect",
+    "use": "The Authorization header on API calls.",
+    "url": "https://www.rfc-editor.org/rfc/rfc6750"
+  },
+  {
+    "key": "oidc-core",
+    "label": "OpenID Connect Core",
+    "title": "OpenID Connect Core 1.0",
+    "area": "OAuth and OpenID Connect",
+    "use": "ID tokens, UserInfo and claims.",
+    "url": "https://openid.net/specs/openid-connect-core-1_0.html"
+  },
+  {
+    "key": "rfc8414",
+    "label": "RFC 8414",
+    "title": "Authorization server metadata and OpenID Connect Discovery",
+    "area": "OAuth and OpenID Connect",
+    "use": "The /.well-known metadata documents.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8414"
+  },
+  {
+    "key": "rfc7636",
+    "label": "RFC 7636",
+    "title": "PKCE",
+    "area": "OAuth and OpenID Connect",
+    "use": "Proof key on every authorization code flow.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7636"
+  },
+  {
+    "key": "rfc9126",
+    "label": "RFC 9126",
+    "title": "Pushed authorization requests",
+    "area": "OAuth and OpenID Connect",
+    "use": "The client sends the request from its server first.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9126"
+  },
+  {
+    "key": "rfc9101",
+    "label": "RFC 9101",
+    "title": "JWT-secured authorization requests (JAR)",
+    "area": "OAuth and OpenID Connect",
+    "use": "Signed request objects.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9101"
+  },
+  {
+    "key": "jarm",
+    "label": "JARM",
+    "title": "JWT-secured authorization response mode",
+    "area": "OAuth and OpenID Connect",
+    "use": "Signed authorization responses.",
+    "url": "https://openid.net/specs/oauth-v2-jarm.html"
+  },
+  {
+    "key": "rfc9207",
+    "label": "RFC 9207",
+    "title": "Issuer identification in the response",
+    "area": "OAuth and OpenID Connect",
+    "use": "The iss parameter that stops mix-up attacks.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9207"
+  },
+  {
+    "key": "rfc9396",
+    "label": "RFC 9396",
+    "title": "Rich authorization requests",
+    "area": "OAuth and OpenID Connect",
+    "use": "Structured detail on JIT requests and agent CIBA requests.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9396"
+  },
+  {
+    "key": "rfc8707",
+    "label": "RFC 8707",
+    "title": "Resource indicators",
+    "area": "OAuth and OpenID Connect",
+    "use": "The resource parameter that sets the token audience.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8707"
+  },
+  {
+    "key": "rfc8628",
+    "label": "RFC 8628",
+    "title": "Device authorization grant",
+    "area": "OAuth and OpenID Connect",
+    "use": "Sign-in on a device with no browser or keyboard.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8628"
+  },
+  {
+    "key": "ciba",
+    "label": "OpenID CIBA",
+    "title": "Client-initiated backchannel authentication Core 1.0",
+    "area": "OAuth and OpenID Connect",
+    "use": "Approval on another device, started by the client.",
+    "url": "https://openid.net/specs/openid-client-initiated-backchannel-authentication-core-1_0.html"
+  },
+  {
+    "key": "rfc8252",
+    "label": "RFC 8252",
+    "title": "OAuth for native apps",
+    "area": "OAuth and OpenID Connect",
+    "use": "Mobile and desktop sign-in through the system browser.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8252"
+  },
+  {
+    "key": "rfc7591",
+    "label": "RFC 7591",
+    "title": "Dynamic client registration",
+    "area": "OAuth and OpenID Connect",
+    "use": "Clients that register themselves.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7591"
+  },
+  {
+    "key": "rfc8693",
+    "label": "RFC 8693",
+    "title": "Token exchange",
+    "area": "OAuth and OpenID Connect",
+    "use": "Delegation, workload federation and Cross App Access.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8693"
+  },
+  {
+    "key": "rfc7523",
+    "label": "RFC 7523",
+    "title": "JWT client authentication and JWT bearer grant",
+    "area": "OAuth and OpenID Connect",
+    "use": "Agents and clients that sign in with a key, not a secret.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7523"
+  },
+  {
+    "key": "rfc7009",
+    "label": "RFC 7009",
+    "title": "Token revocation",
+    "area": "OAuth and OpenID Connect",
+    "use": "A client ends its own token.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7009"
+  },
+  {
+    "key": "rfc7662",
+    "label": "RFC 7662",
+    "title": "Token introspection",
+    "area": "OAuth and OpenID Connect",
+    "use": "A service asks whether a token is active.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7662"
+  },
+  {
+    "key": "oidc-logout",
+    "label": "OpenID Connect logout",
+    "title": "RP-initiated, front-channel and back-channel logout, session management",
+    "area": "OAuth and OpenID Connect",
+    "use": "Sign-out in every application of a session.",
+    "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html"
+  },
+  {
+    "key": "rfc9470",
+    "label": "RFC 9470",
+    "title": "Step-up authentication challenge",
+    "area": "OAuth and OpenID Connect",
+    "use": "A service asks for a stronger or more recent sign-in.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9470"
+  },
+  {
+    "key": "fapi2",
+    "label": "FAPI 2.0",
+    "title": "FAPI 2.0 security profile",
+    "area": "OAuth and OpenID Connect",
+    "use": "The strictest client profile: PAR, sender-constrained tokens, signed client authentication.",
+    "url": "https://openid.net/specs/fapi-security-profile-2_0.html"
+  },
+  {
+    "key": "rfc7519",
+    "label": "RFC 7519",
+    "title": "JSON Web Token",
+    "area": "Tokens and keys",
+    "use": "ID tokens, access tokens and assertions.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7519"
+  },
+  {
+    "key": "rfc9068",
+    "label": "RFC 9068",
+    "title": "JWT profile for access tokens",
+    "area": "Tokens and keys",
+    "use": "at+jwt access tokens that a service verifies locally.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9068"
+  },
+  {
+    "key": "rfc7517",
+    "label": "RFC 7517",
+    "title": "JSON Web Key",
+    "area": "Tokens and keys",
+    "use": "Published key sets (JWKS).",
+    "url": "https://www.rfc-editor.org/rfc/rfc7517"
+  },
+  {
+    "key": "rfc9449",
+    "label": "RFC 9449",
+    "title": "DPoP",
+    "area": "Tokens and keys",
+    "use": "Tokens bound to a key that the client holds.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9449"
+  },
+  {
+    "key": "rfc9728",
+    "label": "RFC 9728",
+    "title": "Protected resource metadata",
+    "area": "APIs and MCP",
+    "use": "An MCP server tells clients which authorization server to use.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9728"
+  },
+  {
+    "key": "mcp-authorization",
+    "label": "MCP Authorization",
+    "title": "Model Context Protocol authorization specification",
+    "area": "APIs and MCP",
+    "use": "The flow between an MCP client, an MCP server and LumoAuth.",
+    "url": "https://modelcontextprotocol.io/specification/"
+  },
+  {
+    "key": "cimd",
+    "label": "CIMD",
+    "title": "OAuth client ID metadata documents (draft)",
+    "area": "APIs and MCP",
+    "use": "A client identifies itself with an https URL.",
+    "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/"
+  },
+  {
+    "key": "id-jag",
+    "label": "ID-JAG",
+    "title": "Identity assertion JWT authorization grant (draft)",
+    "area": "APIs and MCP",
+    "use": "Cross App Access between two applications of one enterprise.",
+    "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/"
+  },
+  {
+    "key": "authzen",
+    "label": "AuthZEN",
+    "title": "OpenID AuthZEN Authorization API 1.0",
+    "area": "APIs and MCP",
+    "use": "A standard request shape for authorization decisions.",
+    "url": "https://openid.net/specs/authorization-api-1_0.html"
+  },
+  {
+    "key": "rfc9421",
+    "label": "RFC 9421",
+    "title": "HTTP message signatures",
+    "area": "Agents",
+    "use": "AAuth: an agent signs each request with its own key.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9421"
+  },
+  {
+    "key": "rfc9530",
+    "label": "RFC 9530",
+    "title": "Digest fields",
+    "area": "Agents",
+    "use": "Content-Digest covers the request body in a signature.",
+    "url": "https://www.rfc-editor.org/rfc/rfc9530"
+  },
+  {
+    "key": "actor-profile",
+    "label": "OAuth actor profile",
+    "title": "OAuth actor profile (draft)",
+    "area": "Agents",
+    "use": "The nested act claim that records each agent in a chain.",
+    "url": null
+  },
+  {
+    "key": "txn-tokens",
+    "label": "Transaction tokens",
+    "title": "OAuth transaction tokens (draft)",
+    "area": "Agents",
+    "use": "A short-lived token for one transaction across services.",
+    "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/"
+  },
+  {
+    "key": "attestation-client-auth",
+    "label": "Attestation-based client authentication",
+    "title": "OAuth attestation-based client authentication (draft)",
+    "area": "Agents",
+    "use": "A client proves the device or backend that it runs on.",
+    "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-attestation-based-client-auth/"
+  },
+  {
+    "key": "spiffe",
+    "label": "SPIFFE JWT-SVID",
+    "title": "SPIFFE JWT-SVID",
+    "area": "Agents",
+    "use": "Workload identity from SPIFFE and SPIRE.",
+    "url": "https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/"
+  },
+  {
+    "key": "a2a",
+    "label": "A2A agent cards",
+    "title": "Agent2Agent protocol v1.0 agent cards",
+    "area": "Agents",
+    "use": "A public description of an agent.",
+    "url": "https://a2a-protocol.org/"
+  },
+  {
+    "key": "trace-context",
+    "label": "W3C Trace Context",
+    "title": "W3C Trace Context",
+    "area": "Agents",
+    "use": "The traceparent header that links audit rows to traces.",
+    "url": "https://www.w3.org/TR/trace-context/"
+  },
+  {
+    "key": "personal-agent-protocol",
+    "label": "Personal Agent Protocol",
+    "title": "Personal Agent Protocol 1.0",
+    "area": "Agents",
+    "use": "Sign-in and sessions for a person's own agent.",
+    "url": "https://personalagentprotocol.org/docs/1.0/spec"
+  },
+  {
+    "key": "rfc8417",
+    "label": "RFC 8417",
+    "title": "Security event token (SET)",
+    "area": "Security events",
+    "use": "The signed event format.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8417"
+  },
+  {
+    "key": "rfc8935",
+    "label": "RFC 8935",
+    "title": "Push delivery of security event tokens",
+    "area": "Security events",
+    "use": "LumoAuth sends events to a receiver.",
+    "url": "https://www.rfc-editor.org/rfc/rfc8935"
+  },
+  {
+    "key": "ssf-caep",
+    "label": "SSF and CAEP",
+    "title": "OpenID Shared Signals Framework 1.0 and CAEP 1.0",
+    "area": "Security events",
+    "use": "Session-revoked and other signals between systems.",
+    "url": "https://openid.net/specs/openid-sharedsignals-framework-1_0.html"
+  },
+  {
+    "key": "scim",
+    "label": "SCIM 2.0",
+    "title": "RFC 7642, 7643 and 7644",
+    "area": "Directory and enterprise",
+    "use": "User and group provisioning.",
+    "url": "https://www.rfc-editor.org/rfc/rfc7644"
+  },
+  {
+    "key": "saml2",
+    "label": "SAML 2.0",
+    "title": "OASIS SAML 2.0",
+    "area": "Directory and enterprise",
+    "use": "Enterprise SSO as service provider and as identity provider.",
+    "url": "https://docs.oasis-open.org/security/saml/v2.0/"
+  },
+  {
+    "key": "ldap",
+    "label": "LDAP",
+    "title": "RFC 4513 simple bind over TLS",
+    "area": "Directory and enterprise",
+    "use": "Sign-in against a directory.",
+    "url": "https://www.rfc-editor.org/rfc/rfc4513"
+  },
+  {
+    "key": "webauthn",
+    "label": "WebAuthn",
+    "title": "W3C Web Authentication and FIDO CTAP",
+    "area": "Directory and enterprise",
+    "use": "Passkeys and security keys.",
+    "url": "https://www.w3.org/TR/webauthn-3/"
+  }
+]

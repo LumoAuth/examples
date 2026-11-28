@@ -1,0 +1,6 @@
+{
+  "title": "Approval status in a conversation",
+  "description": "The message that a chat shows while an agent waits for a person: who was asked, where, and what happened.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button"]
+}

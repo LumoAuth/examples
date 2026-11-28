@@ -1,0 +1,48 @@
+---
+title: "An agent calls an MCP tool"
+description: "An agent gets a token for one MCP server and calls a tool. The token works at that server only."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP clients"
+  order: 20
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "java", "csharp"]
+  features: ["mcp-authorization-flow", "resource-indicators", "agent-credentials"]
+  standards: ["rfc8707", "rfc9728"]
+  docs: ["quickstarts/ai-agent-mcp-5min", "mcp/authorization-flow"]
+  source: "server/examples"
+---
+
+
+## What it shows
+
+1. The agent asks for a token with the resource of the server.
+2. It calls `tools/call`.
+3. A call without a token shows the challenge.
+4. A tool outside its capabilities is refused.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- A registered MCP server.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `agent.mcp.getToken()`, `agent.authorizeMcpTool()`. |
+| Python | `agent.get_mcp_token()`, `agent.authorize_mcp_tool()`. |
+| Go | `agent.MCPToken()`, `agent.AuthorizeMcpTool()`. |
+| Java | `agent.mcpToken()`. |
+| C# / .NET | `McpTokenAsync()`. |
+
+## Check the result
+
+- The `aud` claim of the token is the resource URI of the server.
+
+## Where the code is today
+
+`agent.mjs` and `agent.py` in the examples folder of the server repository call a sample server.

@@ -1,0 +1,80 @@
+---
+title: "Organization switcher"
+description: "A menu that shows the customer organization that a person works in, and lets the person change it."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 170
+  packages: []
+  frameworks: ["react", "shadcn"]
+  features: ["customer-organizations"]
+  docs: ["user-guide/user-management/organizations", "tracks/b2b"]
+  source: "examples/registry/organization-switcher"
+---
+
+
+<PatternPreview name="organization-switcher" minHeight={380} />
+
+For products with business customers. A person who belongs to several customer organizations chooses one, and the app signs in again for it. Open the menu in the preview.
+
+## Installation
+
+<PatternInstall name="organization-switcher" />
+
+## Usage
+
+Choosing an organization calls `onSwitch`. Start sign-in again there, with the `organization` parameter.
+
+```tsx title="components/header-organization.tsx"
+'use client';
+
+import { OrganizationSwitcher, type CustomerOrganization } from '@/components/organization-switcher';
+
+export function HeaderOrganization({ organizations, current, loginUrl, portalUrl }: {
+  organizations: CustomerOrganization[];
+  current: string;
+  loginUrl: string;   // your own login route
+  portalUrl: string;  // https://app.lumoauth.dev/b2b/{orgId}
+}) {
+  return (
+    <OrganizationSwitcher
+      organizations={organizations}
+      current={current}
+      onSwitch={(slug) => window.location.assign(`${loginUrl}?organization=${encodeURIComponent(slug)}`)}
+      portalHref={(slug) => `${portalUrl}/${slug}/`}
+    />
+  );
+}
+```
+
+Your login route passes `organization` on to the authorization request. With one organization and nothing else to choose, the pattern renders a label and no menu. "Manage" opens the hosted [customer admin portal](/components/hosted/customer-portal), and appears for the roles in `adminRoles`.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The organizations of a person | Admin API, customer organizations, or the hosted page `/account/organizations` |
+| The organization of the session | The organization claims of the token |
+| Change it | Sign-in with the `organization` parameter |
+| The portal of an organization | `/b2b/{orgId}/{organizationSlug}/` |
+
+## States
+
+<PatternPreview name="organization-switcher" story="States" minHeight={200} />
+
+- **One organization.** A label, with no menu.
+- **Several organizations**, as a member: no "Manage" item.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "organizations", "type": "CustomerOrganization[]", "description": "The organizations of the person: slug, name, role and logoUrl.", "required": true},
+  {"name": "current", "type": "string", "description": "The slug of the organization that the session is for.", "required": true},
+  {"name": "onSwitch", "type": "(slug: string) => void", "description": "Start sign-in again for another organization."},
+  {"name": "pendingInvitations", "type": "number", "description": "The number of invitations that wait for an answer.", "default": "0"},
+  {"name": "onOpenInvitations", "type": "() => void", "description": "Called for the \"Invitations\" item."},
+  {"name": "portalHref", "type": "(slug: string) => string", "description": "Builds the link to the customer admin portal."},
+  {"name": "adminRoles", "type": "string[]", "description": "The roles that may open the portal.", "default": "['owner', 'admin']"},
+  {"name": "className", "type": "string", "description": "Class name for the trigger."},
+]} />

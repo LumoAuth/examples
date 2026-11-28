@@ -1,0 +1,157 @@
+[
+  {
+    "key": "react",
+    "label": "React",
+    "kind": "web"
+  },
+  {
+    "key": "nextjs",
+    "label": "Next.js",
+    "kind": "web"
+  },
+  {
+    "key": "vue",
+    "label": "Vue",
+    "kind": "web"
+  },
+  {
+    "key": "angular",
+    "label": "Angular",
+    "kind": "web"
+  },
+  {
+    "key": "react-native",
+    "label": "React Native",
+    "kind": "web"
+  },
+  {
+    "key": "flutter",
+    "label": "Flutter",
+    "kind": "web"
+  },
+  {
+    "key": "shadcn",
+    "label": "shadcn/ui",
+    "kind": "web"
+  },
+  {
+    "key": "express",
+    "label": "Express",
+    "kind": "backend"
+  },
+  {
+    "key": "node",
+    "label": "Node.js",
+    "kind": "backend"
+  },
+  {
+    "key": "fastapi",
+    "label": "FastAPI",
+    "kind": "backend"
+  },
+  {
+    "key": "go-http",
+    "label": "Go net/http",
+    "kind": "backend"
+  },
+  {
+    "key": "spring-boot",
+    "label": "Spring Boot",
+    "kind": "backend"
+  },
+  {
+    "key": "aspnetcore",
+    "label": "ASP.NET Core",
+    "kind": "backend"
+  },
+  {
+    "key": "symfony",
+    "label": "Symfony",
+    "kind": "backend"
+  },
+  {
+    "key": "laravel",
+    "label": "Laravel",
+    "kind": "backend"
+  },
+  {
+    "key": "langgraph",
+    "label": "LangChain / LangGraph",
+    "kind": "agent"
+  },
+  {
+    "key": "crewai",
+    "label": "CrewAI",
+    "kind": "agent"
+  },
+  {
+    "key": "openai-agents",
+    "label": "OpenAI Agents SDK",
+    "kind": "agent"
+  },
+  {
+    "key": "agno",
+    "label": "Agno",
+    "kind": "agent"
+  },
+  {
+    "key": "google-adk",
+    "label": "Google ADK",
+    "kind": "agent"
+  },
+  {
+    "key": "ms-agent-framework",
+    "label": "Microsoft Agent Framework",
+    "kind": "agent"
+  },
+  {
+    "key": "openclaw",
+    "label": "OpenClaw",
+    "kind": "agent"
+  },
+  {
+    "key": "hermes",
+    "label": "Hermes",
+    "kind": "agent"
+  },
+  {
+    "key": "fastmcp",
+    "label": "FastMCP",
+    "kind": "mcp"
+  },
+  {
+    "key": "mcp-ts-sdk",
+    "label": "MCP TypeScript SDK",
+    "kind": "mcp"
+  },
+  {
+    "key": "mcp-client",
+    "label": "MCP clients",
+    "kind": "mcp"
+  },
+  {
+    "key": "github-actions",
+    "label": "GitHub Actions",
+    "kind": "platform"
+  },
+  {
+    "key": "kubernetes",
+    "label": "Kubernetes",
+    "kind": "platform"
+  },
+  {
+    "key": "docker-compose",
+    "label": "Docker Compose",
+    "kind": "platform"
+  },
+  {
+    "key": "slack",
+    "label": "Slack",
+    "kind": "platform"
+  },
+  {
+    "key": "discord",
+    "label": "Discord",
+    "kind": "platform"
+  }
+]

@@ -1,0 +1,36 @@
+---
+title: "Let only healthy devices in"
+description: "Use the state of a device from CrowdStrike Falcon, Microsoft Intune, Jamf Pro or Kandji in sign-in rules."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 50
+  sdks: ["http"]
+  features: ["device-posture", "adaptive-mfa"]
+  docs: ["integrations/device-posture"]
+---
+
+
+## What it shows
+
+1. Connect the device tool.
+2. Write a rule: a device that is not compliant must use a second factor, or is refused.
+3. Sign in from a compliant device and from one that is not.
+
+## Before you start
+
+- An account at one of the device tools.
+- Check that your plan includes device posture in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | No code. The audit log shows the posture that the rule used. |
+
+## Check the result
+
+- The refusal tells the person what to fix.

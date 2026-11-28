@@ -1,0 +1,46 @@
+---
+title: "Accept your customers' personal agents"
+description: "Become a Company in the Personal Agent Protocol: publish the discovery documents, and let a customer's own agent sign in."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Personal agents"
+  order: 50
+  sdks: ["js"]
+  features: ["personal-agent-protocol", "cimd", "device-flow"]
+  standards: ["personal-agent-protocol", "cimd", "rfc9728"]
+  docs: ["agents/personal-agent-protocol", "agents/personal-agent-protocol-sample", "api-reference/personal-agent-protocol"]
+  source: "server/examples/poppy"
+---
+
+
+## What it shows
+
+1. Turn on the protocol in the organization.
+2. LumoAuth builds `poppy.json` and the protected resource metadata. You serve both on your own domain.
+3. A personal agent signs its user in: directly, or with a code on another device.
+4. Your service hands out tasks and takes feedback.
+
+## Before you start
+
+- A domain for the discovery documents.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `company.mjs` is the sample company, and `personal-agent.mjs` is a test agent. |
+
+## Check the result
+
+- The test agent finds your sign-in address from the discovery document alone.
+
+## Limits
+
+- Mediated Sign-In, a hosted conversation endpoint and a hosted browser-session endpoint are not available.
+
+## Where the code is today
+
+The folder `examples/poppy` of the server repository: "Example Shop" and a test personal agent.

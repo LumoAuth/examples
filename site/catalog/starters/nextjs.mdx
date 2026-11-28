@@ -1,0 +1,61 @@
+---
+title: "Next.js"
+description: "A Next.js app with a sign-in card, a user button and a callback page, ready for server-side sessions."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "Web applications"
+  order: 10
+  packages: ["@lumoauth/nextjs", "@lumoauth/react"]
+  sdks: ["js"]
+  frameworks: ["nextjs"]
+  features: ["auth-code-pkce", "sessions", "scaffolding", "hosted-pages"]
+  standards: ["rfc7636", "oidc-core"]
+  docs: ["quickstarts/nextjs", "cli/init"]
+  source: "cli/cmd/templates/init/next"
+---
+
+
+## What you get
+
+- A page with the sign-in card for a signed-out visitor and the user button for a signed-in one.
+- A layout with the provider.
+- A callback page.
+- Three settings in `.env.local`, filled in by the command.
+
+## Create it
+
+Install the [lumo CLI](/starters/lumo-cli), then run:
+
+```bash
+lumo init --framework next
+```
+
+The command asks for your organization and the client ID, and writes the project and its `.env` file.
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `NEXT_PUBLIC_LUMOAUTH_DOMAIN` | `https://app.lumoauth.dev` |
+| `NEXT_PUBLIC_LUMOAUTH_ORG_ID` | Your organization. |
+| `NEXT_PUBLIC_LUMOAUTH_CLIENT_ID` | The client ID of the application. |
+
+## Files
+
+| File | What it does |
+|---|---|
+| `app/layout.tsx` | The provider. |
+| `app/page.tsx` | The sign-in card and the user button. |
+| `app/auth/callback/page.tsx` | The callback page. |
+
+## Next steps
+
+- Keep tokens out of the browser: [Server-side session in Next.js](/recipes/sign-in/nextjs-server-session) adds the route handler, the middleware and the two server settings `LUMOAUTH_CLIENT_SECRET` and `LUMOAUTH_SECRET`.
+- Hide parts of the page by permission: [Show and hide UI by permission](/recipes/authorization/show-and-hide-ui).
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
+- Every new organization has a "Starter App" that allows `http://localhost:3000`, so the first run needs no setup in the portal.
+
+## Where the code is today
+
+`lumo init --framework next` writes this project. The example app of the SDK, `sdk-js/examples/nextjs`, adds server-side sessions and shows every component and hook.

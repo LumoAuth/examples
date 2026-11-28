@@ -1,0 +1,36 @@
+---
+title: "One token for one transaction"
+description: "Carry the identity of a request through several internal services, with a token that lives for seconds."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 30
+  sdks: ["http"]
+  features: ["txn-tokens", "token-exchange"]
+  standards: ["txn-tokens", "rfc8693"]
+  docs: ["agents/delegation"]
+---
+
+
+## What it shows
+
+1. Turn on transaction tokens in the organization.
+2. The entry service exchanges the incoming token for a transaction token.
+3. Each internal service passes it on and verifies it.
+
+## Before you start
+
+- Transaction tokens turned on. They are off by default.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/token` with the token-exchange grant type and `requested_token_type=urn:ietf:params:oauth:token-type:txn_token`. |
+
+## Check the result
+
+- The token is refused after its short lifetime.

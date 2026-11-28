@@ -1,0 +1,41 @@
+---
+title: "Invite people"
+description: "Invite a person by email with a role, and follow the invitation until it is accepted."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 30
+  sdks: ["cli", "http"]
+  features: ["invitations", "user-management", "rbac"]
+  docs: ["user-guide/user-management/invitations", "api-reference/users"]
+---
+
+
+## What it shows
+
+1. The app creates an invitation with an email address and a role.
+2. The person receives the message and creates the account.
+3. The app sees the new member through a webhook.
+
+## Before you start
+
+- An API key that may manage users.
+- A role to assign.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | Admin API, users and invitations. |
+| lumo CLI | `lumo users`. |
+
+## Check the result
+
+- The new account holds the role of the invitation.
+
+## Limits
+
+- An invitation cannot assign groups in advance.

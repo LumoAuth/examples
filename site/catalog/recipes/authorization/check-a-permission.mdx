@@ -1,0 +1,43 @@
+---
+title: "Check a permission"
+description: "Ask LumoAuth whether a person may do something, from each server SDK and from plain HTTP."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 10
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  features: ["rbac", "authz-check"]
+  docs: ["authorization/check", "user-guide/access-control/roles-permissions"]
+---
+
+
+## What it shows
+
+1. A role holds the permission `documents.edit`, and a user holds the role.
+2. The API asks for that user and that permission.
+3. The API returns 403 with the reason when the answer is no.
+
+## Before you start
+
+- A role, a permission and a test user.
+- An API key, or the access token of the user.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumo.permissions.check()`, `checkDetailed()`. |
+| Python | `lumo.permissions.check()`. |
+| Go | `client.Permissions.Check()`. |
+| PHP | `$lumo->permissions->check()`. |
+| Java | `lumo.permissions().check()`. |
+| C# / .NET | `lumo.Permissions.CheckAsync()`. |
+| Plain HTTP | `POST /api/v1/authz/check`. |
+
+## Check the result
+
+- Remove the role from the user. The same request is refused.

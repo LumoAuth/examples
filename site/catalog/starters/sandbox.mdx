@@ -1,0 +1,38 @@
+---
+title: "Sandbox organization"
+description: "A short-lived organization for a test run, created and removed from the terminal."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "Tools"
+  order: 20
+  packages: ["lumo"]
+  sdks: ["cli"]
+  features: ["sandboxes", "cli"]
+  docs: ["cli/dev"]
+---
+
+
+## What you get
+
+- An empty organization that removes itself after a number of hours.
+- A place to run the seed script of any application in this catalog.
+
+## Create it
+
+```bash
+lumo dev start --name pr-142 --ttl-hours 24
+lumo dev list
+lumo dev stop <slug>
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMO_ORG` | The slug that `lumo dev start` printed. |
+
+## Next steps
+
+- [Manage configuration from CI](/recipes/operations/configuration-from-ci).
+- Check that your plan includes sandbox organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

@@ -1,0 +1,45 @@
+---
+title: "Guard a Hermes agent"
+description: "Install LumoAuth Guard in Hermes, with the same presets and the same checks as for OpenClaw."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Personal agents"
+  order: 20
+  packages: ["lumoauth-hermes"]
+  sdks: ["python"]
+  frameworks: ["hermes"]
+  features: ["guard", "agent-enrollment", "tool-call-receipts", "agent-capabilities"]
+  docs: ["agents/personal-agents"]
+  source: "hermes"
+---
+
+
+## What it shows
+
+1. Install the plugin and run setup.
+2. Approve the code in the portal.
+3. Choose a preset.
+4. Decide whether the plugin sends receipts and usage. Both are off until you turn them on.
+5. Check the installation with `doctor`.
+
+## Before you start
+
+- A current Hermes.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `hermes plugins install lumoauth/hermes`, then `lumoauth setup`, `status`, `doctor`. |
+
+## Check the result
+
+- A refused tool call tells the model why.
+
+## Limits
+
+- Guard is not a sandbox.
+- The docs list what the Hermes plugin cannot see.

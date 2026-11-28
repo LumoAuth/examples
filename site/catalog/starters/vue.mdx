@@ -1,0 +1,44 @@
+---
+title: "Vue"
+description: "A Vue app with sign-in through the hosted page, built on the browser client."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "Web applications"
+  order: 30
+  packages: ["@lumoauth/client"]
+  sdks: ["js"]
+  frameworks: ["vue"]
+  features: ["auth-code-pkce", "sessions", "hosted-pages"]
+  standards: ["rfc7636", "oidc-core"]
+  docs: ["quickstarts/vue"]
+---
+
+
+## What you get
+
+- A small auth service around the `LumoAuth` client and `LumoAuthSession`.
+- Sign-in, callback and sign-out.
+- A route guard.
+- A permission check for one button.
+
+## Create it
+
+Create a Vue project with the tool of the framework, then:
+
+```bash
+npm install @lumoauth/client
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| Domain | `https://app.lumoauth.dev` |
+| Organization | Your organization. |
+| Client ID | The client ID of a public application. |
+
+## Next steps
+
+- Hide parts of the page by permission: [Show and hide UI by permission](/recipes/authorization/show-and-hide-ui).
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

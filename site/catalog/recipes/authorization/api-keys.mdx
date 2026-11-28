@@ -1,0 +1,37 @@
+---
+title: "Call the API with a scoped key"
+description: "Create an API key that may do one job, use it from a script, and rotate it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 100
+  sdks: ["cli", "http", "python", "js"]
+  features: ["api-keys", "admin-api"]
+  docs: ["user-guide/applications/api-keys", "api-reference/authentication", "api-reference/rate-limits", "api-reference/errors"]
+---
+
+
+## What it shows
+
+1. Create a key with the scopes of one job.
+2. Call the Admin API with it.
+3. Read the refusal for a call outside its scopes.
+4. Rotate the key.
+
+## Before you start
+
+- Permission to manage API keys.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | The header `X-API-Key`. |
+| lumo CLI | `LUMO_API_KEY`, `lumo api <METHOD> <path>`. |
+
+## Check the result
+
+- A call outside the scopes answers 403 and names the missing scope.

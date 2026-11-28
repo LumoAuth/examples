@@ -1,0 +1,66 @@
+---
+title: "Northgrid"
+description: "LumoAuth as the identity provider of a company: employees sign in once, against the directory, and reach an old SAML application and a new OpenID Connect one."
+catalog:
+  type: "app"
+  status: "planned"
+  group: "Protocol corners"
+  order: 20
+  stack: "A sample SAML application, a Next.js wiki, an LDAP directory in a container"
+  packages: ["@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["nextjs", "docker-compose"]
+  features: ["saml-idp", "ldap", "signing-keys", "key-storage", "logout", "sessions", "mfa", "scim-outbound", "hris-sync", "groups", "auth-code-pkce"]
+  standards: ["saml2", "ldap", "oidc-core", "oidc-logout", "rfc8414", "rfc7517", "scim"]
+  docs: ["saml/idp", "saml/metadata", "user-guide/applications/saml", "user-guide/applications/signing-keys", "federation"]
+---
+
+
+## Scenario
+
+A company keeps its people in a directory. An old ERP speaks SAML, and a new wiki speaks OpenID Connect. An employee signs in once and opens both. A leaver in the HR system loses both on the same day. The security team rotates the signing key with no downtime.
+
+## People and agents
+
+| Who | Role in the application | Identity in LumoAuth |
+|---|---|---|
+| Employee | Uses both applications. | A user whose password is checked against the directory. |
+| IT administrator | Manages applications and keys. | An administrator of the organization. |
+
+## Flows
+
+| Flow | What happens | What LumoAuth does |
+|---|---|---|
+| Directory sign-in | An employee types the directory password. | Checks it against LDAP over TLS, then asks for a second factor. |
+| SAML | The employee opens the ERP. | Sends a signed assertion with mapped attributes. Both directions of start work. |
+| OpenID Connect | The employee opens the wiki. | No second sign-in: the session exists. |
+| Single logout | The employee signs out of the wiki. | Ends the session, and tells the ERP. |
+| Rotation | The administrator rotates the signing key. | Publishes both keys until old tokens expired. |
+| Leaver | HR marks a person as left. | Deactivates the user here and in the downstream applications. |
+
+## Parts
+
+| Part | Built with | Job |
+|---|---|---|
+| ERP | A sample SAML service provider in a container | Shows the assertion that it received. |
+| Wiki | Next.js, `@lumoauth/nextjs` | A normal OpenID Connect application. |
+| Directory | OpenLDAP in a container | Three sample employees. |
+
+## What the seed script creates
+
+- An LDAP connection.
+- A SAML application and an OpenID Connect application.
+- An MFA policy.
+- An outbound SCIM target that logs requests.
+
+## Walkthrough
+
+1. Sign in with a directory account.
+2. Open both applications.
+3. Sign out once.
+4. Rotate the key, and sign in again.
+
+## Before you run it
+
+- LumoAuth must reach the directory on a public address.
+- Check that your plan includes LDAP, outbound SCIM and HRIS sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

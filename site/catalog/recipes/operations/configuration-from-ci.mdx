@@ -1,0 +1,42 @@
+---
+title: "Manage configuration from CI"
+description: "Keep applications, roles and webhooks in a repository, and apply them from a pipeline with the CLI and the Admin API."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 110
+  sdks: ["cli", "http"]
+  frameworks: ["github-actions"]
+  features: ["config-as-code", "cli", "admin-api", "sandboxes"]
+  docs: ["integrations/terraform-provider", "cli/index", "cli/auth", "cli/dev"]
+---
+
+
+## What it shows
+
+1. Describe the configuration in files.
+2. A script applies them, and running it again changes nothing.
+3. A pull request applies them to a sandbox organization and runs the tests.
+4. A merge applies them to the real organization.
+
+## Before you start
+
+- An API key for the pipeline, stored as a secret of the repository.
+- Check that your plan includes sandbox organizations, for the pull-request step in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo api <METHOD> <path>`, `lumo apps`, `lumo roles`, `lumo webhooks`, `lumo dev start`, `lumo dev stop`. |
+
+## Check the result
+
+- The second run of the pipeline reports no change.
+
+## Limits
+
+- LumoAuth has no Terraform provider and no Kubernetes operator. This recipe is the supported pattern.

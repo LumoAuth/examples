@@ -1,0 +1,42 @@
+---
+title: "A client that identifies itself with a URL"
+description: "Publish a small JSON document, use its address as the client ID, and sign in with no registration step."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "OAuth and OpenID Connect"
+  order: 140
+  sdks: ["js"]
+  features: ["cimd", "auth-code-pkce"]
+  standards: ["cimd", "rfc7636"]
+  docs: ["mcp/client-id-metadata-documents", "mcp/cimd-sample"]
+  source: "docs/static/samples/cimd"
+---
+
+
+## What it shows
+
+1. The client hosts a metadata document at an https address.
+2. It starts the authorization code flow with that address as `client_id`.
+3. LumoAuth fetches the document, checks it, and shows its name on the consent screen.
+4. A second version of the sample authenticates with a key.
+
+## Before you start
+
+- A public https address for the document.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | A Node 20 script with no dependencies: `cimd-client.mjs` and `metadata.json`. |
+
+## Check the result
+
+- The consent screen shows the address of the client.
+
+## Where the code is today
+
+The docs ship the sample as `static/samples/cimd/cimd-client.mjs`.

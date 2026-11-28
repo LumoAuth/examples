@@ -1,0 +1,62 @@
+---
+title: User button
+sidebar_label: UserButton
+description: The avatar of the signed-in person, with a menu that opens the account pages and signs out.
+catalog:
+  type: component
+  status: ready
+  group: User
+  order: 10
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions, logout, account-self-service]
+  docs: [quickstarts/react, user-guide/user-management/account-self-service]
+  source: sdk-js/packages/react/src/components/UserButton.tsx
+---
+
+import Demo from '@site/src/previews/user-button';
+import DemoSource from '!!raw-loader!@site/src/previews/user-button';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={320}>
+  <Demo />
+</ComponentPreview>
+
+Select the avatar to open the menu.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx title="src/components/Header.tsx"
+import { UserButton } from '@lumoauth/react';
+
+export function Header() {
+  return (
+    <header>
+      <Logo />
+      <UserButton showName afterSignOutUrl="/" />
+    </header>
+  );
+}
+```
+
+When nobody is signed in, the component renders nothing. Pair it with [`SignedOut`](/components/signed-in-signed-out) to show a sign-in button in that case.
+
+## The menu
+
+| Item | What it does |
+|---|---|
+| Manage account | Opens the hosted account pages of your organization, where the person changes the profile, the password, passkeys and MFA. |
+| Sign out | Revokes the access token, clears the tokens in the browser, and ends the session at LumoAuth, so that the hosted sign-in page asks again. |
+
+## Props
+
+<PropsTable rows={[
+  {name: 'showName', type: 'boolean', description: 'Show the name of the person next to the avatar.'},
+  {name: 'afterSignOutUrl', type: 'string', description: 'Where to go after sign-out. Defaults to the afterSignOutUrl of the provider.'},
+  {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this component. See Theming.'},
+]} />

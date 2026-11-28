@@ -1,0 +1,42 @@
+---
+title: "FastMCP server"
+description: "A FastMCP server with one tool, protected by LumoAuth."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "MCP servers"
+  order: 10
+  packages: ["lumoauth-fastmcp"]
+  sdks: ["python"]
+  frameworks: ["fastmcp"]
+  features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-registration"]
+  standards: ["rfc9728", "mcp-authorization"]
+  docs: ["mcp/server-implementation", "mcp/registration"]
+  source: "mcp-fastmcp/examples/invoices_server.py"
+---
+
+
+## What you get
+
+- An "Invoices" server with `auth=LumoAuthProvider()`.
+- A scope check on the tools.
+- An optional policy for each tool.
+
+## Create it
+
+```bash
+pip install lumoauth-fastmcp
+python invoices_server.py
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_MCP_SERVER_ID` | The ID of the registered server, `mcp_...`. |
+
+## Next steps
+
+- [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
+- [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).

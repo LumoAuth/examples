@@ -1,0 +1,102 @@
+---
+title: "Approval status in a conversation"
+description: "The message that a chat shows while an agent waits for a person: where the request went, and what happened."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 30
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["push-approval", "jit", "async-authorization"]
+  docs: ["agents/push-approval", "agents/async-authorization"]
+  source: "examples/registry/approval-status"
+---
+
+
+<PatternPreview name="approval-status" minHeight={380} />
+
+An inline block for a chat or a task log. It replaces a spinner with the facts: who was asked, where, and how long the agent will wait. The preview answers by itself after a few seconds.
+
+## Installation
+
+<PatternInstall name="approval-status" />
+
+## Usage
+
+Start the approval on your server, and show the block while the request waits.
+
+```tsx title="app/chat/pending-approval.tsx"
+'use client';
+
+import { ApprovalStatus, type ApprovalStatusValue } from '@/components/approval-status';
+
+export function PendingApproval({ approval }: {
+  approval: { status: ApprovalStatusValue; action: string; approver: string; expiresAt: string | null; respondedAt: string | null };
+}) {
+  return (
+    <ApprovalStatus
+      status={approval.status}
+      action={approval.action}
+      approver={approval.approver}
+      channel="phone"
+      impact="high"
+      expiresAt={approval.expiresAt}
+      respondedAt={approval.respondedAt}
+    />
+  );
+}
+```
+
+On the server, the agent asks and waits. The three errors of the SDK map to three states of the block.
+
+```ts title="app/api/agent/approval.ts"
+import { LumoAgent, LumoAuthApprovalDeniedError, LumoAuthApprovalNotDeliveredError, LumoAuthApprovalTimeoutError } from '@lumoauth/agent';
+
+const agent = new LumoAgent();
+
+export async function askForApproval(taskId: string, action: string, onBehalfOf: string) {
+  try {
+    await agent.approvals.require({ taskId, reason: action, impact: 'high', onBehalfOf });
+    return 'approved';
+  } catch (error) {
+    if (error instanceof LumoAuthApprovalDeniedError) return 'denied';
+    if (error instanceof LumoAuthApprovalTimeoutError) return 'expired';
+    if (error instanceof LumoAuthApprovalNotDeliveredError) return 'not_delivered';
+    throw error;
+  }
+}
+```
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Start the request | `agent.approvals.require({ taskId, reason, impact, onBehalfOf })` |
+| Follow a request | `agent.approvals.getStatus()`, `agent.approvals.wait()` |
+| The outcomes | `LumoAuthApprovalDeniedError`, `LumoAuthApprovalTimeoutError`, `LumoAuthApprovalNotDeliveredError` |
+| A backchannel request | `POST /oauth/bc-authorize`, then the token endpoint |
+
+## States
+
+<PatternPreview name="approval-status" story="States" minHeight={560} />
+
+- **Waiting**, with the place: the phone, the approvals channel, the inbox or email.
+- **Approved.** The conversation continues.
+- **Denied.** The agent did not act.
+- **No answer in time.**
+- **Not delivered.** The approver has no device that can receive the request.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "status", "type": "'pending' | 'approved' | 'denied' | 'expired' | 'not_delivered'", "description": "The state of the request.", "required": true},
+  {"name": "action", "type": "string", "description": "The action in plain words. It is the reason that the agent sent.", "required": true},
+  {"name": "approver", "type": "string", "description": "The person who was asked.", "required": true},
+  {"name": "channel", "type": "'phone' | 'chat' | 'portal' | 'email'", "description": "Where the request went.", "default": "'phone'"},
+  {"name": "impact", "type": "'low' | 'medium' | 'high' | 'critical'", "description": "The impact level of the action."},
+  {"name": "expiresAt", "type": "string | null", "description": "When the agent stops waiting. The block counts down to it."},
+  {"name": "respondedAt", "type": "string | null", "description": "When the person answered."},
+  {"name": "onCancel", "type": "() => void", "description": "Lets the person in the conversation stop the request. The button appears while the request waits."},
+  {"name": "className", "type": "string", "description": "Class name for the block."},
+]} />

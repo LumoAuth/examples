@@ -1,0 +1,70 @@
+---
+title: "Budget meter"
+description: "How much of its budget an agent has used: calls, tokens and cost, for the hour, the day and the month."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 90
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["budgets", "governance"]
+  docs: ["agents/registry", "agents/governance"]
+  source: "examples/registry/budget-meter"
+---
+
+
+<PatternPreview name="budget-meter" minHeight={380} />
+
+A meter for agent dashboards. It makes a limit visible before the agent reaches it. The meter takes the budget object of the SDK as it is, and shows a row for each limit that is set.
+
+## Installation
+
+<PatternInstall name="budget-meter" />
+
+## Usage
+
+Pass what `agent.budget()` returns.
+
+```tsx title="app/agents/[id]/budget.tsx"
+import { BudgetMeter, type AgentBudget } from '@/components/budget-meter';
+
+export function Budget({ name, budget }: { name: string; budget: AgentBudget }) {
+  return <BudgetMeter agentName={name} budget={budget} warnAt={0.8} />;
+}
+```
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Limits and usage | `agent.budget()` |
+| Report what a model call used | `agent.reportUsage({ tokens, costUsd })`. The answer holds the new budget. |
+| The refusal at a limit | `429 budget_exceeded`, `LumoAuthBudgetExceededError` |
+| Tell your services | The webhook `agent.budget_exhausted` |
+
+## States
+
+<PatternPreview name="budget-meter" story="States" minHeight={380} />
+
+- **No budget set.**
+- **Near a limit.** A row turns to a warning at 80 percent, or at `warnAt`.
+- **At a limit.** The meter says that the agent is stopped until a period starts again.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "budget", "type": "AgentBudget", "description": "The budget of the agent, as agent.budget() returns it.", "required": true},
+  {"name": "agentName", "type": "string", "description": "The name of the agent, for the title."},
+  {"name": "warnAt", "type": "number", "description": "The share of a limit at which a row turns to a warning.", "default": "0.8"},
+  {"name": "className", "type": "string", "description": "Class name for the card."},
+]} />
+
+### AgentBudget
+
+<PropsTable kind="option" rows={[
+  {"name": "max_api_calls_per_hour, max_api_calls_per_day", "type": "number", "description": "The limits on calls. Usage: api_calls_this_hour, api_calls_today."},
+  {"name": "max_tokens_per_hour, max_tokens_per_day", "type": "number", "description": "The limits on tokens. Usage: tokens_used_this_hour, tokens_used_today."},
+  {"name": "max_cost_per_day_usd, max_cost_per_month_usd", "type": "number", "description": "The limits on cost. Usage: cost_today_usd, cost_this_month_usd."},
+  {"name": "exhausted", "type": "boolean", "description": "True when the server stopped the agent at a limit."},
+]} />

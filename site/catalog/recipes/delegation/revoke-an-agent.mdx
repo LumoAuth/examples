@@ -1,0 +1,38 @@
+---
+title: "Take access back from an agent"
+description: "A person sees the agents that act for them and removes one. Every token of that delegation stops working."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 60
+  packages: ["@lumoauth/backend", "lumoauth"]
+  sdks: ["js", "python"]
+  features: ["delegation", "account-self-service", "kill-switch"]
+  docs: ["agents/delegation", "user-guide/user-management/account-self-service"]
+---
+
+
+## What it shows
+
+1. The person opens "My agents" on the hosted account pages.
+2. They revoke one agent.
+3. The app can do the same from code.
+4. The next call of the agent for that person is refused.
+
+## Before you start
+
+- A delegation from the first recipe of this group.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `delegation.revoke()`, `revokeAll()`, `hasDelegation()`. |
+| Python | `revoke()`, `revoke_all()`, `has_delegation()`. |
+
+## Check the result
+
+- The agent still works for other people.

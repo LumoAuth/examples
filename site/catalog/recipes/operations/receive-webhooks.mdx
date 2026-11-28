@@ -1,0 +1,43 @@
+---
+title: "Receive webhooks"
+description: "Handle events from LumoAuth in your backend: verify the signature, answer fast, and survive a repeat."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 10
+  packages: ["@lumoauth/express", "lumoauth"]
+  sdks: ["js", "python", "go", "cli"]
+  frameworks: ["express", "fastapi", "go-http"]
+  features: ["webhooks", "webhook-tunnel"]
+  docs: ["user-guide/integrations/webhooks", "api-reference/webhooks", "cli/tunnel"]
+---
+
+
+## What it shows
+
+1. Create a webhook and choose its events.
+2. Verify the HMAC signature of each delivery before you read it.
+3. Answer with 200 at once, and do the work afterwards.
+4. Use the delivery ID to ignore a repeat.
+5. Forward deliveries to your laptop with the tunnel.
+6. Rotate the signing secret.
+
+## Before you start
+
+- An API key that may manage webhooks.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo webhooks`, `lumo tunnel --to http://localhost:3000/webhooks`, and replay of a past delivery. |
+| JavaScript / TypeScript | An Express route that reads the headers `X-LumoAuth-Event` and `X-LumoAuth-Delivery`. |
+| Python | The same in FastAPI. |
+| Go | The same in net/http. |
+
+## Check the result
+
+- Send `webhook.test`: the handler logs it once, also when you replay it.

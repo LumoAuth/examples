@@ -1,0 +1,74 @@
+---
+title: "Approvals inbox"
+description: "A list of the requests that wait for a person, which updates while it is open."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 20
+  packages: ["@lumoauth/backend"]
+  frameworks: ["react", "shadcn"]
+  features: ["approvals-inbox", "jit", "approval-channels"]
+  docs: ["agents/jit", "integrations/approval-channels"]
+  source: "examples/registry/approvals-inbox"
+---
+
+
+<PatternPreview name="approvals-inbox" minHeight={560} />
+
+The approver's work queue inside your own product. Use it when approvers should not have to open the LumoAuth portal. Approve a request in the preview: it leaves the list.
+
+## Installation
+
+<PatternInstall name="approvals-inbox" />
+
+## Usage
+
+Give the inbox the pending requests and two callbacks. It keeps the selection and the filter itself.
+
+```tsx title="app/approvals/inbox.tsx"
+'use client';
+
+import { ApprovalsInbox } from '@/components/approvals-inbox';
+import { fromJitRequest } from '@/components/approval-request';
+
+// `rows` are the rows of GET /jit/pending for the signed-in approver, from your API route.
+export function Inbox({ rows, reload }: { rows: Array<Record<string, unknown>>; reload: () => Promise<void> }) {
+  const decide = (decision: 'approve' | 'deny') => async (id: string, note: string) => {
+    await fetch(`/api/approvals/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ note }) });
+    await reload();
+  };
+
+  return <ApprovalsInbox requests={rows.map(fromJitRequest)} onApprove={decide('approve')} onDeny={decide('deny')} />;
+}
+```
+
+Load the rows again after each decision. To show a new request at once, receive the `jit.approval_required` webhook in your backend and push it to the browser. Your API route makes the call to LumoAuth. Never call LumoAuth from the browser with a secret.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The queue | `GET /jit/pending`, or `lumo.jit.listPendingRequests()` |
+| A decision | `POST /jit/approve/{id}`, `POST /jit/deny/{id}` |
+| A request as it arrives | The webhook `jit.approval_required` |
+| A request that another approver decided | The webhooks `jit.request.approved` and `jit.request.denied` |
+
+## States
+
+<PatternPreview name="approvals-inbox" story="States" minHeight={420} />
+
+- **Empty.** Nothing waits for this person.
+- **Error.** The list could not be loaded.
+- **A request disappears.** When the list changes, the inbox selects the first request that is left.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "requests", "type": "ApprovalRequestData[]", "description": "The pending requests, newest first. The type comes from the approval request pattern.", "required": true},
+  {"name": "onApprove", "type": "(id: string, note: string) => void | Promise<void>", "description": "Called when the person approves."},
+  {"name": "onDeny", "type": "(id: string, note: string) => void | Promise<void>", "description": "Called when the person denies."},
+  {"name": "loading", "type": "boolean", "description": "Shows a loading line in place of the list."},
+  {"name": "error", "type": "string", "description": "Shows this message in place of the list."},
+  {"name": "className", "type": "string", "description": "Class name for the inbox."},
+]} />

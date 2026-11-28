@@ -1,0 +1,39 @@
+---
+title: "Authenticate a client with a key"
+description: "Replace the client secret with a signed assertion. The client keeps a private key and registers the public one."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 90
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
+  features: ["private-key-jwt"]
+  standards: ["rfc7523", "rfc7517"]
+  docs: ["agents/private-key-jwt"]
+---
+
+
+## What it shows
+
+1. The client creates a key pair and registers the public key, inline or by a JWKS address.
+2. For each token request, it signs an assertion that is valid for a few minutes and can be used once.
+3. The server verifies the assertion against the registered key.
+
+## Before you start
+
+- An application or an agent with the identity type private key JWT.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `ClientAssertionSigner`, `agent.createClientAssertion()`. |
+| Python | `ClientAssertionSigner`, `agent.client_assertion()`. |
+| Go | `NewClientAssertionSigner()`, `GenerateClientAssertionSigner()`. |
+
+## Check the result
+
+- A second use of the same assertion is refused.

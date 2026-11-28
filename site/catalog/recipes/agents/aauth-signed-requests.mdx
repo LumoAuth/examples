@@ -1,0 +1,47 @@
+---
+title: "Sign every request with AAuth"
+description: "Give an agent an Ed25519 key and sign each HTTP request with it, so that the receiver knows which agent sent exactly this request."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent identity"
+  order: 40
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp"]
+  features: ["aauth", "agent-registry"]
+  standards: ["rfc9421", "rfc9530"]
+  docs: ["agents/aauth", "agents/aauth-quickstart", "agents/aauth-qs-nodejs", "agents/aauth-qs-python", "agents/aauth-spec"]
+---
+
+
+## What it shows
+
+1. Create a key pair and register the agent with the identity type AAuth.
+2. The agent signs the method, the address and a digest of the body.
+3. It asks the AAuth token endpoint for an auth token, with a signed request.
+4. The resource verifies the signature and the token.
+
+## Before you start
+
+- An agent with the identity type AAuth.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `generateKeypair()`, `AAuthClient`, `signRequest()`, `verifyAuthToken()`. |
+| Python | `AAuthClient`: `generate_keypair()`, `request_authorization()`, `signed_request()`. Install `lumoauth[aauth]`. |
+| Go | `GenerateKeypair()`, `NewAAuthClient()`, `SignRequest()`, `VerifyAuthToken()`. |
+| PHP | `AAuth\AAuthClient`: `requestAuthorization()`, `signedRequest()`. |
+| Java | `AAuthClient`, `AAuthSigner`, `AAuthVerifier`. |
+| C# / .NET | `AAuthPrivateKey`, the AAuth client of the SDK. |
+
+## Check the result
+
+- Change one byte of the body after signing: the resource refuses the request.
+
+## Limits
+
+- AAuth is an emerging protocol. Its specification may change.

@@ -1,0 +1,42 @@
+---
+title: "MFA and step-up for one action"
+description: "Require a second factor for the organization, and ask for a fresh one before a sensitive action."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 60
+  packages: ["@lumoauth/express", "lumoauth"]
+  sdks: ["js", "python", "cli"]
+  frameworks: ["express", "fastapi"]
+  features: ["mfa", "step-up"]
+  standards: ["rfc9470"]
+  docs: ["user-guide/authentication/mfa"]
+---
+
+
+## What it shows
+
+1. The MFA policy of the organization says which factors are allowed and who must use one.
+2. The API checks how and when the person signed in, from the claims of the token.
+3. When that is not enough, the API answers with a step-up challenge.
+4. The app sends the person to sign in again with the stronger factor, then repeats the request.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- An MFA policy. At least one enrolled factor for the test user.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | Verify the token, read `amr` and `auth_time`, answer `401` with `WWW-Authenticate: insufficient_user_authentication`. |
+| Python | The same check in a FastAPI dependency. |
+| lumo CLI | `lumo mfa policy`, `lumo mfa coverage`. |
+
+## Check the result
+
+- The sensitive route refuses a session that signed in with a password only, and accepts it after the second factor.

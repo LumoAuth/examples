@@ -1,0 +1,39 @@
+---
+title: "Handle rate limits"
+description: "Make a client behave well at a limit: read the headers, wait, and try again."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 60
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
+  sdks: ["js", "python", "go", "http"]
+  features: ["rate-limiting"]
+  docs: ["user-guide/security/rate-limiting", "api-reference/rate-limits", "api-reference/errors"]
+---
+
+
+## What it shows
+
+1. Call an endpoint until it answers 429.
+2. Read how long to wait from the response.
+3. Retry with backoff.
+4. Catch the typed error of the SDK.
+
+## Before you start
+
+- A sandbox organization.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `LumoAuthRateLimitError`. |
+| Python | `LumoAuthRateLimitError`. |
+| Go | `AsAPIError()`, `StatusCode()`. |
+
+## Check the result
+
+- The script finishes with no failed call.

@@ -1,0 +1,38 @@
+---
+title: "Write an MCP client that signs in"
+description: "Build the client side of MCP authorization: from the first 401 to a token for that server."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP clients"
+  order: 30
+  sdks: ["js"]
+  frameworks: ["mcp-ts-sdk"]
+  features: ["mcp-authorization-flow", "cimd", "resource-indicators"]
+  standards: ["mcp-authorization", "rfc9728", "rfc8414", "rfc7636", "rfc8707", "oauth21"]
+  docs: ["mcp/authorization-flow"]
+---
+
+
+## What it shows
+
+1. Call the server, and read `resource_metadata` from the challenge.
+2. Read the metadata of the authorization server.
+3. Run the authorization code flow with PKCE and the `resource` parameter.
+4. Call the tool. On `insufficient_scope`, ask for the scope and try again.
+
+## Before you start
+
+- A protected MCP server.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | The client of the MCP TypeScript SDK with its OAuth provider interface. |
+
+## Check the result
+
+- The client works against a second server with no code change.

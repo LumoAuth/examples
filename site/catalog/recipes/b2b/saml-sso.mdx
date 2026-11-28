@@ -1,0 +1,38 @@
+---
+title: "Enterprise SSO with SAML"
+description: "Connect the identity provider of a company by SAML, and send its people there by their email domain."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 30
+  sdks: ["cli"]
+  features: ["enterprise-sso-saml", "hosted-pages"]
+  standards: ["saml2"]
+  docs: ["user-guide/authentication/enterprise-sso", "saml/sp", "saml/metadata", "cli/identities"]
+---
+
+
+## What it shows
+
+1. Add a SAML connection from the metadata address of the identity provider.
+2. Map its attributes and groups to the profile and to roles.
+3. Route an email domain to the connection.
+4. An account is created at the first sign-in.
+5. Test with a sample identity provider in a container.
+
+## Before you start
+
+- A SAML identity provider. The recipe starts one locally.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo users identities list`, `link`, `unlink`. |
+
+## Check the result
+
+- A person of that domain never sees a password field.

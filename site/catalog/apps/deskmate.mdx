@@ -1,0 +1,63 @@
+---
+title: "Deskmate"
+description: "An enterprise assistant that reaches a second company app for the signed-in employee, through the identity provider that both trust, with no consent screen."
+catalog:
+  type: "app"
+  status: "planned"
+  group: "Agents, end to end"
+  order: 100
+  stack: "Next.js assistant, FastAPI wiki API, two organizations"
+  packages: ["@lumoauth/nextjs", "lumoauth"]
+  sdks: ["js", "python"]
+  frameworks: ["nextjs", "fastapi"]
+  features: ["cross-app-access", "token-exchange", "enterprise-sso-oidc", "auth-code-pkce", "agent-registry", "token-verification", "audit-logs", "scopes"]
+  standards: ["id-jag", "rfc8693", "rfc7523", "oidc-core", "rfc9068"]
+  docs: ["agents/cross-app-access"]
+---
+
+
+## Scenario
+
+An employee asks the assistant of the company chat tool: "What did the wiki say about the travel policy?" The wiki is a different application with its own authorization server. The company's identity provider already knows that the chat tool may read the wiki for employees. So the assistant gets a wiki token without sending the employee through a consent screen.
+
+## People and agents
+
+| Who | Role in the application | Identity in LumoAuth |
+|---|---|---|
+| Employee | Asks the assistant. | A user of organization A, the identity provider. |
+| Deskmate | The assistant of the chat tool. | An application in organization A. |
+| Wiki | The second application. | A resource in organization B, which trusts A. |
+
+## Flows
+
+| Flow | What happens | What LumoAuth does |
+|---|---|---|
+| Sign-in | The employee signs in to the chat tool. | Organization A issues an ID token. |
+| Grant | Deskmate asks A for a grant for the wiki. | A checks its policy and issues an identity assertion grant. |
+| Redeem | Deskmate sends the grant to B. | B verifies it, finds the employee by verified email, and issues an access token. |
+| Read | Deskmate calls the wiki API. | The wiki verifies a token from its own authorization server. |
+| Policy | An administrator removes the policy at A. | The next grant request is refused. |
+
+## Parts
+
+| Part | Built with | Job |
+|---|---|---|
+| Assistant | Next.js, `@lumoauth/nextjs` | Chat, and the two token requests. |
+| Wiki API | FastAPI | Verifies tokens of organization B. |
+
+## What the seed script creates
+
+- Two organizations.
+- At A: the identity-provider role, and a policy for the pair of applications.
+- At B: the resource role, and A as a trusted identity provider.
+- The same test employee in both, with a verified email.
+
+## Walkthrough
+
+1. Sign in as the employee.
+2. Ask the question, and read the two token requests in the panel.
+3. Remove the policy, and ask again.
+
+## Before you run it
+
+- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

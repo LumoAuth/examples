@@ -1,0 +1,53 @@
+---
+title: useUser
+description: The signed-in person, from the UserInfo response. Null when nobody is signed in.
+catalog:
+  type: component
+  status: ready
+  group: Hooks
+  order: 20
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions, rbac, groups]
+  docs: [quickstarts/react, oauth/userinfo]
+  source: sdk-js/packages/react/src/hooks.ts
+---
+
+import Demo from '@site/src/previews/use-user';
+import DemoSource from '!!raw-loader!@site/src/previews/use-user';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={200}>
+  <Demo />
+</ComponentPreview>
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+import { useUser } from '@lumoauth/react';
+
+const user = useUser();
+```
+
+Do not decide access from `user.roles` in the browser alone. Use [`Protect`](/components/protect) or the [authorization hooks](/components/use-permission) to hide UI, and check again in your API.
+
+## The user object
+
+<PropsTable kind="return" rows={[
+  {name: 'id', type: 'string', description: 'The subject of the person (the sub claim).'},
+  {name: 'email', type: 'string', description: 'The email address.'},
+  {name: 'emailVerified', type: 'boolean', description: 'True when the address is verified.'},
+  {name: 'displayName', type: 'string', description: 'The name claim, or the first and last name, or the email address.'},
+  {name: 'firstName', type: 'string | undefined', description: 'The given_name claim.'},
+  {name: 'lastName', type: 'string | undefined', description: 'The family_name claim.'},
+  {name: 'avatarUrl', type: 'string | undefined', description: 'The picture claim.'},
+  {name: 'mfaEnabled', type: 'boolean', description: 'The mfa_enabled claim. False when the response does not hold it.'},
+  {name: 'roles', type: 'string[]', description: 'The roles claim. Empty when the response does not hold it.'},
+  {name: 'groups', type: 'string[]', description: 'The groups claim. Empty when the response does not hold it.'},
+  {name: 'claims', type: 'Record<string, unknown>', description: 'The whole UserInfo response, for custom claims.'},
+]} />

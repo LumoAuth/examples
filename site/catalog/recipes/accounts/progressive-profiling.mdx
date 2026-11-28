@@ -1,0 +1,37 @@
+---
+title: "Collect profile details over time"
+description: "Ask for one more profile detail at a later sign-in, in place of a long sign-up form."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Accounts and sessions"
+  order: 40
+  sdks: ["js"]
+  frameworks: ["react"]
+  features: ["progressive-profiling", "hosted-pages"]
+  docs: ["user-guide/user-management/progressive-profiling"]
+---
+
+
+## What it shows
+
+1. Sign-up asks for the email address only.
+2. The organization defines traits and the order in which to ask for them.
+3. A later sign-in shows one question before it returns to the app.
+4. The app reads the traits from the profile.
+
+## Before you start
+
+- Traits and profiling steps in the portal.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `useUser().claims` for the traits. |
+
+## Check the result
+
+- The third sign-in asks the second question, and no sign-in asks a question twice.

@@ -1,0 +1,84 @@
+---
+title: "MCP server card"
+description: "An MCP server as a card: its address, the scopes it asks for, and whether this client is connected."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 150
+  packages: []
+  frameworks: ["react", "shadcn"]
+  features: ["mcp-registration", "mcp-authorization-flow", "scopes"]
+  standards: ["rfc9728"]
+  docs: ["mcp/index", "mcp/resource-metadata"]
+  source: "examples/registry/mcp-server-card"
+---
+
+
+<PatternPreview name="mcp-server-card" minHeight={440} />
+
+For a product that lets its users connect MCP servers. The card reads the protected resource metadata of the server: its address, the authorization server that it trusts, and its scopes.
+
+## Installation
+
+<PatternInstall name="mcp-server-card" />
+
+## Usage
+
+`fromProtectedResourceMetadata` maps the metadata document of the server. Your MCP client owns the connection state.
+
+```tsx title="app/settings/mcp-server.tsx"
+'use client';
+
+import { McpServerCard, fromProtectedResourceMetadata, type McpConnectionState } from '@/components/mcp-server-card';
+
+export function Server({ metadata, state, granted, missing, connect, disconnect }: {
+  metadata: Record<string, unknown>;   // the document at /.well-known/oauth-protected-resource
+  state: McpConnectionState;
+  granted: string[];
+  missing: string[];                   // from an insufficient_scope challenge
+  connect: () => void;                 // starts the authorization flow of your MCP client
+  disconnect: () => void;
+}) {
+  return (
+    <McpServerCard
+      server={fromProtectedResourceMetadata(metadata)}
+      state={state}
+      grantedScopes={granted}
+      missingScopes={missing}
+      onConnect={connect}
+      onDisconnect={disconnect}
+    />
+  );
+}
+```
+
+When a tool call answers `403 insufficient_scope`, set the state to `needs_scope` and pass the scopes of the challenge as `missingScopes`. "Give access" then starts the flow again for those scopes only.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Address, authorization server and scopes | The document at `/.well-known/oauth-protected-resource` of the MCP server (RFC 9728) |
+| Where to find that document | The `resource_metadata` address in the `WWW-Authenticate` header of a 401 answer |
+| The servers of your own organization | `GET /mcp/servers` |
+| More scope | The `scope` of an `insufficient_scope` challenge |
+
+## States
+
+<PatternPreview name="mcp-server-card" story="States" minHeight={420} />
+
+- **More access needed.** The missing scope is marked, and the card says what the tool needs.
+- **Connecting**, for a server that accepts only tokens that are bound to a key.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "server", "type": "McpServerData", "description": "The server: name, resource, authorizationServers, scopes and dpopRequired.", "required": true},
+  {"name": "state", "type": "'disconnected' | 'connecting' | 'connected' | 'needs_scope'", "description": "The state of the connection.", "required": true},
+  {"name": "grantedScopes", "type": "string[]", "description": "The scopes that this client holds now."},
+  {"name": "missingScopes", "type": "string[]", "description": "The scopes that the server asked for with an insufficient_scope challenge."},
+  {"name": "onConnect", "type": "() => void", "description": "Start the authorization flow."},
+  {"name": "onDisconnect", "type": "() => void", "description": "Drop the connection."},
+  {"name": "className", "type": "string", "description": "Class name for the card."},
+]} />

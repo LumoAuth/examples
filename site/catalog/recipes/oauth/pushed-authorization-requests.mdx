@@ -1,0 +1,36 @@
+---
+title: "Push the authorization request"
+description: "Send the authorization request from your server first, so that the browser carries only a reference to it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 70
+  sdks: ["http", "js"]
+  features: ["par"]
+  standards: ["rfc9126"]
+  docs: ["oauth/par"]
+---
+
+
+## What it shows
+
+1. The server posts the request to the PAR endpoint and receives a `request_uri`.
+2. The browser goes to the authorization endpoint with the client ID and that reference.
+3. The rest of the flow is the authorization code flow.
+
+## Before you start
+
+- A confidential application.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/par`, then `GET /oauth/authorize?request_uri=...`. |
+
+## Check the result
+
+- The address bar holds no scope and no redirect URI.

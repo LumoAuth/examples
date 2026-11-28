@@ -1,0 +1,40 @@
+---
+title: "Link agent actions to traces"
+description: "Pass the trace of an agent run to LumoAuth, and find that trace on every audit row of the run."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 80
+  packages: ["@lumoauth/agent", "lumoauth", "@lumoauth/mcp", "lumoauth-fastmcp"]
+  sdks: ["js", "python"]
+  features: ["tracing", "audit-logs"]
+  standards: ["trace-context"]
+  docs: ["agents/tracing"]
+---
+
+
+## What it shows
+
+1. The agent sends the `traceparent` header with its calls.
+2. LumoAuth stores the trace ID with each audit row.
+3. The MCP server reads the same trace from the request.
+4. The audit view links to Langfuse, LangSmith or Arize.
+
+## Before you start
+
+- A tracing backend: Langfuse, LangSmith, Arize or any OpenTelemetry collector.
+- Check that your plan includes tracing in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `parseTraceparent()` in an MCP server. |
+| Python | `current_trace_id()`, `current_traceparent()`, `AccessTokenClaims.trace_id`. |
+
+## Check the result
+
+- Search the audit log for the trace ID: every step of the run appears.

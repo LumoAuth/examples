@@ -1,0 +1,42 @@
+---
+title: "Choose where tokens are stored"
+description: "Compare the four token stores of the browser SDK, and keep several tabs in step."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Sign-in"
+  order: 170
+  packages: ["@lumoauth/client", "@lumoauth/react", "@lumoauth/nextjs"]
+  sdks: ["js"]
+  frameworks: ["react", "nextjs"]
+  features: ["sessions", "refresh-tokens"]
+  docs: ["quickstarts/react"]
+  source: "sdk-js/examples/nextjs"
+---
+
+
+## What it shows
+
+1. The same app runs with session storage, local storage, memory and an httpOnly cookie.
+2. A table shows what each survives: a reload, a new tab, a script injected by an attacker.
+3. With cross-tab on, one tab refreshes the token and the others receive it.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `sessionStorageAdapter`, `localStorageAdapter`, `memoryStorageAdapter`, `cookieStorageAdapter`, and the provider props `storage` and `crossTab`. |
+
+## Check the result
+
+- Sign out in one tab. The other tabs show the signed-out state.
+
+## Where the code is today
+
+The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, pages `/storage` and `/cross-tab`.

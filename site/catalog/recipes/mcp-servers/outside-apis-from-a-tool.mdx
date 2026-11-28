@@ -1,0 +1,41 @@
+---
+title: "Call an outside API from a tool"
+description: "Inside an MCP tool, get a token for the caller's GitHub or Google account from LumoAuth, and call that API."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 90
+  packages: ["@lumoauth/mcp", "lumoauth-fastmcp"]
+  sdks: ["js", "python"]
+  frameworks: ["mcp-ts-sdk", "fastmcp"]
+  features: ["token-vault", "mcp-token-verification"]
+  docs: ["agents/token-vault"]
+---
+
+
+## What it shows
+
+1. The tool takes the person from the verified token of the call.
+2. It asks for a token of one connection for that person.
+3. It calls the outside API.
+4. When the person has not linked the account, the tool says where to do that.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- A connection in the organization, and a linked account for the test user.
+- Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `auth.vaultToken(connectionId, extra)`. |
+| Python | `auth.vault_token()`, `LumoVaultClient`, `resolve_vault_user_id()`. |
+
+## Check the result
+
+- The MCP server stores no credential of the outside service.

@@ -1,0 +1,40 @@
+---
+title: "Ask for more scope when a tool needs it"
+description: "Start a client with basic scopes, and ask for one more when it calls a tool that needs it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 60
+  packages: ["@lumoauth/mcp"]
+  sdks: ["js"]
+  frameworks: ["mcp-ts-sdk"]
+  features: ["mcp-resource-metadata", "scopes", "mcp-authorization-flow"]
+  standards: ["rfc9728", "mcp-authorization"]
+  docs: ["mcp/resource-metadata"]
+---
+
+
+## What it shows
+
+1. The server advertises its basic scopes.
+2. A tool declares the scope that it needs.
+3. A call without it answers `403 insufficient_scope` and names the scope.
+4. The client asks the person, then calls again.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- A scope that is not in the basic set.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `auth.scopeChallenge(scope)` on `registerTool`, `missingScopes()`. |
+
+## Check the result
+
+- The second consent screen lists only the new scope.

@@ -1,0 +1,43 @@
+---
+title: "One organization for each customer"
+description: "Give each business customer its own members, roles and invitations inside your product."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 10
+  sdks: ["http", "js", "cli"]
+  frameworks: ["nextjs"]
+  features: ["customer-organizations", "invitations", "rbac", "admin-api"]
+  docs: ["user-guide/user-management/organizations", "tracks/b2b", "api-reference/customer-organizations"]
+---
+
+
+## What it shows
+
+1. Create a customer organization when a company signs up.
+2. Invite its first administrator.
+3. Sign-in carries the `organization` parameter, and the token names the organization.
+4. Your API checks roles inside that organization.
+5. Webhooks `organization.*` keep your own records in step.
+
+## Before you start
+
+- An API key that may manage customer organizations.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | Admin API, customer organizations. |
+| JavaScript / TypeScript | Sign-in with the `organization` parameter. |
+
+## Check the result
+
+- A member of customer A cannot read the data of customer B.
+
+## Limits
+
+- A customer organization has no SSO connection, SCIM endpoint or sign-in page of its own.

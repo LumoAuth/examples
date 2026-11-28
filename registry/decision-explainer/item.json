@@ -1,0 +1,6 @@
+{
+  "title": "Decision explainer",
+  "description": "A panel that answers \"why was this refused?\" with the rule that decided and the next step.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button"]
+}

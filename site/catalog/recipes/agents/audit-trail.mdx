@@ -1,0 +1,36 @@
+---
+title: "Read what an agent did"
+description: "Query the audit log for one agent, export it, and follow it live from the terminal."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent permissions"
+  order: 100
+  sdks: ["cli", "http"]
+  features: ["audit-logs", "admin-api", "cli"]
+  docs: ["user-guide/compliance/audit-logs", "api-reference/audit-logs"]
+---
+
+
+## What it shows
+
+1. Filter the log by agent and by time.
+2. Read the person behind each action from the event.
+3. Export the result as JSON.
+
+## Before you start
+
+- An API key that may read audit logs.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo logs`. |
+| Plain HTTP | Admin API, audit logs. |
+
+## Check the result
+
+- A refused action appears with its reason.

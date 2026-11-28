@@ -1,0 +1,6 @@
+{
+  "title": "Agent activity timeline",
+  "description": "What an agent did, in order: tokens, tool calls, approvals and refusals, grouped by task, each with its trace.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button"]
+}

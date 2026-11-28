@@ -1,0 +1,6 @@
+{
+  "title": "Delegation chain",
+  "description": "The chain of actors behind a token: the person, the agent that acts for the person, and each sub-agent after it.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge"]
+}

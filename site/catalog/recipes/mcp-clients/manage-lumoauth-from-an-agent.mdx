@@ -1,0 +1,47 @@
+---
+title: "Manage your organization from a coding agent"
+description: "Connect a coding agent to the LumoAuth MCP server, and create an application, a role or an agent by asking for it."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP clients"
+  order: 40
+  sdks: ["cli"]
+  frameworks: ["mcp-client"]
+  features: ["mcp-management-server", "agent-skills", "admin-api"]
+  docs: ["mcp-server/index", "mcp-server/tools", "mcp-server/access"]
+  source: "agent-skills/skills/lumoauth-mcp-management"
+---
+
+
+## What it shows
+
+1. Add `https://app.lumoauth.dev/mcp` to the client. Organizations in the EU region use `https://eu.app.lumoauth.dev/mcp`.
+2. Sign in, and choose for each area: no access, read, or read and change.
+3. Ask the agent to create an application and print its settings for your `.env` file.
+4. Find the changes in the audit log, with the agent connection as the actor.
+
+## Before you start
+
+- An administrator account.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | Tools of the server, for example `whoami` and the tools for users, roles, applications, agents and MCP servers. |
+
+## Check the result
+
+- With read access to an area, a tool that changes data is refused.
+
+## Limits
+
+- The server cannot set a password, change an email address or change sign-in settings.
+- Billing, signing keys, custom domains and GDPR requests stay in the portal.
+
+## Where the code is today
+
+The agent skill `lumoauth-mcp-management` holds the steps for a coding agent.

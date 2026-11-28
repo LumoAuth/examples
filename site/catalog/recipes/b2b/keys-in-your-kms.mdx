@@ -1,0 +1,37 @@
+---
+title: "Keep signing keys in your own KMS"
+description: "Sign tokens with a key that stays in AWS KMS, Google Cloud KMS, Azure Key Vault or an HSM, and rotate it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 90
+  sdks: ["http"]
+  features: ["key-storage", "signing-keys"]
+  standards: ["rfc7517"]
+  docs: ["integrations/key-storage", "user-guide/applications/signing-keys"]
+---
+
+
+## What it shows
+
+1. Connect the key provider and create a key in it.
+2. Make it the signing key of the organization.
+3. Read the published key set, and verify a token.
+4. Rotate: both keys are published while old tokens are still valid.
+
+## Before you start
+
+- A key provider that LumoAuth can reach on a public https address.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `GET` the JWKS address from the discovery document. |
+
+## Check the result
+
+- The private key never appears in LumoAuth: only signatures do.

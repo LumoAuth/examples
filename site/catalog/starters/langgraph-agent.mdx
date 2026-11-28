@@ -1,0 +1,43 @@
+---
+title: "LangGraph agent with approval"
+description: "A LangGraph agent whose risky tool runs only after the person approved on their phone."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "AI agents"
+  order: 30
+  packages: ["lumoauth"]
+  sdks: ["python"]
+  frameworks: ["langgraph"]
+  features: ["push-approval", "agent-registry", "delegation"]
+  docs: ["agents/push-approval", "agents/jit-langgraph"]
+  source: "sdk-python/examples/langgraph-approval"
+---
+
+
+## What you get
+
+- A graph with a planning node, an `ask_human` node and a tool node.
+- A cancelled action that the model learns about.
+
+## Create it
+
+```bash
+pip install -r requirements.txt
+cp .env.example .env
+python wire_agent.py
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` | The credentials of the agent. |
+| `APPROVER_EMAIL` | The person to ask. They need the LumoAuth app. |
+| `OPENAI_API_KEY` | A key for the model. |
+
+## Next steps
+
+- [LangChain and LangGraph](/recipes/frameworks/langgraph).

@@ -1,0 +1,44 @@
+---
+title: "Protect a server built on the MCP TypeScript SDK"
+description: "Add LumoAuth to an MCP server in Express, in plain Node, or in a fetch handler."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP servers"
+  order: 30
+  packages: ["@lumoauth/mcp"]
+  sdks: ["js"]
+  frameworks: ["mcp-ts-sdk", "express"]
+  features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-authorization-flow"]
+  standards: ["rfc9728", "mcp-authorization", "rfc9068"]
+  docs: ["mcp/server-implementation"]
+  source: "mcp-typescript/packages/mcp"
+---
+
+
+## What it shows
+
+1. `router()` serves the discovery documents.
+2. `protect()` sends the challenge, checks the token and sets `req.auth`.
+3. A tool reads the caller.
+4. For a fetch handler, `discovery()` and `gate()` do the same.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumoAuth()`, `auth.router()`, `auth.protect({ requiredScopes })`, `getCaller()`, `auth.discovery()`, `auth.gate()`. |
+
+## Check the result
+
+- Claude Code connects, opens the browser for sign-in, and lists the tools.
+
+## Where the code is today
+
+The README of the package holds the complete program of the quick start.

@@ -1,0 +1,55 @@
+---
+title: Signed in and signed out
+sidebar_label: SignedIn, SignedOut
+description: Two wrappers that show their children by session state. Use them for a header that changes when a person signs in.
+catalog:
+  type: component
+  status: ready
+  group: Access control
+  order: 20
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/components/Control.tsx
+---
+
+import Demo from '@site/src/previews/signed-in-signed-out';
+import DemoSource from '!!raw-loader!@site/src/previews/signed-in-signed-out';
+
+The same code, once with nobody signed in and once with the sample person signed in.
+
+<ComponentPreview code={DemoSource} auth="signed-out" minHeight={160} title="Signed out">
+  <Demo />
+</ComponentPreview>
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={160} title="Signed in" align="center">
+  <Demo />
+</ComponentPreview>
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+import { SignedIn, SignedOut, SignInButton, UserButton } from '@lumoauth/react';
+
+<SignedIn>
+  <UserButton />
+</SignedIn>
+<SignedOut>
+  <SignInButton className="btn" />
+</SignedOut>
+```
+
+Both render nothing while the session loads, so the header does not show the wrong state for a moment.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'children', type: 'ReactNode', required: true, description: 'SignedIn shows them when a person is signed in. SignedOut shows them when nobody is.'},
+]} />

@@ -1,0 +1,38 @@
+---
+title: "Sign-in for a Spring Boot app"
+description: "Add sign-in to a Spring Boot app with properties only, and accept bearer tokens on the API routes."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 130
+  packages: ["io.lumoauth:lumo-auth-spring-boot-starter", "io.lumoauth:lumo-auth-java"]
+  sdks: ["java"]
+  frameworks: ["spring-boot"]
+  features: ["auth-code-pkce", "sessions", "token-verification"]
+  docs: ["developer/sdks"]
+---
+
+
+## What it shows
+
+1. The starter reads `lumoauth.login.*` and builds the OpenID Connect client registration.
+2. It adds a security filter chain: sign-in for the browser, bearer tokens for the API.
+3. Roles and permissions become granted authorities.
+
+## Before you start
+
+- An application in the portal, with its client ID and a redirect URI for your app.
+- A confidential application.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Java | Properties `lumoauth.url`, `lumoauth.org-id`, `lumoauth.login.client-id`, `lumoauth.login.client-secret`, `lumoauth.security.bearer-tokens`. |
+
+## Check the result
+
+- The health endpoint shows the `lumoauth` indicator as up.

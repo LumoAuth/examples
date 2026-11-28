@@ -1,0 +1,72 @@
+---
+title: Installation
+description: Install the React components, add the provider once, and add the page that finishes sign-in.
+catalog:
+  type: guide
+  group: Get started
+  order: 10
+  packages: ['@lumoauth/react']
+  docs: [quickstarts/react, quickstarts/nextjs]
+---
+
+## Install
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+The package needs React 18 or later. It adds its own styles when the provider mounts, so there is no CSS file to import.
+
+## Add the provider
+
+Wrap your app in `LumoAuthProvider` once. Every component and hook on this site reads its state from that provider.
+
+```tsx title="src/main.tsx"
+import { LumoAuthProvider } from '@lumoauth/react';
+
+root.render(
+  <LumoAuthProvider
+    domain="https://app.lumoauth.dev"
+    orgId="acme-corp"
+    clientId="YOUR_CLIENT_ID"
+    redirectUri="http://localhost:3000/auth/callback"
+  >
+    <App />
+  </LumoAuthProvider>,
+);
+```
+
+The client ID comes from the application that you create in the portal. Add the redirect URI to that application's list of allowed redirect URIs.
+
+## Add the callback page
+
+After sign-in on the hosted page, the browser returns to your redirect URI. [`AuthCallback`](/components/auth-callback) finishes the sign-in on that page.
+
+```tsx title="src/pages/AuthCallback.tsx"
+import { AuthCallback } from '@lumoauth/react';
+
+export default function AuthCallbackPage() {
+  return <AuthCallback afterSignInUrl="/dashboard" />;
+}
+```
+
+## Provider props
+
+<PropsTable rows={[
+  {name: 'clientId', type: 'string', required: true, description: 'The client ID of your application.'},
+  {name: 'domain', type: 'string', description: 'The LumoAuth host, for example https://app.lumoauth.dev. Required unless customDomain is set.'},
+  {name: 'orgId', type: 'string', description: 'Your organization ID, for example acme-corp. Required on the LumoAuth host.'},
+  {name: 'customDomain', type: 'string', description: 'Your organization\'s custom domain, for example auth.acme.com. When it is set, sign-in, sign-out, the hosted pages and every API call use it, and domain is not used.'},
+  {name: 'authStrategy', type: "'pkce' | 'password'", default: "'pkce'", description: 'pkce sends the person to the hosted sign-in page (authorization code with PKCE). password shows a form in your app and is the legacy option.'},
+  {name: 'redirectUri', type: 'string', description: 'The address of your callback page. Required in PKCE mode.'},
+  {name: 'scope', type: 'string', default: "'openid profile email'", description: 'Scopes to request, separated by spaces. Add abac:read for useAbac and <Protect abac>, and authz:read to list permissions.'},
+  {name: 'afterSignInUrl', type: 'string', description: 'Where to go after sign-in. Defaults to the current page.'},
+  {name: 'afterSignUpUrl', type: 'string', description: 'Where to go after sign-up.'},
+  {name: 'afterSignOutUrl', type: 'string', default: "'/'", description: 'Where to go after sign-out.'},
+  {name: 'storage', type: 'TokenStorage', default: 'sessionStorage', description: 'Where tokens are kept. Import an adapter from @lumoauth/client: sessionStorageAdapter, localStorageAdapter, memoryStorageAdapter or cookieStorageAdapter.'},
+  {name: 'crossTab', type: 'boolean', default: 'true', description: 'Share the session between browser tabs. One tab refreshes the token and tells the others.'},
+]} />
+
+## Next.js
+
+`@lumoauth/nextjs` exports the same components and adds a provider, a route handler and server helpers that keep tokens in an httpOnly cookie. See the [Next.js starter](/starters/nextjs).

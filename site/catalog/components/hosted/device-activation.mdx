@@ -1,0 +1,41 @@
+---
+title: "Device activation page"
+description: "The page on which a person types the code that a TV, a command-line tool or an agent showed them."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 50
+  features: ["device-flow", "hosted-pages", "branding"]
+  standards: ["rfc8628"]
+  docs: ["oauth/device", "user-guide/authentication/device-flow"]
+---
+
+<HostedPreview entry="device-activation" />
+
+## What the page does
+
+1. It asks for the code of the device: eight characters, for example `WDJB-MJHT`.
+2. The person signs in, when they have no session yet.
+3. It shows what the device asks for, and the person approves or denies.
+4. It confirms that the device is connected. The device, which has been polling, receives its tokens.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Branding of the consent page | The pages of the device flow follow the same switch as the consent page: background, colours, logo and footer of your sign-in page. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
+| The device grant of an application | Whether an application may use this flow at all. | [Device authorization](https://docs.lumoauth.dev/user-guide/authentication/device-flow) |
+
+## When a person sees it
+
+The device asks LumoAuth for a code and shows two things: the code, and the address of this page, `/orgs/{orgId}/api/v1/oauth/device`. The person opens the address on a phone or a computer.
+
+The answer to the device also holds `verification_uri_complete`, the same address with the code in it. Show that one as a QR code, and the person does not have to type.
+
+A code is valid for 10 minutes.
+
+## Build the other side
+
+- The pattern [Device code](/components/patterns/device-code) is the screen of the device.
+- The recipe [Sign in from a CLI or a TV](/recipes/sign-in/device-flow) has the requests.

@@ -1,0 +1,40 @@
+---
+title: "lumo CLI"
+description: "Install the command line, sign in, and check your setup."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "Tools"
+  order: 10
+  packages: ["lumo"]
+  sdks: ["cli"]
+  features: ["cli", "scaffolding", "device-flow"]
+  docs: ["cli/install", "cli/login", "cli/doctor", "cli/init", "cli/index"]
+  source: "cli"
+---
+
+
+## What you get
+
+- `lumo login`: sign-in in the browser, with a code.
+- `lumo whoami` and `lumo doctor`: who you are and what is wrong.
+- `lumo init`: a new project for Next.js, Express, FastAPI or Go.
+- Commands for users, roles, applications, agents, MCP servers, webhooks and logs.
+
+## Create it
+
+```bash
+brew install lumoauth/tap/lumo
+lumo login
+lumo doctor
+```
+
+The install page of the docs lists the other ways to install.
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMO_API_KEY` | An API key, for scripts and CI. Not needed after `lumo login`. |
+| `LUMO_ORG` | Your organization. |
+| `LUMO_BASE_URL` | Set it for the EU region. |

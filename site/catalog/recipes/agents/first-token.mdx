@@ -1,0 +1,45 @@
+---
+title: "An agent gets its first token"
+description: "Start an agent with a client ID and secret, get a token with its capabilities, and read its own identity."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Agent identity"
+  order: 20
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "java", "csharp"]
+  features: ["agent-credentials", "client-credentials", "agent-capabilities"]
+  docs: ["quickstarts/ai-agent-mcp-5min", "agents/index"]
+  source: "server/examples"
+---
+
+
+## What it shows
+
+1. The agent reads its credentials from the environment.
+2. It authenticates and receives a short-lived token.
+3. It asks who it is: name, capabilities and budget.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `new LumoAgent()`, `authenticate()`, `getCurrentAgent()`, `capabilities()`. |
+| Python | `LumoAuthAgent()`, `authenticate()`, `get_identity()`. |
+| Go | `NewAgent()`, `Authenticate()`, `Identity()`. |
+| Java | `LumoAgent`, `authenticate()`, `identity()`. |
+| C# / .NET | `LumoAgent.FromEnvironment()`, `AuthenticateAsync()`, `IdentityAsync()`. |
+
+## Check the result
+
+- The audit log shows the token issue with the agent as the actor.
+
+## Where the code is today
+
+`agent.mjs` and `agent.py` in the examples folder of the server repository run these steps with the standard library only.

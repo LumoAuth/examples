@@ -1,0 +1,100 @@
+---
+title: Sign in
+sidebar_label: SignIn
+description: A sign-in card. By default its button sends the person to your organization's hosted sign-in page.
+catalog:
+  type: component
+  status: ready
+  group: Authentication
+  order: 10
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [hosted-pages, auth-code-pkce, social-login, email-password]
+  standards: [rfc7636, oidc-core]
+  docs: [quickstarts/react, user-guide/authentication/overview]
+  source: sdk-js/packages/react/src/components/SignIn.tsx
+---
+
+import Demo from '@site/src/previews/sign-in';
+import DemoSource from '!!raw-loader!@site/src/previews/sign-in';
+import SocialDemo from '@site/src/previews/sign-in-social';
+import SocialDemoSource from '!!raw-loader!@site/src/previews/sign-in-social';
+
+<ComponentPreview code={DemoSource} auth="signed-out" minHeight={380}>
+  <Demo />
+</ComponentPreview>
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+The component needs a [`LumoAuthProvider`](/components/installation) above it.
+
+## Usage
+
+```tsx title="src/pages/SignIn.tsx"
+import { SignIn } from '@lumoauth/react';
+
+export default function SignInPage() {
+  return <SignIn afterSignInUrl="/dashboard" signUpUrl="/sign-up" />;
+}
+```
+
+When the person is already signed in, the component renders nothing.
+
+## How it signs in
+
+The provider decides, with its `authStrategy` prop.
+
+| Strategy | What the card shows | Where the password is typed |
+|---|---|---|
+| `pkce` (default) | One button. It starts the authorization code flow with PKCE. | On the hosted sign-in page of your organization, with every method that you turned on: passkeys, magic links, social sign-in, MFA. |
+| `password` | An email field and a password field. | In your app. This is the legacy option: the hosted methods are not available. |
+
+Use `pkce` unless you have a reason not to. A method that you turn on in the portal then appears for your users without a change to your app.
+
+## Examples
+
+### Social sign-in buttons
+
+Each button goes straight to that provider. A provider that your organization has not turned on opens the hosted sign-in page.
+
+<ComponentPreview code={SocialDemoSource} auth="signed-out" minHeight={460}>
+  <SocialDemo />
+</ComponentPreview>
+
+### A form in your app
+
+Set `authStrategy="password"` on the provider. The same component then shows the form.
+
+<ComponentPreview auth="signed-out" authStrategy="password" minHeight={520} code={`import { LumoAuthProvider, SignIn } from '@lumoauth/react';
+
+export default function App() {
+  return (
+    <LumoAuthProvider
+      domain="https://app.lumoauth.dev"
+      orgId="acme-corp"
+      clientId="YOUR_CLIENT_ID"
+      authStrategy="password"
+    >
+      <SignIn afterSignInUrl="/dashboard" />
+    </LumoAuthProvider>
+  );
+}`}>
+  <Demo />
+</ComponentPreview>
+
+## Props
+
+<PropsTable rows={[
+  {name: 'afterSignInUrl', type: 'string', description: 'Where to go after sign-in. Defaults to the afterSignInUrl of the provider.'},
+  {name: 'signUpUrl', type: 'string', description: 'The address of your sign-up page, for the link under the card.'},
+  {name: 'socialProviders', type: 'string[]', default: '[]', description: "Providers to offer as buttons, for example ['google', 'apple']. There is no default list, because the card cannot read which providers your organization turned on. Icons exist for google, github, microsoft and apple. Any other value gets a label and no icon."},
+  {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this card. See Theming.'},
+]} />
+
+## Theming
+
+The card reads the `--la-*` variables. See [Theming](/components/theming) for the list and a styled example.

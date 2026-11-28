@@ -1,0 +1,36 @@
+---
+title: "A token for one API"
+description: "Name the API in the token request, so that the token works at that API and nowhere else."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 50
+  sdks: ["http", "js", "python", "go"]
+  features: ["resource-indicators", "token-verification"]
+  standards: ["rfc8707"]
+  docs: ["oauth/resource-indicators"]
+---
+
+
+## What it shows
+
+1. The client sends `resource` with the address of the API.
+2. The token carries that address as its audience.
+3. The API refuses a token with another audience.
+
+## Before you start
+
+- Two APIs registered as resources.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | The `resource` parameter at the authorization and token endpoints. |
+
+## Check the result
+
+- Send the token of API A to API B: B refuses it.

@@ -1,0 +1,40 @@
+---
+title: "Brand the hosted pages"
+description: "Give the hosted sign-in and account pages your logo, colours and theme, for the organization or for one application."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 190
+  sdks: ["cli"]
+  features: ["branding", "hosted-pages"]
+  docs: ["user-guide/multi-tenancy/branding"]
+---
+
+
+## What it shows
+
+1. Logo, colours and the light or dark theme for the organization.
+2. A different look for one application.
+3. Custom CSS for the parts that the settings do not cover.
+4. A check of the result in nine languages, with Arabic from right to left.
+
+## Before you start
+
+- Access to the branding page of the portal.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo settings` reads the settings of the organization. |
+
+## Check the result
+
+- Open the sign-in address of the application in a private window: the page shows the new look.
+
+## Limits
+
+- Custom CSS and HTML pass through an allow-list. A rule that the list does not allow is removed.

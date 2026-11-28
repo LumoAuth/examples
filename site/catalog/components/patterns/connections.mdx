@@ -1,0 +1,84 @@
+---
+title: "Connected accounts"
+description: "The list of outside services that an agent can use for a person, with connect and disconnect for each."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 80
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["token-vault", "account-self-service"]
+  docs: ["agents/token-vault"]
+  source: "examples/registry/connections"
+---
+
+
+<PatternPreview name="connections" minHeight={440} />
+
+The place where a person decides which of their accounts an agent may use. The agent never sees the credentials: it asks LumoAuth for a token when it needs one.
+
+## Installation
+
+<PatternInstall name="connections" />
+
+## Usage
+
+`fromAgentConnection` maps a row of the connections list. Whether the person linked the account is a fact of your own app, so set `linked` yourself.
+
+```tsx title="app/settings/connections.tsx"
+'use client';
+
+import { Connections, fromAgentConnection } from '@/components/connections';
+
+export function ConnectedAccounts({ rows, linkedIds, accountUrl }: {
+  rows: Array<Record<string, unknown>>;
+  linkedIds: string[];
+  accountUrl: string; // the connections page of your LumoAuth organization
+}) {
+  const connections = rows.map(fromAgentConnection).map((c) => ({ ...c, linked: linkedIds.includes(c.id) }));
+  // A person links and unlinks an account on the hosted account pages.
+  const open = () => window.location.assign(accountUrl);
+  return <Connections connections={connections} onLink={open} onUnlink={open} />;
+}
+```
+
+LumoAuth runs the consent of each outside service on its hosted page "Accounts agents can use" (`/account/connections`). Send the person there for both actions. The [account pages](/components/hosted/account) entry shows that page.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The connections that an agent can use | `GET /agents/me/connections`: `connection_id`, `name`, `provider`, `provider_label`, `scopes` |
+| A token for one connection and one person | `POST /agents/me/connections/{connection_id}/token` with `user_id` |
+| Link and unlink an account | The hosted page `/account/connections` |
+
+## States
+
+<PatternPreview name="connections" story="States" minHeight={380} />
+
+- **The service asks for consent again.**
+- **Nothing to connect.** The organization set up no service.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "connections", "type": "ConnectionData[]", "description": "The connections to show.", "required": true},
+  {"name": "onLink", "type": "(id: string) => void | Promise<void>", "description": "Called for Connect and for Reconnect."},
+  {"name": "onUnlink", "type": "(id: string) => void | Promise<void>", "description": "Called for Disconnect."},
+  {"name": "className", "type": "string", "description": "Class name for the list."},
+]} />
+
+### ConnectionData
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The connection ID.", "required": true},
+  {"name": "name", "type": "string", "description": "The name of the connection.", "required": true},
+  {"name": "provider", "type": "string", "description": "The key of the service, for example github.", "required": true},
+  {"name": "providerLabel", "type": "string", "description": "The name of the service to show."},
+  {"name": "scopes", "type": "string[]", "description": "What agents will be able to use."},
+  {"name": "linked", "type": "boolean", "description": "True when the person linked their account."},
+  {"name": "account", "type": "string | null", "description": "The linked account."},
+  {"name": "needsConsent", "type": "boolean", "description": "True when the service asks the person to give consent again."},
+  {"name": "agents", "type": "string[]", "description": "The agents that may use this connection."},
+]} />

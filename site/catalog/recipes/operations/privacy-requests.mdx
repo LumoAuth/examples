@@ -1,0 +1,36 @@
+---
+title: "Answer a privacy request"
+description: "Export everything that LumoAuth holds about one person, erase a person, and keep the records that GDPR asks for."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Operations"
+  order: 70
+  sdks: ["http"]
+  features: ["gdpr", "audit-logs"]
+  docs: ["user-guide/compliance/gdpr", "user-guide/compliance/ropa", "user-guide/compliance/sub-processors"]
+---
+
+
+## What it shows
+
+1. Open a data subject request.
+2. Export the data of the person.
+3. Erase the person.
+4. Read the consent records and the record of processing activities.
+
+## Before you start
+
+- A test user with some history.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | The recipe is a walk through the portal pages. These requests stay in the portal. |
+
+## Check the result
+
+- After erasure, the audit log keeps the event and no personal data.

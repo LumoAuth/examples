@@ -1,0 +1,20 @@
+{
+  "examples": "https://github.com/LumoAuth/examples/tree/main",
+  "sdk-js": "https://github.com/LumoAuth/sdk-js/tree/main",
+  "sdk-python": "https://github.com/LumoAuth/sdk-python/tree/main",
+  "sdk-go": "https://github.com/LumoAuth/sdk-go/tree/main",
+  "sdk-php": "https://github.com/LumoAuth/sdk-php/tree/main",
+  "sdk-java": "https://github.com/LumoAuth/sdk-java/tree/main",
+  "sdk-csharp": "https://github.com/LumoAuth/sdk-csharp/tree/main",
+  "mcp-typescript": "https://github.com/LumoAuth/mcp-typescript/tree/main",
+  "mcp-fastmcp": "https://github.com/LumoAuth/mcp-fastmcp/tree/main",
+  "openclaw": "https://github.com/LumoAuth/openclaw/tree/main",
+  "hermes": "https://github.com/LumoAuth/hermes/tree/main",
+  "agent-guard": "https://github.com/LumoAuth/agent-guard/tree/main",
+  "agent-skills": "https://github.com/LumoAuth/agent-skills/tree/main",
+  "cli": "https://github.com/LumoAuth/cli/tree/main",
+  "api-clients": "https://github.com/LumoAuth/api-clients/tree/main",
+  "docs": "https://github.com/LumoAuth/docs/tree/main",
+  "server": null,
+  "push_auth_app": null
+}

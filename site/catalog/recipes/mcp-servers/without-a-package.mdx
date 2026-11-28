@@ -1,0 +1,44 @@
+---
+title: "An MCP server with no LumoAuth package"
+description: "Write the three parts by hand, in any language: the metadata document, the 401 challenge and the token check."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "MCP servers"
+  order: 110
+  sdks: ["js", "python", "go", "http"]
+  features: ["mcp-resource-metadata", "mcp-token-verification"]
+  standards: ["rfc9728", "rfc9068", "rfc8414"]
+  docs: ["mcp/server-implementation", "mcp/resource-metadata"]
+  source: "server/examples"
+---
+
+
+## What it shows
+
+1. Serve `/.well-known/oauth-protected-resource` with the issuer of your organization.
+2. Answer a request without a token with 401 and a `WWW-Authenticate` header.
+3. Verify the token: discovery, keys, issuer, audience, expiry.
+4. Check the scope of each tool.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | Node built-ins only, or `verifyAccessToken()` for the token check. |
+| Python | `verify_access_token()`. |
+| Go | `VerifyAccessToken()`. |
+
+## Check the result
+
+- An MCP client finds the authorization server from the metadata alone.
+
+## Where the code is today
+
+`mcp-server.mjs` in the examples folder of the server repository shows the shape. Its token check is simplified so that it runs offline.

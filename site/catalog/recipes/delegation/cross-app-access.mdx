@@ -1,0 +1,38 @@
+---
+title: "Reach another app with no consent screen"
+description: "An assistant in one enterprise app gets a token for a second app, through the identity provider that both trust."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Delegation and connections"
+  order: 40
+  sdks: ["http"]
+  features: ["cross-app-access", "token-exchange"]
+  standards: ["id-jag", "rfc8693", "rfc7523"]
+  docs: ["agents/cross-app-access"]
+---
+
+
+## What it shows
+
+1. Organization A acts as the identity provider: it exchanges the ID token of a person for an identity assertion grant.
+2. Organization B acts as the resource side: it trusts A and redeems the grant for an access token.
+3. A policy says which app may reach which, for which people.
+4. B matches the person by verified email.
+
+## Before you start
+
+- Two organizations. A with the identity-provider role on, B with the resource role on.
+- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | At A: `POST /oauth/token` with the token-exchange grant type. At B: `POST /oauth/token` with the JWT bearer grant type. |
+
+## Check the result
+
+- Remove the policy at A: the exchange is refused.

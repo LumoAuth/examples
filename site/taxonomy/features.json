@@ -1,0 +1,680 @@
+[
+  {
+    "key": "email-password",
+    "label": "Email and password",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/email-password"
+  },
+  {
+    "key": "magic-link",
+    "label": "Magic link and email-first sign-in",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/magic-link"
+  },
+  {
+    "key": "social-login",
+    "label": "Social sign-in",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/social-login"
+  },
+  {
+    "key": "passkeys",
+    "label": "Passkeys (WebAuthn)",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/passkeys"
+  },
+  {
+    "key": "mfa",
+    "label": "Multi-factor authentication",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/mfa"
+  },
+  {
+    "key": "adaptive-mfa",
+    "label": "Adaptive MFA",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/adaptive-mfa"
+  },
+  {
+    "key": "step-up",
+    "label": "Step-up authentication",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/mfa"
+  },
+  {
+    "key": "push-auth",
+    "label": "Push sign-in with the LumoAuth app",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/push-auth"
+  },
+  {
+    "key": "enterprise-sso-saml",
+    "label": "Enterprise SSO with SAML",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/enterprise-sso"
+  },
+  {
+    "key": "enterprise-sso-oidc",
+    "label": "Enterprise SSO with OpenID Connect",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/enterprise-sso"
+  },
+  {
+    "key": "ldap",
+    "label": "LDAP and Active Directory",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/enterprise-sso"
+  },
+  {
+    "key": "device-flow",
+    "label": "Device authorization",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/device-flow"
+  },
+  {
+    "key": "hosted-pages",
+    "label": "Hosted sign-in pages",
+    "area": "Sign-in",
+    "docs": "user-guide/authentication/overview"
+  },
+  {
+    "key": "branding",
+    "label": "Sign-in page branding",
+    "area": "Sign-in",
+    "docs": "user-guide/multi-tenancy/branding"
+  },
+  {
+    "key": "custom-domains",
+    "label": "Custom domains",
+    "area": "Sign-in",
+    "docs": "user-guide/multi-tenancy/custom-domains"
+  },
+  {
+    "key": "bot-protection",
+    "label": "Risk checks and bot protection",
+    "area": "Sign-in",
+    "docs": "integrations/risk-and-bot-protection"
+  },
+  {
+    "key": "sessions",
+    "label": "Sessions",
+    "area": "Accounts and sessions",
+    "docs": "user-guide/user-management/sessions"
+  },
+  {
+    "key": "logout",
+    "label": "Sign-out and single logout",
+    "area": "Accounts and sessions",
+    "docs": "oauth/logout"
+  },
+  {
+    "key": "account-self-service",
+    "label": "Account self-service pages",
+    "area": "Accounts and sessions",
+    "docs": "user-guide/user-management/account-self-service"
+  },
+  {
+    "key": "invitations",
+    "label": "Invitations",
+    "area": "Accounts and sessions",
+    "docs": "user-guide/user-management/invitations"
+  },
+  {
+    "key": "progressive-profiling",
+    "label": "Progressive profiling and traits",
+    "area": "Accounts and sessions",
+    "docs": "user-guide/user-management/progressive-profiling"
+  },
+  {
+    "key": "user-management",
+    "label": "Users through the Admin API",
+    "area": "Accounts and sessions",
+    "docs": "api-reference/users"
+  },
+  {
+    "key": "rbac",
+    "label": "Roles and permissions",
+    "area": "Authorization",
+    "docs": "user-guide/access-control/roles-permissions"
+  },
+  {
+    "key": "groups",
+    "label": "Groups",
+    "area": "Authorization",
+    "docs": "user-guide/access-control/groups"
+  },
+  {
+    "key": "abac",
+    "label": "Attribute-based access control",
+    "area": "Authorization",
+    "docs": "user-guide/access-control/abac"
+  },
+  {
+    "key": "rebac",
+    "label": "Relationships (Zanzibar)",
+    "area": "Authorization",
+    "docs": "user-guide/access-control/zanzibar"
+  },
+  {
+    "key": "authz-check",
+    "label": "Authorization check API",
+    "area": "Authorization",
+    "docs": "authorization/check"
+  },
+  {
+    "key": "authzen",
+    "label": "AuthZEN evaluation API",
+    "area": "Authorization",
+    "docs": "agents/fine-grained-authz"
+  },
+  {
+    "key": "ai-policy-authoring",
+    "label": "AI policy authoring",
+    "area": "Authorization",
+    "docs": "user-guide/access-control/ai-policy-authoring"
+  },
+  {
+    "key": "api-keys",
+    "label": "API keys",
+    "area": "Authorization",
+    "docs": "user-guide/applications/api-keys"
+  },
+  {
+    "key": "auth-code-pkce",
+    "label": "Authorization code with PKCE",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/authorize"
+  },
+  {
+    "key": "client-credentials",
+    "label": "Client credentials",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/token"
+  },
+  {
+    "key": "refresh-tokens",
+    "label": "Refresh tokens",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/token-management"
+  },
+  {
+    "key": "token-verification",
+    "label": "Token verification in a service",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/token-management"
+  },
+  {
+    "key": "introspection-revocation",
+    "label": "Introspection and revocation",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/introspect"
+  },
+  {
+    "key": "scopes",
+    "label": "Scopes",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/scopes"
+  },
+  {
+    "key": "resource-indicators",
+    "label": "Resource indicators",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/resource-indicators"
+  },
+  {
+    "key": "token-exchange",
+    "label": "Token exchange",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/token"
+  },
+  {
+    "key": "par",
+    "label": "Pushed authorization requests",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/par"
+  },
+  {
+    "key": "dpop",
+    "label": "DPoP sender-constrained tokens",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/security"
+  },
+  {
+    "key": "ciba",
+    "label": "Backchannel authentication (CIBA)",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/ciba"
+  },
+  {
+    "key": "fapi2",
+    "label": "FAPI 2.0 profile",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/fapi"
+  },
+  {
+    "key": "client-attestation",
+    "label": "Attestation-based client authentication",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/client-attestation"
+  },
+  {
+    "key": "private-key-jwt",
+    "label": "Private key JWT client authentication",
+    "area": "OAuth and OpenID Connect",
+    "docs": "agents/private-key-jwt"
+  },
+  {
+    "key": "dcr",
+    "label": "Dynamic client registration",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/register"
+  },
+  {
+    "key": "cimd",
+    "label": "Client ID metadata documents",
+    "area": "OAuth and OpenID Connect",
+    "docs": "mcp/client-id-metadata-documents"
+  },
+  {
+    "key": "saml-idp",
+    "label": "LumoAuth as a SAML identity provider",
+    "area": "OAuth and OpenID Connect",
+    "docs": "saml/idp"
+  },
+  {
+    "key": "signing-keys",
+    "label": "Signing keys and rotation",
+    "area": "OAuth and OpenID Connect",
+    "docs": "user-guide/applications/signing-keys"
+  },
+  {
+    "key": "agent-registry",
+    "label": "Agent registry",
+    "area": "Agent identity",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "agent-credentials",
+    "label": "Agent client ID and secret",
+    "area": "Agent identity",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "agent-capabilities",
+    "label": "Agent capabilities",
+    "area": "Agent identity",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "aauth",
+    "label": "AAuth signed requests",
+    "area": "Agent identity",
+    "docs": "agents/aauth"
+  },
+  {
+    "key": "workload-identity",
+    "label": "Workload federation and attestation",
+    "area": "Agent identity",
+    "docs": "agents/workload-federation"
+  },
+  {
+    "key": "a2a-agent-cards",
+    "label": "A2A agent cards",
+    "area": "Agent identity",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "registry-import",
+    "label": "Import from other agent registries",
+    "area": "Agent identity",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "ask-api",
+    "label": "Ask API",
+    "area": "Agent permissions and control",
+    "docs": "agents/ask-api"
+  },
+  {
+    "key": "agent-fga",
+    "label": "Fine-grained authorization for agents",
+    "area": "Agent permissions and control",
+    "docs": "agents/fine-grained-authz"
+  },
+  {
+    "key": "budgets",
+    "label": "Agent budgets",
+    "area": "Agent permissions and control",
+    "docs": "agents/registry"
+  },
+  {
+    "key": "kill-switch",
+    "label": "Kill switch",
+    "area": "Agent permissions and control",
+    "docs": "agents/governance"
+  },
+  {
+    "key": "governance",
+    "label": "Agent access rules and risk",
+    "area": "Agent permissions and control",
+    "docs": "agents/governance"
+  },
+  {
+    "key": "shared-signals",
+    "label": "Shared signals (SSF and CAEP)",
+    "area": "Agent permissions and control",
+    "docs": "agents/shared-signals"
+  },
+  {
+    "key": "tracing",
+    "label": "Tracing and trace correlation",
+    "area": "Agent permissions and control",
+    "docs": "agents/tracing"
+  },
+  {
+    "key": "ai-gateways",
+    "label": "AI gateways",
+    "area": "Agent permissions and control",
+    "docs": "agents/ai-gateways"
+  },
+  {
+    "key": "jit",
+    "label": "Just-in-time permissions",
+    "area": "Approvals",
+    "docs": "agents/jit"
+  },
+  {
+    "key": "approvals-inbox",
+    "label": "Approvals inbox",
+    "area": "Approvals",
+    "docs": "agents/jit"
+  },
+  {
+    "key": "push-approval",
+    "label": "Push approval for agent actions",
+    "area": "Approvals",
+    "docs": "agents/push-approval"
+  },
+  {
+    "key": "async-authorization",
+    "label": "Async authorization (agent CIBA)",
+    "area": "Approvals",
+    "docs": "agents/async-authorization"
+  },
+  {
+    "key": "approval-channels",
+    "label": "Approval channels",
+    "area": "Approvals",
+    "docs": "integrations/approval-channels"
+  },
+  {
+    "key": "delegation",
+    "label": "Chain of agency",
+    "area": "Delegation and connections",
+    "docs": "agents/delegation"
+  },
+  {
+    "key": "txn-tokens",
+    "label": "Transaction tokens",
+    "area": "Delegation and connections",
+    "docs": "agents/delegation"
+  },
+  {
+    "key": "cross-app-access",
+    "label": "Cross App Access (ID-JAG)",
+    "area": "Delegation and connections",
+    "docs": "agents/cross-app-access"
+  },
+  {
+    "key": "token-vault",
+    "label": "Agent connections (token vault)",
+    "area": "Delegation and connections",
+    "docs": "agents/token-vault"
+  },
+  {
+    "key": "mcp-registration",
+    "label": "MCP server registration",
+    "area": "MCP",
+    "docs": "mcp/registration"
+  },
+  {
+    "key": "mcp-resource-metadata",
+    "label": "Protected resource metadata and the 401 challenge",
+    "area": "MCP",
+    "docs": "mcp/resource-metadata"
+  },
+  {
+    "key": "mcp-authorization-flow",
+    "label": "MCP authorization flow",
+    "area": "MCP",
+    "docs": "mcp/authorization-flow"
+  },
+  {
+    "key": "mcp-token-verification",
+    "label": "Token verification in an MCP server",
+    "area": "MCP",
+    "docs": "mcp/server-implementation"
+  },
+  {
+    "key": "mcp-tool-authorization",
+    "label": "Per-tool authorization",
+    "area": "MCP",
+    "docs": "mcp/server-implementation"
+  },
+  {
+    "key": "mcp-dpop",
+    "label": "DPoP on an MCP server",
+    "area": "MCP",
+    "docs": "mcp/resource-metadata"
+  },
+  {
+    "key": "mcp-management-server",
+    "label": "LumoAuth MCP server",
+    "area": "MCP",
+    "docs": "mcp-server/index"
+  },
+  {
+    "key": "guard",
+    "label": "LumoAuth Guard for OpenClaw and Hermes",
+    "area": "Personal agents",
+    "docs": "agents/personal-agents"
+  },
+  {
+    "key": "agent-enrollment",
+    "label": "Agent enrollment by code",
+    "area": "Personal agents",
+    "docs": "agents/personal-agents"
+  },
+  {
+    "key": "tool-call-receipts",
+    "label": "Tool-call receipts",
+    "area": "Personal agents",
+    "docs": "agents/personal-agents"
+  },
+  {
+    "key": "personal-agent-protocol",
+    "label": "Personal Agent Protocol",
+    "area": "Personal agents",
+    "docs": "agents/personal-agent-protocol"
+  },
+  {
+    "key": "poppy-session-verification",
+    "label": "Personal agent session verification",
+    "area": "Personal agents",
+    "docs": "agents/personal-agent-protocol-verify"
+  },
+  {
+    "key": "customer-organizations",
+    "label": "Customer organizations",
+    "area": "B2B and enterprise",
+    "docs": "user-guide/user-management/organizations"
+  },
+  {
+    "key": "b2b-portal",
+    "label": "Customer admin portal",
+    "area": "B2B and enterprise",
+    "docs": "tracks/b2b"
+  },
+  {
+    "key": "scim-inbound",
+    "label": "SCIM provisioning (inbound)",
+    "area": "B2B and enterprise",
+    "docs": "user-guide/integrations/scim"
+  },
+  {
+    "key": "scim-outbound",
+    "label": "SCIM provisioning (outbound)",
+    "area": "B2B and enterprise",
+    "docs": "integrations/scim-presets"
+  },
+  {
+    "key": "hris-sync",
+    "label": "HRIS sync",
+    "area": "B2B and enterprise",
+    "docs": "integrations/hris-sync"
+  },
+  {
+    "key": "key-storage",
+    "label": "Key storage and HSMs",
+    "area": "B2B and enterprise",
+    "docs": "integrations/key-storage"
+  },
+  {
+    "key": "data-residency",
+    "label": "Data residency",
+    "area": "B2B and enterprise",
+    "docs": "user-guide/compliance/data-residency"
+  },
+  {
+    "key": "webhooks",
+    "label": "Webhooks",
+    "area": "Operations",
+    "docs": "user-guide/integrations/webhooks"
+  },
+  {
+    "key": "audit-logs",
+    "label": "Audit logs",
+    "area": "Operations",
+    "docs": "user-guide/compliance/audit-logs"
+  },
+  {
+    "key": "siem-log-export",
+    "label": "SIEM and log export",
+    "area": "Operations",
+    "docs": "integrations/siem-log-export"
+  },
+  {
+    "key": "observability",
+    "label": "Observability",
+    "area": "Operations",
+    "docs": "user-guide/integrations/observability"
+  },
+  {
+    "key": "alerting",
+    "label": "Alerting",
+    "area": "Operations",
+    "docs": "integrations/alerting"
+  },
+  {
+    "key": "threat-detection",
+    "label": "Threat detection",
+    "area": "Operations",
+    "docs": "user-guide/security/threat-detection"
+  },
+  {
+    "key": "device-posture",
+    "label": "Device posture",
+    "area": "Operations",
+    "docs": "integrations/device-posture"
+  },
+  {
+    "key": "rate-limiting",
+    "label": "Rate limiting",
+    "area": "Operations",
+    "docs": "user-guide/security/rate-limiting"
+  },
+  {
+    "key": "gdpr",
+    "label": "GDPR tools",
+    "area": "Operations",
+    "docs": "user-guide/compliance/gdpr"
+  },
+  {
+    "key": "email-templates",
+    "label": "Email templates",
+    "area": "Operations",
+    "docs": "user-guide/integrations/email-templates"
+  },
+  {
+    "key": "message-delivery",
+    "label": "SMS and email delivery",
+    "area": "Operations",
+    "docs": "integrations/sms-and-email"
+  },
+  {
+    "key": "analytics-crm",
+    "label": "Analytics and CRM",
+    "area": "Operations",
+    "docs": "integrations/analytics-and-crm"
+  },
+  {
+    "key": "secrets-managers",
+    "label": "Secrets managers",
+    "area": "Operations",
+    "docs": "integrations/secrets-managers"
+  },
+  {
+    "key": "admin-api",
+    "label": "Admin API",
+    "area": "Developer tools",
+    "docs": "api-reference/index"
+  },
+  {
+    "key": "cli",
+    "label": "lumo CLI",
+    "area": "Developer tools",
+    "docs": "cli/index"
+  },
+  {
+    "key": "sandboxes",
+    "label": "Sandbox organizations",
+    "area": "Developer tools",
+    "docs": "cli/dev"
+  },
+  {
+    "key": "webhook-tunnel",
+    "label": "Webhook tunnel",
+    "area": "Developer tools",
+    "docs": "cli/tunnel"
+  },
+  {
+    "key": "scaffolding",
+    "label": "Project scaffolding",
+    "area": "Developer tools",
+    "docs": "cli/init"
+  },
+  {
+    "key": "migrations",
+    "label": "Migration from another provider",
+    "area": "Developer tools",
+    "docs": "migrations/index"
+  },
+  {
+    "key": "generated-clients",
+    "label": "Generated API clients",
+    "area": "Developer tools",
+    "docs": "developer/sdks"
+  },
+  {
+    "key": "agent-skills",
+    "label": "Agent skills for coding agents",
+    "area": "Developer tools",
+    "docs": "developer/sdks"
+  },
+  {
+    "key": "config-as-code",
+    "label": "Configuration as code",
+    "area": "Developer tools",
+    "docs": "integrations/terraform-provider"
+  }
+]

@@ -1,0 +1,71 @@
+---
+title: "Atlas Ops"
+description: "A fleet of unattended agents that triage alerts and roll back deployments. No agent holds a secret: each proves where it runs."
+catalog:
+  type: "app"
+  status: "planned"
+  group: "Agents, end to end"
+  order: 30
+  tier: "flagship"
+  stack: "GitHub Actions, Go service on Kubernetes, LangGraph and Google ADK agents"
+  packages: ["github.com/lumoauth/lumo-auth-go", "lumoauth", "@lumoauth/agent"]
+  sdks: ["go", "python", "js"]
+  frameworks: ["github-actions", "kubernetes", "langgraph", "google-adk"]
+  features: ["workload-identity", "agent-registry", "client-credentials", "token-exchange", "resource-indicators", "introspection-revocation", "agent-fga", "rebac", "authz-check", "jit", "async-authorization", "push-approval", "kill-switch", "governance", "shared-signals", "budgets", "dpop", "audit-logs", "alerting"]
+  standards: ["rfc8693", "rfc8707", "rfc7662", "rfc9449", "ssf-caep", "rfc8417", "rfc8935", "ciba", "rfc9396", "spiffe"]
+  docs: ["agents/workload-federation", "agents/attestation", "agents/shared-signals", "agents/async-authorization", "agents/governance"]
+---
+
+
+## Scenario
+
+At three in the morning an alert fires. A triage agent reads it and decides that the last deployment of the checkout service is the cause. A second agent may roll back staging by itself. For production it asks the engineer on call, who approves on the phone. When an agent misbehaves, one switch stops the whole fleet, and every service learns about it within seconds.
+
+## People and agents
+
+| Who | Role in the application | Identity in LumoAuth |
+|---|---|---|
+| Triage agent | Reads alerts and logs. | A workload agent bound to one GitHub Actions workflow. |
+| Deploy agent | Rolls deployments back. | A workload agent bound to a Kubernetes service account. |
+| Engineer on call | Approves actions in production. | A user with the LumoAuth app enrolled. |
+| Remediation service | Performs the rollback. | A Go service that verifies DPoP-bound tokens. |
+
+## Flows
+
+| Flow | What happens | What LumoAuth does |
+|---|---|---|
+| Identity | Each agent sends the token that its platform gave it. | Exchanges it for a LumoAuth token that is valid for 15 minutes. No stored secret. |
+| Who may deploy what | The deploy agent asks to roll back the checkout service. | A relationship says which agent may deploy which service. |
+| Staging | The rollback runs. | The token is bound to the key of the agent, and the service checks the proof. |
+| Production | The agent asks the engineer on call. | A backchannel request with the exact action. The engineer approves on the phone. |
+| Budget | The triage agent reports what its model calls used. | Stops the agent at its daily limit. |
+| Kill switch | An administrator suspends the fleet. | Revokes every token, and sends a `session-revoked` event to the remediation service. |
+
+## Parts
+
+| Part | Built with | Job |
+|---|---|---|
+| Workflow | GitHub Actions | Runs the triage agent with the OIDC token of the workflow. |
+| Deploy agent | Google ADK in a pod | Uses the projected service account token. |
+| Remediation service | Go, the Go SDK | Verifies tokens and proofs, and receives security events. |
+| Fleet page | React | State, budget and kill switch for each agent. |
+
+## What the seed script creates
+
+- Two workload agents with their bindings.
+- Relationship tuples: which agent may deploy which service.
+- A security event stream to the remediation service.
+- Budgets.
+- An alert destination.
+
+## Walkthrough
+
+1. Push to the sample repository, and watch the workflow get a token with no secret.
+2. Trigger the sample alert.
+3. Watch the rollback of staging.
+4. Approve the rollback of production on the phone.
+5. Suspend the fleet, and watch the next call fail.
+
+## Before you run it
+
+- Check that your plan includes workload identity for Kubernetes, shared signals and fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

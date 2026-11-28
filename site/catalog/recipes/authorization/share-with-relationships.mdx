@@ -1,0 +1,43 @@
+---
+title: "Share a resource with relationships"
+description: "Model owner, editor and viewer of a document as relationships, with folders that pass access down."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 40
+  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp", "http"]
+  features: ["rebac", "authz-check"]
+  docs: ["authorization/zanzibar", "user-guide/access-control/zanzibar"]
+---
+
+
+## What it shows
+
+1. A namespace says that an editor is also a viewer, and that a folder passes its viewers to its documents.
+2. The app writes a tuple when a person shares a document.
+3. The API checks the relation before it returns the document.
+4. `expand` lists everyone who can see a document, for a "shared with" dialog.
+
+## Before you start
+
+- A namespace for documents and folders.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `lumo.zanzibar.check()`, `expand()`, `isViewer()`, `isEditor()`, `isOwner()`. |
+| Python | `lumo.zanzibar.check()`. |
+| Go | `client.Zanzibar.Check()`. |
+| Java | `lumo.zanzibar()`, and `@lumo.relation(...)` in Spring. |
+| C# / .NET | `[RequireRelation("viewer", "document:{id}")]`. |
+| Plain HTTP | `POST /zanzibar/check`, `POST /zanzibar/expand`. |
+
+## Check the result
+
+- Share a folder. Every document in it becomes visible to the new viewer.

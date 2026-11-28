@@ -1,0 +1,175 @@
+[
+  {
+    "name": "@lumoauth/react",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Sign-in, account and access-control components and hooks for React."
+  },
+  {
+    "name": "@lumoauth/nextjs",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Next.js integration: provider, route handler, proxy and server helpers."
+  },
+  {
+    "name": "@lumoauth/client",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Browser client: sign-in, session and authorization checks. Used by Vue, Angular and React Native."
+  },
+  {
+    "name": "@lumoauth/express",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Express middleware for sign-in and route protection."
+  },
+  {
+    "name": "@lumoauth/backend",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Server-side client for Node.js services."
+  },
+  {
+    "name": "@lumoauth/agent",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Agent client: tokens, Ask API, JIT, approvals, AAuth signing, DPoP, token verification."
+  },
+  {
+    "name": "create-lumo-agent",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Scaffolds a Next.js agent project."
+  },
+  {
+    "name": "@lumoauth/api-client",
+    "registry": "npm",
+    "group": "JavaScript and TypeScript",
+    "summary": "Generated client for the whole REST API."
+  },
+  {
+    "name": "lumoauth",
+    "registry": "pypi",
+    "group": "Python",
+    "summary": "Python SDK: client, agent client, JIT, approvals, delegation, AAuth, token verification, FastAPI helpers."
+  },
+  {
+    "name": "lumoauth-api-client",
+    "registry": "pypi",
+    "group": "Python",
+    "summary": "Generated client for the whole REST API."
+  },
+  {
+    "name": "github.com/lumoauth/lumo-auth-go",
+    "registry": "go",
+    "group": "Go",
+    "summary": "Go SDK: client, agent client, net/http middleware, AAuth, DPoP, token verification."
+  },
+  {
+    "name": "lumoauth/lumoauth",
+    "registry": "packagist",
+    "group": "PHP",
+    "summary": "PHP SDK on PSR-18."
+  },
+  {
+    "name": "lumoauth/symfony-bundle",
+    "registry": "packagist",
+    "group": "PHP",
+    "summary": "Symfony bundle."
+  },
+  {
+    "name": "lumoauth/laravel",
+    "registry": "packagist",
+    "group": "PHP",
+    "summary": "Laravel package."
+  },
+  {
+    "name": "lumoauth/api-client",
+    "registry": "packagist",
+    "group": "PHP",
+    "summary": "Generated client for the whole REST API."
+  },
+  {
+    "name": "io.lumoauth:lumo-auth-java",
+    "registry": "maven",
+    "group": "Java",
+    "summary": "Java SDK."
+  },
+  {
+    "name": "io.lumoauth:lumo-auth-spring-boot-starter",
+    "registry": "maven",
+    "group": "Java",
+    "summary": "Spring Boot starter."
+  },
+  {
+    "name": "io.lumoauth:lumoauth-api-client",
+    "registry": "maven",
+    "group": "Java",
+    "summary": "Generated client for the whole REST API."
+  },
+  {
+    "name": "LumoAuth",
+    "registry": "nuget",
+    "group": ".NET",
+    "summary": ".NET SDK."
+  },
+  {
+    "name": "LumoAuth.AspNetCore",
+    "registry": "nuget",
+    "group": ".NET",
+    "summary": "ASP.NET Core integration."
+  },
+  {
+    "name": "LumoAuth.ApiClient",
+    "registry": "nuget",
+    "group": ".NET",
+    "summary": "Generated client for the whole REST API."
+  },
+  {
+    "name": "@lumoauth/mcp",
+    "registry": "npm",
+    "group": "MCP",
+    "summary": "Authorization for MCP servers built on the MCP TypeScript SDK."
+  },
+  {
+    "name": "lumoauth-fastmcp",
+    "registry": "pypi",
+    "group": "MCP",
+    "summary": "Authorization provider for FastMCP servers."
+  },
+  {
+    "name": "lumoauth (npm)",
+    "registry": "npm",
+    "group": "MCP",
+    "summary": "The `npx lumoauth secure` command: puts authorization in front of an MCP server that already exists.",
+    "pkg": "lumoauth"
+  },
+  {
+    "name": "@lumoauth/openclaw",
+    "registry": "npm",
+    "group": "Personal agents",
+    "summary": "LumoAuth Guard plugin for OpenClaw."
+  },
+  {
+    "name": "lumoauth-hermes",
+    "registry": "pypi",
+    "group": "Personal agents",
+    "summary": "LumoAuth Guard plugin for Hermes."
+  },
+  {
+    "name": "lumo",
+    "registry": "other",
+    "group": "Tools",
+    "summary": "The LumoAuth command line.",
+    "registryLabel": "Homebrew and install script",
+    "url": "https://docs.lumoauth.dev/cli/install"
+  },
+  {
+    "name": "lumoauth/agent-skills",
+    "registry": "other",
+    "group": "Tools",
+    "summary": "Agent skills that teach a coding agent how to integrate LumoAuth.",
+    "registryLabel": "skills",
+    "url": "https://github.com/LumoAuth/agent-skills"
+  }
+]

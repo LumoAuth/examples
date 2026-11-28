@@ -1,0 +1,6 @@
+{
+  "title": "Tool call with a decision",
+  "description": "One tool call of an agent, with the authorization decision next to it: allowed, needs approval, or refused with the reason.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "collapsible"]
+}

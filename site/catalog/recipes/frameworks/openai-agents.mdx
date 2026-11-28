@@ -1,0 +1,39 @@
+---
+title: "OpenAI Agents SDK"
+description: "Tools that ask before they run, and a handoff that passes a narrower token to the next agent."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Agent frameworks"
+  order: 30
+  packages: ["lumoauth"]
+  sdks: ["python"]
+  frameworks: ["openai-agents"]
+  features: ["agent-registry", "ask-api", "jit", "push-approval"]
+  docs: ["agents/registry-openai-agents", "agents/jit-openai-agents", "agents/aauth-qs-openai-agents"]
+---
+
+
+## What it shows
+
+1. Register the agent and load its credentials at start.
+2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
+3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
+4. Pass the trace of the run, so that the audit log links to it.
+
+## Before you start
+
+- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
+- A model API key for the framework.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+
+## Check the result
+
+- Run the task twice: once approve, once deny. The denied run performs no risky call.

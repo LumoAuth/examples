@@ -1,0 +1,38 @@
+---
+title: "Keep data in the EU"
+description: "Create the organization in the EU region and point every SDK at it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "B2B and enterprise"
+  order: 100
+  sdks: ["js", "python", "go", "cli"]
+  features: ["data-residency"]
+  docs: ["user-guide/compliance/data-residency"]
+---
+
+
+## What it shows
+
+1. Create the organization at `https://eu.app.lumoauth.dev`.
+2. Set the base address in each SDK and in the CLI.
+3. Check the issuer of a token.
+
+## Before you start
+
+- An organization in the EU region.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `domain` on the provider, `baseUrl` on the clients. |
+| Python | `LUMOAUTH_URL`. |
+| Go | `WithBaseURL()`. |
+| lumo CLI | `LUMO_BASE_URL`, or a profile. |
+
+## Check the result
+
+- The `iss` claim starts with the EU address.

@@ -1,0 +1,38 @@
+---
+title: "Check many permissions at once"
+description: "Decide what a page shows with one request: every button of a toolbar, or every row of a table."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Authorization"
+  order: 60
+  packages: ["@lumoauth/client", "@lumoauth/react", "@lumoauth/backend"]
+  sdks: ["js", "python", "go", "http"]
+  frameworks: ["react"]
+  features: ["authz-check", "rbac"]
+  docs: ["authorization/check", "authorization/permissions"]
+---
+
+
+## What it shows
+
+1. The page asks for a list of permissions in one call.
+2. It renders each control from the answer.
+3. "Any of" and "all of" checks for a compound rule.
+
+## Before you start
+
+- Roles with different permissions.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `permissions.checkBulk()`, `checkAny()`, `checkAll()`, `list()`. |
+| Plain HTTP | `POST /api/v1/authz/check-bulk`, `/check-any`, `/check-all`, `GET /api/v1/authz/permissions`. |
+
+## Check the result
+
+- The network panel shows one request for the whole toolbar.

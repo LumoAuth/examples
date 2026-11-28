@@ -1,0 +1,38 @@
+---
+title: "Register an MCP server"
+description: "Tell LumoAuth about your MCP server: its address, its scopes and who may connect. Then test it from the terminal."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 10
+  sdks: ["cli", "http"]
+  features: ["mcp-registration", "cli", "scopes"]
+  docs: ["mcp/registration", "mcp/index"]
+---
+
+
+## What it shows
+
+1. Register the server with its resource URI: the exact address that clients connect to.
+2. Choose the scopes, and which of them a client gets by default.
+3. Decide whether tokens must be bound with DPoP, and which clients may connect.
+4. Read the security posture: 12 checks with a result for each.
+5. Test discovery and a tool check from the CLI.
+
+## Before you start
+
+- Permission to manage MCP servers.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| lumo CLI | `lumo mcp servers`, `lumo mcp discovery`, `lumo mcp test`, `lumo mcp check-tool`. |
+| Plain HTTP | Admin API, `/admin/mcp/servers`. |
+
+## Check the result
+
+- `lumo mcp discovery` prints the metadata that a client will read.

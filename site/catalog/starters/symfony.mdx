@@ -1,0 +1,39 @@
+---
+title: "Symfony"
+description: "A Symfony API that accepts LumoAuth access tokens on a firewall and checks permissions in a controller."
+catalog:
+  type: "starter"
+  status: "planned"
+  group: "APIs and services"
+  order: 70
+  packages: ["lumoauth/symfony-bundle", "lumoauth/lumoauth"]
+  sdks: ["php"]
+  frameworks: ["symfony"]
+  features: ["rbac", "authz-check", "token-verification"]
+  docs: ["developer/sdks"]
+---
+
+
+## What you get
+
+- The bundle and its `lumoauth` configuration.
+- A firewall with `LumoAuthAccessTokenHandler` as the token handler.
+- A controller that asks `$lumo->permissions->check()`.
+
+## Create it
+
+```bash
+composer require lumoauth/symfony-bundle
+```
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_API_KEY` | An API key for the permission checks. |
+
+## Next steps
+
+- Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

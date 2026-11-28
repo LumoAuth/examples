@@ -1,0 +1,63 @@
+{
+  "name": "lumoauth-examples-site",
+  "version": "0.1.0",
+  "private": true,
+  "description": "examples.lumoauth.dev: the catalog of LumoAuth components, recipes, starters and example applications.",
+  "scripts": {
+    "catalog": "node scripts/build-catalog.mjs",
+    "check": "node scripts/build-catalog.mjs --check",
+    "outline": "node scripts/build-catalog.mjs && node scripts/build-outline.mjs",
+    "new": "node scripts/new-entry.mjs",
+    "capture": "node scripts/capture-hosted.mjs",
+    "patterns": "node scripts/build-patterns.mjs",
+    "typecheck": "node scripts/build-patterns.mjs && tsc -p src/generated/tsconfig.patterns.json",
+    "start": "node scripts/build-patterns.mjs && node scripts/build-catalog.mjs && docusaurus start --port 3200",
+    "dev": "npm run start",
+    "build": "npm run typecheck && node scripts/build-catalog.mjs --check && docusaurus build",
+    "serve": "docusaurus serve --port 3200",
+    "clear": "docusaurus clear"
+  },
+  "dependencies": {
+    "@docusaurus/core": "^3.10.2",
+    "@docusaurus/preset-classic": "^3.10.2",
+    "@docusaurus/remark-plugin-npm2yarn": "^3.10.2",
+    "@docusaurus/theme-mermaid": "^3.10.2",
+    "@easyops-cn/docusaurus-search-local": "^0.52.1",
+    "@lumoauth/react": "^1.7.0",
+    "@mdx-js/react": "^3.0.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.0.0",
+    "lucide-react": "^1.82.0",
+    "prism-react-renderer": "^2.3.0",
+    "radix-ui": "^1.8.1",
+    "raw-loader": "^4.0.2",
+    "react": "^18.0.0",
+    "react-dom": "^18.0.0",
+    "tailwind-merge": "^3.7.1",
+    "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@docusaurus/module-type-aliases": "^3.10.2",
+    "@docusaurus/types": "^3.10.2",
+    "@types/react": "^18.3.32",
+    "@types/react-dom": "^18.3.7",
+    "gray-matter": "^4.0.3",
+    "typescript": "^7.0.2"
+  },
+  "browserslist": {
+    "production": [
+      ">0.5%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 3 chrome version",
+      "last 3 firefox version",
+      "last 5 safari version"
+    ]
+  },
+  "engines": {
+    "node": ">=20.0"
+  }
+}

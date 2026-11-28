@@ -1,0 +1,38 @@
+---
+title: "Introspect and revoke tokens"
+description: "Ask LumoAuth whether a token is still active, and end a token before it expires."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "OAuth and OpenID Connect"
+  order: 30
+  sdks: ["http", "js", "cli"]
+  features: ["introspection-revocation"]
+  standards: ["rfc7662", "rfc7009"]
+  docs: ["oauth/introspect", "oauth/token"]
+---
+
+
+## What it shows
+
+1. A gateway introspects each opaque token and caches the answer for a short time.
+2. A client revokes its refresh token at sign-out.
+3. The next introspection says that the token is not active.
+
+## Before you start
+
+- A confidential application for the gateway.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| Plain HTTP | `POST /oauth/introspect`, `POST /oauth/revoke`. |
+| JavaScript / TypeScript | `auth.revokeToken()`. |
+| lumo CLI | `lumo tokens`. |
+
+## Check the result
+
+- After revocation, `active` is `false`.

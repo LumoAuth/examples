@@ -1,0 +1,41 @@
+---
+title: "Decide for each tool"
+description: "Hide the tools that a caller may not run, and refuse calls to them. LumoAuth decides for each tool and each caller."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 50
+  packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "lumoauth (npm)", "@lumoauth/backend", "lumoauth"]
+  sdks: ["js", "python"]
+  frameworks: ["mcp-ts-sdk", "fastmcp"]
+  features: ["mcp-tool-authorization", "agent-fga"]
+  docs: ["mcp/server-implementation", "agents/fine-grained-authz"]
+---
+
+
+## What it shows
+
+1. The server asks LumoAuth with its own client credentials, never with the token of the caller.
+2. `tools/list` returns only the tools that the caller may run.
+3. A call to another tool is refused, with a result that the model can read.
+4. Decisions are cached for 30 seconds. When LumoAuth cannot be reached, the tool is refused.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- Client credentials for the server in `LUMOAUTH_MCP_CLIENT_ID` and `LUMOAUTH_MCP_CLIENT_SECRET`.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `auth.toolPolicy()`, `secureServerTools()`; with the proxy, `--tool-policy`. |
+| Python | `FastMCP(..., middleware=[auth.tool_policy()])`. |
+
+## Check the result
+
+- Two agents list the tools and receive two different lists.

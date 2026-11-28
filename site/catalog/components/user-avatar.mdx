@@ -1,0 +1,46 @@
+---
+title: User avatar
+sidebar_label: UserAvatar
+description: The picture of the signed-in person, or the initials when the profile has no picture.
+catalog:
+  type: component
+  status: ready
+  group: User
+  order: 20
+  packages: ['@lumoauth/react', '@lumoauth/nextjs']
+  frameworks: [react, nextjs]
+  features: [sessions]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/components/UserAvatar.tsx
+---
+
+import Demo from '@site/src/previews/user-avatar';
+import DemoSource from '!!raw-loader!@site/src/previews/user-avatar';
+
+<ComponentPreview code={DemoSource} auth="signed-in" minHeight={200}>
+  <Demo />
+</ComponentPreview>
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx
+import { UserAvatar } from '@lumoauth/react';
+
+<UserAvatar size={40} shape="circle" />
+```
+
+The picture is the `picture` claim of the UserInfo response. Without it, the component shows the initials of the name.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'size', type: 'number', description: 'Width and height in pixels.'},
+  {name: 'shape', type: "'circle' | 'square'", description: 'The outline of the avatar.'},
+  {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this component. The initials use --la-primary-text on --la-primary.'},
+]} />

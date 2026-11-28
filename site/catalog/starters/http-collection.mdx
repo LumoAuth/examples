@@ -1,0 +1,35 @@
+---
+title: "HTTP request collection"
+description: "The agent and approval calls as requests that you can run from an editor, one at a time."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "Tools"
+  order: 40
+  sdks: ["http"]
+  features: ["admin-api", "agent-registry", "jit"]
+  docs: ["quickstarts/ai-agent-mcp-5min", "api-reference/index"]
+  source: "server/examples"
+---
+
+
+## What you get
+
+- Register an agent, mint a token, create a task, ask for a permission and collect its token.
+- A file for the REST Client of VS Code and the HTTP Client of JetBrains.
+
+## Create it
+
+Open `agent-api.http` in your editor and fill in the three variables at the top.
+
+## Settings
+
+| Variable | Value |
+|---|---|
+| `baseUrl` | `https://app.lumoauth.dev` |
+| `org` | Your organization. |
+| `adminToken` | A token or an API key. |
+
+## Where the code is today
+
+`agent-api.http` in the examples folder of the server repository.

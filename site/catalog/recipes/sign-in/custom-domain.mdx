@@ -1,0 +1,46 @@
+---
+title: "Use your own domain"
+description: "Serve sign-in on a domain of your own, and point the SDKs at it."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "Sign-in"
+  order: 180
+  packages: ["@lumoauth/react", "@lumoauth/nextjs", "@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "java", "csharp"]
+  features: ["custom-domains", "branding"]
+  docs: ["user-guide/multi-tenancy/custom-domains"]
+---
+
+
+## What it shows
+
+1. The organization adds and verifies the domain in the portal.
+2. Each SDK takes the domain in one option. Addresses then carry no organization segment.
+3. The issuer of the tokens is the domain.
+
+## Before you start
+
+- A verified custom domain.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `customDomain` on the provider and the clients, or `NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN`. |
+| Python | `custom_domain=` or `LUMOAUTH_CUSTOM_DOMAIN`. |
+| Go | `WithCustomDomain()`. |
+| PHP | `LUMOAUTH_CUSTOM_DOMAIN`. |
+| Java | `lumoauth.custom-domain`. |
+| C# / .NET | `LumoAuthOptions.CustomDomain`. |
+
+## Check the result
+
+- The `iss` claim of a new token is the custom domain.
+
+## Limits
+
+- Custom domains are set up in the portal. The Admin API has no endpoint for them.
+- The LumoAuth MCP server is not served on custom domains.

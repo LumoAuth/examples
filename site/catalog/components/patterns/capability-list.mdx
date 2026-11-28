@@ -1,0 +1,70 @@
+---
+title: "Capability list"
+description: "What an agent may do, as a list of capabilities in the resource and action form, with a check for each one."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Agent patterns"
+  order: 60
+  packages: ["@lumoauth/agent"]
+  frameworks: ["react", "shadcn"]
+  features: ["agent-capabilities", "ask-api"]
+  docs: ["agents/registry", "agents/ask-api"]
+  source: "examples/registry/capability-list"
+---
+
+
+<PatternPreview name="capability-list" minHeight={520} />
+
+A readable view of what an agent may do, for a settings page or a review step before a person gives access. Capabilities have the form `<resource>:<action>`, and the list groups them by resource.
+
+## Installation
+
+<PatternInstall name="capability-list" />
+
+## Usage
+
+Pass the list that `agent.capabilities()` returns.
+
+```tsx title="app/agents/[id]/capabilities.tsx"
+import { CapabilityList } from '@/components/capability-list';
+
+export function Capabilities({ capabilities }: { capabilities: string[] }) {
+  return (
+    <CapabilityList
+      capabilities={capabilities}
+      needsApproval={['invoices:refund']}
+      denied={[]}
+    />
+  );
+}
+```
+
+`needsApproval` and `denied` are yours to fill in: they come from the rules of your own app or from your policies. LumoAuth returns the capabilities only.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The capabilities of an agent | `agent.capabilities()` |
+| Whether one action is allowed now | `agent.isAllowed(action)` |
+| Capabilities that a token carries | The scopes of the verified access token |
+
+## States
+
+<PatternPreview name="capability-list" story="States" minHeight={620} />
+
+- **No capabilities.**
+- **Everything**: the capability `*`.
+- **A long list**, with the search field. It appears above 12 capabilities.
+- **A wildcard** such as `tickets:*` is marked and explained in words.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "capabilities", "type": "string[]", "description": "The capabilities of the agent, for example invoices:read, invoices:* or *.", "required": true},
+  {"name": "needsApproval", "type": "string[]", "description": "Capabilities that need the approval of a person at the time of use."},
+  {"name": "denied", "type": "string[]", "description": "Capabilities that a deny rule overrides. The agent holds them and cannot use them."},
+  {"name": "searchable", "type": "boolean", "description": "Show the search field. By default it appears above 12 capabilities."},
+  {"name": "className", "type": "string", "description": "Class name for the list."},
+]} />

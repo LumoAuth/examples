@@ -1,0 +1,6 @@
+{
+  "title": "Token inspector",
+  "description": "A decoded token with its claims explained: audience, scopes, the actor chain and the key that it is bound to.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "collapsible"]
+}

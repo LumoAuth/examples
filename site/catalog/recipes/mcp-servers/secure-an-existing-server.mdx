@@ -1,0 +1,37 @@
+---
+title: "Put authorization in front of a server that you cannot change"
+description: "Run one command in front of any MCP server: it adds discovery, the challenge and token checks, and passes allowed calls through."
+catalog:
+  type: "recipe"
+  status: "planned"
+  group: "MCP servers"
+  order: 40
+  packages: ["lumoauth (npm)"]
+  sdks: ["js"]
+  features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-registration"]
+  standards: ["rfc9728", "mcp-authorization"]
+  docs: ["mcp/server-implementation"]
+---
+
+
+## What it shows
+
+1. For an HTTP server: the command runs as a proxy in front of it.
+2. For a stdio server: the command starts it and gives it an HTTP address, with one process for each session.
+3. `check` verifies the settings before you start.
+
+## Before you start
+
+- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+
+## Code
+
+The page will have one tab for each language, with the same steps in each. The calls:
+
+| Language | Calls that the code uses |
+|---|---|
+| JavaScript / TypeScript | `npx lumoauth secure --upstream <url>`, `npx lumoauth secure --stdio -- <command>`, `npx lumoauth check`. |
+
+## Check the result
+
+- The upstream server receives only requests that carried a valid token.

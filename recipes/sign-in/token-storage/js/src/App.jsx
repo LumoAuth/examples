@@ -41,8 +41,6 @@ function Session() {
   const [answer, setAnswer] = useState('');
 
   useEffect(() => {
-    // The callback path has done its work: show the start address again.
-    if (window.location.pathname === '/auth/callback') window.history.replaceState(null, '', '/');
     // getToken() returns the access token of this tab, renewed first when it
     // is about to expire. The end of it shows when another tab renewed it.
     const timer = setInterval(async () => setTail((await getToken())?.slice(-6) ?? ''), 1000);

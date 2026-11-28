@@ -1,0 +1,12 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-clients/connect-a-coding-agent/setup.mjs" },
+  "languages": [],
+  "steps": "no",
+  "checkedOn": "2026-11-27",
+  "checkNote": "No coding agent was run: the settings come from the LumoAuth documentation and package guides. The sign-in that a client with a client ID and a fixed callback port makes was checked with the FastMCP client against a protected server: the tools were listed and called, and the person's Authorized apps page listed the application."
+}

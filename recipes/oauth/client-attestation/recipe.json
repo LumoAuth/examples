@@ -1,0 +1,29 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`." },
+    { "name": "ATTESTER_KEY_FILE", "text": "For the setup script only, and optional: the file that holds the private key of the attester. Default: `acme-attester-key.pem` in your home folder." },
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "ATTESTER_ISSUER", "text": "The `iss` of the attestations: the address of your attester. Default: `https://attester.example.com`. Set it before the setup script." },
+    { "name": "ATTESTER_KEY_ID", "text": "The ID (`kid`) of the key of the attester. The setup script prints it." },
+    { "name": "ATTESTER_PRIVATE_KEY", "text": "The private key of the attester, as PEM text. The setup script prints a line that reads it from the key file. In production, only your attester backend holds it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node oauth/client-attestation/setup.mjs",
+    "text": "The setup script creates the key pair of the attester, writes the private key to a file outside the repository, and creates the application. It prints the public key set that your attester publishes."
+  },
+  "languages": [
+    {
+      "key": "http",
+      "files": ["http/attest.sh"],
+      "run": "sh oauth/client-attestation/http/attest.sh",
+      "checked": "compiled",
+      "note": "Ran against an organization, and LumoAuth answered 401 to both requests: the key set of the attester was not at a public https address that LumoAuth could read. Both JWTs passed the JOSE checks of LumoAuth offline."
+    }
+  ],
+  "output": "{\"access_token\":\"…\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"scope\":\"reports:send\"} HTTP 200\n{\"error\":\"invalid_client\",\"error_description\":\"Client authentication failed\"} HTTP 401",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The first line was not seen: it needs the key set of the attester at a public https address. The second line is the answer to a proof that is sent twice."
+}

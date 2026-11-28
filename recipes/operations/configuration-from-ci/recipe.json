@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:roles:write`, `admin:clients:write` and `admin:webhooks:write`, and the matching `:read` scopes. The workflow also needs `admin:settings:write` for the sandbox organization." },
+    { "name": "LUMO_ORG", "text": "Optional, CLI version only. The slug of a sandbox organization that `lumo dev start` created. The CLI then uses the API key that it saved for the sandbox." },
+    { "name": "DRY_RUN", "text": "Optional. `1` reports what would change and changes nothing. The script then exits with status 2 when something would change." },
+    { "name": "CONFIG_DIR", "text": "Optional. The folder with the three files. Default: `config/` next to the script's folder." },
+    { "name": "SECRETS_DIR", "text": "Optional. The folder that receives the secrets of new applications and webhooks. Default: `lumoauth-secrets` in the current folder." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/apply.sh", "config/roles.json", "config/applications.json", "config/webhooks.json"], "run": "sh operations/configuration-from-ci/cli/apply.sh", "checked": "run" },
+    { "key": "http", "files": ["http/apply.sh", "config/roles.json", "config/applications.json", "config/webhooks.json"], "run": "sh operations/configuration-from-ci/http/apply.sh", "checked": "run" },
+    { "key": "cli", "id": "github-actions", "label": "GitHub Actions", "files": ["github/lumoauth.yml"], "checked": "compiled", "note": "The workflow passed actionlint, and its steps ran on a local machine against an organization and a sandbox organization. It did not run on GitHub Actions." }
+  ],
+  "output": "role support-desk: created\napplication \"Acme support console\": created\n  the secret is in lumoauth-secrets/client_7534c380b75e4e8c8d22a84c98be0c0e.secret: move it to your secrets manager\nwebhook https://example.com/lumoauth-webhook: created\n  the secret is in lumoauth-secrets/webhook-53.secret: move it to your secrets manager\n3 created, 0 updated, 0 unchanged\n\nrole support-desk: unchanged\napplication \"Acme support console\": unchanged\nwebhook https://example.com/lumoauth-webhook: unchanged\n0 created, 0 updated, 3 unchanged",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The output shows a first run and a second run."
+}

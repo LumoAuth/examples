@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CUSTOM_DOMAIN", "text": "The verified custom domain of your organization, for example `auth.acme.com`. Leave it empty, and the programs use the platform address." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of an application, for example the Starter App. The programs put it into the sign-in address and send no request with it." },
+    { "name": "LUMOAUTH_API_KEY", "text": "Only the Go version reads it: the Go client needs a credential to start. The program sends no request with it." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/domain.mjs"], "run": "node sign-in/custom-domain/js/domain.mjs", "checked": "compiled", "note": "It ran against the platform address of an organization. No custom domain was available, so it was not run on one." },
+    { "key": "python", "files": ["python/domain.py"], "run": "python sign-in/custom-domain/python/domain.py", "checked": "compiled", "note": "It ran against the platform address of an organization. No custom domain was available, so it was not run on one." },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./sign-in/custom-domain/go", "checked": "compiled", "note": "It ran against the platform address of an organization. No custom domain was available, so it was not run on one." },
+    { "key": "php", "files": ["php/domain.php"], "run": "php sign-in/custom-domain/php/domain.php", "checked": "compiled", "note": "It ran against the platform address of an organization. No custom domain was available, so it was not run on one." },
+    { "key": "csharp", "files": ["csharp/CustomDomain.cs"], "run": "dotnet run sign-in/custom-domain/csharp/CustomDomain.cs", "checked": "compiled", "note": "It ran against the platform address of an organization. No custom domain was available, so it was not run on one." }
+  ],
+  "output": "Issuer: https://auth.acme.com\nSign-in address: https://auth.acme.com/api/v1/oauth/authorize\nDiscovery document: https://auth.acme.com/.well-known/openid-configuration\nSame issuer in the discovery document: yes\nSame sign-in address in the discovery document: yes",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Without a custom domain, every program printed the platform addresses and two lines with `yes`. With `LUMOAUTH_CUSTOM_DOMAIN` set to a domain that does not exist, every program printed the first two lines above and then stopped at the request for the discovery document. The last three lines come from the documentation, not from a run."
+}

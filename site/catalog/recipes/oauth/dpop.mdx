@@ -3,39 +3,57 @@ title: "Bind tokens to a key with DPoP"
 description: "Make a stolen token useless: the client proves, at each request, that it holds the key that the token is bound to."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 80
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
   sdks: ["js", "python", "go"]
   features: ["dpop", "token-verification"]
   standards: ["rfc9449"]
-  docs: ["oauth/token", "oauth/security"]
+  docs: ["oauth/token", "oauth/token-management", "oauth/security"]
+  source: "examples/recipes/oauth/dpop"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/dpop.json';
 
 ## What it shows
 
-1. The client creates a key and sends a proof with the token request.
-2. The token carries the thumbprint of the key.
-3. Each API request carries a new proof.
-4. The API verifies the proof, the binding and that the proof was not used before.
-5. The client answers a `use_dpop_nonce` challenge and tries again.
+1. The service "Ledger sync" creates a key pair and sends a DPoP proof with its token request. The token comes back with `token_type: DPoP`.
+2. The token carries the thumbprint of the public key in the claim `cnf.jkt`.
+3. Each call to the Ledger API carries a new proof, signed with the key and bound to the token.
+4. The API verifies the token, the proof, the binding, and that the proof was not used before.
+5. The API asks for a nonce with `use_dpop_nonce`. The client signs a new proof with the nonce and sends the request again.
+
+Someone who copies the token, or a whole request, cannot use it: the private key never leaves the client.
 
 ## Before you start
 
-- An application or an agent that may request DPoP-bound tokens.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application with the client credentials grant. The setup script creates the application "Ledger sync" and the scope `ledger:read`.
+- A free local port for the Ledger API. The default is 4000.
+
+Any application can ask for a DPoP-bound token: the proof in the token request is enough.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `DpopProofSigner`, `fetchWithDpop()`, and in the API `verifyDpopProof()` with `InMemoryDpopReplayCache`. |
-| Python | `DpopKey`, `DpopProofSigner`, `verify_access_token(require_dpop=True, dpop=DpopRequest(...))`. |
-| Go | `NewDPoPSigner()`, `AuthorizeRequest()`, `VerifyAccessToken()` with `RequireDPoP`. |
+The SDKs sign the proofs, verify the tokens and keep the nonces. The token requests are plain POSTs with the SDK's proof, because they send `resource`, the identifier of the Ledger API. The SDK calls for client credentials in Python and Go have no parameter for it.
 
 ## Check the result
 
-- Replay a captured request from another machine: the API refuses it.
+<RecipeOutput recipe={recipe} />
+
+- The first call takes two requests: the API answers the first one with `401`, `WWW-Authenticate: DPoP error="use_dpop_nonce"` and a `DPoP-Nonce` header.
+- The thief in the program has the token and the nonce, but signs with another key. The API refuses the proof, because its key does not match `cnf.jkt`.
+- To refuse token requests without a proof, open **Applications & developer tools**, **Applications**, **Ledger sync** in the portal, then the **Security** tab. Under **FAPI 2.0 and client authentication**, turn on **Require DPoP** and select **Save FAPI settings**. A token request without a proof then answers `400 invalid_dpop_proof`.
+
+## Limits
+
+- A proof covers the method, the address without the query, and the hash of the token. It does not cover the body of the request.
+- The verifiers remember the IDs of proofs in memory, for one process. An API with several instances needs a shared cache: pass your own with `replayCache` (Node.js), `replay_cache` (Python) or `ReplayCache` (Go).
+- The Go verifier has no option for an expected nonce, so the Go API reads the `nonce` claim of the proof itself. The SDK still verifies the signature of the proof.
+- `fetchWithDpop` sends no `Authorization` header of its caller. On a token request, put the client ID and secret in the body.
+- Your organization can also require a nonce at the token endpoint. The token request then answers `400 use_dpop_nonce` first, and the same retry handles it. See [server-provided nonces](https://docs.lumoauth.dev/oauth/token-management#server-provided-nonces).

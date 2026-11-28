@@ -3,34 +3,72 @@ title: "Send sign-up events to analytics and CRM"
 description: "Tell Segment, Mixpanel, Amplitude, PostHog, Salesforce or HubSpot when a person signs up or signs in."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Operations"
   order: 90
-  sdks: ["js"]
+  packages: ["lumo"]
+  sdks: ["js", "cli"]
+  frameworks: ["express"]
   features: ["analytics-crm", "webhooks"]
-  docs: ["integrations/analytics-and-crm", "user-guide/compliance/analytics"]
+  docs: ["integrations/analytics-and-crm", "user-guide/integrations/webhooks"]
+  source: "examples/recipes/operations/analytics-and-crm"
 ---
 
+import recipe from '@site/src/generated/recipes/operations/analytics-and-crm.json';
 
 ## What it shows
 
-1. Connect a destination and choose the events.
-2. Sign up a test user.
-3. Find the event at the destination.
-4. For a tool with no connector, do the same from a webhook.
+1. You connect an analytics destination in the portal, and choose the events that it receives. A CRM connection writes a contact for each new account.
+2. A person signs up. The destination receives `user.registered`, with a pseudonym in place of the user ID.
+3. For a tool that has no connector, a webhook sends `user.created` and `user.login` to a small forwarder of your own.
+4. The forwarder checks the signature, answers at once, and sends the tool one small event with the user ID.
 
 ## Before you start
 
-- An account at one destination.
+- The permission `settings.manage` in the portal for the connectors.
+- An account at the destination: Segment, Mixpanel, Amplitude or PostHog for analytics, HubSpot or Salesforce for the CRM.
+- Check that your plan includes analytics export and CRM sync in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). The webhook path needs neither.
+- For the forwarder: a public HTTPS address where it runs, and the inbound address of your tool. An API key with the scopes `admin:webhooks:read` and `admin:webhooks:write` creates the webhook.
+
+<RecipeSetup recipe={recipe} />
+
+## Connect an analytics destination
+
+1. Open **Integrations** in the portal, and go to the section **Analytics, CDP & CRM**.
+2. Click **Configure** on the card of your tool, for example Segment. The page **Segment** opens.
+3. Enter the credential, for example the **Write key**, and choose the **Data region**.
+4. Under **Events to forward**, tick `user.registered` and `user.login`. With none ticked, every event of the list is forwarded.
+5. Leave **Send identify calls (email & name)** off, unless your agreement with the tool covers names and addresses.
+6. Turn on **Enable Segment**, click **Save configuration**, then **Send test event**.
+
+## Connect a CRM
+
+1. In the same section, click **Configure** on the card of HubSpot or Salesforce.
+2. Enter the credentials, for example the **Private app access token** for HubSpot.
+3. Under **What to sync**, keep **Contacts on user registration** on.
+4. Turn on the sync, for example **Enable HubSpot sync**, click **Save configuration**, then **Test connection**.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+`webhook.sh` creates the webhook for the forwarder and saves its signing secret. `forward.mjs` is the forwarder.
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | A webhook handler for `user.created` and `user.login`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The event carries the user ID and no credential.
+<RecipeOutput recipe={recipe} />
+
+- The tool receives `{"type": "signed_up", "user_id": "…", "email": "…", "at": "…"}` for a sign-up, and `{"type": "signed_in", "user_id": "…", "method": "password", "at": "…"}` for a sign-in. No event carries a password, a token or the signing secret.
+- At an analytics destination, the event is `user.registered` or `user.login`. Its `distinct_id` is a pseudonym that is stable for the person, not the user ID.
+- In HubSpot or Salesforce, the new person is a contact, found by the email address.
+- The portal shows sent and failed counters and the last error on the page of each connector.
+
+## Limits
+
+- An analytics destination receives a fixed list of events. Other audit events are never forwarded.
+- The CRM gets a contact only for an account that a person creates: by sign-up, by accepting an invitation, or at the first sign-in with a social or SAML connection. Accounts that an administrator, the Admin API, SCIM, HR sync or LDAP creates are not sent.
+- The forwarder handles `user.created` for every new account, however it was created. Filter on the event data if your tool wants only sign-ups.
+- A webhook sends no event about a person whose processing is restricted under GDPR, except `user.deleted`.
+- The forwarder keeps the delivery IDs in memory. With more than one instance, keep them in a store that all instances share.

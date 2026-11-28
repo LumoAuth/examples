@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:settings:write`, `admin:clients:read` and `admin:clients:write`. The services do not read it." },
+    { "name": "GATEWAY_CLIENT_ID", "text": "The client ID of the entry service, the application \"Calendar gateway\". The setup script prints it." },
+    { "name": "GATEWAY_CLIENT_SECRET", "text": "The client secret of the entry service. The setup script prints it." },
+    { "name": "USER_ACCESS_TOKEN", "text": "The access token that came with the request: the token of a person who signed in to an application of the organization. `signin.mjs` of the recipe for acting for a person prints one." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node delegation/transaction-tokens/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/txn.mjs"], "run": "node delegation/transaction-tokens/js/txn.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/txn.py"], "run": "python delegation/transaction-tokens/python/txn.py", "checked": "run" }
+  ],
+  "output": "transaction token: txn_token, expires in 300 seconds\nverified: transaction ef1d883490dd15c4d12b907bf8c2a0e3, purpose schedule-meeting\nfor 01a21fdc-08a1-7ba0-b3ae-67ec52d9352d, scope calendar:read, requested by client_db63eb264e613034d6421fe9625154bc\nwider scope: 400 invalid_request",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Both programs were run on an organization where the setup script had turned transaction tokens on, and where the token exchange of the entry service was turned on in the portal. A transaction token was refused after 300 seconds."
+}

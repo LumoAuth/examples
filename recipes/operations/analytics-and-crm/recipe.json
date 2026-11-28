@@ -1,0 +1,27 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For `webhook.sh`: an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`." },
+    { "name": "WEBHOOK_URL", "text": "For `webhook.sh`: the public HTTPS address of the deployed forwarder, for example `https://hooks.example.com/webhooks`." },
+    { "name": "SECRET_FILE", "text": "Optional, for `webhook.sh`. The file that receives the answer of the creation, with the signing secret. Default: `~/lumoauth-forwarder.json`." },
+    { "name": "LUMOAUTH_WEBHOOK_SECRET", "text": "The forwarder reads it: the signing secret of the webhook. Set it with `export LUMOAUTH_WEBHOOK_SECRET=$(jq -r .data.secret ~/lumoauth-forwarder.json)`." },
+    { "name": "FORWARD_URL", "text": "The inbound address of your tool, which receives one JSON event for each sign-up and sign-in." },
+    { "name": "FORWARD_TOKEN", "text": "Optional. A token that the forwarder sends to the tool as `Authorization: Bearer`." },
+    { "name": "PORT", "text": "Optional. The port of the forwarder. Default: `3000`." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/forward.mjs"],
+      "run": "node operations/analytics-and-crm/js/forward.mjs",
+      "checked": "compiled",
+      "note": "The forwarder ran locally against deliveries that were signed with the documented scheme, in the shape of real user.created and user.login events, and it sent them to a local stand-in for the tool. No delivery from an organization reached it: the test organization had no public receiver."
+    },
+    { "key": "cli", "files": ["cli/webhook.sh"], "run": "sh operations/analytics-and-crm/cli/webhook.sh", "checked": "run" }
+  ],
+  "steps": "no",
+  "output": "listening on http://localhost:3000/webhooks\nuser.created -> signed_up 01a22000-bbaf-7256-b895-a33a8bdb4ab4: the tool answered 202\nuser.login -> signed_in 01a22000-bbaf-7256-b895-a33a8bdb4ab4: the tool answered 202",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The connector steps were not followed: they need an account at an analytics tool or a CRM."
+}

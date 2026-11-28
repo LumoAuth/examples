@@ -8,7 +8,7 @@ const trace = '4bf92f3577b34da6a3ce929d0e0e4736';
 
 const events: ActivityEvent[] = [
   { id: 'e7', time: at('10:42:31'), type: 'mcp.tool.authorization', summary: 'Called refund_invoice on Invoices MCP', outcome: 'success', onBehalfOf: person, taskId: 'task_refund_4471', taskName: 'Refund INV-4471', traceId: trace },
-  { id: 'e6', time: at('10:42:18'), type: 'jit.request.approved', summary: 'Maya Chen approved a refund of 400.00 USD', outcome: 'approval', onBehalfOf: person, taskId: 'task_refund_4471', taskName: 'Refund INV-4471', traceId: trace },
+  { id: 'e6', time: at('10:42:18'), type: 'jit.request.approved', summary: 'Maya Chen approved refund on payment_initiation INV-4471', outcome: 'approval', onBehalfOf: person, taskId: 'task_refund_4471', taskName: 'Refund INV-4471', traceId: trace },
   { id: 'e5', time: at('10:40:02'), type: 'jit.approval_required', summary: 'Asked for the permission to refund INV-4471', outcome: 'approval', onBehalfOf: person, taskId: 'task_refund_4471', taskName: 'Refund INV-4471', traceId: trace },
   { id: 'e4', time: at('10:39:57'), type: 'agent.ask', summary: 'Asked to run invoices:refund', outcome: 'refused', reason: 'The agent holds invoices:read. A refund needs invoices:refund.', onBehalfOf: person, taskId: 'task_refund_4471', taskName: 'Refund INV-4471', traceId: trace },
   { id: 'e3', time: at('10:39:51'), type: 'mcp.tool.authorization', summary: 'Called list_invoices on Invoices MCP', outcome: 'success', onBehalfOf: person, traceId: trace },

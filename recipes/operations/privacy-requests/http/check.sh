@@ -15,10 +15,10 @@ NAME="${PRIVACY_USER_NAME:-Sam Taylor}"
 #    address and name. A hard delete removes it, and the API answers 404.
 ACCOUNT=$(curl --silent --write-out '\n%{http_code}' \
   "$API/admin/users/$PRIVACY_USER_ID" --header "X-API-Key: $LUMOAUTH_API_KEY")
-if [ "$(echo "$ACCOUNT" | tail -n 1)" = 200 ]; then
-  echo "$ACCOUNT" | sed '$d' | jq -r '.data | "account: \(.email) (\(.name)), active: \(.isActive)"'
+if [ "$(printf '%s\n' "$ACCOUNT" | tail -n 1)" = 200 ]; then
+  printf '%s\n' "$ACCOUNT" | sed '$d' | jq -r '.data | "account: \(.email) (\(.name)), active: \(.isActive)"'
 else
-  echo "account: HTTP $(echo "$ACCOUNT" | tail -n 1)"
+  echo "account: HTTP $(printf '%s\n' "$ACCOUNT" | tail -n 1)"
 fi
 
 # 2. The audit log entries in which the person is the actor or the target.
@@ -28,7 +28,7 @@ logs() {
     --header "X-API-Key: $LUMOAUTH_API_KEY"
 }
 ENTRIES=$( (logs actorId; logs targetId) | jq -s '[.[].data[]] | unique_by(.id)')
-echo "audit log entries of the person: $(echo "$ENTRIES" | jq 'length')"
-echo "$ENTRIES" | jq -r '.[] | "  \(.eventType) actor=\(.actorName // "-") target=\(.targetName // "-")"'
-echo "entries that hold the email address or the name: $(echo "$ENTRIES" | jq --arg email "$EMAIL" --arg name "$NAME" \
+echo "audit log entries of the person: $(printf '%s\n' "$ENTRIES" | jq 'length')"
+printf '%s\n' "$ENTRIES" | jq -r '.[] | "  \(.eventType) actor=\(.actorName // "-") target=\(.targetName // "-")"'
+echo "entries that hold the email address or the name: $(printf '%s\n' "$ENTRIES" | jq --arg email "$EMAIL" --arg name "$NAME" \
   '[.[] | tostring | select(contains($email) or contains($name))] | length')"

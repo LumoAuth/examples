@@ -1,0 +1,24 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read`, `admin:clients:write`, `admin:agents:read` and `admin:agents:write`. The programs do not read it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application \"Acme Calendar\". The app uses it to revoke the refresh token. The setup script prints it." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Calendar assistant\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "USER_ACCESS_TOKEN", "text": "The access token of the person. `signin.mjs` prints it." },
+    { "name": "USER_REFRESH_TOKEN", "text": "The refresh token of the person. `signin.mjs` prints it. A program revokes it, so sign in again before the next run." }
+  ],
+  "setup": {
+    "file": "../act-for-a-user/setup.mjs",
+    "run": "node delegation/act-for-a-user/setup.mjs\nnode delegation/act-for-a-user/signin.mjs",
+    "text": "The setup of the recipe for acting for a person creates the scopes, the application and the agent. Then `signin.mjs` signs the person in: open `http://localhost:3000` and sign in. It prints the tokens of the person."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/revoke.mjs"], "run": "node delegation/revoke-an-agent/js/revoke.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/revoke.py"], "run": "python delegation/revoke-an-agent/python/revoke.py", "checked": "run" }
+  ],
+  "output": "token of the agent for the person: active\nthe app revoked the refresh token of the person\ntoken of the agent for the person: inactive\nnew exchange: refused (invalid_grant)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program was run after a new sign-in of the person. The revocation on the page \"AI agents acting for you\" was also followed, and the token of the agent became inactive. The agent still worked for another person."
+}

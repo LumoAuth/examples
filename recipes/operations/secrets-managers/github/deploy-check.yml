@@ -1,0 +1,26 @@
+# Check from GitHub Actions that the client credentials that LumoAuth synced
+# to this repository work. Copy this file to .github/workflows/ and
+# http/token.sh to scripts/token.sh.
+#
+# LumoAuth writes the secrets LUMO_CLIENT_ID and LUMO_CLIENT_SECRET. Add the
+# variables LUMOAUTH_URL and LUMOAUTH_ORG_ID yourself.
+name: Check LumoAuth credentials
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get a token with the synced credentials
+        env:
+          LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL }}
+          LUMOAUTH_ORG_ID: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_CLIENT_ID: ${{ secrets.LUMO_CLIENT_ID }}
+          LUMO_CLIENT_SECRET: ${{ secrets.LUMO_CLIENT_SECRET }}
+        run: sh scripts/token.sh

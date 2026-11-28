@@ -46,8 +46,8 @@ Do not decide access from `user.roles` in the browser alone. Use [`Protect`](/co
   {name: 'firstName', type: 'string | undefined', description: 'The given_name claim.'},
   {name: 'lastName', type: 'string | undefined', description: 'The family_name claim.'},
   {name: 'avatarUrl', type: 'string | undefined', description: 'The picture claim.'},
-  {name: 'mfaEnabled', type: 'boolean', description: 'The mfa_enabled claim. False when the response does not hold it.'},
-  {name: 'roles', type: 'string[]', description: 'The roles claim. Empty when the response does not hold it.'},
-  {name: 'groups', type: 'string[]', description: 'The groups claim. Empty when the response does not hold it.'},
+  {name: 'mfaEnabled', type: 'boolean', description: 'The mfa_enabled claim. False when the response does not hold it. LumoAuth does not send it.'},
+  {name: 'roles', type: 'string[]', description: 'The roles claim, as role identifiers: ROLE_USER, and ROLE_TENANT_ROLE_EDITOR for the role editor. LumoAuth sends it only when the application\'s token settings have User roles turned on and saved. Empty otherwise.'},
+  {name: 'groups', type: 'string[]', description: 'The groups claim. Empty when the response does not hold it. LumoAuth does not send it.'},
   {name: 'claims', type: 'Record<string, unknown>', description: 'The whole UserInfo response, for custom claims.'},
 ]} />

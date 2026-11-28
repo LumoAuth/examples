@@ -1,6 +1,6 @@
 ---
 title: "LangChain and LangGraph"
-description: "A graph in which one node asks LumoAuth, and a risky tool runs only after a person approved."
+description: "A LangGraph agent whose tools ask LumoAuth before they run, and a payment that waits in an interrupt until a person approves it."
 catalog:
   type: "recipe"
   status: "draft"
@@ -9,36 +9,44 @@ catalog:
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["langgraph"]
-  features: ["agent-registry", "ask-api", "jit", "push-approval"]
-  docs: ["agents/registry-langchain", "agents/jit-langgraph", "agents/aauth-qs-langchain"]
-  source: "sdk-python/examples/langgraph-approval"
+  features: ["agent-registry", "ask-api", "jit", "approvals-inbox"]
+  docs: ["agents/registry-langchain", "agents/jit-langgraph", "agents/ask-api", "agents/jit"]
+  source: "examples/recipes/frameworks/langgraph"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/langgraph.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. The agent signs in to LumoAuth as itself, with its client ID and secret, when the program starts.
+2. Each tool asks LumoAuth first, with the Ask API. A refused tool returns the reason to the model, and does nothing.
+3. To pay an invoice, the agent needs a person. The tool stops the graph with `interrupt()`, and LangGraph saves its state.
+4. The program asks LumoAuth for a just-in-time permission. LumoAuth sends the request to the approvers of the agent and waits for the decision.
+5. The graph continues with `Command(resume=…)`. After an approval, the tool receives a token that allows exactly this payment.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- An agent with a client ID and secret. The setup script below registers "Payables agent", which may read invoices and nothing else.
+- A person who may approve the requests of the agent, other than its owner. The setup script gives the agent to Maya Chen, so that you can approve as administrator.
+- Python 3.11 or later, and an OpenAI API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- While the program waits, open **AI Agents**, **Approvals** in the portal. The request "Pay INV-7741: 4500 USD to Northwind Labs." is pending. Approve it, and the graph continues.
+- Deny it instead: the tool returns "Not paid: the request was denied." and the model tells the person.
+- The audit log shows `agent.capability_check_denied` for `invoices:delete`, and `jit.permission_requested` and `jit.permission_approved` for the payment.
 
-`wire_agent.py` in the Python SDK: a model plans a wire transfer, the `ask_human` node calls `require_approval`, and `send_wire` runs after approval.
+## Limits
+
+- The program waits for the decision for 5 minutes at most. A request that nobody decides ends as `expired`.
+- When the graph continues, LangGraph runs the stopped tool again from the top. The tool therefore asks LumoAuth a second time, and the line `pay_invoice: invoices:pay refused` appears twice.
+- `InMemorySaver` keeps the stopped graph only while the program runs. A service that waits longer stores the state in a database checkpointer.
+- To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

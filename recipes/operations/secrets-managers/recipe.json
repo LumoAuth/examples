@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:clients:read` and `admin:clients:write`." },
+    { "name": "LUMO_CLIENT_ID", "text": "The client ID of the application. The sync writes it to your deploy target, and the setup script prints it." },
+    { "name": "LUMO_CLIENT_SECRET", "text": "The client secret of the application. Only the sync writes it: no step of the recipe shows it to you." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node operations/secrets-managers/setup.mjs",
+    "text": "The setup script creates the application \"Acme deploy check\" through the Admin API. It does not print the client secret. You can run it again at any time."
+  },
+  "languages": [
+    { "key": "http", "files": ["http/token.sh"], "run": "sh operations/secrets-managers/http/token.sh", "checked": "run" },
+    { "key": "http", "id": "github-actions", "label": "GitHub Actions", "files": ["github/deploy-check.yml"], "checked": "compiled", "note": "The workflow passed actionlint, and its script ran on a local machine with a secret that the portal had just regenerated. No deploy target received it, and the workflow did not run on GitHub Actions." }
+  ],
+  "steps": "no",
+  "output": "token for client_cb139be6c94780279d569dfdac98f095: Bearer, expires in 3600 s",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The portal steps that need a secrets manager or a deploy target were not followed: they need an account there. The regenerate step and the token request ran against an organization."
+}

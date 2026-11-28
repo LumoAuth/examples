@@ -29,9 +29,9 @@ REQUEST=$(post /jit/request "{
   \"authorization_details\": {\"type\": \"invoices\", \"actions\": [\"delete\"], \"identifier\": \"year-2015\"},
   \"justification\": \"The retention period of the invoices of 2015 has ended.\"
 }")
-REQUEST_ID=$(echo "$REQUEST" | jq -r .request_id)
-STATUS=$(echo "$REQUEST" | jq -r .status)
-echo "request: $STATUS, risk $(echo "$REQUEST" | jq -r .risk_level), decide before $(echo "$REQUEST" | jq -r .expires_at)"
+REQUEST_ID=$(printf '%s\n' "$REQUEST" | jq -r .request_id)
+STATUS=$(printf '%s\n' "$REQUEST" | jq -r .status)
+echo "request: $STATUS, risk $(printf '%s\n' "$REQUEST" | jq -r .risk_level), decide before $(printf '%s\n' "$REQUEST" | jq -r .expires_at)"
 
 # Ask for the status every 5 seconds until somebody decides or the request ends.
 while [ "$STATUS" = "pending" ]; do
@@ -43,7 +43,7 @@ echo "request: $STATUS"
 
 if [ "$STATUS" = "approved" ]; then
   TOKEN=$(post "/jit/request/$REQUEST_ID/token" '{}')
-  echo "token: $(echo "$TOKEN" | jq -r '.access_token[0:12]')… valid for $(echo "$TOKEN" | jq -r .expires_in) seconds"
+  echo "token: $(printf '%s\n' "$TOKEN" | jq -r '.access_token[0:12]')… valid for $(printf '%s\n' "$TOKEN" | jq -r .expires_in) seconds"
 fi
 
 post "/jit/task/$TASK_ID/complete" '{}' > /dev/null

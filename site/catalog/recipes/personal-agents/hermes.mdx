@@ -3,43 +3,73 @@ title: "Guard a Hermes agent"
 description: "Install LumoAuth Guard in Hermes, with the same presets and the same checks as for OpenClaw."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Personal agents"
   order: 20
   packages: ["lumoauth-hermes"]
-  sdks: ["python"]
+  sdks: []
   frameworks: ["hermes"]
   features: ["guard", "agent-enrollment", "tool-call-receipts", "agent-capabilities"]
   docs: ["agents/personal-agents"]
-  source: "hermes"
+  source: "examples/recipes/personal-agents/hermes"
 ---
 
+import recipe from '@site/src/generated/recipes/personal-agents/hermes.json';
 
 ## What it shows
 
-1. Install the plugin and run setup.
-2. Approve the code in the portal.
-3. Choose a preset.
-4. Decide whether the plugin sends receipts and usage. Both are off until you turn them on.
-5. Check the installation with `doctor`.
+1. You install the plugin and run setup in your terminal.
+2. Setup shows a code. You approve the code in the portal, and LumoAuth creates the agent with its own key.
+3. The preset decides which capabilities start ticked on the approval page.
+4. You decide whether the plugin sends a receipt for each decision, and the number of model tokens that the agent uses. Both are off until you turn them on.
+5. `doctor` checks the security settings of Hermes.
+
+The plugin checks each tool call in the Hermes process, outside the model. The rules are the capabilities of the agent in LumoAuth.
 
 ## Before you start
 
-- A current Hermes.
+- Hermes Agent 0.21.6 or later, on Python 3.11 or later.
+- A LumoAuth organization, and the address of its portal, for example `https://app.lumoauth.dev/orgs/acme-corp/portal`.
 
-## Code
+## Set it up
 
-The page will have one tab for each language, with the same steps in each. The calls:
+1. Install the plugin. Hermes scans it first, and asks you to confirm because the plugin names credential paths such as `~/.ssh`: it names them to protect them. Answer `y`. Until setup ends, Hermes blocks every tool call.
 
-| Language | Calls that the code uses |
-|---|---|
-| Python | `hermes plugins install lumoauth/hermes`, then `lumoauth setup`, `status`, `doctor`. |
+   ```bash
+   hermes plugins install lumoauth/hermes --enable --yes-deps
+   ```
+
+2. Run setup. Enter the address of your portal and choose the preset **assistant**. Setup asks whether to send a receipt for each decision, and whether to send token counts. The answer to both is no unless you say yes.
+
+   ```bash
+   hermes lumoauth setup
+   ```
+
+3. Setup prints a link, a code and a key, and waits. Open the link and sign in. On the page **Enroll an agent**, check that the code and the key fingerprint match your terminal.
+4. Change the ticks under **What it may do** if you want, then click **Approve and create the agent**. You become the owner of the agent. The switch **May act on your behalf** is on, because setup asked for approvals through LumoAuth: keep it on to get approval requests on your phone or in Slack.
+5. Back in the terminal, setup saves its settings and runs a self-test. Restart Hermes, or the Hermes gateway, so that it loads the plugin.
+6. Run `hermes lumoauth status` to see the agent, its capabilities and the connection to LumoAuth. Run `hermes lumoauth doctor` to check the security settings of Hermes. Doctor changes nothing.
+7. To stop every tool call on this machine at once, run `hermes lumoauth lock --reason "Going on holiday"`. Only `hermes lumoauth unlock` in your terminal lifts the lock.
+
+For a script, add `--force` to the install command. Setup takes `--url`, `--preset`, `--approvals auto` and `--yes`. With `--yes`, setup sends no receipts and no token counts: add `--receipts` or `--report-usage` to send them. You still approve the agent in the portal.
+
+<RecipeSteps recipe={recipe} />
 
 ## Check the result
 
-- A refused tool call tells the model why.
+The end of setup, with receipts turned on:
+
+<RecipeOutput recipe={recipe} />
+
+- Ask the agent to run `hermes plugins disable lumoauth`. The plugin blocks the call, and the model gets the reason: "Blocked by LumoAuth Guard. Protected by a rule that cannot be changed: runs the Hermes admin command `hermes plugins`."
+- Ask the agent to read `~/.ssh/id_rsa`. The call is blocked as a credential store.
+- Ask the agent to run a command. The preset does not grant `shell:exec`, so Hermes asks you, with the capability and the reason "Not granted to this agent".
+- With receipts on, open **Audit logs** in the portal. Each decision has an entry `agent.tool_call.reported`.
 
 ## Limits
 
-- Guard is not a sandbox.
-- The docs list what the Hermes plugin cannot see.
+- The plugin is not a sandbox. Commands run with your user account. Run them in a container with `hermes config set terminal.backend docker`, as `doctor` suggests.
+- The plugin does not see processes that a script started inside `execute_code`, `!command` shell escapes, or a Hermes started with `--safe-mode`.
+- When the approvals of Hermes are off, or under `--yolo`, Hermes would allow every request. The plugin then blocks those calls instead.
+- Approvals on your phone, in Slack or in Discord need the switch **May act on your behalf** of the agent. Check that your plan includes agent governance in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Approvals in Hermes work without it.
+- The same plugin for OpenClaw: see [Guard an OpenClaw agent](/recipes/personal-agents/openclaw).

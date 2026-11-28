@@ -1,0 +1,19 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:settings:read` and `admin:settings:write`. The app that registers needs no API key." },
+    { "name": "INITIAL_ACCESS_TOKEN", "text": "The token that allows a registration. The setup script prints it once." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node oauth/dynamic-client-registration/setup.mjs",
+    "text": "The setup script turns on dynamic client registration for your organization and replaces its initial access tokens with a new one. Run `node oauth/dynamic-client-registration/setup.mjs off` to turn registration off again."
+  },
+  "languages": [
+    { "key": "http", "files": ["http/register.sh"], "run": "sh oauth/dynamic-client-registration/http/register.sh", "checked": "run" }
+  ],
+  "output": "registered: HTTP 201\n{\"client_id\":\"d6bb1228f35db904dc7812802b595f95\",\"token_endpoint_auth_method\":\"client_secret_basic\",\"grant_types\":[\"authorization_code\",\"refresh_token\"],\"scope\":\"openid profile email\",\"client_secret\":true,\"registration_access_token\":true}\n{\"client_name\":\"Northwind Calendar sync\",\"redirect_uris\":[\"https://calendar.northwind.example/oauth/callback\"],\"client_secret\":false}\n{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Web Client redirect_uris must use the https scheme (use application_type \\u0022native\\u0022 for loopback or custom-scheme redirect URIs)\"} 400\n{\"error\":\"access_denied\",\"error_description\":\"Initial Access Token required\"} 401",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each run registers one more application. The script prints whether a secret came back, never the secret."
+}

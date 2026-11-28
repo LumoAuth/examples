@@ -1,0 +1,13 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID"
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/enroll.mjs"], "run": "node personal-agents/enroll-by-code/js/enroll.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/enroll.py"], "run": "python personal-agents/enroll-by-code/python/enroll.py", "checked": "run" }
+  ],
+  "output": "Open https://app.lumoauth.dev/orgs/acme-corp/portal/agents/enroll?code=MXTQ-WKJC\nCheck code MXTQ-WKJC and key UiDF-uSxX-QEz5-t57H, then approve.\napproved: agent agt_2c11ad6fec21cdba, granted files:read\nsigned in: token type DPoP, scopes files:read",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs call the two enrollment endpoints with plain HTTP: the SDKs have no call for them. The SDKs make the key and sign the agent in. The approval was given in the portal by a person who may create agents."
+}

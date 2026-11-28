@@ -1,0 +1,28 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup scripts only: an API key with the scopes `admin:agents:read` and `admin:agents:write`, and for the setup of the application also `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`. The agents do not read it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "For `signin.mjs`: the client ID of the application \"Acme Calendar\". The first setup script prints it." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the parent agent, \"Meeting planner\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the parent agent. The setup script prints it." },
+    { "name": "SUB_AGENT_CLIENT_ID", "text": "The client ID of the sub-agent, \"Room finder\". The setup script prints it." },
+    { "name": "SUB_AGENT_CLIENT_SECRET", "text": "The client secret of the sub-agent. The setup script prints it." },
+    { "name": "USER_ACCESS_TOKEN", "text": "The access token of the person, with the scopes `calendar:read` and `calendar:write`. `signin.mjs` prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node delegation/act-for-a-user/setup.mjs\nnode delegation/sub-agents/setup.mjs\nnode delegation/act-for-a-user/signin.mjs",
+    "text": "The first script creates the scopes and the application of the recipe for acting for a person. The second one, shown here, registers the two agents. Then `signin.mjs` signs the person in: open `http://localhost:3000` and sign in. Use `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET` of the second script."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/delegate.mjs"], "run": "node delegation/sub-agents/js/delegate.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/delegate.py"], "run": "python delegation/sub-agents/python/delegate.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./delegation/sub-agents/go", "checked": "run" },
+    { "key": "java", "files": ["java/Delegate.java"], "run": "java -cp \"java/lib/*\" delegation/sub-agents/java/Delegate.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Delegate.cs"], "run": "dotnet run delegation/sub-agents/csharp/Delegate.cs", "checked": "run" }
+  ],
+  "output": "subject: 01a21fe8-6814-7111-ba52-084c43664ec5 (the person)\nchain: agent_agt_3f010c5aa2fc5f54, agent_agt_6c9d5d39d7003882\ncalendar:write for the sub-agent: refused (invalid_scope)\ncontacts:read for the sub-agent: refused (invalid_scope)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program was run with the token of a person who signed in through `signin.mjs`."
+}

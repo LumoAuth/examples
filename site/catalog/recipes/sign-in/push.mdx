@@ -3,36 +3,57 @@ title: "Push sign-in with number matching"
 description: "Sign in by approving a request in the LumoAuth app. The person picks the number that the sign-in page shows."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Sign-in"
   order: 80
+  packages: ["@lumoauth/react"]
   sdks: ["js"]
+  frameworks: ["react"]
   features: ["push-auth", "mfa"]
   docs: ["user-guide/authentication/push-auth"]
+  source: "examples/recipes/sign-in/push"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/push.json';
 
 ## What it shows
 
-1. A person enrolls a phone from the hosted account pages.
-2. At sign-in, the page shows a number and the phone shows three.
-3. The person picks the matching number in the app.
-4. The same enrollment works as a second factor and for step-up.
+1. A signed-in person follows the link of the app to **Sign-in & security**, the account page of LumoAuth. There they add the LumoAuth app and scan its QR code.
+2. LumoAuth sends a test notification. The person taps the number that the page shows, and the phone becomes a sign-in method.
+3. At the next sign-in, after the password, the hosted page sends a push and shows a two-digit number. The LumoAuth app shows three numbers.
+4. The person taps the matching number and confirms with a fingerprint, a face or the passcode. The browser returns to your app.
+5. The same phone also confirms sensitive actions (step-up), and it can sign the person in with the email address alone.
+
+The app has no push code. The hosted pages send the push, show the number and wait for the answer.
 
 ## Before you start
 
-- Push turned on in the organization.
-- The LumoAuth app on a phone.
+- A public application with a redirect URI, and the origin of your app in its **Allowed origins**. The **Starter App** of a new organization accepts `http://localhost:5173`. [Sign in through the hosted page](/recipes/sign-in/hosted-page) has the steps for an application of your own.
+- The LumoAuth app on a phone, from the App Store or Google Play.
+- `push` among the factors of the MFA policy, as it is by default. The setup script of [MFA and step-up](/recipes/sign-in/mfa-and-step-up) prints the policy.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | No push code in the app: the hosted page runs the flow. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A wrong number refuses the sign-in.
-- Webhooks `mfa.push.*` arrive for each step.
+Open `http://localhost:5173`, click **Sign in** and sign in with the password. The app shows these lines:
+
+<RecipeOutput recipe={recipe} />
+
+1. Click **add the LumoAuth app**. On **Sign-in & security**, click **Add a sign-in method**, choose **LumoAuth app**, then **Continue**.
+2. Scan the QR code with the LumoAuth app, or type the activation code under it. Tap the number of the test notification.
+3. Sign out, and sign in again. After the password, tap the number that the page shows.
+
+- Tap a wrong number. The sign-in is refused, and the attempt counts as a denial.
+- `lumo users authenticators list maya.chen@example.com` lists the phone as a push factor, at tier 2.
+
+## Limits
+
+- A push expires after 60 seconds. **Resend** sends a new push with a new number, and **Use a code from the app instead** accepts the code that the app shows offline.
+- A person gets three pushes in five minutes. After two denials in ten minutes, push is paused for that person for 30 minutes.
+- The QR code and the activation code work once and expire after 10 minutes. A person can have five phones.
+- Only the LumoAuth app approves a push. Your own mobile app cannot.

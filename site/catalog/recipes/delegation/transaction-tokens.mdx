@@ -3,34 +3,59 @@ title: "One token for one transaction"
 description: "Carry the identity of a request through several internal services, with a token that lives for seconds."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Delegation and connections"
   order: 30
-  sdks: ["http"]
+  sdks: ["js", "python"]
   features: ["txn-tokens", "token-exchange"]
   standards: ["txn-tokens", "rfc8693"]
   docs: ["agents/delegation"]
+  source: "examples/recipes/delegation/transaction-tokens"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/transaction-tokens.json';
 
 ## What it shows
 
-1. Turn on transaction tokens in the organization.
-2. The entry service exchanges the incoming token for a transaction token.
-3. Each internal service passes it on and verifies it.
+1. The setup script turns on transaction tokens in the organization.
+2. A request reaches your entry service, "Calendar gateway", with the access token of a person.
+3. The entry service exchanges that token for a transaction token. It names a purpose and narrows the scope to `calendar:read`.
+4. An internal service verifies the transaction token against the keys of the organization, and reads who the request is for and what it may do.
+5. LumoAuth refuses a transaction token whose scope is wider than the incoming token.
+
+The internal services never see the access token of the person. They get a signed record of one transaction, which expires after 300 seconds.
 
 ## Before you start
 
-- Transaction tokens turned on. They are off by default.
+- Transaction tokens on. They are off by default, and the switch is for the whole organization. The setup script turns it on through the Admin API.
+- An entry service with a client secret and token exchange. The setup script registers the application "Calendar gateway". Turn on its token exchange in the portal:
+  1. Open **Applications & developer tools**, then **Applications**, and select "Calendar gateway".
+  2. Open the tab **Security**.
+  3. Turn on **Enable token exchange (RFC 8693)**, and click **Save token settings**.
+- The access token of a person of the organization. `node delegation/act-for-a-user/signin.mjs` prints one, after the setup of [Act for a person, with consent](/recipes/delegation/act-for-a-user).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/token` with the token-exchange grant type and `requested_token_type=urn:ietf:params:oauth:token-type:txn_token`. |
+The SDKs of LumoAuth have no call for transaction tokens, and their verifiers accept only access tokens. The programs therefore use plain HTTP and a JWT library: `jose` in JavaScript, PyJWT in Python.
 
 ## Check the result
 
-- The token is refused after its short lifetime.
+<RecipeOutput recipe={recipe} />
+
+- The internal service accepts the token only with the type `txn_token+jwt`, the issuer of the organization, and the audience of the issuer followed by `/txn`.
+- The token carries the person in `sub`, the narrowed scope in `azd`, the purpose in `purp`, and the entry service in `req_ctx.req_wl`.
+- Run the verification again after 300 seconds: the JWT library refuses the token as expired.
+- Turn off **Enable token exchange (RFC 8693)** on the entry service. The exchange then fails with `unauthorized_client`.
+- Open **Audit logs** under **Security** in the portal. Each transaction token adds the event `txn.token_issued`, without the token itself.
+
+## Limits
+
+- A transaction token is valid for 300 seconds, and never longer than the incoming token. A request cannot ask for another lifetime.
+- `azd` accepts only `scope`, and only scopes of the incoming token. Any other member is refused with `invalid_request`.
+- A transaction token is not an access token. Its token type is `N_A`, and the LumoAuth API does not accept it.
+- A public application cannot ask for a transaction token. An agent can, with its own credentials.
+- To carry an agent and the person that it acts for, use a delegated token instead: see [Act for a person, with consent](/recipes/delegation/act-for-a-user).

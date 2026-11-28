@@ -3,44 +3,54 @@ title: "Hand work to a sub-agent"
 description: "An agent passes part of a task to another agent, with fewer scopes, and the token records the whole chain."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Delegation and connections"
   order: 20
-  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  packages: ["@lumoauth/agent", "@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "java", "csharp"]
-  frameworks: ["crewai", "langgraph"]
   features: ["delegation", "token-exchange"]
   standards: ["rfc8693", "actor-profile"]
   docs: ["agents/delegation"]
+  source: "examples/recipes/delegation/sub-agents"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/sub-agents.json';
 
 ## What it shows
 
-1. The first agent holds a delegated token.
-2. It exchanges the token for the sub-agent, with a subset of the scopes.
-3. The sub-agent calls an API.
-4. The API reads the chain: person, first agent, sub-agent.
+1. A person allows the scopes `calendar:read` and `calendar:write`. The parent agent, "Meeting planner", exchanges the token of the person for a token in which it acts for that person.
+2. The sub-agent, "Room finder", gets its own token and gives it to the parent.
+3. The parent exchanges its token again, with the token of the sub-agent as actor, and asks only for `calendar:read`.
+4. The token of the sub-agent names the person as subject. Its `act` claim holds the sub-agent, and inside it the parent.
+5. LumoAuth refuses a scope that the sub-agent may not hold, and a scope that the parent does not hold.
+
+Each step can only narrow the rights. The sub-agent never gets more than the parent holds, and never more than its own capabilities.
 
 ## Before you start
 
-- Two registered agents.
-- A delegated token from the recipe before this one.
+- The application and the scopes of [Act for a person, with consent](/recipes/delegation/act-for-a-user). Its setup script creates them.
+- Two agents with the switch **May act on behalf of users**. LumoAuth checks the switch for every agent in a chain. The setup script below registers "Meeting planner" with `calendar:read` and `calendar:write`, and "Room finder" with `calendar:read` and `contacts:read`.
 - Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `delegation.delegateToSubAgent()`, `DelegationModule.parseActorChain()`. |
-| Python | `delegate_to_sub_agent()`, `parse_actor_chain()`. |
-| Go | `DelegateToSubAgent()`, `ActorChain()`. |
-| Java | `delegateToSubAgent()`, `actorChain()`. |
-| C# / .NET | `DelegateToSubAgentAsync()`, `ActorChain()`. |
+The program holds the secrets of both agents, so that it can show both sides in one run. In a real system the sub-agent runs on its own and sends only its access token to the parent. In an agent framework such as CrewAI or LangGraph, make the second exchange where the parent hands a task to the other agent.
 
 ## Check the result
 
-- A sub-agent that asks for a scope that the first agent does not hold is refused.
-- A chain cannot grow past the maximum depth.
+<RecipeOutput recipe={recipe} />
+
+- The chain lists the actors from the agent that acts now back to the first one: Room finder, then Meeting planner.
+- `calendar:write` is refused because "Room finder" may only read. `contacts:read` is refused because the parent does not hold it, although the sub-agent may.
+- Open **Audit logs** under **Security** in the portal. Each exchange adds an event `oauth.token_exchange`, with the acting agent as actor and the person as target.
+
+## Limits
+
+- A chain holds at most 5 actors. An exchange that would make it deeper fails with `invalid_request` and "Delegation chain too deep".
+- The token of the sub-agent expires no later than the token of the parent.
+- The token of a parent can be passed on only while its audience is the parent itself. A token that names another API with `resource` cannot become the subject of a further exchange.
+- The programs read the token without a check of its signature. Your API verifies the token before it trusts the chain: see [Verify access tokens](/recipes/oauth/verify-access-tokens).

@@ -1,0 +1,16 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:roles:read` and `authz:check`." },
+    { "name": "LEAD_USER_ID", "text": "The ID of a test user who holds the first role of the draft, here Support Lead." },
+    { "name": "ROLES", "text": "Optional. The slugs of the roles that your draft created, separated by spaces. The default is `support_lead support_agent`." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/review.sh"], "run": "sh authorization/policies-from-plain-language/cli/review.sh", "checked": "run" }
+  ],
+  "steps": "run",
+  "output": "support_lead: tickets.view, refunds.issue\nsupport_agent: tickets.view, tickets.reply\nlead: refunds.issue -> allowed\nlead: tickets.reply -> denied",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The names in the draft come from a language model and can differ from run to run, also for the same sentence. The output shows the names of one run."
+}

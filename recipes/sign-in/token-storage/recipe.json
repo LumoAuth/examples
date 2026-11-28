@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of a browser application, for example the Starter App. A browser app has no client secret." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/main.jsx", "js/src/App.jsx", "js/vite.config.js"],
+      "run": "cd sign-in/token-storage/js && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173` in two tabs."
+    }
+  ],
+  "output": "Tokens kept in [memory]   [x] Share the session between tabs (crossTab)\nSigned in as maya.chen@example.com\nAccess token: …N2lwxg\nUserInfo answered for maya.chen@example.com\nIn web storage: sessionStorage: nothing · localStorage: nothing",
+  "checkedOn": "2026-11-27",
+  "checkNote": "A browser ran each store with three tabs: the tab that signed in, a tab that was open before, and a tab opened later. The table under the output shows what happened in each."
+}

@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:clients:read` and `admin:clients:write`. The application itself needs no API key." },
+    { "name": "CLIENT_KEY_FILE", "text": "For the setup script only, and optional: the file that holds the private key. Default: `acme-treasury-key.pem` in your home folder." },
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_PRIVATE_KEY", "text": "The private key of the application, as PEM text. The setup script prints a line that reads it from the key file." },
+    { "name": "CLIENT_KEY_ID", "text": "The ID (`kid`) of the registered public key. The setup script prints it." },
+    { "name": "REDIRECT_URI", "text": "Optional. Where LumoAuth sends the browser after sign-in. The default is `http://localhost:3000/callback`. Set it before the setup script too." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node oauth/fapi-2-client/setup.mjs",
+    "text": "The setup script creates a key pair, writes the private key to a file outside the repository, and creates the application. It prints the public key set that you paste in the portal."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/fapi.mjs"], "run": "node oauth/fapi-2-client/js/fapi.mjs", "checked": "run" }
+  ],
+  "output": "pushed: HTTP 201, a signed request object and a client assertion\nsigned response: RS256, signature valid, iss and aud match, code received\ntoken: DPoP, bound to the DPoP key: yes\nuserinfo with a DPoP proof: 200\na request without a request object: 400 This client must send its authorization request as a signed request object (the request parameter).\na request object without response_mode=jwt: 400 This client must ask for a signed authorization response: send response_mode=jwt (or query.jwt, fragment.jwt, form_post.jwt).",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The program prints an address after the second line and waits until you have signed in there. It redeems the code at once: a code of a FAPI 2.0 application is valid for 60 seconds."
+}

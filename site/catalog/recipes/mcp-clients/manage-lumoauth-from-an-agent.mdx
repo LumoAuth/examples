@@ -6,42 +6,70 @@ catalog:
   status: "draft"
   group: "MCP clients"
   order: 40
-  sdks: ["cli"]
+  sdks: ["js"]
   frameworks: ["mcp-client"]
-  features: ["mcp-management-server", "agent-skills", "admin-api"]
+  features: ["mcp-management-server", "agent-skills"]
   docs: ["mcp-server/index", "mcp-server/tools", "mcp-server/access"]
-  source: "agent-skills/skills/lumoauth-mcp-management"
+  source: "examples/recipes/mcp-clients/manage-lumoauth-from-an-agent"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-clients/manage-lumoauth-from-an-agent.json';
 
 ## What it shows
 
-1. Add `https://app.lumoauth.dev/mcp` to the client. Organizations in the EU region use `https://eu.app.lumoauth.dev/mcp`.
-2. Sign in, and choose for each area: no access, read, or read and change.
-3. Ask the agent to create an application and print its settings for your `.env` file.
-4. Find the changes in the audit log, with the agent connection as the actor.
+1. You add `https://app.lumoauth.dev/mcp` to a coding agent. Organizations in the EU region use `https://eu.app.lumoauth.dev/mcp`.
+2. You choose your organization, sign in, and choose the access for each area: **None**, **Read** or **Read and change**.
+3. The agent calls `whoami`, and tells you which organization it reached before it changes anything.
+4. You ask for an application, and the agent creates it and writes the client ID into your `.env` file.
+5. A change in an area with read access only is refused, and every call is in the audit log.
 
 ## Before you start
 
-- An administrator account.
+- An account that can open the portal of your organization. A connection can never do more than your account can do in the portal.
+- A coding agent, or Node.js 20 or later for the check script.
+
+Add the server to your agent. The commands come from the [setup page](https://docs.lumoauth.dev/mcp-server):
+
+| Agent | How to add the server |
+|---|---|
+| Claude Code | `claude mcp add --transport http lumoauth https://app.lumoauth.dev/mcp`, then run `/mcp` in Claude Code and select `lumoauth` |
+| Codex | `codex mcp add lumoauth --url https://app.lumoauth.dev/mcp`, then `codex mcp login lumoauth` |
+| Cursor | In `.cursor/mcp.json`: `{"mcpServers": {"lumoauth": {"url": "https://app.lumoauth.dev/mcp"}}}` |
+| VS Code | In `.vscode/mcp.json`: `{"servers": {"lumoauth": {"type": "http", "url": "https://app.lumoauth.dev/mcp"}}}` |
+
+Your browser then shows three pages:
+
+1. Enter the short name of your organization, from the address of your portal: `acme-corp` in `/orgs/acme-corp/`. Click **Continue**.
+2. Sign in on the sign-in page of your organization.
+3. On the page **Choose what this application may do**, keep **Read** for the areas that the agent may look at. Choose **Read and change** for **Applications**. Click **Authorize**.
+
+Then ask the agent, for example: "Which organization are you connected to?", and then "Create a public application named Northwind storefront with the redirect URI `http://localhost:3000/auth/callback`, and put its client ID into `.env.local` as `LUMOAUTH_CLIENT_ID`."
+
+Optional: the agent skill `lumoauth-mcp-management` holds these steps for a coding agent. Install it with `npx skills add lumoauth/agent-skills --skill lumoauth-mcp-management`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The check script does what a coding agent does, without a model. Use it to check a connection. It registers itself, signs you in with PKCE, and calls the tools `whoami`, `list_applications`, `create_application` and `create_role`.
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | Tools of the server, for example `whoami` and the tools for users, roles, applications, agents and MCP servers. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- With read access to an area, a tool that changes data is refused.
+<RecipeOutput recipe={recipe} />
+
+- `access:` lists the scopes that you gave on the page of areas, one for each area: `manage:clients:write` is **Read and change** for **Applications**.
+- `tools:` counts only the tools that your access and your permissions allow.
+- `create_role` is refused with `403`, because **Roles** has read access only.
+- The new application is in the portal under **Applications**. A second run finds it and creates no copy.
+- In the portal, **Applications**, **MCP connections** lists the connection, the person who made it and the access.
+- **Audit logs** lists each call as `mcp.management.tool_call`, with your account as the actor and the tool as the target. The refused call has the status `failure`.
 
 ## Limits
 
-- The server cannot set a password, change an email address or change sign-in settings.
+- The server cannot set a password, change an email address or change sign-in settings. A new user chooses a password from the password reset email.
 - Billing, signing keys, custom domains and GDPR requests stay in the portal.
-
-## Where the code is today
-
-The agent skill `lumoauth-mcp-management` holds the steps for a coding agent.
+- A connection belongs to one organization. For a second organization, add the server again under another name.
+- To change the access, connect again and choose again. The new choice replaces the old one.
+- Each run of the check script registers a new client, and the portal keeps each one in **MCP connections**. A connection cannot be deleted: **Disconnect** the ones that you no longer use.

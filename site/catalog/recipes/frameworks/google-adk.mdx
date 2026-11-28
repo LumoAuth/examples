@@ -1,39 +1,51 @@
 ---
 title: "Google ADK"
-description: "An ADK agent that gets its token from LumoAuth and asks for approval through a callback."
+description: "An ADK agent that gets its token from LumoAuth, asks LumoAuth in a callback before each tool, and waits there for a person's approval."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent frameworks"
   order: 50
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["google-adk"]
-  features: ["agent-registry", "ask-api", "jit", "push-approval"]
-  docs: ["agents/registry-google-adk", "agents/jit-google-adk"]
+  features: ["agent-registry", "ask-api", "jit", "approvals-inbox"]
+  docs: ["agents/registry-google-adk", "agents/jit-google-adk", "agents/ask-api", "agents/jit"]
+  source: "examples/recipes/frameworks/google-adk"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/google-adk.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. The agent gets its token from LumoAuth, with its client ID and secret, when the program starts.
+2. One `before_tool_callback` runs before every tool and asks LumoAuth, with the Ask API, for the action of that tool.
+3. A refusal becomes the result of the tool: the tool does not run, and the model reads the reason.
+4. For the tool that changes a booking, the callback asks LumoAuth for a just-in-time permission and waits for the decision of a person.
+5. After an approval, the tool runs, with a token that allows exactly this change in the state of the session.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- An agent with a client ID and secret. The setup script below registers "Room booking agent", which may read bookings and nothing else.
+- A person who may approve the requests of the agent, other than its owner. The setup script gives the agent to Maya Chen, so that you can approve as administrator.
+- Python 3.11 or later, and a Gemini API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
+
+- While the callback waits, open **AI Agents**, **Approvals** in the portal. The request "Move BKG-6021 to 2026-12-05." is pending. Approve it, and the run continues.
+- Deny it instead: the callback returns "A person did not approve: denied." as the result of the tool.
+- The audit log shows `agent.capability_check_denied` for `bookings:cancel`, and `jit.permission_requested` and `jit.permission_approved` for the change.
+
+## Limits
+
+- The callback waits for the decision for 5 minutes at most, and the run waits with it. A request that nobody decides ends as `expired`.
+- The map of tools to actions is part of your code. A new tool needs its action in `ACTIONS`, or the callback stops with an error.
+- To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

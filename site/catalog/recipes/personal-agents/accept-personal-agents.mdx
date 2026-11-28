@@ -6,41 +6,49 @@ catalog:
   status: "draft"
   group: "Personal agents"
   order: 50
-  sdks: ["js"]
+  packages: []
+  sdks: ["js", "http"]
   features: ["personal-agent-protocol", "cimd", "device-flow"]
   standards: ["personal-agent-protocol", "cimd", "rfc9728"]
   docs: ["agents/personal-agent-protocol", "agents/personal-agent-protocol-sample", "api-reference/personal-agent-protocol"]
-  source: "server/examples/poppy"
+  source: "examples/recipes/personal-agents/accept-personal-agents"
 ---
 
+import recipe from '@site/src/generated/recipes/personal-agents/accept-personal-agents.json';
 
 ## What it shows
 
-1. Turn on the protocol in the organization.
-2. LumoAuth builds `poppy.json` and the protected resource metadata. You serve both on your own domain.
-3. A personal agent signs its user in: directly, or with a code on another device.
-4. Your service hands out tasks and takes feedback.
+1. The setup script switches the Personal Agent Protocol on for your domain, with two scopes, your website as interface, and the hosted tasks and feedback endpoints.
+2. LumoAuth builds the two discovery documents: `poppy.json` and the protected resource metadata of your domain. `company.mjs` serves both on your own domain.
+3. The discovery program reads your domain as a personal agent does. It finds your issuer, checks the link from both sides, and finds the address where the user signs in.
+4. A personal agent then signs its user in, directly or with a code on another device, and reads your tasks endpoint. LumoAuth handles both for you.
+
+In the protocol's words, your organization is a **Company**, and LumoAuth is its issuer. A personal agent has no registration with you: its `client_id` is the address of a metadata document that it publishes.
 
 ## Before you start
 
-- A domain for the discovery documents.
+- A domain that you control, for example `shop.example.com`, with a web server or CDN where you can serve two files under `/.well-known/`.
+- An API key with the scope `admin:settings:write`, for the setup script. The same settings are on the portal page **Personal agents**, under **AI Agents**.
+- `company.mjs` runs behind `https://<your domain>`. A proxy rule of your web server does the same job: the docs show rules for nginx, Next.js, Vercel and Cloudflare in [Serve the two documents](https://docs.lumoauth.dev/agents/personal-agent-protocol#serve-the-documents). A redirect to LumoAuth does not work.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `company.mjs` is the sample company, and `personal-agent.mjs` is a test agent. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The test agent finds your sign-in address from the discovery document alone.
+<RecipeOutput recipe={recipe} />
+
+- In the portal, open **Personal agents**, then **Company and domains**, and click **Check** next to the domain. LumoAuth fetches both documents from your domain, as a personal agent does, and checks the link to your issuer. Each check shows as passed.
+- `GET` on the tasks endpoint without a `Poppy-Session` header answers `400 invalid_session`. A personal agent signs that header for each request.
+- After a personal agent sent feedback, the reports are under **Feedback** on the same page.
 
 ## Limits
 
+- A personal agent must publish its metadata document and keys on a public HTTPS address. LumoAuth fetches them without redirects. An agent on `localhost` cannot sign in.
+- Device Sign-In is off until you switch it on under **Sign-in**. It is easier to use for phishing than Direct Sign-In.
 - Mediated Sign-In, a hosted conversation endpoint and a hosted browser-session endpoint are not available.
-
-## Where the code is today
-
-The folder `examples/poppy` of the server repository: "Example Shop" and a test personal agent.
+- Choose the issuer before personal agents start to use your organization. After a change, every agent sees a new company, and users sign in again.
+- Your own API checks each request of an agent through LumoAuth: see [Verify a personal agent's session in your API](/recipes/personal-agents/verify-a-session).

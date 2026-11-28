@@ -15,11 +15,11 @@ get() { curl --silent --show-error --fail-with-body --get --header "X-API-Key: $
 # 1. The rows in which the agent is the actor, from SINCE on, oldest first.
 ROWS=$(get "$ADMIN/audit-logs" --data-urlencode "actorId=$AGENT_ID" --data-urlencode "startDate=$SINCE" --data limit=100)
 echo "what the agent did:"
-echo "$ROWS" | jq -r '.data | sort_by(.id)[] | "  \(.eventType)  \(.status)"'
+printf '%s\n' "$ROWS" | jq -r '.data | sort_by(.id)[] | "  \(.eventType)  \(.status)"'
 
 # 2. A refusal names the action and the reason in its context. Only the
 #    single row has the context.
-REFUSED=$(echo "$ROWS" | jq -r '[.data[] | select(.eventType == "agent.capability_check_denied") | .id][0] // empty')
+REFUSED=$(printf '%s\n' "$ROWS" | jq -r '[.data[] | select(.eventType == "agent.capability_check_denied") | .id][0] // empty')
 if [ -n "$REFUSED" ]; then
   get "$ADMIN/audit-logs/$REFUSED" |
     jq -r '.data.context | "refused: \(.requested_action), reason \(.reason), decided by \(.decided_by)"'
@@ -30,9 +30,9 @@ fi
 CREATED=$(get "$ADMIN/audit-logs" --data-urlencode "targetId=$AGENT_ID" --data eventType=agent.created | jq -r '.data[0].id // empty')
 if [ -n "$CREATED" ]; then
   ENTRY=$(get "$ADMIN/audit-logs/$CREATED")
-  PERSON=$(echo "$ENTRY" | jq -r '.data.context.actor_owner_id // .data.actorId')
+  PERSON=$(printf '%s\n' "$ENTRY" | jq -r '.data.context.actor_owner_id // .data.actorId')
   EMAIL=$(get "$ADMIN/users/$PERSON" | jq -r '.data.email')
-  echo "$ENTRY" | jq -r --arg email "$EMAIL" '.data | "registered by: \(.actorType) \"\(.actorName)\", person \($email)"'
+  printf '%s\n' "$ENTRY" | jq -r --arg email "$EMAIL" '.data | "registered by: \(.actorType) \"\(.actorName)\", person \($email)"'
 fi
 
 # 4. The same rows as a file, with the context of each row. The export takes

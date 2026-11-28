@@ -1,0 +1,13 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID"
+  ],
+  "languages": [
+    { "key": "http", "files": ["http/idp-metadata.sh"], "run": "sh oauth/saml-application/http/idp-metadata.sh", "checked": "run" }
+  ],
+  "steps": "run",
+  "output": "metadata URL: https://app.lumoauth.dev/orgs/acme-corp/saml/idp/metadata\nIdP entity ID: https://app.lumoauth.dev/orgs/acme-corp/saml/idp/metadata\nSSO URL: https://app.lumoauth.dev/orgs/acme-corp/saml/idp/sso (HTTP-Redirect and HTTP-POST)\nSLO URL: https://app.lumoauth.dev/orgs/acme-corp/saml/idp/slo\ncertificate expires: Nov 27 02:34:04 2029 GMT\ncertificate SHA-256: F1:78:6A:47:A7:93:DA:3B:47:B8:4A:88:EE:15:28:52:4E:39:9E:80:D6:C7:D3:2E:66:8F:48:67:6C:39:B6:5D",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The portal steps were followed on an organization. A stand-in for the service provider sent the sign-in request, and its signed response was checked with the certificate of the metadata."
+}

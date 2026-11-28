@@ -1,0 +1,17 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:settings:read` and `admin:settings:write`. The setup script also needs `admin:users:write` and `admin:clients:read`." },
+    { "name": "TEST_EMAIL", "text": "Optional. The address that receives a sign-in link. The setup script creates a user with this address, by default `email-template-user@example.com`. Use an address of your own mailbox to read the message." },
+    { "name": "CLIENT_ID", "text": "The client ID of an application of your organization, which the request for the sign-in link names. The setup script prints the one of the Starter App." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node operations/email-and-sms/setup.mjs" },
+  "languages": [
+    { "key": "http", "files": ["http/template.sh", "http/magic-link.html", "http/revert.sh"], "run": "sh operations/email-and-sms/http/template.sh", "checked": "run" }
+  ],
+  "steps": "no",
+  "output": "placeholders: {{expires_in}} {{magic_url}} {{tenant_name}} {{user_name}}\npreview subject: Your sign-in link for Acme Corp\nsaved: magic_link\nsign-in link for email-template-user@example.com: sent",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script ran against an organization, and the sign-in link arrived with the new text. The provider steps were not followed: they need an account at an email or SMS provider."
+}

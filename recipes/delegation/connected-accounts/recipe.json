@@ -1,0 +1,42 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read`, `admin:clients:write`, `admin:agents:read` and `admin:agents:write`. The agent does not read it." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Calendar assistant\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "CONNECTION_ID", "text": "The ID of the connection (`conn_…`), from its page in the portal." },
+    { "name": "PERSON", "text": "The email address or the user ID of the person who linked their Google account, for example `jordan.lee@example.com`." }
+  ],
+  "setup": {
+    "file": "../act-for-a-user/setup.mjs",
+    "run": "node delegation/act-for-a-user/setup.mjs",
+    "text": "The setup of the recipe for acting for a person registers the agent \"Calendar assistant\", which may act for people. The connection and the link are made in the portal and in the account of the person."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/vault.mjs"],
+      "run": "node delegation/connected-accounts/js/vault.mjs",
+      "checked": "compiled",
+      "note": "The LumoAuth side ran against an organization, up to the answer that the person has not linked Google. No Google OAuth app was available, so no account was linked and Google was not called."
+    },
+    {
+      "key": "python",
+      "files": ["python/vault.py"],
+      "run": "python delegation/connected-accounts/python/vault.py",
+      "checked": "compiled",
+      "note": "The LumoAuth side ran against an organization, up to the answer that the person has not linked Google. No Google OAuth app was available, so no account was linked and Google was not called."
+    },
+    {
+      "key": "http",
+      "files": ["http/vault.sh"],
+      "run": "sh delegation/connected-accounts/http/vault.sh",
+      "checked": "compiled",
+      "note": "The LumoAuth side ran against an organization, up to the answer that the person has not linked Google. No Google OAuth app was available, so no account was linked and Google was not called."
+    }
+  ],
+  "output": "connection: Google Calendar (Calendar assistant) (google_calendar), 1 linked\ntoken for jordan.lee@example.com: expires 2026-11-28T03:34:00+00:00\ncalendars: 3",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The first line was seen with 0 linked accounts. Before a link, the token request answers `grant_not_found`, and for an agent that the connection does not name, `agent_not_allowed`. The lines after it follow the documented answer and were not seen."
+}

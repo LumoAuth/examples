@@ -3,41 +3,85 @@ title: "Connect Claude Code, Cursor or VS Code"
 description: "Point a coding agent at your protected MCP server. It finds LumoAuth, signs the person in, and calls the tools."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "MCP clients"
   order: 10
-  sdks: ["cli"]
+  sdks: []
   frameworks: ["mcp-client"]
   features: ["mcp-authorization-flow", "cimd"]
   standards: ["mcp-authorization", "cimd", "rfc9728", "rfc7636"]
   docs: ["mcp/authorization-flow", "mcp/client-id-metadata-documents"]
+  source: "examples/recipes/mcp-clients/connect-a-coding-agent"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-clients/connect-a-coding-agent.json';
 
 ## What it shows
 
-1. Add the address of the server to the client.
-2. The client receives the challenge and reads the metadata.
-3. It identifies itself with its metadata document, with no registration step.
-4. The browser opens for sign-in and consent.
-5. The client lists and calls the tools.
+1. You add the address of your MCP server to the coding agent.
+2. The agent calls the server, receives the `401` challenge, and reads the metadata of the server. The metadata names your organization as the authorization server.
+3. The agent identifies itself: with the client ID of an application that you created, or with its client metadata document, which needs no registration.
+4. The browser opens on the sign-in page of your organization, and then on the consent screen.
+5. The agent lists the tools and calls them, with a token for this server only.
 
 ## Before you start
 
-- A protected MCP server from the recipes in the group before this one.
+- A protected MCP server from the recipes in the group before this one, for example [Protect a server built on the MCP TypeScript SDK](/recipes/mcp-servers/typescript-sdk). Start it, and keep it running. It listens on `http://localhost:3000/mcp`.
+- A public application for the agent, with the redirect URI `http://localhost:8765/callback` and the scopes of the server. The setup script creates "Local MCP client". It also registers the server if the registration is missing.
+- A user who can sign in to your organization.
 
-## Code
+<RecipeSetup recipe={recipe} />
 
-The page will have one tab for each language, with the same steps in each. The calls:
+## Connect the agent
 
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | The "add MCP server" command of each client: Claude Code, Cursor, VS Code, Codex. |
+Use the client ID that the setup script printed. The commands come from the [package guide](https://www.npmjs.com/package/@lumoauth/mcp) and from the page of the server in the portal.
+
+**Claude Code**
+
+1. Add the server with the client ID and a fixed callback port:
+
+   ```bash
+   claude mcp add --transport http --client-id "$MCP_CLIENT_ID" --callback-port 8765 invoices http://localhost:3000/mcp
+   ```
+
+2. Run `claude mcp login invoices`. Your browser opens. Sign in and approve.
+3. Run `claude mcp list`. The server `invoices` shows as connected.
+
+Without `--client-id`, Claude identifies itself with its client metadata document, and you need no application. The page of the server in the portal shows that form under **Discovery and client setup**.
+
+**Cursor**
+
+1. Add the server to `.cursor/mcp.json` in your project:
+
+   ```json
+   { "mcpServers": { "invoices": { "url": "http://localhost:3000/mcp" } } }
+   ```
+
+2. When Cursor connects to the server, sign in and approve in the browser.
+
+**VS Code**
+
+1. Add the server to `.vscode/mcp.json`:
+
+   ```json
+   { "servers": { "invoices": { "type": "http", "url": "http://localhost:3000/mcp" } } }
+   ```
+
+2. When VS Code connects to the server, sign in and approve in the browser.
+
+Cursor and VS Code get only the address. A client without a client ID must identify itself with a client metadata document, or register itself. Self-registration is off by default for an organization: see Limits.
+
+<RecipeSteps recipe={recipe} />
 
 ## Check the result
 
-- The Authorized apps list of the person shows the client.
+- Ask the agent to call `whoami`. The answer is your user ID: the server read it from the verified token.
+- Your account lists the agent under **Authorized apps**, at `https://app.lumoauth.dev/account/consents`, with the scopes that you approved. **Remove access** signs it out.
+- In the portal, the page of the server under **AI Agents**, **MCP servers** shows the same client setup, with the real addresses of your organization.
 
 ## Limits
 
-- A server that requires DPoP refuses clients that do not send proofs.
+- A server that requires DPoP refuses clients that do not send proofs. The package guides name Claude Code among them, so leave **Require DPoP sender-constrained tokens** off for a server that coding agents must reach.
+- A client that registers itself gets `access_denied` with "Dynamic client registration is not enabled", because self-registration is off by default. Give that client a client ID, as for Claude Code above.
+- The host of the agent's callback must match the redirect URI of the application. `localhost` and `127.0.0.1` count as different hosts.
+- An application allows only the scopes in its list. Many clients also ask for `offline_access`, so the setup script includes it.

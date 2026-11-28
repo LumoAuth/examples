@@ -8,8 +8,8 @@ set -eu
 # One permission for each button: view, edit, delete, share.
 BUTTONS="${PERMISSIONS:-documents.view,documents.edit,documents.delete,documents.share}"
 # The lists as JSON: all four, then the second and the third.
-ALL_BUTTONS="\"$(echo "$BUTTONS" | sed 's/,/", "/g')\""
-EDIT_OR_DELETE="\"$(echo "$BUTTONS" | cut -d, -f2,3 | sed 's/,/", "/g')\""
+ALL_BUTTONS="\"$(printf '%s\n' "$BUTTONS" | sed 's/,/", "/g')\""
+EDIT_OR_DELETE="\"$(printf '%s\n' "$BUTTONS" | cut -d, -f2,3 | sed 's/,/", "/g')\""
 
 # The key asks about another person, so each request names that person.
 SUBJECT="{\"type\": \"user\", \"id\": \"$EDITOR_USER_ID\"}"

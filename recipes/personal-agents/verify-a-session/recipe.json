@@ -1,0 +1,95 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a confidential application whose allowed scopes include `poppy:verify`. The setup script prints it."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The secret of that application. The setup script prints it once, when it creates the application."
+    },
+    {
+      "name": "PUBLIC_ORIGIN",
+      "text": "The address that personal agents call, for example `https://shop.example.com`. The default is `http://localhost:3000`."
+    }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node personal-agents/verify-a-session/setup.mjs"
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "Express",
+      "files": [
+        "js/express.mjs"
+      ],
+      "run": "node personal-agents/verify-a-session/js/express.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "id": "nextjs",
+      "label": "Next.js",
+      "files": [
+        "js/nextjs/app/api/orders/route.ts"
+      ],
+      "run": "cd personal-agents/verify-a-session/js/nextjs && npm install && npm run dev",
+      "checked": "run"
+    },
+    {
+      "key": "python",
+      "label": "FastAPI",
+      "files": [
+        "python/fastapi_app.py"
+      ],
+      "run": "uvicorn --app-dir personal-agents/verify-a-session/python fastapi_app:app --port 3000",
+      "checked": "run"
+    },
+    {
+      "key": "go",
+      "label": "Go net/http",
+      "files": [
+        "go/main.go"
+      ],
+      "run": "go run ./personal-agents/verify-a-session/go",
+      "checked": "run"
+    },
+    {
+      "key": "php",
+      "label": "Symfony",
+      "files": [
+        "php/symfony/public/index.php",
+        "php/symfony/composer.json"
+      ],
+      "run": "cd personal-agents/verify-a-session/php/symfony && composer install && php -S localhost:3000 -t public",
+      "checked": "run"
+    },
+    {
+      "key": "php",
+      "id": "laravel",
+      "label": "Laravel",
+      "files": [
+        "php/laravel/routes/api.php",
+        "php/laravel/config/lumoauth.php",
+        "php/laravel/composer.json"
+      ],
+      "run": "cd personal-agents/verify-a-session/php/laravel && composer install && php artisan serve --port=3000",
+      "checked": "run"
+    },
+    {
+      "key": "csharp",
+      "label": "ASP.NET Core",
+      "files": [
+        "csharp/OrdersApi.cs"
+      ],
+      "run": "dotnet run personal-agents/verify-a-session/csharp/OrdersApi.cs",
+      "checked": "run"
+    }
+  ],
+  "output": "$ curl -i http://localhost:3000/api/orders -H 'Poppy-Version: 1.0'\nHTTP/1.1 400 Bad Request\nCache-Control: no-store\nContent-Type: application/json\n\n{\"error\":\"invalid_session\",\"error_description\":\"The Poppy-Session header is missing.\"}",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each version ran against an organization with the protocol on. A request without a `Poppy-Session` header and one with a malformed header got the refusal of LumoAuth, relayed unchanged. A verified request needs a personal agent whose metadata document is on a public HTTPS address: none was available, so the handlers themselves did not run. The Next.js version was run with `next build` and `next start`."
+}

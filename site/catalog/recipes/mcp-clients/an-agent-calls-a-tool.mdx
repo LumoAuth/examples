@@ -3,7 +3,7 @@ title: "An agent calls an MCP tool"
 description: "An agent gets a token for one MCP server and calls a tool. The token works at that server only."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "MCP clients"
   order: 20
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-java", "LumoAuth"]
@@ -11,38 +11,46 @@ catalog:
   features: ["mcp-authorization-flow", "resource-indicators", "agent-credentials"]
   standards: ["rfc8707", "rfc9728"]
   docs: ["quickstarts/ai-agent-mcp-5min", "mcp/authorization-flow"]
-  source: "server/examples"
+  source: "examples/recipes/mcp-clients/an-agent-calls-a-tool"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-clients/an-agent-calls-a-tool.json';
 
 ## What it shows
 
-1. The agent asks for a token with the resource of the server.
-2. It calls `tools/call`.
-3. A call without a token shows the challenge.
-4. A tool outside its capabilities is refused.
+1. A call without a token gets `401` and the challenge, which names the metadata of the server.
+2. The agent signs in with its client ID and secret, and asks LumoAuth for a token for the server. The address of the server is the resource of the request.
+3. The token names the server as its audience, so it works at that server only.
+4. The agent calls the tool `whoami` with the token.
+5. The tool `refund` needs the scope `invoices:refund`. The agent's capabilities do not cover it, so the server refuses the call.
+
+No person signs in. The agent acts for itself, with the capabilities that it holds in the registry.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A registered MCP server.
+- An MCP server that accepts tokens from LumoAuth. Start the server of [Protect a server built on the MCP TypeScript SDK](/recipes/mcp-servers/typescript-sdk) in another terminal. It listens on `http://localhost:3000/mcp`.
+- An agent with a client secret, whose capabilities cover `invoices:read` and not `invoices:refund`. The setup script creates `invoice-assistant`, and the registration of the server if it is missing.
+
+<RecipeSetup recipe={recipe} />
+
+LumoAuth shows a secret once. A second run of the setup script therefore asks for a new secret, and the old one stops at once.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `agent.mcp.getToken()`, `agent.authorizeMcpTool()`. |
-| Python | `agent.get_mcp_token()`, `agent.authorize_mcp_tool()`. |
-| Go | `agent.MCPToken()`, `agent.AuthorizeMcpTool()`. |
-| Java | `agent.mcpToken()`. |
-| C# / .NET | `McpTokenAsync()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The `aud` claim of the token is the resource URI of the server.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- The `token:` line shows the `aud` claim of the token. It is the resource URI of the server, exactly as the agent sent it.
+- `whoami` shows the agent ID. The server read it from the verified token.
+- The same token sent to another MCP server is refused there with `401`, because the audience does not match.
+- The scopes of the token come from the agent's capabilities. Give the agent the capability `invoices:refund` in the portal, under **AI Agents**, **Agents**, and run the program again: the refund runs.
 
-`agent.mjs` and `agent.py` in the examples folder of the server repository call a sample server.
+## Limits
+
+- The token is valid for one server. An agent that calls three servers asks for three tokens.
+- The Go, Java and .NET SDKs give the token, not an MCP client. Their programs send each call as one HTTP request, which a server without sessions accepts. For a full MCP client in those languages, use an MCP SDK and give it the token.
+- A token can be bound to a key of the agent: see [An MCP server that accepts only bound tokens](/recipes/mcp-servers/dpop).
+- To call a tool for a person, the client signs the person in instead: see [Write an MCP client that signs in](/recipes/mcp-clients/write-an-mcp-client).

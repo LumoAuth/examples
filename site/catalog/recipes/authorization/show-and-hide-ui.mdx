@@ -6,37 +6,48 @@ catalog:
   status: "draft"
   group: "Authorization"
   order: 70
-  packages: ["@lumoauth/react", "@lumoauth/nextjs"]
+  packages: ["@lumoauth/react"]
   sdks: ["js"]
-  frameworks: ["react", "nextjs"]
+  frameworks: ["react"]
   features: ["rbac", "rebac", "abac"]
-  docs: ["quickstarts/app-security"]
-  source: "sdk-js/examples/nextjs"
+  docs: ["quickstarts/app-security", "authorization/check", "authorization/zanzibar", "authorization/abac"]
+  source: "examples/recipes/authorization/show-and-hide-ui"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/show-and-hide-ui.json';
 
 ## What it shows
 
-1. `Protect` wraps a block and shows a fallback.
-2. A hook decides a single control.
-3. The API repeats the check, because a browser can be changed.
+1. `Protect` wraps the editor toolbar. A person without `documents.edit` sees a fallback text instead.
+2. The hook `usePermission` decides one control: the Save button is disabled without the permission.
+3. Two more blocks use a relationship and an attribute policy: is the person a viewer of `document:q4-report`, and may the person read documents?
+4. Your API checks the same permission again, because a person can change what a browser shows.
+
+Each check asks LumoAuth with the access token of the signed-in person. The page needs no API key.
 
 ## Before you start
 
-- A role, a relationship tuple and an attribute policy for the test user.
+- An application for a browser app, with its client ID. A new organization has the **Starter App**, which accepts `http://localhost:5173`.
+- The scope `abac:read` in the scopes of the application, for the attribute policy check. Without it, the sign-in fails with `invalid_scope`. Add it in the portal on the **Configuration** tab of the application, or with `PUT /admin/clients/{clientId}/scopes`.
+- The permission `documents.edit`, a role that holds it, and a user who holds the role. The setup script of [Protect routes in each framework](/recipes/authorization/protect-routes) creates them.
+- For the relationship block: a tuple that makes the user a `viewer` of `document:q4-report`. [Share a resource with relationships](/recipes/authorization/share-with-relationships) shows the namespace and the tuples.
+- For the attribute block: a policy that allows the action `read` on the resource type `document`. See [Decide by attributes](/recipes/authorization/attribute-policies).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `<Protect permission>`, `<Protect zanzibar>`, `<Protect abac>`, `usePermission()`, `useZanzibar()`, `useAbac()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Sign in as a user without the role: the block shows its fallback.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- Sign in as a user without the role: the toolbar shows its fallback, and Save is disabled.
+- Sign in as the user who holds the role: the toolbar appears, and Save is enabled.
 
-The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, page `/authorization`.
+## Limits
+
+- This hides UI. It does not protect data. The API must refuse the request itself: see [Protect routes in each framework](/recipes/authorization/protect-routes).
+- Each `Protect` and each hook sends one request when the component appears. For a table with many rows, use one bulk check: see [Check many permissions at once](/recipes/authorization/bulk-checks).
+- `Protect` shows a spinner while the answer is on its way, and the fallback when nobody is signed in.

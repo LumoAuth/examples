@@ -1,0 +1,8 @@
+[
+  {
+    "slug": "support-desk",
+    "name": "Support desk",
+    "description": "Looks up people and their groups for the help desk.",
+    "permissions": ["groups.view", "users.view"]
+  }
+]

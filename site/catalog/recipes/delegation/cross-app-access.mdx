@@ -3,36 +3,66 @@ title: "Reach another app with no consent screen"
 description: "An assistant in one enterprise app gets a token for a second app, through the identity provider that both trust."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Delegation and connections"
   order: 40
   sdks: ["http"]
   features: ["cross-app-access", "token-exchange"]
   standards: ["id-jag", "rfc8693", "rfc7523"]
   docs: ["agents/cross-app-access"]
+  source: "examples/recipes/delegation/cross-app-access"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/cross-app-access.json';
 
 ## What it shows
 
-1. Organization A acts as the identity provider: it exchanges the ID token of a person for an identity assertion grant.
-2. Organization B acts as the resource side: it trusts A and redeems the grant for an access token.
-3. A policy says which app may reach which, for which people.
-4. B matches the person by verified email.
+1. A person signs in to "Acme Assistant" in the organization `acme-corp`, which acts as the identity provider. The assistant holds the ID token of the person.
+2. The assistant exchanges the ID token for an identity assertion (an ID-JAG) for the wiki. A policy in `acme-corp` allows this pair and caps the scopes.
+3. The organization `northwind-wiki` trusts `acme-corp`. The wiki application redeems the assertion for an access token, with the JWT bearer grant.
+4. The wiki finds its own account of the person by the verified email address. The person sees no second sign-in and no consent screen.
 
 ## Before you start
 
-- Two organizations. A with the identity-provider role on, B with the resource role on.
-- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Two organizations. The examples call them `acme-corp` (identity provider) and `northwind-wiki` (resource side).
+- A person with an account in both, with the same email address, verified in both. A redemption does not create an account.
+- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix), for both organizations.
+
+In `northwind-wiki`, first create a confidential application for the wiki, for example with the scope `wiki:read`. Its client ID is the "client ID at the target" below.
+
+In `acme-corp`, run the setup script. It registers "Acme Assistant". Then open **AI Agents**, **Agent rules**, **Cross-app access**, and work through the steps:
+
+1. In **Step 1 · Roles**, turn on **Issue identity assertions**, and click **Save switches**.
+2. In **Step 3 · Applications**, turn on **Can obtain assertions** in the row of "Acme Assistant".
+3. In **Step 4**, click **Add your first policy**. Select "Acme Assistant" as **Application**. Enter the issuer of `northwind-wiki` as **Target authorization server**, the client ID of the wiki application as **Client ID at the target**, and `wiki:read` as **Allowed scopes**. Click **Add policy**.
+
+In `northwind-wiki`, open the same page:
+
+4. In **Step 1 · Roles**, turn on **Accept identity assertions**, and click **Save switches**.
+5. In **Step 3 · Applications**, turn on **Can redeem assertions** in the row of the wiki application.
+6. In **Step 2**, click **Register your first provider**. Enter the issuer of `acme-corp` as **Issuer URL**, for example `https://app.lumoauth.dev/orgs/acme-corp/api/v1`. Leave **Keys (JWKS URL)** empty, and click **Register provider**.
+
+<RecipeSetup recipe={recipe} />
+
+Sign the person in to "Acme Assistant" with the scope `openid`, and set `USER_ID_TOKEN` to the ID token of that sign-in.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | At A: `POST /oauth/token` with the token-exchange grant type. At B: `POST /oauth/token` with the JWT bearer grant type. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Remove the policy at A: the exchange is refused.
+<RecipeOutput recipe={recipe} />
+
+- The assertion names the wiki as its audience and the wiki application as `client_id`, never the client ID of "Acme Assistant" in `acme-corp`. It is valid for five minutes, and the wiki accepts it once.
+- An audience without an active policy is refused at `acme-corp` with `invalid_target` and "The requested audience is not permitted for this client". Pause or delete the policy to see it.
+- The access token of the wiki names the account of the person in `northwind-wiki` as `sub`, and the wiki application with `acme-corp` as issuer in `act`.
+- Open **Audit logs** under **Security** in each organization. `acme-corp` records `xaa.id_jag_issued`, and `northwind-wiki` records `xaa.id_jag_redeemed`.
+
+## Limits
+
+- The ID token must come from a sign-in of the requesting application in `acme-corp`.
+- The wiki gives no refresh token. When the access token expires, the assistant asks `acme-corp` for a new assertion.
+- The scope of the access token is the scope of the assertion that the wiki application is registered for. An assertion without a scope gives a token without a scope.
+- The wiki matches the person only by a verified email address. An address that is not verified on either side is refused with `invalid_grant`.
+- The issuers must match character for character, as each discovery document shows them.

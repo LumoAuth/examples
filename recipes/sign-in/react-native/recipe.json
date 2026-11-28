@@ -1,0 +1,28 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:clients:read` and `admin:clients:write`. Only the setup script uses it." },
+    { "name": "EXPO_PUBLIC_LUMOAUTH_DOMAIN", "text": "The address of LumoAuth, for example `https://app.lumoauth.dev`. The setup script prints it." },
+    { "name": "EXPO_PUBLIC_LUMOAUTH_ORG_ID", "text": "Your organization. The setup script prints it." },
+    { "name": "EXPO_PUBLIC_LUMOAUTH_CLIENT_ID", "text": "The client ID of the public application. The setup script prints it. A mobile app has no client secret." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/react-native/setup.mjs",
+    "text": "The setup script creates the public application with the redirect URI of the app, and prints the variables that the app reads."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "React Native (Expo)",
+      "files": ["js/auth.ts", "js/App.tsx", "js/app.json", "js/package.json"],
+      "run": "cd sign-in/react-native/js && npm install && npx expo run:android",
+      "checked": "compiled",
+      "note": "It passes `tsc --noEmit` with Expo 58 and React Native 0.88. It did not run on a phone or a simulator: none was available."
+    }
+  ],
+  "output": "Signed in as maya.chen@example.com\nUserInfo answered for maya.chen@example.com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The app was type-checked, not run. The same SDK calls ran in Node.js against an organization, with a desktop browser in place of the system browser. The code exchange, the secure store, the refresh and the sign-out worked there. The redirect to the app's scheme came only from a second visit, after the person had signed in: right after the sign-in form, the browser blocked it."
+}

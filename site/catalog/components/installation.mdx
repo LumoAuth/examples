@@ -63,8 +63,8 @@ export default function AuthCallbackPage() {
   {name: 'afterSignInUrl', type: 'string', description: 'Where to go after sign-in. Defaults to the current page.'},
   {name: 'afterSignUpUrl', type: 'string', description: 'Where to go after sign-up.'},
   {name: 'afterSignOutUrl', type: 'string', default: "'/'", description: 'Where to go after sign-out.'},
-  {name: 'storage', type: 'TokenStorage', default: 'sessionStorage', description: 'Where tokens are kept. Import an adapter from @lumoauth/client: sessionStorageAdapter, localStorageAdapter, memoryStorageAdapter or cookieStorageAdapter.'},
-  {name: 'crossTab', type: 'boolean', default: 'true', description: 'Share the session between browser tabs. One tab refreshes the token and tells the others.'},
+  {name: 'storage', type: 'TokenStorage', default: 'sessionStorage', description: 'Where tokens are kept. Import an adapter from @lumoauth/client: sessionStorageAdapter, localStorageAdapter, memoryStorageAdapter or cookieStorageAdapter. The cookie adapter reads the session from a same-origin route of your own server (default /auth/session), which must answer with the access token as JSON. See the recipe Choose where tokens are stored.'},
+  {name: 'crossTab', type: 'boolean', default: 'true', description: 'Share the session between browser tabs. One tab refreshes the token and sends the new tokens to the others on a BroadcastChannel, which every script of the same origin can read.'},
 ]} />
 
 ## Next.js

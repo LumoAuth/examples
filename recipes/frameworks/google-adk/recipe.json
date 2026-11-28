@@ -1,0 +1,27 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Room booking agent\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "Its client secret. The setup script prints it." },
+    { "name": "GOOGLE_API_KEY", "text": "The Gemini API key of your Google account, for the model." },
+    { "name": "GOOGLE_MODEL", "text": "Optional. The model. Default: `gemini-2.5-flash`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node frameworks/google-adk/setup.mjs",
+    "text": "The setup script registers \"Room booking agent\" with the capability `bookings:read`, and gives it to the user Maya Chen, so that you can approve its requests. Its API key needs the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`."
+  },
+  "languages": [
+    {
+      "key": "python",
+      "files": ["python/agent.py", "python/requirements.txt"],
+      "run": "cd frameworks/google-adk/python\npython3 -m venv .venv && .venv/bin/pip install -r requirements.txt\n.venv/bin/python agent.py",
+      "checked": "compiled",
+      "note": "The run, the callback and the LumoAuth calls ran against an organization with a scripted stand-in for the model, and the change was approved in the portal. The run with Gemini did not happen: it needs a model API key."
+    }
+  ],
+  "output": "get_booking: bookings:read allowed\nchange_booking: bookings:change refused\nwaiting for a person: Move BKG-6021 to 2026-12-05.\ndecision: approved\ncancel_booking: bookings:cancel refused\nmodel: I moved BKG-6021 to 2026-12-05. I could not cancel it: LumoAuth refused, because the agent lacks the capability bookings:cancel.",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The order of the tool calls and the last line depend on the model."
+}

@@ -78,8 +78,8 @@ http
     let claims;
     try {
       claims = await verify(bearer);
-    } catch (error) {
-      return challenge(res, 401, 'invalid_token', error.code ?? 'invalid token');
+    } catch {
+      return challenge(res, 401, 'invalid_token', 'the token is not valid for this server');
     }
 
     let body = '';

@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:settings:read`, `admin:settings:write` and `admin:audit:read`." },
+    { "name": "NO_MFA_ACTION", "text": "Optional. What happens when a person without a second factor signs in at risk: `allow`, `prompt`, `email` or `block`. The default of the script is `email`." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/adaptive.sh"],
+      "run": "sh sign-in/adaptive-mfa/cli/adaptive.sh",
+      "checked": "run",
+      "note": "The script needs the lumo CLI and `jq`."
+    }
+  ],
+  "output": "risky sign-in without a second factor: email\nMFA requirement: risk_based\n2026-11-27T18:34:59+00:00  challenge  score 65  login_velocity failed_logins\n2026-11-27T18:31:59+00:00  permit  score 30  device_fingerprint",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script ran against an organization with the engine turned on. A first sign-in from a new browser was permitted, and a sign-in after three wrong passwords was challenged with a code by email. The CAPTCHA steps were not carried out."
+}

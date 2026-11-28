@@ -3,36 +3,51 @@ title: "Approve on another device"
 description: "Start a sign-in or an approval from a backend, for a person who is not at this browser, and wait for the answer from their phone."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "OAuth and OpenID Connect"
   order: 110
   sdks: ["http"]
   features: ["ciba", "push-auth"]
   standards: ["ciba"]
   docs: ["oauth/ciba"]
+  source: "examples/recipes/oauth/ciba"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/ciba.json';
 
 ## What it shows
 
-1. A call-centre app asks for approval for a known customer, with a message that both sides can read.
-2. The customer approves on the phone.
-3. The app polls the token endpoint and receives the tokens.
+1. A customer calls the support desk of Acme. The desk knows the email address of the customer, but the customer is not at its browser.
+2. The server of the desk starts a backchannel request with `login_hint` and the binding message "Support call 4821". It receives an `auth_req_id`.
+3. The customer confirms on another device. The agent of the desk reads the binding message on the phone, so that the customer can compare it.
+4. The server polls the token endpoint, never faster than the interval. It receives the tokens of the customer, or `access_denied`, or `expired_token`.
 
 ## Before you start
 
-- An application that may use CIBA.
-- A test user with an enrolled phone.
 - Check that your plan includes backchannel authentication in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
+- A confidential application with CIBA switched on. The setup script creates the application "Acme Support desk" with `cibaEnabled`.
+- A user who can confirm the request on a device, for example with the LumoAuth app.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/bc-authorize` with `login_hint` and `binding_message`, then `POST /oauth/token` with the CIBA grant type. |
+No SDK has a call for CIBA, so the recipe uses curl. The two requests are the same in any language.
 
 ## Check the result
 
-- A denial on the phone ends the polling with `access_denied`.
+<RecipeOutput recipe={recipe} />
+
+- The answer of `bc-authorize` has the same shape for an address that has no account. Polling such a request never returns tokens.
+- Each poll before the answer gets `authorization_pending`. A client that polls too fast gets `slow_down`, and the script then waits five seconds longer.
+- A request expires after 120 seconds unless you send `requested_expiry`. The polling then ends with `expired_token`.
+
+## Limits
+
+- LumoAuth delivers the result in poll mode only. It never calls your server back.
+- The binding message holds at most 255 characters, without control characters.
+- The confirmation step was not seen when this page was checked: the user received no prompt for the request of an application. The page stays a draft until it is.
+- An agent can ask a person to approve one action with CIBA too, through the approvals of LumoAuth. See [Ask a person who is not in the conversation](/recipes/approvals/async-authorization).

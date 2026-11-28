@@ -1,0 +1,18 @@
+{
+  "env": [
+    { "name": "LUMOAUTH_URL", "text": "`https://app.lumoauth.dev` for the US region, or `https://eu.app.lumoauth.dev` for the EU region. The program adds `/mcp`." },
+    { "name": "MCP_CLIENT_REDIRECT_URI", "text": "Optional. The local address that the browser returns to. The default is `http://localhost:8765/callback`." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "Check script",
+      "files": ["js/check.mjs"],
+      "run": "node mcp-clients/manage-lumoauth-from-an-agent/js/check.mjs",
+      "checked": "run"
+    }
+  ],
+  "output": "sign in: open https://app.lumoauth.dev/mcp/oauth/authorize?response_type=code&client_id=mcpc_5b1ba8883344aff0463a94e51ef712f8&…\naccess: manage:users:read manage:groups:read manage:roles:read manage:permissions:read manage:clients:read manage:agents:read manage:webhooks:read manage:audit:read manage:clients:write\norganization: Acme Corp (acme-corp), as avery.stone@example.com\ntools: 38\napplication: Northwind storefront\nLUMOAUTH_CLIENT_ID=client_5283981e4cfc0be9e4a5930accfaeeca\ncreate_role: refused (403)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The check script ran against an organization, and an administrator signed in and chose the access in a headless browser. The coding agents were not run: their settings on this page come from the LumoAuth documentation."
+}

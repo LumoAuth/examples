@@ -1,0 +1,93 @@
+# Apply the LumoAuth configuration of this repository from GitHub Actions.
+# Copy this file to .github/workflows/lumoauth.yml, cli/apply.sh to
+# lumoauth/apply.sh and config/ to lumoauth/config/.
+#
+# A pull request applies the files to a new sandbox organization, checks that
+# a second run has nothing left to do, and deletes the sandbox. A merge to
+# main applies them to your organization.
+#
+# Repository settings: the secret LUMOAUTH_API_KEY, and the variables
+# LUMOAUTH_URL (https://app.lumoauth.dev or https://eu.app.lumoauth.dev)
+# and LUMOAUTH_ORG_ID.
+name: LumoAuth configuration
+
+on:
+  pull_request:
+    paths: ["lumoauth/**"]
+  push:
+    branches: [main]
+    paths: ["lumoauth/**"]
+
+# One run at a time, so that two merges never apply at the same moment.
+concurrency: lumoauth-configuration
+
+env:
+  LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL }}
+  LUMOAUTH_ORG_ID: ${{ vars.LUMOAUTH_ORG_ID }}
+  LUMOAUTH_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+  CONFIG_DIR: lumoauth/config
+  SECRETS_DIR: ${{ github.workspace }}/../lumoauth-secrets
+
+jobs:
+  sandbox:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the lumo CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Start a sandbox organization
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL }}
+          LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+        run: |
+          # The CLI saves the API key of the sandbox, and the JSON answer
+          # holds it too: keep only the slug.
+          SLUG=$(lumo dev start --name "pr-${{ github.event.number }}" --ttl-hours 2 -o json | jq -r .data.slug)
+          echo "SANDBOX=$SLUG" >> "$GITHUB_ENV"
+
+      - name: Apply the configuration to the sandbox
+        run: LUMO_ORG="$SANDBOX" sh lumoauth/apply.sh
+
+      - name: Check that a second run changes nothing
+        run: LUMO_ORG="$SANDBOX" DRY_RUN=1 sh lumoauth/apply.sh
+
+      # Run the tests of your application against the sandbox here.
+
+      - name: Delete the sandbox
+        if: always() && env.SANDBOX != ''
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL }}
+          LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+        run: lumo dev stop "$SANDBOX"
+
+  organization:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # A protected environment can ask a person to approve the run first.
+    environment: lumoauth
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the lumo CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Show what will change
+        run: DRY_RUN=1 sh lumoauth/apply.sh || [ $? = 2 ]
+
+      - name: Apply the configuration
+        run: sh lumoauth/apply.sh
+
+      # A new application or webhook writes its one-time secret to
+      # SECRETS_DIR. Move it to your secrets manager in this step, with the
+      # command line tool of that manager. The files end with the job.
+      - name: Store new secrets
+        run: ls "$SECRETS_DIR" 2>/dev/null || echo "no new secrets"

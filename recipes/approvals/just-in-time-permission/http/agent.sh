@@ -32,8 +32,8 @@ REQUEST=$(post /jit/request "{
   \"justification\": \"The vendor Northwind Labs asked for payment of INV-7741.\",
   \"requested_ttl\": 300
 }")
-REQUEST_ID=$(echo "$REQUEST" | jq -r .request_id)
-STATUS=$(echo "$REQUEST" | jq -r .status)
+REQUEST_ID=$(printf '%s\n' "$REQUEST" | jq -r .request_id)
+STATUS=$(printf '%s\n' "$REQUEST" | jq -r .status)
 
 # Ask for the status every 5 seconds, for 5 minutes at most.
 TRIES=0
@@ -48,7 +48,7 @@ echo "request: $STATUS"
 if [ "$STATUS" = "approved" ]; then
   # The token carries exactly the approved detail. Send it to the API that approves invoices.
   TOKEN=$(post "/jit/request/$REQUEST_ID/token" '{}')
-  echo "token: $(echo "$TOKEN" | jq -r '.access_token[0:12]')… valid for $(echo "$TOKEN" | jq -r .expires_in) seconds"
+  echo "token: $(printf '%s\n' "$TOKEN" | jq -r '.access_token[0:12]')… valid for $(printf '%s\n' "$TOKEN" | jq -r .expires_in) seconds"
 fi
 
 # The end of the task ends the permission: LumoAuth revokes the token.

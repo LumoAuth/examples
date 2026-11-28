@@ -1,39 +1,51 @@
 ---
 title: "OpenAI Agents SDK"
-description: "Tools that ask before they run, and a handoff that passes a narrower token to the next agent."
+description: "Tools that ask LumoAuth before they run, and a tool that stops the run until a person approves it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent frameworks"
   order: 30
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["openai-agents"]
-  features: ["agent-registry", "ask-api", "jit", "push-approval"]
-  docs: ["agents/registry-openai-agents", "agents/jit-openai-agents", "agents/aauth-qs-openai-agents"]
+  features: ["agent-registry", "ask-api", "jit", "approvals-inbox"]
+  docs: ["agents/registry-openai-agents", "agents/jit-openai-agents", "agents/ask-api", "agents/jit"]
+  source: "examples/recipes/frameworks/openai-agents"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/openai-agents.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. The agent signs in to LumoAuth as itself, with its client ID and secret, when the program starts.
+2. Each tool asks LumoAuth first, with the Ask API. A refused tool returns the reason to the model, and does nothing.
+3. The tool that extends a trial has a `needs_approval` function, which asks LumoAuth too. When LumoAuth refuses, the SDK stops the run with an interruption.
+4. The program asks LumoAuth for a just-in-time permission. LumoAuth sends the request to the approvers of the agent and waits for the decision.
+5. The program approves or rejects the interruption with the decision, and the run continues. After an approval, the tool receives a token that allows exactly this change.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- An agent with a client ID and secret. The setup script below registers "Subscription desk agent", which may read subscriptions and nothing else.
+- A person who may approve the requests of the agent, other than its owner. The setup script gives the agent to Maya Chen, so that you can approve as administrator.
+- Python 3.10 or later, and an OpenAI API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
+
+- While the program waits, open **AI Agents**, **Approvals** in the portal. The request "Extend the trial of SUB-5150 by 14 days." is pending. Approve it, and the run continues.
+- Deny it instead: the program rejects the interruption, and the model reads "A person did not approve: denied."
+- The audit log shows `agent.capability_check_denied` for `subscriptions:cancel`, and `jit.permission_requested` and `jit.permission_approved` for the trial.
+
+## Limits
+
+- The program waits for the decision for 5 minutes at most. A request that nobody decides ends as `expired`.
+- The state of a stopped run stays in memory here. A service that waits longer stores it as JSON (`RunState.to_json()`) and continues later from the stored state.
+- The SDK sends traces of the run to OpenAI by default. To link the audit rows of LumoAuth to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

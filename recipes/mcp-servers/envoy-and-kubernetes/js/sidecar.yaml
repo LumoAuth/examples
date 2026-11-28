@@ -1,0 +1,75 @@
+# A pod with two containers: your MCP server, and `npx lumoauth secure` in
+# front of it. The MCP server listens on 127.0.0.1:8000, which only the
+# containers of the pod can reach. The sidecar listens on 8080, checks each
+# token, and passes the request on with the caller in X-LumoAuth-* headers.
+#
+#   kubectl apply -f mcp-servers/envoy-and-kubernetes/js/sidecar.yaml
+#
+# Register the server with its public address as the resource URI, for
+# example https://mcp.example.com/mcp, and route that address to the Service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoices-mcp
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: invoices-mcp
+  template:
+    metadata:
+      labels:
+        app: invoices-mcp
+    spec:
+      containers:
+        - name: lumoauth
+          image: node:22-alpine
+          command:
+            - npx
+            - --yes
+            - lumoauth@1.4.0
+            - secure
+            - --upstream=http://127.0.0.1:8000/mcp
+            - --port=8080
+            - --scope=invoices:read
+            # The health check needs no token. It reaches /healthz of the server.
+            - --public=/healthz
+          env:
+            - name: LUMOAUTH_URL
+              value: https://app.lumoauth.dev
+            - name: LUMOAUTH_ORG_ID
+              value: acme-corp
+            - name: LUMOAUTH_MCP_SERVER_ID
+              value: mcp_0123456789abcdef01234567
+            # npx keeps the package here.
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: mcp
+              containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /healthz, port: mcp }
+            initialDelaySeconds: 10
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+        - name: mcp-server
+          # Your MCP server. It checks no token, and it must listen on 127.0.0.1:8000.
+          image: registry.example.com/invoices-mcp:1.0.0
+          env:
+            - name: UPSTREAM_PORT
+              value: "8000"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoices-mcp
+spec:
+  selector:
+    app: invoices-mcp
+  ports:
+    - name: mcp
+      port: 80
+      targetPort: mcp

@@ -21,7 +21,6 @@ const auth = new AuthModule({
 });
 
 const app = express();
-app.use(express.urlencoded({ extended: false }));
 app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false, cookie: { httpOnly: true, sameSite: 'lax' } }));
 
 // Sends the browser to LumoAuth. A step-up adds acr_values and max_age.
@@ -49,7 +48,8 @@ async function sendPayout(req, res, afterStepUp = false) {
     console.log(`POST /payouts  -> 401 ${challenge.error}, acr_values="${challenge.acr_values}", max_age="${challenge.max_age}"`);
     // Ask once. A refusal right after the step-up is shown, not repeated.
     if (!afterStepUp) {
-      return startSignIn(req, res, { acr_values: challenge.acr_values, max_age: challenge.max_age });
+      const stepUp = Object.fromEntries(['acr_values', 'max_age'].filter((name) => challenge[name]).map((name) => [name, challenge[name]]));
+      return startSignIn(req, res, stepUp);
     }
   }
   if (!answer.ok) return res.status(answer.status).send(`<p>The payout was refused (${answer.status}).</p><a href="/">Back</a>`);
@@ -69,8 +69,9 @@ app.get('/callback', async (req, res) => {
     redirectUri,
     clientSecret: process.env.LUMOAUTH_CLIENT_SECRET,
   });
+  // A new session ID after each sign-in, so that an ID from before is worth nothing.
+  await new Promise((resolve, reject) => req.session.regenerate((error) => (error ? reject(error) : resolve())));
   req.session.accessToken = tokens.access_token;
-  delete req.session.flow;
   if (flow.repeatPayout) return sendPayout(req, res, true);
   res.redirect('/');
 });

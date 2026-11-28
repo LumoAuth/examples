@@ -28,8 +28,10 @@ async function refund(invoiceId, jitToken) {
     const message = result.content[0].text;
     if (!result.isError) return { result: message };
     // The error text ends with the detail that the server asks for.
-    const hint = /authorization_details_hint=(\[.*\])/.exec(message);
-    return { needed: hint ? JSON.parse(hint[1])[0] : undefined };
+    // The hint is one object, or a list with one object in older package versions.
+    const hint = /authorization_details_hint=(\[.*\]|\{.*\})/.exec(message);
+    const parsed = hint ? JSON.parse(hint[1]) : undefined;
+    return { needed: Array.isArray(parsed) ? parsed[0] : parsed };
   } finally {
     await client.close();
   }

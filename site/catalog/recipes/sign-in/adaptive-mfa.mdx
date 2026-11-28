@@ -3,37 +3,65 @@ title: "Adaptive MFA and bot protection"
 description: "Ask for a second factor only when a sign-in looks risky, and stop automated sign-up with a CAPTCHA."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Sign-in"
   order: 70
+  packages: ["lumo"]
   sdks: ["cli"]
   features: ["adaptive-mfa", "bot-protection"]
   docs: ["user-guide/authentication/adaptive-mfa", "integrations/risk-and-bot-protection"]
+  source: "examples/recipes/sign-in/adaptive-mfa"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/adaptive-mfa.json';
 
 ## What it shows
 
-1. Risk rules: a new device, a new country, impossible travel, a network outside the trusted ranges.
-2. A risky sign-in gets a second-factor step. A normal one does not.
-3. A CAPTCHA on sign-up and on the magic-link request.
-4. The app handles `captcha_required` from the magic-link hook.
+1. The risk engine scores every sign-in from 0 to 100, from the signals that are switched on and included in your plan.
+2. A score below the medium threshold, 50 by default, lets the sign-in through. A score at or above it asks for the second factor.
+3. A person who has no second factor follows one setting. The script sets it to `email`: LumoAuth asks for a code that it sends by email.
+4. Each decision is an audit event, with the score and the signals that added to it. The script prints the last five.
+5. A CAPTCHA protects sign-up and the request for a magic link from automated use.
 
 ## Before you start
 
-- A second factor enrolled for the test user.
-- A CAPTCHA provider: Turnstile, hCaptcha or reCAPTCHA Enterprise.
-- Check that your plan includes adaptive MFA and the risk signals that you use in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+Turn on the risk engine. It has no Admin API.
+
+1. In the portal, open **Adaptive security**.
+2. Turn on **Enable the adaptive security engine**.
+3. Keep the thresholds and the **High-risk action**, **Challenge with MFA**, for a first test.
+4. Click **Save changes**.
+
+The signals of every plan are **Login velocity** and **Failed login detection**. New browser, new country, impossible travel and the other signals need an add-on. Check that your plan includes the risk signals that you use in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo mfa policy` to read and set the policy. |
-| JavaScript / TypeScript | `sendMagicLink(email, returnTo, { captchaToken })`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- A sign-in from a new browser asks for the second factor. The next one from the same browser does not.
+Sign in once through the hosted page of an application: the first sign-in is permitted. Then type a wrong password three times, and sign in with the right one. LumoAuth asks for a code by email before it lets the person in. Run the script again:
+
+<RecipeOutput recipe={recipe} />
+
+- In the portal, **Audit logs** shows the same entries as `adaptive_auth.decision`. The details of an entry hold the decision, the score, the signals and the location.
+- With `NO_MFA_ACTION=block`, the risky sign-in is refused. With `allow`, it goes through and is recorded.
+- A person who has a second factor is asked for it at a risky sign-in, whatever this setting is.
+
+## Add a CAPTCHA
+
+1. In the portal, open **Integrations**. Under **Risk & bot protection**, click **Configure** on the card of your provider: Cloudflare Turnstile, hCaptcha or reCAPTCHA Enterprise.
+2. Turn on **Enable CAPTCHA**, choose the **Provider**, and enter the **Site key** and the **Secret key** of your account at the provider.
+3. Under **Placements**, keep **Sign-up** and turn on **Magic link**. **Sign-in** and **Forgot password** are on as well, by default.
+4. Click **Save configuration**. **Live preview & verify test** then shows the widget with your site key.
+
+A sign-in card of your own that sends magic links with `@lumoauth/react` passes the token of the widget as the third argument: `sendMagicLink(email, returnTo, { captchaToken })`. Without a token, LumoAuth sends no email and answers `captcha_required`, which `useMagicLink()` returns as `errorCode`. A token that the provider refuses gives `captcha_failed`. The hosted pages show the widget by themselves.
+
+## Limits
+
+- The thresholds, the high-risk action and the signals are set in the portal only. A threshold can be changed only with the add-on.
+- A sign-in at 95 or more is always refused.
+- A trusted device does not skip the second factor at medium or high risk.
+- Passkey sign-in is never asked for a CAPTCHA.

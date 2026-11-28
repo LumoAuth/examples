@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." },
+    { "name": "CUSTOMER_EMAIL", "text": "The email address of the user who must confirm. The default is `maya.chen@example.com`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/ciba/setup.mjs" },
+  "languages": [
+    {
+      "key": "http",
+      "files": ["http/ciba.sh"],
+      "run": "sh oauth/ciba/http/ciba.sh",
+      "checked": "compiled",
+      "note": "Ran against an organization up to the polling. Nobody could confirm the request: LumoAuth sent the user no prompt, so the polling ended with expired_token."
+    }
+  ],
+  "output": "{\"auth_req_id\":\"16919b18…\",\"expires_in\":120,\"interval\":5}\nwaiting for the customer\nwaiting for the customer\n{\"error\":\"expired_token\",\"error_description\":\"The authentication request (auth_req_id) has expired\"}",
+  "checkedOn": "2026-11-27",
+  "checkNote": "This output is from a run in which the user did not answer. After a confirmation, the last line shows the token answer: token_type, expires_in, scope, and whether an ID token came with it."
+}

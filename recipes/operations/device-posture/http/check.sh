@@ -14,4 +14,4 @@ ANSWER=$(curl --silent --show-error "$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1/
   --header "Content-Type: application/json" \
   --data '{"resourceType": "report", "resourceId": "q3-revenue", "action": "export"}')
 
-echo "$ANSWER" | jq -r '"export q3-revenue -> \(if .allowed then "allowed" else "denied" end) (\(.reason))"'
+printf '%s\n' "$ANSWER" | jq -r '"export q3-revenue -> \(if .allowed then "allowed" else "denied" end) (\(.reason))"'

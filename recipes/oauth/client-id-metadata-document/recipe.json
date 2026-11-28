@@ -1,0 +1,30 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The public https address of the metadata document, with a path, for example `https://client.example.com/oauth/metadata.json`. It must lead to `PORT` on your machine." },
+    { "name": "PORT", "text": "Optional. The local port that serves the document. The default is 8787." },
+    { "name": "CALLBACK_PORT", "text": "Optional. The loopback port for the callback of the sign-in. The default is 8788." },
+    { "name": "CLIENT_PRIVATE_KEY", "text": "Optional. A private key as PEM text. With it, the document publishes the public key and the client authenticates with a client assertion." },
+    { "name": "LUMOAUTH_API_KEY", "text": "For the check script only: an API key with the scope `admin:clients:read`." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/cimd-client.mjs"],
+      "run": "node oauth/client-id-metadata-document/js/cimd-client.mjs",
+      "checked": "compiled",
+      "note": "Ran with a local address as CLIENT_ID: the program served its document, and the sign-in page of LumoAuth refused the address with unsafe_url. A sign-in with a public address was not seen."
+    },
+    {
+      "key": "http",
+      "files": ["http/check.sh"],
+      "run": "sh oauth/client-id-metadata-document/http/check.sh",
+      "checked": "compiled",
+      "note": "Ran against an organization with a local address, which LumoAuth refused with unsafe_url. The answer for a public document was not seen."
+    }
+  ],
+  "output": "document: https://client.example.com/oauth/metadata.json (none)\nsigned in: scope openid profile email, refresh token: yes\nuserinfo: maya.chen@example.com",
+  "checkedOn": "2026-11-27",
+  "checkNote": "This is the output of the Node.js program after a sign-in. The run needs the document at a public https address, and was not seen to the end: with a local address, LumoAuth answers unsafe_url. The check script prints the check result as JSON."
+}

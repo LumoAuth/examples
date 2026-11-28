@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:settings:read`, `admin:settings:write`, `admin:clients:read` and `admin:clients:write`. Its creator needs the permissions `branding.edit` and `clients.edit`." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application that gets its own look." }
+  ],
+  "languages": [
+    {
+      "key": "cli",
+      "files": ["cli/branding.sh"],
+      "run": "sh sign-in/branding/cli/branding.sh",
+      "checked": "run",
+      "note": "The script needs the lumo CLI and `jq`."
+    }
+  ],
+  "output": "organization: #0f766e, theme light, 9 languages, custom CSS: .lumo-card { border-radius: 20px; }\napplication: #7c3aed, layout split-right, \"Welcome to Northwind Shop\"\nsign-in page: https://app.lumoauth.dev/orgs/acme-corp/login",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The script ran against an organization. A browser then opened the sign-in page of the organization and of the application, in English, Japanese and Arabic."
+}

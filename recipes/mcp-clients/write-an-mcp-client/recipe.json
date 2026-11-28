@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. The client needs no API key." },
+    { "name": "MCP_CLIENT_ID", "text": "The client ID of the public application \"Local MCP client\". The setup script prints it." },
+    { "name": "MCP_URL", "text": "Optional. The address of the MCP server. The default is `http://localhost:3000/mcp`." },
+    { "name": "MCP_TOOL", "text": "Optional. The tool to call. The default is `refund`." },
+    { "name": "MCP_TOOL_ARGS", "text": "Optional. The arguments of the tool, as JSON. The default is `{\"invoice_id\": \"INV-1001\"}`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-clients/write-an-mcp-client/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "files": ["js/client.mjs"],
+      "run": "node mcp-clients/write-an-mcp-client/js/client.mjs",
+      "checked": "run"
+    }
+  ],
+  "output": "no token: 401, metadata http://localhost:3000/.well-known/oauth-protected-resource/mcp\nresource: http://localhost:3000/mcp, issuer https://app.lumoauth.dev/orgs/acme-corp/api/v1\nauthorize: scope \"invoices:read\"\n  open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_8b1c7d9936f0682eca5bc579757abc27&…\ntoken: scope \"invoices:read\"\ntools: list_invoices, refund\nrefund: 403, needs \"invoices:refund\"\nauthorize: scope \"invoices:read invoices:refund\"\n  open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_8b1c7d9936f0682eca5bc579757abc27&…\ntoken: scope \"invoices:read invoices:refund\"\nrefund: Refunded INV-1001",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The client ran against three servers with no change to its code: the Node.js server of the recipe with no package, the server of the scope step-up recipe, and a second registration with another tool and another application. A headless browser signed a test user in."
+}

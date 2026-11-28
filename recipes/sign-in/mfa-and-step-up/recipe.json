@@ -1,0 +1,40 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:clients:read`, `admin:clients:write` and `admin:settings:read`." },
+    { "name": "APP_URL", "text": "Optional. The address of the web app, when it is not `http://localhost:3000`. The setup script and the app read it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "LUMOAUTH_CLIENT_SECRET", "text": "The client secret of the application. The setup script prints it." },
+    { "name": "SESSION_SECRET", "text": "The session cookie of the app is signed with this value. The setup script prints a random value." },
+    { "name": "API_URL", "text": "Optional. The address of the Payouts API. The default is `http://localhost:4001`." },
+    { "name": "API_RESOURCE", "text": "Optional. The identifier of the Payouts API, which its tokens carry as the audience. The default is `https://payouts.example.com`." },
+    { "name": "MAX_AGE", "text": "Optional. How old the sign-in may be for a payout, in seconds. The default is 300." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node sign-in/mfa-and-step-up/setup.mjs",
+    "text": "The setup script creates the application through the Admin API, prints the MFA policy of the organization and prints the variables of the app. LumoAuth shows a client secret only once, so each run makes a new secret."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "Express",
+      "files": ["js/api.mjs", "js/app.mjs"],
+      "run": "node sign-in/mfa-and-step-up/js/app.mjs",
+      "checked": "run",
+      "note": "Open `http://localhost:3000`."
+    },
+    {
+      "key": "python",
+      "label": "FastAPI",
+      "files": ["python/api.py", "python/app.py"],
+      "run": "python sign-in/mfa-and-step-up/python/app.py",
+      "checked": "run",
+      "note": "Open `http://localhost:3000`."
+    }
+  ],
+  "output": "Listening on http://localhost:3000\nGET  /balance  -> 200, signed in with: pwd\nPOST /payouts  -> 401 insufficient_user_authentication, acr_values=\"urn:lumoauth:acr:mfa\", max_age=\"300\"\nPOST /payouts  -> 201 sent, signed in with: pwd otp mfa (urn:lumoauth:acr:mfa)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "In each language the first file is the API and the second file is the web app, which also starts the API. A browser signed in with a password, set up an authenticator app at the step-up, and came back with the payout sent. The step-up of a person who already had an authenticator app was checked only in part."
+}

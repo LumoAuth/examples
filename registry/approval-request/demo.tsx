@@ -9,14 +9,14 @@ const row = {
   agent_name: 'Invoice Copilot',
   task_id: 'task_refund_4471',
   risk_level: 'high',
-  authorization_details: [{ type: 'payment_initiation', actions: ['refund'], identifier: 'INV-4471', amount: '400.00 USD' }],
+  authorization_details: { type: 'payment_initiation', actions: ['refund'], identifier: 'INV-4471' },
   justification: 'The customer was charged twice for the March invoice. The second charge must go back.',
   requested_ttl: 600,
   on_behalf_of: 'maya.chen@example.com',
   expires_at: new Date(Date.now() + 9 * 60_000 + 20_000).toISOString(),
 };
 
-const pending: ApprovalRequestData = { ...fromJitRequest(row), summary: 'Refund 400.00 USD on invoice INV-4471' };
+const pending: ApprovalRequestData = fromJitRequest(row);
 
 export default function Demo() {
   const [request, setRequest] = React.useState(pending);
@@ -34,11 +34,11 @@ export function States() {
       <ApprovalRequest request={{ ...base, state: 'approved', decidedBy: 'maya.chen@example.com', decidedAt: '2026-11-27T10:42:00Z' }} />
       <ApprovalRequest request={{ ...base, state: 'denied', decidedBy: 'maya.chen@example.com', decidedAt: '2026-11-27T10:42:00Z' }} />
       <ApprovalRequest
-        request={{ ...base, impact: 'low', summary: 'Refund 12.00 USD on invoice INV-4502', state: 'approved', decidedBy: 'the rule "Refunds under 100 USD"' }}
+        request={{ ...base, impact: 'low', summary: 'Wants to read on report Q3-revenue', state: 'approved', decidedBy: 'an auto-approve rule' }}
       />
       <ApprovalRequest request={{ ...base, state: 'expired' }} />
       <ApprovalRequest
-        request={{ ...base, impact: 'critical', summary: 'Delete the production database "orders"' }}
+        request={{ ...base, impact: 'critical', summary: 'Wants to delete on database orders' }}
         disabledReason="Only a member of the on-call team can decide this request."
       />
     </div>

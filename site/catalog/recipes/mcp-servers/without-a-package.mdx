@@ -3,42 +3,54 @@ title: "An MCP server with no LumoAuth package"
 description: "Write the three parts by hand, in any language: the metadata document, the 401 challenge and the token check."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "MCP servers"
   order: 110
   sdks: ["js", "python", "go", "http"]
+  frameworks: ["node", "fastapi", "go-http"]
   features: ["mcp-resource-metadata", "mcp-token-verification"]
   standards: ["rfc9728", "rfc9068", "rfc8414"]
   docs: ["mcp/server-implementation", "mcp/resource-metadata"]
-  source: "server/examples"
+  source: "examples/recipes/mcp-servers/without-a-package"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/without-a-package.json';
 
 ## What it shows
 
-1. Serve `/.well-known/oauth-protected-resource` with the issuer of your organization.
-2. Answer a request without a token with 401 and a `WWW-Authenticate` header.
-3. Verify the token: discovery, keys, issuer, audience, expiry.
-4. Check the scope of each tool.
+1. At start, the server reads the metadata that LumoAuth publishes for its registration. It serves the same document at `/.well-known/oauth-protected-resource/mcp`, where MCP clients look for it.
+2. It reads the metadata of the issuer, checks that the issuer matches, and takes the address of the key set from it.
+3. A request without a token gets `401`, with a `WWW-Authenticate` header that names the metadata and the basic scopes.
+4. The server verifies each token: the signature with the key set, the type `at+jwt`, the issuer, the audience and the expiry.
+5. Each tool needs a scope. A valid token without it gets `403` with `error="insufficient_scope"` and the missing scope.
+
+Each server uses only an HTTP framework and a JWT library. It answers the MCP messages `initialize`, `tools/list` and `tools/call` by hand, with no MCP package.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
+- An MCP server registered in LumoAuth, and an agent for the test client. The setup script registers `Invoices` at `http://localhost:3000/mcp`, with `invoices:read` as its basic scope. It creates the agent `invoice-reader`, which holds `invoices:read` and not `invoices:refund`.
+- Node.js 20 or later, Python 3.10 or later, or Go 1.22 or later. The test client needs `curl` and `jq`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | Node built-ins only, or `verifyAccessToken()` for the token check. |
-| Python | `verify_access_token()`. |
-| Go | `VerifyAccessToken()`. |
+The three servers behave the same, so one test client works for all of them. Start one server, then run the test client in a second terminal.
 
 ## Check the result
 
-- An MCP client finds the authorization server from the metadata alone.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- The first line is the challenge. An MCP client reads `resource_metadata`, and from that document it finds LumoAuth. The server needs no other setting for that.
+- Open `http://localhost:3000/.well-known/oauth-protected-resource/mcp` in a browser. It shows the resource, the issuer of your organization and the basic scopes.
+- The last line names `invoices:refund`. An MCP client that signs a person in can ask for that scope and try again: see [Ask for more scope when a tool needs it](/recipes/mcp-servers/scope-step-up).
+- The servers also work with the client of the MCP TypeScript SDK, and with `lumo mcp test <server-id> <agent-id>`.
 
-`mcp-server.mjs` in the examples folder of the server repository shows the shape. Its token check is simplified so that it runs offline.
+## Limits
+
+- The servers accept only bearer tokens. For a registration with **Require DPoP sender-constrained tokens** on, the server must also check a proof on each request, as described in the [server guide](https://docs.lumoauth.dev/mcp/server-implementation#dpop-only-servers). The [DPoP recipe](/recipes/mcp-servers/dpop) uses the packages for that.
+- A signature check cannot show that a token was revoked before it expires. Before an action that matters, ask LumoAuth with [token introspection](https://docs.lumoauth.dev/oauth/introspect).
+- The servers read the metadata once, at start. Restart a server after you change the registration.
+- The MCP handling is the smallest part that a client needs: one JSON answer for each request, no stream, no notifications to the client. For more, use an MCP SDK with [the TypeScript package](/recipes/mcp-servers/typescript-sdk) or [FastMCP](/recipes/mcp-servers/fastmcp).

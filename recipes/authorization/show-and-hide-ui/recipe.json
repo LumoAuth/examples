@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." },
+    { "name": "PERMISSION", "text": "Optional. The permission that the toolbar and the Save button need. The default is `documents.edit`." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd authorization/show-and-hide-ui/js && npm install && npm run dev",
+      "checked": "run",
+      "note": "Open `http://localhost:5173`."
+    }
+  ],
+  "output": "Reader:\n  Read only: you may not edit documents.\n  Save (disabled)\n  Not shared with you.\n  The policy hides the history.\n\nEditor:\n  Editor toolbar: bold, italic, insert table\n  Save\n  Not shared with you.\n  The policy hides the history.",
+  "checkedOn": "2026-11-27",
+  "checkNote": "A real browser signed in as each of two users. The test used the built-in permission `users.view`. Neither user had a relationship tuple or a matching attribute policy, so the relationship and attribute checks were seen to answer no only."
+}

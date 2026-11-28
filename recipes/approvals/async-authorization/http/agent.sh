@@ -19,9 +19,9 @@ REQUEST=$(curl --silent --show-error "$API/oauth/bc-authorize" \
   --data-urlencode "binding_message=Send the Q3 report to the board list" \
   --data-urlencode 'authorization_details={"type": "email_access", "actions": ["send"], "identifier": "board@example.com"}' \
   --data-urlencode "requested_ttl=300")
-AUTH_REQ_ID=$(echo "$REQUEST" | jq -r .auth_req_id)
-INTERVAL=$(echo "$REQUEST" | jq -r .interval)
-echo "request: sent to $USER_EMAIL, valid for $(echo "$REQUEST" | jq -r .expires_in) seconds"
+AUTH_REQ_ID=$(printf '%s\n' "$REQUEST" | jq -r .auth_req_id)
+INTERVAL=$(printf '%s\n' "$REQUEST" | jq -r .interval)
+echo "request: sent to $USER_EMAIL, valid for $(printf '%s\n' "$REQUEST" | jq -r .expires_in) seconds"
 
 # Poll the token endpoint until a person decides or the request ends.
 while :; do
@@ -31,7 +31,7 @@ while :; do
     --data "auth_req_id=$AUTH_REQ_ID" \
     --data-urlencode "client_id=$AGENT_CLIENT_ID" \
     --data-urlencode "client_secret=$AGENT_CLIENT_SECRET")
-  ERROR=$(echo "$ANSWER" | jq -r '.error // empty')
+  ERROR=$(printf '%s\n' "$ANSWER" | jq -r '.error // empty')
   case "$ERROR" in
     authorization_pending) ;;
     slow_down) INTERVAL=$((INTERVAL + 5)) ;;
@@ -46,9 +46,9 @@ if [ -n "$ERROR" ]; then
 fi
 
 # The token is for exactly the approved detail. It names the person and the agent.
-CLAIMS=$(echo "$ANSWER" | jq -r '.access_token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d')
+CLAIMS=$(printf '%s\n' "$ANSWER" | jq -r '.access_token | split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d')
 echo "decision: approved"
-echo "token: valid for $(echo "$ANSWER" | jq -r .expires_in) seconds"
-echo "detail: $(echo "$ANSWER" | jq -c '.authorization_details[0]')"
-echo "subject: $(echo "$CLAIMS" | jq -r .sub)"
-echo "actor: $(echo "$CLAIMS" | jq -r .permissions.act.sub)"
+echo "token: valid for $(printf '%s\n' "$ANSWER" | jq -r .expires_in) seconds"
+echo "detail: $(printf '%s\n' "$ANSWER" | jq -c '.authorization_details[0]')"
+echo "subject: $(printf '%s\n' "$CLAIMS" | jq -r .sub)"
+echo "actor: $(printf '%s\n' "$CLAIMS" | jq -r .permissions.act.sub)"

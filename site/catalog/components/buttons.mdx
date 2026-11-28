@@ -56,7 +56,7 @@ import { SignOutButton } from '@lumoauth/react';
 
 | Button | Action |
 |---|---|
-| `SignInButton` | PKCE mode: goes to the hosted sign-in page of your organization. Password mode: goes to `signInUrl`, your own sign-in page. |
+| `SignInButton` | Goes to the hosted sign-in page of your organization. (In password mode, which LumoAuth does not support, it goes to `signInUrl`.) |
 | `SignUpButton` | Goes to `signUpUrl`, your own sign-up page. Without it, to the `afterSignUpUrl` of the provider, or `/sign-up`. |
 | `SignOutButton` | Revokes the access token, clears the stored tokens, ends the session at LumoAuth, and goes to `afterSignOutUrl`. |
 
@@ -66,7 +66,7 @@ import { SignOutButton } from '@lumoauth/react';
 
 <PropsTable rows={[
   {name: 'children', type: 'ReactNode', description: 'Your own element. The component wraps it and adds the action.'},
-  {name: 'signInUrl', type: 'string', description: 'Your own sign-in page. Used in password mode only: in PKCE mode the button goes to the hosted sign-in page.'},
+  {name: 'signInUrl', type: 'string', description: 'Used only in password mode, which LumoAuth does not support. In the default mode the button goes to the hosted sign-in page.'},
   {name: 'className', type: 'string', description: 'Class name for the default button. Not applied when you pass children.'},
 ]} />
 

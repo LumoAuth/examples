@@ -1,39 +1,50 @@
 ---
 title: "CrewAI"
-description: "A crew in which each member is its own registered agent with its own capabilities."
+description: "A crew in which each member is its own registered agent with its own capabilities, and a refund that waits for a person."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent frameworks"
   order: 20
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["crewai"]
-  features: ["agent-registry", "ask-api", "jit", "push-approval"]
-  docs: ["agents/registry-crewai", "agents/jit-crewai", "agents/aauth-qs-crewai"]
+  features: ["agent-registry", "ask-api", "jit", "approvals-inbox"]
+  docs: ["agents/registry-crewai", "agents/jit-crewai", "agents/ask-api", "agents/jit"]
+  source: "examples/recipes/frameworks/crewai"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/crewai.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. Each member of the crew signs in to LumoAuth as its own agent, with its own client ID and secret.
+2. The tools of a member ask LumoAuth with the identity of that member. The researcher may read the order, and LumoAuth refuses its cancellation with a reason, which the model reads.
+3. The refund clerk may not refund by itself. Its tool asks LumoAuth for a just-in-time permission and waits, and the crew waits with it.
+4. A person approves the request in LumoAuth. The tool receives a token that allows exactly this refund, and the crew goes on.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- Two agents with a client ID and secret each. The setup script below registers "Order researcher" and "Refund clerk".
+- A person who may approve the requests of the agents, other than their owner. The setup script gives both agents to Maya Chen, so that you can approve as administrator.
+- Python 3.10 to 3.13: CrewAI does not install on Python 3.14. An OpenAI API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
+
+- While the clerk waits, open **AI Agents**, **Approvals** in the portal. The request "Refund 240 USD of ORD-3318 to Northwind Labs." of "Refund clerk" is pending. Approve it, and the crew goes on.
+- In the audit log, the rows of each member name that member: `agent.capability_check_denied` of "Order researcher" for `orders:cancel`, and the requests of "Refund clerk".
+- Remove `orders:read` from "Order researcher" in the portal, and run the crew again. The tool of the researcher now returns the refusal of LumoAuth, and the capabilities of the clerk stay as they are.
+
+## Limits
+
+- The tool waits for the decision for 5 minutes at most, and the whole crew waits with it. A request that nobody decides ends as `expired`.
+- Each member holds its own token. A tool uses the token of the member that the tool belongs to, so give each tool to the right member.
+- To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

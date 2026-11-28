@@ -3,38 +3,51 @@ title: "Brand the hosted pages"
 description: "Give the hosted sign-in and account pages your logo, colours and theme, for the organization or for one application."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Sign-in"
   order: 190
+  packages: ["lumo"]
   sdks: ["cli"]
   features: ["branding", "hosted-pages"]
-  docs: ["user-guide/multi-tenancy/branding"]
+  docs: ["user-guide/multi-tenancy/branding", "oauth/clients"]
+  source: "examples/recipes/sign-in/branding"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/branding.json';
 
 ## What it shows
 
-1. Logo, colours and the light or dark theme for the organization.
-2. A different look for one application.
-3. Custom CSS for the parts that the settings do not cover.
-4. A check of the result in nine languages, with Arabic from right to left.
+1. The organization gets a logo, a button colour, a light theme and a title of its own. A change through the API is published at once.
+2. The sign-in pages offer nine languages. Arabic pages read from right to left.
+3. One application gets another colour, another title and a split layout, on top of the look of the organization.
+4. Custom CSS changes what the settings do not cover, here the corners of the form card.
+5. The script prints the stored values and the address of the sign-in page.
 
 ## Before you start
 
-- Access to the branding page of the portal.
+- An application whose sign-in you can start, for example the **Starter App** of a new organization. The script reads its client ID.
+- For custom CSS, check that your plan includes custom CSS and HTML in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, the script says that the CSS was refused and goes on.
+
+The portal has the same settings. The organization's look is under **Login page & emails**, and each application has a **Branding** tab.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo settings` reads the settings of the organization. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Open the sign-in address of the application in a private window: the page shows the new look.
+<RecipeOutput recipe={recipe} />
+
+- Open the sign-in page in a private window. It shows the title "Welcome to Northwind Labs", a teal button and a card with round corners, in the light theme.
+- Start a sign-in from the application. The same page now shows "Welcome to Northwind Shop", a purple button and the split layout.
+- Add `ui_locales=ar` to the authorization request, or choose a language in the menu at the bottom of the page. In Arabic, the page reads from right to left and the texts of LumoAuth are translated.
 
 ## Limits
 
-- Custom CSS and HTML pass through an allow-list. A rule that the list does not allow is removed.
+- Your own texts, such as the welcome title, are shown as you typed them, in every language. To reword the texts of LumoAuth for one language, use `texts`, or **Your wording** in the portal.
+- Custom CSS passes a filter that keeps only the rules that it recognises. `url()`, `@import` and `@font-face` are removed, so use the logo and background fields for images.
+- An application cannot set the languages, your wording, the legal consents or the "Secured by LumoAuth" badge. These belong to the organization.
+- The logo is an address on the web. An image embedded as a `data:` address is refused.
+- Error pages keep the look of LumoAuth.

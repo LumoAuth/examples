@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Trip planner\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "Its client secret. The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/trace-correlation/setup.mjs",
+    "text": "The setup script registers the agent \"Trip planner\" with the capability `trips:read`. Its API key needs the scopes `admin:agents:read` and `admin:agents:write`. The programs themselves use only the credentials of the agent."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/run.mjs"], "run": "node agents/trace-correlation/js/run.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/run.py"], "run": "python agents/trace-correlation/python/run.py", "checked": "run" }
+  ],
+  "output": "trace ID: 8b6f0e1b604b5e179cf2a2ef78edbb08\ntrips:read: allowed\ntrips:book: denied",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The trace ID on the audit rows and the Open trace link of a Langfuse connection were checked in the portal."
+}

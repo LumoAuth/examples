@@ -3,45 +3,56 @@ title: "Act for a person, with consent"
 description: "A person allows an agent to act for them. The agent then holds a token that names both: the person as subject, the agent as actor."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Delegation and connections"
   order: 10
-  packages: ["@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
   sdks: ["js", "python", "go", "php", "java", "csharp"]
   features: ["delegation", "token-exchange"]
   standards: ["rfc8693", "actor-profile"]
   docs: ["agents/delegation"]
+  source: "examples/recipes/delegation/act-for-a-user"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/act-for-a-user.json';
 
 ## What it shows
 
-1. The app sends the person to the consent screen for the agent.
-2. The agent receives the token of the person from the callback.
-3. It exchanges that token for one in which it is the actor.
-4. An API sees who asked and who acts.
+1. A person signs in to your app, Acme Calendar. The app asks for the scope `calendar:read`, and receives the access token of the person.
+2. The agent "Calendar assistant" gets its own token, and exchanges both tokens at LumoAuth (RFC 8693 token exchange).
+3. LumoAuth checks that the agent may act for people, and issues a new token. The person is its subject, and the agent is its actor (`act`).
+4. The calendar API reads both from the token: who asked, and who acts.
+
+The new token holds only what the person allowed, and never more than the agent may do itself.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- The switch "May act on behalf of users" on the agent.
-- An application for the consent step.
+- An agent with the switch **May act on behalf of users**. The setup script registers "Calendar assistant" with this switch and the capability `calendar:read`.
+- An application through which the person signs in. The setup script registers **Acme Calendar**, with the scope `calendar:read` and the redirect address `http://localhost:3000/auth/callback`.
+- A person who signs in. Any user of the organization can do it.
 - Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+`signin.mjs` stands in for the sign-in of your app. It prints the tokens so that the programs below can read them. Your app keeps them in the session of the person instead.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `delegation.getConsentUrl()`, `handleConsentCallback()`, `exchange()`. |
-| Python | `DelegationChain`: `get_consent_url()`, `handle_consent_callback()`, `exchange()`. |
-| Go | `NewDelegationChain()`, `ConsentURL()`, `HandleConsentCallback()`, `Exchange()`. |
-| PHP | `$lumo->delegation->consentUrl()`, `exchangeCode()`, `exchange()`. |
-| Java | `DelegationChain`: `consentUrl()`, `handleConsentCallback()`, `exchange()`. |
-| C# / .NET | `DelegationChain.Of(...)`, `ConsentUrl()`, `HandleConsentCallbackAsync()`, `ExchangeAsync()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Without the switch on the agent, the exchange answers `403 delegation_not_permitted`.
-- The audit log has an `oauth.token_exchange` event.
+<RecipeOutput recipe={recipe} />
+
+- The subject is the ID of the person, the user who signed in. The actor is the agent ID with the prefix `agent_`.
+- Open **Audit logs** under **Security** in the portal. The event `oauth.token_exchange` names "Calendar assistant" as the actor and the person as the target.
+- Turn off **May act on behalf of users** on the agent, and run a program again. The exchange fails with the status 403 and "Agent is not authorized to act on behalf of users".
+- Your API verifies the token before it reads it: see [Verify access tokens](/recipes/oauth/verify-access-tokens). The audience of the token is the address in `CALENDAR_API_URL`.
+
+## Limits
+
+- The scope of the new token is the scope that the person allowed, that the agent holds as a capability, and that the agent asked for. When nothing is left, the exchange fails with `invalid_scope`.
+- The new token expires no later than the token of the person.
+- The exchange shows no screen to the person. The consent is the sign-in to your app. For a decision about one action, use [a just-in-time permission](/recipes/approvals/just-in-time-permission).
+- The person signs in through an application, not through the agent. The sign-in page does not accept the client ID of an agent, so do not send the person to a consent address that the SDK builds for the agent. The programs pass the token of the person to the SDK instead.
+- The programs read the token without a check of its signature. Only your API, which verifies the token, should rely on what it says.

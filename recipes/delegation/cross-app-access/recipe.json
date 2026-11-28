@@ -1,0 +1,26 @@
+{
+  "env": [
+    { "name": "LUMOAUTH_URL", "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev`." },
+    { "name": "LUMOAUTH_ORG_ID", "text": "The organization of the identity provider, where the person signs in, for example `acme-corp`." },
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key of the identity provider with the scopes `admin:clients:read` and `admin:clients:write`." },
+    { "name": "ASSISTANT_CLIENT_ID", "text": "The client ID of the requesting application \"Acme Assistant\" at the identity provider. The setup script prints it." },
+    { "name": "ASSISTANT_CLIENT_SECRET", "text": "The client secret of \"Acme Assistant\". The setup script prints it." },
+    { "name": "USER_ID_TOKEN", "text": "The ID token that \"Acme Assistant\" received when the person signed in to it." },
+    { "name": "WIKI_ISSUER", "text": "The issuer of the organization of the wiki, as its discovery document shows it, for example `https://app.lumoauth.dev/orgs/northwind-wiki/api/v1`." },
+    { "name": "WIKI_CLIENT_ID", "text": "The client ID of the confidential application in the wiki organization that redeems the assertion. The policy names it as the client ID at the target." },
+    { "name": "WIKI_CLIENT_SECRET", "text": "The client secret of that application." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node delegation/cross-app-access/setup.mjs" },
+  "languages": [
+    {
+      "key": "http",
+      "files": ["http/xaa.sh"],
+      "run": "sh delegation/cross-app-access/http/xaa.sh",
+      "checked": "compiled",
+      "note": "Step 1 ran against an organization with the identity provider role, and an audience without a policy was refused. Step 2 did not run: the test organizations run on a local server, and the wiki side fetches the keys of the identity provider over the internet."
+    }
+  ],
+  "output": "assertion: for https://app.lumoauth.dev/orgs/northwind-wiki/api/v1, as client client_9a4e…, scope wiki:read, email riley.park@example.com (verified: true)\nwiki: access token, scope wiki:read, expires in 3600 seconds",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The first line was seen, with another audience. The second line follows the documented answer of the wiki and was not seen."
+}

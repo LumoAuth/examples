@@ -3,40 +3,56 @@ title: "MFA and step-up for one action"
 description: "Require a second factor for the organization, and ask for a fresh one before a sensitive action."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Sign-in"
   order: 60
-  packages: ["@lumoauth/express", "lumoauth"]
-  sdks: ["js", "python", "cli"]
+  packages: ["@lumoauth/client", "@lumoauth/agent", "lumoauth"]
+  sdks: ["js", "python"]
   frameworks: ["express", "fastapi"]
   features: ["mfa", "step-up"]
   standards: ["rfc9470"]
-  docs: ["user-guide/authentication/mfa"]
+  docs: ["user-guide/authentication/mfa", "oauth/authorize"]
+  source: "examples/recipes/sign-in/mfa-and-step-up"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/mfa-and-step-up.json';
 
 ## What it shows
 
-1. The MFA policy of the organization says which factors are allowed and who must use one.
-2. The API checks how and when the person signed in, from the claims of the token.
-3. When that is not enough, the API answers with a step-up challenge.
-4. The app sends the person to sign in again with the stronger factor, then repeats the request.
+1. The Payouts API verifies the access token of each request. Before a payout, it reads two claims: `acr`, the strongest factor of the sign-in, and `auth_time`, the time of the sign-in.
+2. A token from a sign-in with a password only, or from an old sign-in, gets `401` with a step-up challenge. The `WWW-Authenticate` header says `insufficient_user_authentication` and names the `acr_values` and the `max_age` that the API needs.
+3. The web app reads the challenge and sends the person to LumoAuth again, with the same `acr_values` and `max_age`.
+4. LumoAuth asks for the second factor. A person who has none sets one up first, on the page **Secure your account**.
+5. The app gets a new token and sends the payout again. The API accepts it.
+
+The API decides what it needs. The app does not hold the rule: it passes on what the challenge asks for.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
-- An MFA policy. At least one enrolled factor for the test user.
+- The MFA policy of the organization. The setup script prints it. Under **Risk-based**, the default, a person without a second factor is not asked for one at sign-in: the step-up asks when the API needs it.
+- To require a second factor from everybody at sign-in, open **Sign-in settings** in the portal, choose **MFA policy**, and set **Requirement** to **Required**.
+- A user with a password, and an authenticator app on a phone, such as Google Authenticator or 1Password.
+- The application "Payouts dashboard", a confidential web app. The setup script creates it.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | Verify the token, read `amr` and `auth_time`, answer `401` with `WWW-Authenticate: insufficient_user_authentication`. |
-| Python | The same check in a FastAPI dependency. |
-| lumo CLI | `lumo mfa policy`, `lumo mfa coverage`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The sensitive route refuses a session that signed in with a password only, and accepts it after the second factor.
+Open `http://localhost:3000`, click **Sign in** and sign in with the password. The app shows the balance. Click **Send 250.00 EUR**. LumoAuth asks for the second factor, or asks the person to set up an authenticator app first. The browser then comes back, and the payout is sent. The app prints:
+
+<RecipeOutput recipe={recipe} />
+
+- Click **Send 250.00 EUR** again. The API accepts the new token at once.
+- Five minutes after the sign-in, the next payout asks again. `max_age` makes LumoAuth ask for the password, then the second factor. Start the app with `MAX_AGE=30` to see it sooner.
+- `lumo mfa coverage` counts the people who have set up a second factor.
+
+## Limits
+
+- The app has its own sign-in routes. The routes of `@lumoauth/express` and `lumo_auth_router` of the Python SDK do not pass `acr_values` or `max_age` to LumoAuth.
+- `acr` is missing when the second factor was skipped, for example on a trusted device. The API then asks for the step-up, as for a sign-in with a password only.
+- The API accepts only tokens that were issued for it: the app asks for them with `resource`. See [Verify access tokens in your API](/recipes/oauth/verify-access-tokens).
+- `acr_values` asks for a level. Always check the `acr` claim of the token that comes back, as the API does.

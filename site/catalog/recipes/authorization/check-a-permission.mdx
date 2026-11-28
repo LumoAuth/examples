@@ -44,5 +44,5 @@ Your backend holds an API key and asks about another person, so each request nam
 ## Limits
 
 - The subject is the ID of a user (a UUID), not an email address.
-- To ask about the caller itself, with the access token of a signed-in person, leave the subject out. The [route protection recipe](/recipes/authorization/protect-routes) does that.
+- To protect the routes of your own API in the same way, see [Protect routes in each framework](/recipes/authorization/protect-routes). It also asks with an API key and names the person who calls.
 - A person can also hold a permission through a group. The answer is the same: see [Give roles through groups](/recipes/authorization/roles-through-groups).

@@ -1,39 +1,51 @@
 ---
 title: "Agno"
-description: "An Agno agent with a registered identity and just-in-time permissions for its tools."
+description: "An Agno agent with a registered identity, tools that ask LumoAuth first, and a confirmation that a person gives through a just-in-time permission."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent frameworks"
   order: 40
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["agno"]
-  features: ["agent-registry", "ask-api", "jit", "push-approval"]
-  docs: ["agents/registry-agno", "agents/jit-agno"]
+  features: ["agent-registry", "ask-api", "jit", "approvals-inbox"]
+  docs: ["agents/registry-agno", "agents/jit-agno", "agents/ask-api", "agents/jit"]
+  source: "examples/recipes/frameworks/agno"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/agno.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. The agent signs in to LumoAuth as itself, with its client ID and secret, when the program starts.
+2. Each tool asks LumoAuth first, with the Ask API. A refused tool returns the reason to the model, and does nothing.
+3. The reroute tool has `requires_confirmation=True`, so Agno pauses the run before the call.
+4. The program asks LumoAuth whether the agent may reroute. LumoAuth refuses, so the program asks for a just-in-time permission, and LumoAuth waits for the decision of a person.
+5. The program confirms or rejects the paused call with the decision, and `continue_run()` goes on.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- An agent with a client ID and secret. The setup script below registers "Shipping desk agent", which may track shipments and nothing else.
+- A person who may approve the requests of the agent, other than its owner. The setup script gives the agent to Maya Chen, so that you can approve as administrator.
+- Python 3.9 or later, and an OpenAI API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
+
+- While the program waits, open **AI Agents**, **Approvals** in the portal. The request "Reroute SHP-4410 to Boulder." is pending. Approve it, and the run continues.
+- Deny it instead: the program rejects the call, and the model reads "A person did not approve: denied."
+- Add the capability `shipments:reroute` to the agent in the portal, and run again. LumoAuth now allows the reroute, and the program confirms the call without asking anybody.
+
+## Limits
+
+- The program waits for the decision for 5 minutes at most. A request that nobody decides ends as `expired`.
+- Agno sends anonymous usage data by default. Set `telemetry=False` on the agent, or the variable `AGNO_TELEMETRY=false`, to switch it off.
+- To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

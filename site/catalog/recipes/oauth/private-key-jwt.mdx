@@ -3,37 +3,60 @@ title: "Authenticate a client with a key"
 description: "Replace the client secret with a signed assertion. The client keeps a private key and registers the public one."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 90
   packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go"]
   sdks: ["js", "python", "go", "http"]
   features: ["private-key-jwt"]
   standards: ["rfc7523", "rfc7517"]
-  docs: ["agents/private-key-jwt"]
+  docs: ["agents/private-key-jwt", "oauth/clients"]
+  source: "examples/recipes/oauth/private-key-jwt"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/private-key-jwt.json';
 
 ## What it shows
 
-1. The client creates a key pair and registers the public key, inline or by a JWKS address.
-2. For each token request, it signs an assertion that is valid for a few minutes and can be used once.
-3. The server verifies the assertion against the registered key.
+1. The setup script creates a key pair for the application "Payroll export". You register the public key on the application, inline.
+2. For each token request, the application signs a client assertion. It is valid for 60 seconds and works once.
+3. LumoAuth verifies the assertion with the registered key and answers with a token. No secret is sent.
+4. A copy of the assertion, an assertion for another audience, and an assertion of another key are refused.
+
+This recipe is for an application. For an agent of the agent registry, see [An agent that signs in with a key](/recipes/agents/key-instead-of-secret).
 
 ## Before you start
 
-- An application or an agent with the identity type private key JWT.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application with the client credentials grant. The setup script creates the application "Payroll export" and the scope `payroll:read`.
+- The public key registered on the application. The Admin API cannot set the key or the method, so use the portal:
+  1. Open **Applications & developer tools**, **Applications**, and select **Payroll export**.
+  2. Open the **Security** tab.
+  3. Under **FAPI 2.0 and client authentication**, set **Client authentication method** to **Private key JWT (private_key_jwt)**.
+  4. Paste the line `{"keys":[…]}` that the setup script printed into **Or inline JWKS (JSON)**.
+  5. Select **Save FAPI settings**.
+
+<RecipeSetup recipe={recipe} />
+
+The line for `CLIENT_PRIVATE_KEY` reads the key file when your shell runs it. In production, keep the private key in a secrets manager.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `ClientAssertionSigner`, `agent.createClientAssertion()`. |
-| Python | `ClientAssertionSigner`, `agent.client_assertion()`. |
-| Go | `NewClientAssertionSigner()`, `GenerateClientAssertionSigner()`. |
+The SDKs sign the assertions. The token request is a plain POST: the JavaScript packages have the call for agents only, and the Go call needs a client that already holds a credential. Python uses `auth.client_credentials()` with `client_assertion`.
 
 ## Check the result
 
-- A second use of the same assertion is refused.
+<RecipeOutput recipe={recipe} />
+
+- LumoAuth answers every refusal with the same `401 invalid_client`, so the answer does not tell a caller which check failed.
+- The audience of an assertion must be the issuer of the organization, alone: the `issuer` value of the discovery document. The address of the token endpoint is refused.
+- Once the method is **Private key JWT**, the client secret of the application no longer works.
+
+## Limits
+
+- An inline key set is fine for a test. For production, publish the keys at a public `https` address and enter it as **JWKS URI**, so that you can rotate keys without the portal.
+- An assertion may be valid for 10 minutes at most. Sign a new one for each request.
+- A key set holds 1 to 10 keys. Each key needs a `kid` when the set holds more than one.
+- The method protects the token request. The access token is still a bearer token: [Bind tokens to a key with DPoP](/recipes/oauth/dpop) adds a key to it.

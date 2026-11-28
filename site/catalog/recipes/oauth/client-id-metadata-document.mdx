@@ -6,37 +6,51 @@ catalog:
   status: "draft"
   group: "OAuth and OpenID Connect"
   order: 140
-  sdks: ["js"]
-  features: ["cimd", "auth-code-pkce"]
-  standards: ["cimd", "rfc7636"]
+  packages: ["@lumoauth/agent"]
+  sdks: ["js", "http"]
+  features: ["cimd", "auth-code-pkce", "private-key-jwt"]
+  standards: ["cimd", "rfc7636", "rfc7523"]
   docs: ["mcp/client-id-metadata-documents", "mcp/cimd-sample"]
-  source: "docs/static/samples/cimd"
+  source: "examples/recipes/oauth/client-id-metadata-document"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/client-id-metadata-document.json';
 
 ## What it shows
 
-1. The client hosts a metadata document at an https address.
-2. It starts the authorization code flow with that address as `client_id`.
-3. LumoAuth fetches the document, checks it, and shows its name on the consent screen.
-4. A second version of the sample authenticates with a key.
+1. The desktop app "Northwind Notes" serves a metadata document at a public `https` address. Its `client_id` member is that address.
+2. The app starts the authorization code flow with PKCE, with the address as `client_id`. Nobody registered the app in LumoAuth.
+3. LumoAuth fetches the document, checks it, and shows the host of the address on the consent screen.
+4. The app redeems the code with PKCE and no secret, and reads the profile of the person.
+5. With a private key, the same program publishes the public key in the document and authenticates with a client assertion.
 
 ## Before you start
 
-- A public https address for the document.
+- A public `https` address with a path for the document, for example `https://client.example.com/oauth/metadata.json`, that leads to `PORT` on your machine: your web server, or an `https` tunnel. LumoAuth reads the document itself, so a local or private address does not work.
+- Client ID metadata documents allowed in your organization. They are on by default: the switch is under **Security**, **Sign-in settings**, **Platform security**, **Client ID metadata documents (CIMD)**.
+- For the key version, a private key: `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out notes-key.pem`, then `export CLIENT_PRIVATE_KEY="$(cat notes-key.pem)"`.
+- For the check script, an API key with the scope `admin:clients:read`.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | A Node 20 script with no dependencies: `cimd-client.mjs` and `metadata.json`. |
+The Node.js program needs `@lumoauth/agent` only for the key version: `ClientAssertionSigner` gives the public key for the document and signs the assertions. The check script asks LumoAuth to read the document the way that the sign-in does, and prints the result. It registers nothing.
 
 ## Check the result
 
-- The consent screen shows the address of the client.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- The consent screen labels the app as an external client, with the host of its address. Because the callback goes to `127.0.0.1`, it also warns that the app runs on the person's own machine.
+- After the first sign-in, the app is in the portal under **Applications & developer tools**, **Applications**, tab **External clients (CIMD)**. An administrator can block it there.
+- When something is wrong, the error page of the sign-in and the token endpoint name the reason, for example `client_id_mismatch`. The check script shows the same reason, and the scopes and redirect URIs that the organization dropped.
 
-The docs ship the sample as `static/samples/cimd/cimd-client.mjs`.
+## Limits
+
+- The address must be public `https`, with a path. A local address, `localhost` or a private network address is refused with `unsafe_url`. This page stays a draft until a sign-in with a public address is seen.
+- LumoAuth keeps a valid document for 60 seconds to one hour, after its `Cache-Control` header. A document that it refused is not kept, so a fixed document works at the next request.
+- A client of this kind signs people in. It never gets the client credentials grant, and it has no client secret.
+- The document cannot give its client more than the identity scopes, `mcp:read` and the scopes of your MCP servers, unless the organization allows more scopes for such clients.
+- For clients that need a custom scheme as redirect URI, use [dynamic registration](/recipes/oauth/dynamic-client-registration).

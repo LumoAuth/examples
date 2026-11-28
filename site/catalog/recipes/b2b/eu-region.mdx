@@ -3,36 +3,50 @@ title: "Keep data in the EU"
 description: "Create the organization in the EU region and point every SDK at it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "B2B and enterprise"
   order: 100
+  packages: ["@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumo"]
   sdks: ["js", "python", "go", "cli"]
   features: ["data-residency"]
   docs: ["user-guide/compliance/data-residency"]
+  source: "examples/recipes/b2b/eu-region"
 ---
 
+import recipe from '@site/src/generated/recipes/b2b/eu-region.json';
 
 ## What it shows
 
-1. Create the organization at `https://eu.app.lumoauth.dev`.
-2. Set the base address in each SDK and in the CLI.
-3. Check the issuer of a token.
+1. You create the organization in the EU region, at `https://eu.app.lumoauth.dev`.
+2. Each SDK and the CLI get the EU address where you create the client.
+3. A program gets a token, and the issuer of the token starts with the EU address.
+
+The two regions are separate deployments, and nothing is copied between them. An organization belongs to the region where you created it, and you cannot move it later. Its users, sessions, applications, audit logs and signing keys stay in that region.
 
 ## Before you start
 
-- An organization in the EU region.
+- An organization in the EU region. On the sign-up page, choose **European Union** under **Data region**.
+- An API key of that organization, created in its portal under **Applications & developer tools**, **API keys**. An API key of a US organization does not work in the EU region.
+- The setup script registers an agent, "EU invoice archiver", and prints its client ID and secret.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Each program reads the address from `LUMOAUTH_URL` and uses the EU address when the variable is not set. It passes the address to the SDK in the option for it: `baseUrl` in JavaScript, `base_url` in Python, `BaseURL` in Go, and `LUMO_BASE_URL` for the CLI.
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `domain` on the provider, `baseUrl` on the clients. |
-| Python | `LUMOAUTH_URL`. |
-| Go | `WithBaseURL()`. |
-| lumo CLI | `LUMO_BASE_URL`, or a profile. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The `iss` claim starts with the EU address.
+<RecipeOutput recipe={recipe} />
+
+- The `iss` claim of every token of the organization starts with `https://eu.app.lumoauth.dev`. An API that checks the issuer accepts only tokens of this region.
+- In a browser app, the address goes into the `domain` prop of the provider. See [Install the React components](/components/installation).
+- With the CLI, `lumo login` asks for the region. A profile keeps the address, so that one machine can work with an organization in each region.
+
+## Limits
+
+- An organization cannot change its region. To move, create an organization in the other region and move the users and settings yourself.
+- Mail, text messages and AI requests can leave the region, depending on the providers that you choose. The [data residency page](https://docs.lumoauth.dev/user-guide/compliance/data-residency) lists each one, and what to set for a flow that stays in the EU.
+- Your own application must also keep its data in the EU. LumoAuth controls only the data that it stores.

@@ -1,0 +1,8 @@
+# The starter also reads LUMOAUTH_URL, LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY.
+lumoauth:
+  url: ${LUMOAUTH_URL:https://app.lumoauth.dev}
+  org-id: ${LUMOAUTH_ORG_ID}
+  api-key: ${LUMOAUTH_API_KEY}
+
+server:
+  port: ${PORT:3001}

@@ -3,40 +3,61 @@ title: "Choose where tokens are stored"
 description: "Compare the four token stores of the browser SDK, and keep several tabs in step."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 170
-  packages: ["@lumoauth/client", "@lumoauth/react", "@lumoauth/nextjs"]
+  packages: ["@lumoauth/react", "@lumoauth/client"]
   sdks: ["js"]
-  frameworks: ["react", "nextjs"]
+  frameworks: ["react"]
   features: ["sessions", "refresh-tokens"]
   docs: ["quickstarts/react"]
-  source: "sdk-js/examples/nextjs"
+  source: "examples/recipes/sign-in/token-storage"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/token-storage.json';
 
 ## What it shows
 
-1. The same app runs with session storage, local storage, memory and an httpOnly cookie.
-2. A table shows what each survives: a reload, a new tab, a script injected by an attacker.
-3. With cross-tab on, one tab refreshes the token and the others receive it.
+1. The provider takes a store in its `storage` prop: `sessionStorageAdapter` (the default), `localStorageAdapter` or `memoryStorageAdapter`, all from `@lumoauth/client`.
+2. The app signs in through the hosted page. The provider exchanges the code on the page itself, without a reload, so the memory store keeps the tokens.
+3. The page shows what a script can read from web storage, and the end of the access token that this tab holds.
+4. With `crossTab` on (the default), a sign-in, a refresh and a sign-out in one tab reach the other open tabs. One tab refreshes, and the others receive the new token.
+
+The fourth store keeps the tokens in an httpOnly cookie on your server. The recipe [Next.js server session](/recipes/sign-in/nextjs-server-session) shows it, and the table below compares it.
 
 ## Before you start
 
-- An application in the portal, with its client ID and a redirect URI for your app.
+You need an application for a browser app: a public client with a redirect URI and an allowed origin. The **Starter App** of a new organization accepts `http://localhost:5173/auth/callback`. Open **Applications** in the portal and copy its client ID. To create an application of your own, follow the steps of [Sign in through the hosted page](/recipes/sign-in/hosted-page).
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `sessionStorageAdapter`, `localStorageAdapter`, `memoryStorageAdapter`, `cookieStorageAdapter`, and the provider props `storage` and `crossTab`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Sign out in one tab. The other tabs show the signed-out state.
+Open `http://localhost:5173` in two tabs. Choose a store in the first tab, which then reloads, and reload the second tab too. Sign in in the first tab, and watch the second one.
 
-## Where the code is today
+<RecipeOutput recipe={recipe} />
 
-The example app of the JavaScript SDK has this code: `sdk-js/examples/nextjs`, pages `/storage` and `/cross-tab`.
+What each store kept, in the run of this recipe:
+
+| Store | Reload of the tab | A tab opened later | Tabs that were open, with `crossTab` on | In web storage |
+|---|---|---|---|---|
+| `sessionStorageAdapter` (default) | Signed in | Signed out | Receive the sign-in, each refresh and the sign-out | The tokens, in the `sessionStorage` of the tab that signed in |
+| `localStorageAdapter` | Signed in | Signed in | Receive the sign-in, each refresh and the sign-out | The tokens, in `localStorage` |
+| `memoryStorageAdapter` | Signed out | Signed out | Receive the sign-in and the sign-out | Nothing |
+| httpOnly cookie, with `@lumoauth/nextjs` | Signed in | Signed in | Each page load reads the session from the server | Nothing |
+
+- With `crossTab` off and the memory store, the second tab stays signed out when the first one signs in.
+- A tab that receives a sign-in keeps the tokens in memory only. With `sessionStorageAdapter`, it is signed out again after a reload.
+- **Call the API** sends the access token of the tab to the UserInfo endpoint. Send it to your own API in the same way.
+
+## Limits
+
+- Any script that runs on your origin can read web storage. With `crossTab` on, such a script can also receive the tokens: the SDK sends the access token and the refresh token to the other tabs at each sign-in and refresh. The memory store keeps tokens out of web storage, not out of reach of an injected script.
+- Only the cookie store keeps the refresh token away from the page. A script can still fetch the access token and the ID token from the session route of `@lumoauth/nextjs` (`/api/auth/session`), as the provider does.
+- `cookieStorageAdapter` needs a server on the same origin with a session route and a logout route. Among the published packages, the route handler of `@lumoauth/nextjs` provides both. `@lumoauth/express` has no session route.
+- `AuthCallback` opens the next page with a full page load. With the memory store, the tokens would be lost on the way, so this app renders itself on the callback path instead.
+- The store holds the tokens only. During a sign-in, the SDK keeps the PKCE verifier in `sessionStorage` with every store.

@@ -3,36 +3,62 @@ title: "A client for the FAPI 2.0 profile"
 description: "Build a client for the strictest profile: pushed requests, key-based client authentication, sender-constrained tokens and signed responses."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 100
-  sdks: ["http", "js"]
+  packages: ["@lumoauth/agent", "@lumoauth/backend"]
+  sdks: ["js"]
   features: ["fapi2", "par", "dpop", "private-key-jwt"]
   standards: ["fapi2", "rfc9126", "rfc9449", "rfc7523", "rfc9101", "jarm", "rfc9207"]
-  docs: ["oauth/fapi", "oauth/security"]
+  docs: ["oauth/fapi", "oauth/security", "oauth/authorize"]
+  source: "examples/recipes/oauth/fapi-2-client"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/fapi-2-client.json';
 
 ## What it shows
 
-1. The application uses the FAPI profile.
-2. The client pushes a signed request object.
-3. It authenticates with a signed assertion and binds the token with DPoP.
-4. It checks the `iss` of the response, or reads a signed response.
+1. The application "Acme Treasury" has the profile **FAPI 2.0 Advanced** and a registered public key.
+2. The server of the app signs a request object with every authorization parameter, and pushes it to the PAR endpoint with a client assertion.
+3. After sign-in, LumoAuth sends a signed authorization response. The app verifies the signature, `iss`, `aud` and `exp` before it uses the code.
+4. The app redeems the code with a client assertion and a DPoP proof. The token is bound to the DPoP key and works with a proof of that key.
+5. A pushed request that leaves out a part of the profile is refused, and the error names the part.
 
 ## Before you start
 
-- An application with the FAPI 2.0 profile and registered keys.
 - Check that your plan includes the FAPI 2.0 profile in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
+- A confidential application with the authorization code grant. The setup script creates the application "Acme Treasury" and a key pair.
+- The key and the profile on the application. The Admin API cannot set them, so use the portal:
+  1. Open **Applications & developer tools**, **Applications**, and select **Acme Treasury**.
+  2. Open the **Security** tab and go to **FAPI 2.0 and client authentication**.
+  3. Set **Client authentication method** to **Private key JWT (private_key_jwt)**.
+  4. Paste the line `{"keys":[…]}` that the setup script printed into **Or inline JWKS (JSON)**.
+  5. Set **Security profile** to **FAPI 2.0 Advanced**. **Require PAR** and **Require DPoP** turn on with it.
+  6. Select **Save FAPI settings**.
+- A user of your organization to sign in with, and a browser.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /oauth/par`, `GET /oauth/authorize`, `POST /oauth/token` with `client_assertion` and a `DPoP` header. |
+`@lumoauth/agent` signs the client assertions and the DPoP proofs, and finds the signing key of the organization. No SDK signs a request object, so the program signs it with `node:crypto`. It verifies the signed response the same way. The key of the application signs with PS256, as the FAPI 2.0 profile asks.
 
 ## Check the result
 
-- A request that leaves out one of the parts is refused, and the error names the part.
+<RecipeOutput recipe={recipe} />
+
+- The address that the browser opens holds `client_id` and `request_uri` only. The callback holds one parameter, `response`.
+- With **FAPI 2.0 Baseline** in place of **Advanced**, the request object and the signed response are optional. The other rules stay.
+- The client secret of the application no longer works at the token endpoint or the PAR endpoint. LumoAuth answers `invalid_client`.
+
+## Limits
+
+- A code of a FAPI 2.0 application is valid for 60 seconds. Redeem it as soon as the callback arrives.
+- A request object of a FAPI 2.0 application needs `nbf` and `exp`, and `exp` may be at most 60 minutes after `nbf`.
+- The organization signs the response with its own key and algorithm, here RS256.
+- An inline key set is fine for a test. For production, publish the keys at a public `https` address and enter it as **JWKS URI**.
+- Mutual TLS is not offered, for client authentication or for binding tokens. Use a key with `private_key_jwt` and DPoP.
+- The parts one by one: [Push the authorization request](/recipes/oauth/pushed-authorization-requests), [Authenticate a client with a key](/recipes/oauth/private-key-jwt) and [Bind tokens to a key with DPoP](/recipes/oauth/dpop).

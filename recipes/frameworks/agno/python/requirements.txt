@@ -1,0 +1,3 @@
+agno>=3.2
+openai>=1.0
+lumoauth>=1.7.0

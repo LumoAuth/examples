@@ -1,0 +1,57 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scope `authz:check`. Express, FastAPI, Go, Laravel and Symfony use it to ask about the person that a token names. The setup script also needs `admin:permissions:write`, `admin:roles:write`, `admin:users:read` and `admin:users:write`." },
+    { "name": "EDITOR_EMAIL", "text": "For the setup script: the email address of the user who tests as the editor." },
+    { "name": "API_AUDIENCE", "text": "Optional, for Express, FastAPI and Go. The address that a token must name in `aud`. The default is `http://localhost:3001`." },
+    { "name": "PORT", "text": "Optional. The port of the API. The default is `3001`. Next.js, Laravel and Symfony take the port in their command instead." },
+    { "name": "PERMISSION", "text": "Optional, for Express, FastAPI, Go, Next.js and ASP.NET Core. The permission of the edit route. The default is `documents.edit`. Spring Boot, Laravel and Symfony name it in the code instead." },
+    { "name": "READER_TOKEN", "text": "For `try.sh`: an access token of a user who does not hold the permission." },
+    { "name": "EDITOR_TOKEN", "text": "For `try.sh`: an access token of the editor." },
+    { "name": "API_URL", "text": "Optional, for `try.sh`. The address of the running API. The default is `http://localhost:3001`." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "EDITOR_EMAIL=erin@example.com node authorization/protect-routes/setup.mjs" },
+  "languages": [
+    { "key": "js", "id": "express", "label": "Express", "files": ["js/express.mjs"], "run": "node authorization/protect-routes/js/express.mjs", "checked": "run" },
+    {
+      "key": "js",
+      "id": "nextjs",
+      "label": "Next.js",
+      "files": ["js/nextjs/lib/protect.ts", "js/nextjs/app/documents/[id]/route.ts", "js/nextjs/app/me/route.ts", "js/nextjs/app/public/route.ts"],
+      "run": "cd authorization/protect-routes/js/nextjs && npm install && npm run dev",
+      "checked": "run"
+    },
+    { "key": "python", "id": "fastapi", "label": "FastAPI", "files": ["python/api.py"], "run": "python authorization/protect-routes/python/api.py", "checked": "run" },
+    { "key": "go", "id": "go-http", "label": "Go net/http", "files": ["go/main.go"], "run": "go run ./authorization/protect-routes/go", "checked": "run" },
+    {
+      "key": "java",
+      "id": "spring-boot",
+      "label": "Spring Boot",
+      "files": ["java/spring/src/main/java/com/example/documents/DocumentsApi.java", "java/spring/src/main/resources/application.yaml", "java/spring/pom.xml"],
+      "run": "cd authorization/protect-routes/java/spring && mvn spring-boot:run",
+      "checked": "run"
+    },
+    { "key": "csharp", "id": "aspnetcore", "label": "ASP.NET Core", "files": ["csharp/Api.cs"], "run": "dotnet run authorization/protect-routes/csharp/Api.cs", "checked": "run" },
+    {
+      "key": "php",
+      "id": "laravel",
+      "label": "Laravel",
+      "files": ["php/laravel/routes/api.php", "php/laravel/app/Providers/AppServiceProvider.php", "php/laravel/config/auth.php", "php/laravel/bootstrap/app.php", "php/laravel/composer.json"],
+      "run": "cd authorization/protect-routes/php/laravel && composer install && php artisan serve --port=3001",
+      "checked": "run"
+    },
+    {
+      "key": "php",
+      "id": "symfony",
+      "label": "Symfony",
+      "files": ["php/symfony/public/index.php", "php/symfony/composer.json"],
+      "run": "cd authorization/protect-routes/php/symfony && composer install && php -S localhost:3001 -t public",
+      "checked": "run"
+    },
+    { "key": "http", "id": "try", "label": "Try it (curl)", "files": ["http/try.sh"], "run": "sh authorization/protect-routes/http/try.sh", "checked": "run" }
+  ],
+  "output": "public, no token: 200\nme, no token: 401\nme, reader: 200\nedit, reader: 403\nedit, editor: 200",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each API was run, and `try.sh` printed these lines against it. The Next.js version was run with `next build` and `next start`. On a new organization the setup script stops at the step that adds the new permission to the role."
+}

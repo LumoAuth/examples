@@ -3,40 +3,65 @@ title: "Protect routes in each framework"
 description: "Refuse a request before the handler runs, with the idiom of each framework: middleware, a dependency, an attribute or an annotation."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Authorization"
   order: 20
-  packages: ["@lumoauth/express", "@lumoauth/nextjs", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-spring-boot-starter", "LumoAuth.AspNetCore", "lumoauth/laravel", "lumoauth/symfony-bundle"]
-  sdks: ["js", "python", "go", "java", "csharp", "php"]
+  packages: ["@lumoauth/agent", "@lumoauth/backend", "@lumoauth/client", "lumoauth", "github.com/lumoauth/lumo-auth-go", "io.lumoauth:lumo-auth-spring-boot-starter", "LumoAuth.AspNetCore", "lumoauth/laravel", "lumoauth/symfony-bundle"]
+  sdks: ["js", "python", "go", "java", "csharp", "php", "http"]
   frameworks: ["express", "nextjs", "fastapi", "go-http", "spring-boot", "aspnetcore", "laravel", "symfony"]
-  features: ["rbac", "authz-check", "token-verification", "scopes"]
-  docs: ["quickstarts/app-security", "developer/sdks"]
+  features: ["rbac", "authz-check", "token-verification"]
+  docs: ["quickstarts/app-security", "developer/sdks", "authorization/check"]
+  source: "examples/recipes/authorization/protect-routes"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/protect-routes.json';
 
 ## What it shows
 
-1. The same three routes in each framework: public, signed-in, and "needs `documents.edit`".
-2. The framework helper checks the session or the bearer token.
-3. The permission check runs before the handler.
+1. The same API in eight frameworks, with three routes: `GET /public` for everybody, `GET /me` for a valid access token, and `PUT /documents/{id}`, which needs `documents.edit`.
+2. The helper of the framework checks the bearer token before the handler runs. A missing or refused token gets `401`.
+3. The permission check runs next. A person without the permission gets `403`.
+4. `try.sh` calls the three routes without a token, as a reader and as an editor.
+
+The versions check a token in one of three ways. The kind of token that a version takes depends on its way:
+
+- **Express, FastAPI and Go** check the token themselves, with the key set of your organization. The token must name the API in `aud`: your client asks for it with the parameter `resource=http://localhost:3001`. The API key then asks LumoAuth whether the person that the token names holds the permission.
+- **Laravel and Symfony** ask LumoAuth about each token. The API key then asks about the person that the token names. They take both kinds of token.
+- **Next.js, Spring Boot and ASP.NET Core** ask LumoAuth about each token, and check the permission with the token of the caller. They take the access token that your application receives at sign-in, without `resource`.
+
+Three versions add a few lines where their package has no helper:
+
+- **Laravel** adds a guard that asks LumoAuth about the token. The middleware `lumoauth.permission` of `lumoauth/laravel` then checks the permission.
+- **Symfony** adds a voter for `#[IsGranted]` and a user provider. The token handler of `lumoauth/symfony-bundle` checks the token.
+- **Next.js** adds two wrappers for route handlers, with the client of `@lumoauth/client`. The root of `@lumoauth/nextjs` is for client components, so a route handler cannot create its client.
 
 ## Before you start
 
-- A role with `documents.edit`, and two test users: one with the role and one without.
+- An API key with the scope `authz:check`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- The permission `documents.edit`, a role that holds it, and a user who holds the role. The setup script creates the permission and the role, and gives the role to the user that `EDITOR_EMAIL` names.
+- A second user without the role, the reader.
+- An access token for each of the two users, from an application of your organization. See above for the kind of token that each version needs.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+Start one version of the API, then run `try.sh` in a second terminal.
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | Express: `requireAuth({ scopes, authorize })`. Next.js: `lumoAuthMiddleware({ protect })`, `protectPage()`. |
-| Python | FastAPI: `require_auth(scopes)`, `require_access_token(...)`. |
-| Go | `RequireAuth`, `RequireAccessToken(opts)`. |
-| Java | `@RequirePermission("documents.edit")`, or `@PreAuthorize("@lumo.can('documents.edit')")`. |
-| C# / .NET | `[RequirePermission("documents.edit")]`, or `.RequirePermission(...)` on an endpoint. |
-| PHP | Laravel: the middleware `lumoauth.permission:documents.edit`. Symfony: `LumoAuthAccessTokenHandler` as the token handler of the firewall. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Each framework answers 401 without a token and 403 without the permission.
+<RecipeOutput recipe={recipe} />
+
+- Send a token of the wrong kind. Express, FastAPI and Go answer `401` for a token without your API in `aud`.
+- Remove the role from the editor in the portal, and run `try.sh` again: `edit, editor` is now `403`. The JavaScript SDK keeps each answer for five minutes by default, so Express can need that long.
+- The **Test access** page of the portal, under **Access control**, shows which role gives a person the permission.
+
+## Limits
+
+- A permission check is a request to LumoAuth. `LumoAuthBackend` keeps answers in memory: its `cache` option sets how long, and `cache: false` asks every time.
+- Only Express, FastAPI and Go check `aud`. The other versions take every access token of your organization that LumoAuth accepts, also a token that names another API in `aud`.
+- Next.js, Spring Boot and ASP.NET Core cannot check a permission with a token that names your API in `aud`: LumoAuth refuses such a token for the check. Next.js then answers `401`, Spring Boot answers `500`, and ASP.NET Core answers `403`.
+- A browser app hides buttons with the same permission, but it is your API that must refuse the request. See [Show and hide UI by permission](/recipes/authorization/show-and-hide-ui).
+- To ask about any user from a backend job, see [Check a permission](/recipes/authorization/check-a-permission).

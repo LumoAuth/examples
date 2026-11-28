@@ -6,3 +6,5 @@ fastapi>=0.115
 uvicorn>=0.30
 requests>=2.32
 PyJWT[crypto]>=2.8
+opentelemetry-sdk>=1.45
+opentelemetry-instrumentation-requests>=0.66b2

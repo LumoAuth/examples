@@ -51,7 +51,7 @@ Your API route makes the call to LumoAuth with the access token of the approver.
 | Approve or deny | `POST /jit/approve/{id}`, `POST /jit/deny/{id}` |
 | The state of one request | `GET /jit/request/{id}/status`, or `lumo.jit.getRequestStatus()` |
 
-The card shows the fields of the request as LumoAuth sends them: `summary`, `justification`, `risk_level`, `authorization_details`, `requested_ttl`, `expires_at` and `on_behalf_of`.
+The card shows the fields of the request as LumoAuth sends them: `justification`, `risk_level`, `authorization_details` (one object), `requested_ttl`, `expires_at` and `on_behalf_of`. The webhook also sends a `summary`, such as "Invoice Copilot wants to refund on payment_initiation INV-4471". The pending list has none, so `fromJitRequest` builds the same words from `authorization_details`.
 
 ## States
 

@@ -3,35 +3,53 @@ title: "Enroll an agent with a code"
 description: "Let an agent register itself: it shows a code, a person approves the code in the portal, and the agent receives its identity."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Personal agents"
   order: 30
-  sdks: ["http"]
-  features: ["agent-enrollment", "agent-registry", "dpop"]
-  standards: ["rfc9449"]
-  docs: ["agents/personal-agents"]
+  packages: ["@lumoauth/agent", "lumoauth"]
+  sdks: ["js", "python"]
+  features: ["agent-enrollment", "agent-registry", "private-key-jwt", "dpop"]
+  standards: ["rfc9449", "rfc7523", "rfc8628"]
+  docs: ["agents/personal-agents", "agents/private-key-jwt"]
+  source: "examples/recipes/personal-agents/enroll-by-code"
 ---
 
+import recipe from '@site/src/generated/recipes/personal-agents/enroll-by-code.json';
 
 ## What it shows
 
-1. The agent creates a key and asks for an enrollment.
-2. It shows the code and the address.
-3. A person approves on the enrollment page of the portal.
-4. The agent polls, and receives a token that is bound to its key.
+1. The agent creates a key pair and starts an enrollment with the public key and the capabilities that it asks for.
+2. It shows the address of the approval page, a code and the fingerprint of its key.
+3. A person opens the page, checks the code and the fingerprint, and approves. LumoAuth creates the agent, and the person becomes its owner.
+4. The agent polls until the person decides, and receives its agent ID.
+5. The agent signs in with a client assertion signed by its key (`private_key_jwt`). Its access token is bound to a DPoP key.
+
+The program holds no API key and no administrator token. The private key never leaves the machine, and LumoAuth stores no secret for the agent. This is how [LumoAuth Guard](/recipes/personal-agents/openclaw) registers an OpenClaw or Hermes agent.
 
 ## Before you start
 
-- A person who may register agents.
+- A person who may create agents in the organization, to approve the code. The portal may ask for that person's password again before it creates the agent.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /agents/enrollments`, then `POST /agents/enrollments/token`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The setup never holds an administrator token or an API key.
+Run the program. It prints the first two lines and waits. Open the address, check the code and the key fingerprint on the page **Enroll an agent**, and click **Approve and create the agent**. The program then prints the rest:
+
+<RecipeOutput recipe={recipe} />
+
+- The page ticks `files:read`, because it only reads. `files:write` starts unticked: tick it on the page, and the program prints both capabilities.
+- Run the program again and click **Deny** on the page. The program stops with `access_denied`, and no agent is created.
+- In the portal, open **Agents**. The new agent has the identity type **Private key JWT**, and you are its owner.
+
+## Limits
+
+- The code expires after 15 minutes. The result is delivered once: a later poll answers `expired_token`.
+- The approval page grants only capabilities that the agent asked for. To add one later, edit the agent in the portal.
+- An organization holds at most 20 waiting enrollments, and one address at most 3. When the queue is full, a new request replaces a waiting one that nobody has opened.
+- Every token of an enrolled agent is bound to a DPoP key, so each request needs a DPoP proof. The SDKs make the proofs.
+- Approve only an enrollment that you started yourself, just now. If somebody sends you a code or a link, deny it.

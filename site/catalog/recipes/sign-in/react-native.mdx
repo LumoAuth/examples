@@ -3,7 +3,7 @@ title: "Sign-in in a mobile app"
 description: "Sign in from a React Native app through the system browser, and keep the tokens in secure storage."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Sign-in"
   order: 150
   packages: ["@lumoauth/client"]
@@ -12,27 +12,47 @@ catalog:
   features: ["auth-code-pkce", "refresh-tokens"]
   standards: ["rfc8252", "rfc7636"]
   docs: ["quickstarts/react-native"]
+  source: "examples/recipes/sign-in/react-native"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/react-native.json';
 
 ## What it shows
 
-1. The app opens the authorization address in the system browser, with PKCE.
-2. The redirect returns to the app through its own URL scheme.
-3. The app exchanges the code and stores the tokens with a storage adapter of its own.
+1. The app builds the address of the hosted sign-in page with a new PKCE verifier, and opens it in the system browser.
+2. The redirect returns to the app through its own scheme, `com.acme.notes://auth/callback`. The app checks the state and exchanges the code.
+3. A token store of the SDK, backed by `expo-secure-store`, keeps the tokens in the Keychain on iOS and the Keystore on Android.
+4. The session of the SDK renews the access token with the refresh token before it expires, and loads the tokens again when the app starts.
+5. Sign-out revokes the refresh token and clears the store.
 
 ## Before you start
 
-- A public application with the redirect URI of the app scheme.
+- Node.js and the tools for a development build of Expo: the Android SDK, or Xcode for `npx expo run:ios`. The app registers its scheme in `app.json`, and a development build installs that scheme on the device.
+- A public application with the redirect URI `com.acme.notes://auth/callback`. The setup script creates it. A native app has no web origin, so the application needs no CORS setting.
+
+<RecipeSetup recipe={recipe} />
+
+Copy the `export` lines that the script prints into the terminal where you start the app. Expo puts the `EXPO_PUBLIC_` variables into the app when it builds it.
+
+To create the application in the portal instead, open **Applications** and select **New application**. Choose **Single-page or mobile app**, enter the redirect URI, and select **Create application**.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `auth.buildAuthorizationUrl()`, `auth.exchangeCodeForTokens()`, `auth.refreshToken()`, a custom `TokenStorage`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The app never shows a sign-in form in a web view.
+Tap **Sign in**. The system browser opens the sign-in page of your organization. After sign-in, the browser closes and the app shows these lines:
+
+<RecipeOutput recipe={recipe} />
+
+- The app never shows a sign-in form of its own, in a web view or elsewhere.
+- Close the app and start it again. It is still signed in: the session reads the tokens from the secure store.
+- Tap **Sign out**. The refresh token no longer works, and the next start shows **Sign in**.
+
+## Limits
+
+- React Native has no `crypto.getRandomValues`, which the SDK needs for the PKCE verifier. `auth.ts` takes it from `expo-crypto`.
+- Expo Go does not install the scheme of your app. Use a development build.
+- Sign-out ends the session of the app only. The system browser keeps its LumoAuth session, so the next sign-in may not ask for the password. To end it too, open the address that `auth.buildEndSessionUrl()` returns in the browser.
+- A custom scheme can be claimed by another app on the same device. PKCE protects the code: only the app that holds the verifier can redeem it.

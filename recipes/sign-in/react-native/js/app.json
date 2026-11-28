@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "Acme Notes",
+    "slug": "acme-notes",
+    "scheme": "com.acme.notes",
+    "ios": { "bundleIdentifier": "com.acme.notes" },
+    "android": { "package": "com.acme.notes" }
+  }
+}

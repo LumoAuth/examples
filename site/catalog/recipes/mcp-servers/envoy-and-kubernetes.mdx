@@ -9,35 +9,49 @@ catalog:
   packages: ["lumoauth (npm)"]
   sdks: ["js"]
   frameworks: ["kubernetes"]
-  features: ["mcp-token-verification", "mcp-tool-authorization"]
+  features: ["mcp-token-verification", "mcp-resource-metadata"]
   docs: ["mcp/server-implementation"]
-  source: "mcp-typescript/deploy"
+  source: "examples/recipes/mcp-servers/envoy-and-kubernetes"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-servers/envoy-and-kubernetes.json';
 
 ## What it shows
 
-1. As a sidecar: the proxy runs in the pod, in front of the server.
-2. With Envoy: the gateway asks the authorization service for each request.
-3. The server receives headers that say who is calling.
+1. The MCP server checks no token. It listens on `127.0.0.1`, so a caller must pass the gateway in front of it.
+2. With Envoy, the gateway asks `npx lumoauth ext-authz` about each request. The check service verifies the token and answers with the `401` challenge, a `403`, or a yes with the caller in `X-LumoAuth-*` headers.
+3. As a Kubernetes sidecar, `npx lumoauth secure` runs in the pod, in front of the server, and does the same checks itself.
+4. The server reads who is calling from the headers. Headers with those names that the client sent never reach it.
+
+Both ways need no change to the code of the MCP server.
 
 ## Before you start
 
-- An MCP server registered in the portal. Its ID goes in `LUMOAUTH_MCP_SERVER_ID`, and your organization in `LUMOAUTH_ORG_ID`.
-- A cluster.
+- An MCP server registered with the address of the gateway as its resource URI. The setup script registers `Invoices (gateway)` at `http://localhost:8080/mcp`. In a cluster, use the public `https` address that routes to the Service.
+- Two agents for the test client: `invoice-reader` holds `invoices:read`, and `refund-agent` does not. The setup script creates them.
+- For Envoy: Docker. The `docker run` command uses the host network, which Docker on Linux offers. Docker Desktop needs host networking switched on in its settings.
+- For the sidecar: a Kubernetes cluster. Put your organization and the server ID in the `env` of the `lumoauth` container, and your image in the `mcp-server` container.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `lumoauth secure --upstream`, `lumoauth ext-authz`. |
+In `envoy.yaml`, the filter `header_mutation` removes the identity headers that the client sent, before the check service adds its own. The route removes the token before Envoy passes the request on, so the MCP server never sees it.
 
 ## Check the result
 
-- A request that goes around the gateway reaches nothing.
+<RecipeOutput recipe={recipe} />
 
-## Where the code is today
+- The challenge and the metadata come from the check service, through Envoy. An MCP client finds LumoAuth from them alone.
+- The `whoami` line is what the server read from the headers. The test client sent `X-LumoAuth-Actor` and `X-LumoAuth-Is-Jit` itself, and the server shows `none` for both.
+- `refund-agent` holds no `invoices:read`. The check service answers `403`, and the request never reaches the server.
+- In a cluster, the server listens on `127.0.0.1` inside the pod. A request from another pod reaches only the sidecar.
 
-`deploy/kubernetes-sidecar.yaml` and `deploy/envoy-ext-authz.yaml` in the repository.
+## Limits
+
+- Without the `header_mutation` filter, Envoy passes a client's `X-LumoAuth-Actor` or `X-LumoAuth-Is-Jit` header to the server when the check service sets no value for it. Keep the filter, and add a line for each `--vault` header.
+- The check service reads the request body only for the per-tool policy (`--tool-policy`) and for `--jit`. Envoy sends at most 64 KiB of the body in this file.
+- `npx` downloads the package when the sidecar starts. For a cluster, build an image with `lumoauth` installed, so that a start needs no download.
+- The check service and the sidecar read the registration once, at start. Restart them after you change it.

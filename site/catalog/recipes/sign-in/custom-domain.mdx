@@ -3,44 +3,61 @@ title: "Use your own domain"
 description: "Serve sign-in on a domain of your own, and point the SDKs at it."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Sign-in"
   order: 180
-  packages: ["@lumoauth/react", "@lumoauth/nextjs", "@lumoauth/backend", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
-  sdks: ["js", "python", "go", "php", "java", "csharp"]
-  features: ["custom-domains", "branding"]
+  packages: ["@lumoauth/client", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "csharp"]
+  features: ["custom-domains"]
   docs: ["user-guide/multi-tenancy/custom-domains"]
+  source: "examples/recipes/sign-in/custom-domain"
 ---
 
+import recipe from '@site/src/generated/recipes/sign-in/custom-domain.json';
 
 ## What it shows
 
-1. The organization adds and verifies the domain in the portal.
-2. Each SDK takes the domain in one option. Addresses then carry no organization segment.
-3. The issuer of the tokens is the domain.
+1. The organization adds and verifies its domain in the portal.
+2. Each SDK takes the domain in one option. Its addresses then carry no `/orgs/<organization>` segment.
+3. The issuer is the bare domain, and the discovery document on the domain names the same issuer and the same sign-in address.
+4. Without the option, the same program uses the platform address. That is how it ran for this page.
 
 ## Before you start
 
-- A verified custom domain.
+Check that your plan includes custom domains in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). The Admin API has no endpoint for custom domains, so add the domain in the portal:
+
+1. Open **Settings**, **Custom domains**, and select **Add domain**.
+2. Enter the **Domain name**, for example `auth.acme.com`, with no `https://`, and select **Add domain**.
+3. Open **DNS records** on the card of the domain. Add both records at your DNS provider: the TXT record that proves that you own the domain, and the CNAME record that sends its traffic to LumoAuth.
+4. Choose **Verify now** from the actions menu of the domain. LumoAuth reads the TXT record twice, so choose **Verify now** again after 30 seconds.
+
+LumoAuth then gets a TLS certificate for the domain. This usually takes a few minutes. The [custom domains guide](https://docs.lumoauth.dev/user-guide/multi-tenancy/custom-domains) describes each step.
+
+<RecipeSetup recipe={recipe} />
+
+In a browser app, the provider of `@lumoauth/react` takes the same option:
+
+```tsx
+<LumoAuthProvider customDomain="auth.acme.com" clientId="…" redirectUri="…">
+```
+
+The route handler of `@lumoauth/nextjs` reads `NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN`. Pass the same value to `customDomain` of the provider.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `customDomain` on the provider and the clients, or `NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN`. |
-| Python | `custom_domain=` or `LUMOAUTH_CUSTOM_DOMAIN`. |
-| Go | `WithCustomDomain()`. |
-| PHP | `LUMOAUTH_CUSTOM_DOMAIN`. |
-| Java | `lumoauth.custom-domain`. |
-| C# / .NET | `LumoAuthOptions.CustomDomain`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The `iss` claim of a new token is the custom domain.
+<RecipeOutput recipe={recipe} />
+
+- A token that LumoAuth issues on the custom domain names it in `iss`: `"iss": "https://auth.acme.com"`. A token from the platform address names `https://app.lumoauth.dev/orgs/acme-corp/api/v1`.
+- Open `https://auth.acme.com/login` in a browser. The sign-in page of your organization appears on your domain.
 
 ## Limits
 
-- Custom domains are set up in the portal. The Admin API has no endpoint for them.
+- Use one address for each application. A code that is issued on the custom domain and redeemed on the platform address gives a token with an issuer that your app rejects.
+- A path that starts with `/orgs/` answers 404 on the custom domain. An SDK without the option builds such paths.
+- The published Java SDK and the Spring Boot starter have no option for a custom domain.
+- Links in emails (sign-in links, password resets, invitations) point at the platform address.
 - The LumoAuth MCP server is not served on custom domains.

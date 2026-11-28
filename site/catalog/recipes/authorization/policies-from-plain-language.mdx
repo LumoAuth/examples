@@ -3,33 +3,59 @@ title: "Write a policy in plain language"
 description: "Describe who may do what in a sentence, review the roles or relationships that LumoAuth proposes, and apply them."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Authorization"
   order: 90
-  features: ["ai-policy-authoring", "rbac", "rebac"]
-  docs: ["user-guide/access-control/ai-policy-authoring"]
+  packages: ["lumo"]
+  sdks: ["cli"]
+  features: ["ai-policy-authoring", "rbac"]
+  docs: ["user-guide/access-control/ai-policy-authoring", "user-guide/access-control/roles-permissions"]
+  source: "examples/recipes/authorization/policies-from-plain-language"
 ---
 
+import recipe from '@site/src/generated/recipes/authorization/policies-from-plain-language.json';
 
 ## What it shows
 
-1. Type the rule: "support leads may refund up to their own team's tickets".
-2. Read the proposal: roles and permissions, or relationship tuples.
-3. Change it, then apply it.
-4. Test it with a permission check.
+1. You describe the rule in a sentence on the portal page **AI policy authoring**.
+2. A language model turns the sentence into a draft: roles, permissions and which role holds which permission. For a rule about relationships, it also drafts relationship namespaces.
+3. You read the draft. Nothing changes until you click **Apply policy**.
+4. Applying creates the roles and permissions. The script shows them with the lumo CLI, and tests them with a permission check.
+
+The draft is a proposal for you to review. The model never changes your organization by itself.
 
 ## Before you start
 
-- Access to the policy authoring page of the portal.
+- The permissions `policies.view` to open the page, and `policies.create`, `roles.create` and `roles.assign-permissions` to apply a draft.
+- The [lumo CLI](https://docs.lumoauth.dev/cli) and `jq`.
+
+## Write and apply the policy in the portal
+
+1. Open **Access control**, **Roles & permissions**, and click **Draft with AI**. The page **AI policy authoring** opens.
+2. Under **Policy description**, enter the rule: "Two roles, no relationships: support leads can view tickets and issue refunds; support agents can view tickets and reply to them."
+3. Click **Analyze and preview**. The **Preview** shows the tables **Roles**, **Permissions** and **Assignments**.
+4. To change the draft, click **Reset**, change the sentence and analyze it again. The tables cannot be edited.
+5. Click **Apply policy**, and confirm with **Apply policy** in the dialog.
+6. Give the new role **Support Lead** to a test user, under **Identity**, **Users**.
+
+<RecipeSteps recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| lumo CLI | `lumo roles` and `lumo permissions` show what was created. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Nothing changes until you apply the proposal.
+<RecipeOutput recipe={recipe} />
+
+- The page **Roles & permissions** lists the two new roles with their permissions.
+- Before you click **Apply policy**, `lumo roles get support_lead` answers that the role does not exist.
+
+## Limits
+
+- The model drafts roles, permissions and relationships. It does not draft attribute rules: write those under **Attribute rules**.
+- Seed tuples in a draft are examples with placeholder IDs. Applying never creates them.
+- Applying relationship namespaces needs fine-grained authorization: check that your plan includes it in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). A draft with roles only applies on every plan.
+- Applying refuses the whole draft when a role is a system role or a permission is reserved for the platform. The page then names the entry.
+- A removal in the draft takes one permission away from one role. It is not a deny rule.
+- The sentence goes to a language model. When AI features are not available to your organization, the page shows **AI features disabled** instead of the form.

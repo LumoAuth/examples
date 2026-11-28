@@ -3,38 +3,55 @@ title: "Link agent actions to traces"
 description: "Pass the trace of an agent run to LumoAuth, and find that trace on every audit row of the run."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Agent permissions"
   order: 80
-  packages: ["@lumoauth/agent", "lumoauth", "@lumoauth/mcp", "lumoauth-fastmcp"]
+  packages: ["@lumoauth/agent", "lumoauth"]
   sdks: ["js", "python"]
   features: ["tracing", "audit-logs"]
   standards: ["trace-context"]
   docs: ["agents/tracing"]
+  source: "examples/recipes/agents/trace-correlation"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/trace-correlation.json';
 
 ## What it shows
 
-1. The agent sends the `traceparent` header with its calls.
-2. LumoAuth stores the trace ID with each audit row.
-3. The MCP server reads the same trace from the request.
-4. The audit view links to Langfuse, LangSmith or Arize.
+1. The agent traces each run with OpenTelemetry. One run of the agent is one trace.
+2. The instrumentation of the HTTP client sends the W3C `traceparent` header with each request, also with the requests of the LumoAuth SDK.
+3. LumoAuth stores the trace ID with each audit row that these requests write.
+4. The **Audit logs** page of the portal shows the trace ID on each row. With a connected tracing backend, each row links to the trace in Langfuse, LangSmith or Arize.
 
 ## Before you start
 
-- A tracing backend: Langfuse, LangSmith, Arize or any OpenTelemetry collector.
-- Check that your plan includes tracing in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- An agent with a client ID and secret. The setup script below registers "Trip planner".
+- For the links into your tracing backend, check that your plan includes agent trace integrations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). The trace ID itself is stored without a connection.
+
+To link the rows to your traces, connect a backend in the portal:
+
+1. Open **Settings**, **Integrations**, **Agent ecosystem**.
+2. Under **Trace correlation**, choose **Langfuse**, **LangSmith**, **Arize** or **OpenTelemetry (OTLP)**. The portal may ask for your password again.
+3. Fill in the form. For Langfuse, enter the **Project ID** and the **Base URL** of your Langfuse, for example `https://cloud.langfuse.com`.
+4. Click **Add connection**. The page of the connection shows a sample link under **Deep links**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `parseTraceparent()` in an MCP server. |
-| Python | `current_trace_id()`, `current_traceparent()`, `AccessTokenClaims.trace_id`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Search the audit log for the trace ID: every step of the run appears.
+<RecipeOutput recipe={recipe} />
+
+- In the portal, open **Audit logs** under **Security**, choose "Trip planner" under **Actor**, and click **Apply filters**. The rows of the questions show `Trace` with the first 8 characters of the trace ID that the program printed.
+- With a connected backend, these rows show **Open trace**. For Langfuse, the link has the form `https://cloud.langfuse.com/project/<project>/traces/<trace ID>`.
+- The row of the token request has no trace ID: LumoAuth reads the header only on the agent APIs, which the [tracing docs](https://docs.lumoauth.dev/agents/tracing) list.
+
+## Limits
+
+- LumoAuth keeps only the trace ID. It drops the span ID and the flags of the header.
+- The Admin API does not return the trace ID of a row, and the search of the audit log does not find it. Use the **Audit logs** page, or the links of a connected backend.
+- The programs create spans, but they send them nowhere. Add the exporter of your backend to see the spans of the run next to the audit rows.
+- An MCP server that uses `@lumoauth/mcp` or `lumoauth-fastmcp` reads the `traceparent` header of a tool call and sends it with its own requests to LumoAuth.

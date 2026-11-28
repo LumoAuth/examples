@@ -20,9 +20,9 @@ call() {
 #    method or sets a password through a reset link.
 ANSWER=$(call -X POST "$API" \
   -d "{\"email\": \"$EMAIL\", \"name\": \"Lena Hoffmann\", \"givenName\": \"Lena\", \"familyName\": \"Hoffmann\"}")
-STATUS=$(echo "$ANSWER" | tail -n 1)
+STATUS=$(printf '%s\n' "$ANSWER" | tail -n 1)
 if [ "$STATUS" = 201 ]; then
-  USER_ID=$(echo "$ANSWER" | sed '$d' | jq -r .data.id)
+  USER_ID=$(printf '%s\n' "$ANSWER" | sed '$d' | jq -r .data.id)
 elif [ "$STATUS" = 409 ]; then
   # A user with this address exists, from an earlier run.
   USER_ID=$(call -G "$API" --data-urlencode "search=$EMAIL" | sed '$d' |
@@ -49,9 +49,9 @@ ROWS=""
 PAGE=1
 while :; do
   ANSWER=$(call -G "$API" -d search=hoffmann -d blocked=true -d page="$PAGE" -d limit=25 | sed '$d')
-  ROWS="$ROWS$(echo "$ANSWER" | jq -r '.data[] | "  \(.email)  \(.name)"')
+  ROWS="$ROWS$(printf '%s\n' "$ANSWER" | jq -r '.data[] | "  \(.email)  \(.name)"')
 "
-  [ "$(echo "$ANSWER" | jq -r .pagination.hasNextPage)" = true ] || break
+  [ "$(printf '%s\n' "$ANSWER" | jq -r .pagination.hasNextPage)" = true ] || break
   PAGE=$((PAGE + 1))
 done
 echo "blocked users matching \"hoffmann\": $(printf '%s' "$ROWS" | grep -c .)"

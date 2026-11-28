@@ -18,10 +18,10 @@ EXPORT_FILE="${EXPORT_FILE:-audit-log.csv}"
 #    "login" and the status "failure".
 FAILED=$(get "$API" --data-urlencode "action=login" --data-urlencode "status=failure" \
   --data-urlencode "from=$SINCE" --data-urlencode "limit=100")
-echo "failed sign-ins since $SINCE: $(echo "$FAILED" | jq '.meta.total')"
+echo "failed sign-ins since $SINCE: $(printf '%s\n' "$FAILED" | jq '.meta.total')"
 
 # 2. The list leaves the details out. Read one entry for the reason.
-for ID in $(echo "$FAILED" | jq -r '.data[:5][].id'); do
+for ID in $(printf '%s\n' "$FAILED" | jq -r '.data[:5][].id'); do
   get "$API/$ID" | jq -r '.data | "\(.id) \(.createdAt) \(.targetName): \(.context.reason)"'
 done
 
@@ -31,9 +31,9 @@ PAGE=1
 while :; do
   ANSWER=$(get "$API" --data-urlencode "targetId=$AUDIT_USER_ID" --data-urlencode "page=$PAGE" \
     --data-urlencode "limit=${PAGE_SIZE:-100}")
-  [ "$PAGE" = 1 ] && echo "events about $AUDIT_USER_ID: $(echo "$ANSWER" | jq '.meta.total')"
-  echo "$ANSWER" | jq -r '.data[] | "\(.id) \(.eventType) \(.status)"'
-  [ "$(echo "$ANSWER" | jq '.meta.hasNextPage')" = "true" ] || break
+  [ "$PAGE" = 1 ] && echo "events about $AUDIT_USER_ID: $(printf '%s\n' "$ANSWER" | jq '.meta.total')"
+  printf '%s\n' "$ANSWER" | jq -r '.data[] | "\(.id) \(.eventType) \(.status)"'
+  [ "$(printf '%s\n' "$ANSWER" | jq '.meta.hasNextPage')" = "true" ] || break
   PAGE=$((PAGE + 1))
 done
 

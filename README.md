@@ -24,10 +24,10 @@ Every entry has a status:
 | Status | Meaning |
 |---|---|
 | `ready` | The page is complete and its code runs as written. |
-| `draft` | Working code exists in a LumoAuth repository. The page is an outline until the code is moved here and checked. |
+| `draft` | The code exists, and not all of it has been run for the page. The page says what was checked. (A few older drafts of starters and applications are still outlines that point at code elsewhere.) |
 | `planned` | Not built. The page is the specification for the example. |
 
-Today the whole Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Recipes, starters and applications are `draft` or `planned`: the outline of the site, with the facts of each example in its front matter.
+The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 75 are `ready`, and 58 are `draft` because some of their code needs something that the test setup did not have, such as a phone, a cloud account or a public address. Starters and applications are `draft` or `planned`: the outline of the site, with the facts of each example in its front matter.
 
 ## Run the site
 

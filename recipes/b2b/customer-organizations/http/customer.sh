@@ -24,8 +24,8 @@ echo "organization: $SLUG ($ID)"
 
 # Every customer organization starts with the roles owner, admin and member.
 ROLES=$(api GET "/$SLUG/roles")
-OWNER_ROLE=$(echo "$ROLES" | jq '.data[] | select(.slug == "owner") | .id')
-ADMIN_ROLE=$(echo "$ROLES" | jq '.data[] | select(.slug == "admin") | .id')
+OWNER_ROLE=$(printf '%s\n' "$ROLES" | jq '.data[] | select(.slug == "owner") | .id')
+ADMIN_ROLE=$(printf '%s\n' "$ROLES" | jq '.data[] | select(.slug == "admin") | .id')
 
 # The person who signed up has an account already, so no invitation is needed.
 # A second run answers 409, because the person is a member.

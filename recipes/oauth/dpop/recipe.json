@@ -1,0 +1,18 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." },
+    { "name": "PORT", "text": "Optional. The local port of the Ledger API. The default is 4000." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/dpop/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/client.mjs", "js/api.mjs"], "run": "node oauth/dpop/js/client.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/client.py", "python/api.py"], "run": "python oauth/dpop/python/client.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go", "go/api.go"], "run": "go run ./oauth/dpop/go", "checked": "run" }
+  ],
+  "output": "token: DPoP, bound to this key: yes\nAPI: 200 after 2 requests, the first one got use_dpop_nonce\nthe same request twice: 200, then 401 invalid_dpop_proof\nthe token with a proof of another key: 401 invalid_dpop_proof\nthe token without a proof: 401 invalid_token",
+  "checkedOn": "2026-11-27",
+  "checkNote": "In each language the first file is the client. It starts the Ledger API of the second file on a local port. The programs were also run against an organization that requires nonces at the token endpoint: the token request then takes two requests too."
+}

@@ -1,0 +1,27 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Subscription desk agent\". The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "Its client secret. The setup script prints it." },
+    { "name": "OPENAI_API_KEY", "text": "The API key of your OpenAI account, for the model." },
+    { "name": "OPENAI_MODEL", "text": "Optional. The model. Default: `gpt-5-mini`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node frameworks/openai-agents/setup.mjs",
+    "text": "The setup script registers \"Subscription desk agent\" with the capability `subscriptions:read`, and gives it to the user Maya Chen, so that you can approve its requests. Its API key needs the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`."
+  },
+  "languages": [
+    {
+      "key": "python",
+      "files": ["python/agent.py", "python/requirements.txt"],
+      "run": "cd frameworks/openai-agents/python\npython3 -m venv .venv && .venv/bin/pip install -r requirements.txt\n.venv/bin/python agent.py",
+      "checked": "compiled",
+      "note": "The run, its interruption and the LumoAuth calls ran against an organization with a scripted stand-in for the model, and the trial extension was approved in the portal. The run with a real model did not happen: it needs a model API key."
+    }
+  ],
+  "output": "get_subscription: subscriptions:read allowed\nextend_trial: subscriptions:extend refused\nwaiting for a person: Extend the trial of SUB-5150 by 14 days.\ndecision: approved\ncancel_subscription: subscriptions:cancel refused\nmodel: I extended the trial of SUB-5150 by 14 days. I could not cancel it: LumoAuth refused, because the agent lacks the capability subscriptions:cancel.",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The order of the tool calls and the last line depend on the model."
+}

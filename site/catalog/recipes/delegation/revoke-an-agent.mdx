@@ -3,36 +3,62 @@ title: "Take access back from an agent"
 description: "A person sees the agents that act for them and removes one. Every token of that delegation stops working."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "Delegation and connections"
   order: 60
-  packages: ["@lumoauth/backend", "lumoauth"]
+  packages: ["@lumoauth/agent", "lumoauth"]
   sdks: ["js", "python"]
-  features: ["delegation", "account-self-service", "kill-switch"]
-  docs: ["agents/delegation", "user-guide/user-management/account-self-service"]
+  features: ["delegation", "account-self-service", "introspection-revocation"]
+  standards: ["rfc8693", "rfc7009", "rfc7662"]
+  docs: ["agents/delegation", "user-guide/user-management/account-self-service", "oauth/token-management"]
+  source: "examples/recipes/delegation/revoke-an-agent"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/revoke-an-agent.json';
 
 ## What it shows
 
-1. The person opens "My agents" on the hosted account pages.
-2. They revoke one agent.
-3. The app can do the same from code.
-4. The next call of the agent for that person is refused.
+1. A person signs in to Acme Calendar, and the agent "Calendar assistant" gets a token to act for that person.
+2. The person opens **AI agents acting for you** in their account, and revokes the agent.
+3. Your app can end the same access from code: it revokes the refresh token that it received at sign-in.
+4. Either way, the token of the agent for that person stops at once, and the agent cannot get a new one with the old token of the person.
+
+The agent stays registered. It keeps working for other people.
 
 ## Before you start
 
-- A delegation from the first recipe of this group.
+- The application, the scopes and the agent of [Act for a person, with consent](/recipes/delegation/act-for-a-user). The setup script below is the setup of that recipe.
+- Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+### Revoke in the account of the person
+
+The person does this, with no code:
+
+1. Run one of the programs of [Act for a person, with consent](/recipes/delegation/act-for-a-user), so that the agent holds a token for the person.
+2. As the person, open `https://app.lumoauth.dev/account/my-agents` and sign in. The page is **AI agents acting for you**, under **Apps & agents** in the account menu.
+3. The card "Calendar assistant" says **Tokens issued to act for you**. Click **Revoke** on it.
+4. The page shows "Access revoked. The agent can no longer act on your behalf." The card leaves the page.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | `delegation.revoke()`, `revokeAll()`, `hasDelegation()`. |
-| Python | `revoke()`, `revoke_all()`, `has_delegation()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- The agent still works for other people.
+<RecipeOutput recipe={recipe} />
+
+- The first line comes from introspection by the agent: its token for the person works. After the revocation the same question gets `"active": false`.
+- The new exchange fails with `invalid_grant`, because the access token of the person ended with its refresh token.
+- After **Revoke** in the account, introspection of the token of the agent also answers `"active": false`.
+- Run a program of [Act for a person, with consent](/recipes/delegation/act-for-a-user) with the token of another person: the agent still acts for that person.
+- Open **Audit logs** under **Security** in the portal. **Revoke** in the account writes the event `agent.access_revoked_by_user`, with the person as the actor.
+
+## Limits
+
+- Only the client that received a token can revoke it. The agent cannot revoke the refresh token of your app: LumoAuth answers 200 and the token stays valid.
+- The `revoke()` method of the delegation classes in the SDKs revokes only a refresh token that the SDK received through its own consent flow, with the credentials of the agent. With a token that you passed in, it clears the local state of the SDK and ends nothing at LumoAuth. Revoke the refresh token from your app instead.
+- A token that the agent got for itself, without a person, does not end. To stop an agent for everybody, suspend it: see [Stop an agent at once](/recipes/agents/kill-switch).
+- **Revoke** in the account also ends the tasks, open requests and linked accounts of the agent for that person. The revocation of a refresh token ends only the tokens of that sign-in.
+- To act for the person again, the agent needs a new token of that person, from a new sign-in.

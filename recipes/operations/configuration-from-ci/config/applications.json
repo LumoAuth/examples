@@ -1,0 +1,6 @@
+[
+  {
+    "name": "Acme support console",
+    "redirectUris": ["https://support.acme.example/auth/callback", "http://localhost:3000/auth/callback"]
+  }
+]

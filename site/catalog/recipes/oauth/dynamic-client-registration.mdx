@@ -3,39 +3,52 @@ title: "Let clients register themselves"
 description: "Accept a registration request, return a client ID, and control which clients may register."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 130
   sdks: ["http"]
   features: ["dcr"]
   standards: ["rfc7591"]
-  docs: ["oauth/register"]
+  docs: ["oauth/register", "api-reference/settings"]
+  source: "examples/recipes/oauth/dynamic-client-registration"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/dynamic-client-registration.json';
 
 ## What it shows
 
-1. A client posts its name and redirect URIs.
-2. It receives a client ID, and a secret when it is confidential.
-3. It reads its own registration later.
+1. An administrator turns on dynamic client registration and creates an initial access token. Only those who hold the token may register.
+2. A partner app, "Northwind Calendar sync", posts its name and redirect URIs with the token.
+3. It receives a client ID, a client secret and a registration access token.
+4. It reads its own registration back with the registration access token.
+5. A web client with an `http` redirect URI is refused, and so is a request without the token.
 
 ## Before you start
 
-- Dynamic registration allowed in the organization.
+- An API key for the setup script, with the scopes `admin:settings:read` and `admin:settings:write`. The setup script changes a setting of the whole organization.
+- The switch is also in the portal: **Security**, **Sign-in settings**, section **Platform security**, **Dynamic client registration**. The initial access tokens have no page in the portal; the setup script sets them through the Admin API.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `POST /connect/register`. |
+No SDK has a call for the registration endpoint, so the recipe uses curl. Any HTTP client can send the same JSON.
 
 ## Check the result
 
-- A redirect URI without https is refused for a web client.
+<RecipeOutput recipe={recipe} />
+
+- The new application is in the portal under **Applications & developer tools**, **Applications**.
+- The client secret and the registration access token come back once. LumoAuth stores only their hashes. The registration that you read back holds neither.
+- A native app registers `"application_type": "native"` with a loopback or private-use redirect URI, such as `http://127.0.0.1/callback`.
 
 ## Limits
 
-- A client can read its registration. Changing and deleting it through the registration endpoint is not available.
-- For MCP, client ID metadata documents are the preferred way.
+- An application can register the grant types `authorization_code` and `refresh_token` only. Any other grant type is refused with `invalid_client_metadata`.
+- Registration grants the scopes `openid`, `profile` and `email`. Other scopes that you ask for are left out without an error; an administrator can add them later.
+- The registration endpoint can read a registration, not change or delete it. An administrator does that in the portal or through the Admin API.
+- The endpoint accepts 10 registrations per minute.
+- An API key with the scope `admin:clients:register` can register an application without the switch and without an initial access token.
+- An MCP client can use a [client ID metadata document](/recipes/oauth/client-id-metadata-document) instead, with no registration step.

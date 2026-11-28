@@ -1,0 +1,32 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:agents:read` and `admin:agents:write`. The setup script and the test client read it. The gateway does not." },
+    { "name": "LUMOAUTH_MCP_SERVER_ID", "text": "The ID of the registered MCP server (`mcp_…`). The setup script prints it. The check service reads it." },
+    { "name": "MCP_AGENT_ID", "text": "The ID of the agent that holds `invoices:read`. The setup script prints it." },
+    { "name": "MCP_OTHER_AGENT_ID", "text": "The ID of the agent that does not hold it. The setup script prints it." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node mcp-servers/envoy-and-kubernetes/setup.mjs" },
+  "languages": [
+    {
+      "key": "js",
+      "label": "Envoy",
+      "files": ["js/envoy.yaml", "js/upstream.mjs", "js/check.mjs"],
+      "run": "node mcp-servers/envoy-and-kubernetes/js/upstream.mjs &\nnpx lumoauth ext-authz --port 9001 --host 127.0.0.1 --scope invoices:read &\ndocker run --rm --network host -v \"$PWD/mcp-servers/envoy-and-kubernetes/js/envoy.yaml:/etc/envoy/envoy.yaml:ro\" envoyproxy/envoy:v1.34.14\n# In a second terminal:\nnode mcp-servers/envoy-and-kubernetes/js/check.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "id": "js-kubernetes",
+      "label": "Kubernetes sidecar",
+      "files": ["js/sidecar.yaml", "js/upstream.mjs", "js/check.mjs"],
+      "run": "kubectl apply -f mcp-servers/envoy-and-kubernetes/js/sidecar.yaml",
+      "checked": "compiled",
+      "note": "No Kubernetes cluster was available. The sidecar container ran in Docker with the same image and command, and the test client gave the output; the manifest itself was not applied."
+    }
+  ],
+  "output": "no token: 401 Bearer scope=\"invoices:read\", resource_metadata=\"http://localhost:8080/.well-known/oauth-protected-resource/mcp\"\ninvoice-reader: tools: whoami, list_invoices\ninvoice-reader: whoami: agent_agt_d14f76250aa280b6 (invoices:read), actor none, approval none\nrefund-agent: 403 Bearer error=\"insufficient_scope\", error_description=\"Missing scope: invoices:read\", scope=\"invoices:read\", resource_metadata=\"http://localhost:8080/.well-known/oauth-protected-resource/mcp\"",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Envoy ran in Docker, with the check service and the MCP server on the same machine. The Kubernetes manifest was not applied to a cluster: its sidecar container ran in Docker and gave the same output."
+}

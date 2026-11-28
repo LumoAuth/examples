@@ -1,0 +1,20 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "The client ID of the application. A browser app has no client secret." }
+  ],
+  "languages": [
+    {
+      "key": "js",
+      "label": "React",
+      "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
+      "run": "cd sign-in/push/js && npm install && npm run dev",
+      "checked": "compiled",
+      "note": "The app ran against an organization up to the page with the QR code. No phone with the LumoAuth app was used, so no push was approved."
+    }
+  ],
+  "output": "Signed in as maya.chen@example.com\nApprove sign-ins on your phone: add the LumoAuth app",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The recipe is a small project with its own `package.json`. A browser signed in with a password, opened the account page from the link and reached the QR code and the activation code of the LumoAuth app."
+}

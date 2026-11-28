@@ -1,39 +1,49 @@
 ---
 title: "Microsoft Agent Framework"
-description: "An agent in Python or .NET with an identity in the LumoAuth registry."
+description: "An agent in Python or .NET with an identity in the LumoAuth registry, whose tools ask LumoAuth before they run."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent frameworks"
   order: 60
   packages: ["lumoauth", "LumoAuth"]
   sdks: ["python", "csharp"]
   frameworks: ["ms-agent-framework"]
   features: ["agent-registry", "ask-api"]
-  docs: ["agents/registry-msft"]
+  docs: ["agents/registry-msft", "agents/ask-api"]
+  source: "examples/recipes/frameworks/ms-agent-framework"
 ---
 
+import recipe from '@site/src/generated/recipes/frameworks/ms-agent-framework.json';
 
 ## What it shows
 
-1. Register the agent and load its credentials at start.
-2. Wrap each tool: ask LumoAuth first, and refuse with the reason.
-3. For a tool that needs approval, pause the run in the way of the framework, and continue after the answer.
-4. Pass the trace of the run, so that the audit log links to it.
+1. The agent signs in to LumoAuth as itself, with its client ID and secret. Python asks for the token at the start, and .NET on the first call.
+2. Each tool asks LumoAuth first, with the Ask API, for the action of the tool.
+3. LumoAuth allows the agent to read the contract, because the agent holds `contracts:read`.
+4. LumoAuth refuses to let it sign. The tool returns the reason to the model and does nothing, and the model tells the person.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- A model API key for the framework.
+- An agent with a client ID and secret. The setup script below registers "Contract desk agent", which may read contracts and nothing else.
+- For Python: Python 3.11 or later. For .NET: the .NET 10 SDK, which runs a single `.cs` file.
+- An OpenAI API key for the model.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
-
-| Language | Calls that the code uses |
-|---|---|
-| Python | `LumoAuthAgent`, `agent.ask()`, `JITContext`, `require_approval()`. |
+<RecipeCode recipe={recipe} />
 
 ## Check the result
 
-- Run the task twice: once approve, once deny. The denied run performs no risky call.
+<RecipeOutput recipe={recipe} />
+
+- The audit log shows `agent.capability_check_denied` for `contracts:sign`, with the agent as the actor.
+- Add the capability `contracts:sign` to the agent in the portal, and run again: the tool signs.
+
+## Limits
+
+- The capabilities of the agent are the same for every person who uses it. For an action that a person must approve, see the [LangGraph recipe](/recipes/frameworks/langgraph) or [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).
+- In .NET, the extension `AsAIAgent()` takes an `IChatClient`. The OpenAI chat client becomes one with `AsIChatClient()`.
+- To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

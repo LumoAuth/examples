@@ -1,0 +1,19 @@
+{
+  "env": [
+    { "name": "LUMOAUTH_URL", "text": "`https://eu.app.lumoauth.dev`, the address of the EU region. The programs use it when the variable is not set." },
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The CLI script uses it too, and its check of the Admin API needs `admin:settings:read`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent. The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it once." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node b2b/eu-region/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/region.mjs"], "run": "node b2b/eu-region/js/region.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/region.py"], "run": "python b2b/eu-region/python/region.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./b2b/eu-region/go", "checked": "run" },
+    { "key": "cli", "files": ["cli/region.sh"], "run": "sh b2b/eu-region/cli/region.sh", "checked": "run" }
+  ],
+  "output": "server: https://eu.app.lumoauth.dev\nissuer: https://eu.app.lumoauth.dev/orgs/acme-corp/api/v1",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The programs ran against an organization at another address, which `LUMOAUTH_URL` named. They make the same requests to the EU address."
+}

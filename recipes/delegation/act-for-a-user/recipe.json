@@ -1,0 +1,29 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read`, `admin:clients:write`, `admin:agents:read` and `admin:agents:write`. The agent does not read it." },
+    { "name": "LUMOAUTH_CLIENT_ID", "text": "For `signin.mjs`: the client ID of the application \"Acme Calendar\". The setup script prints it." },
+    { "name": "PORT", "text": "Optional. The port of `signin.mjs`, and of the redirect address that the setup script registers. Default: `3000`." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "USER_ACCESS_TOKEN", "text": "The access token of the person, with the scope `calendar:read`. `signin.mjs` prints it." },
+    { "name": "CALENDAR_API_URL", "text": "Optional. The address of the API that receives the delegated token. Default: `https://calendar.example.com`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node delegation/act-for-a-user/setup.mjs\nnode delegation/act-for-a-user/signin.mjs",
+    "text": "The setup script creates the scope, the application and the agent. Then `signin.mjs` signs the person in, as your app does: open `http://localhost:3000` and sign in. It prints the tokens of the person."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/act.mjs"], "run": "node delegation/act-for-a-user/js/act.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/act.py"], "run": "python delegation/act-for-a-user/python/act.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./delegation/act-for-a-user/go", "checked": "run" },
+    { "key": "php", "files": ["php/act.php"], "run": "php delegation/act-for-a-user/php/act.php", "checked": "run" },
+    { "key": "java", "files": ["java/ActForUser.java"], "run": "java -cp \"java/lib/*\" delegation/act-for-a-user/java/ActForUser.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/ActForUser.cs"], "run": "dotnet run delegation/act-for-a-user/csharp/ActForUser.cs", "checked": "run" }
+  ],
+  "output": "subject: 01a21fe8-6814-7111-ba52-084c43664ec5 (the person)\nactor: agent_agt_c6b3fbee0264c3fc (the agent)",
+  "checkedOn": "2026-11-27",
+  "checkNote": "Each program was run with the token of a person who signed in through `signin.mjs`. The JavaScript program was also run on a second organization, from the setup on."
+}

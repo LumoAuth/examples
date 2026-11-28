@@ -1,0 +1,7 @@
+{
+  "languages": [],
+  "steps": "run",
+  "output": "LumoAuth Guard status\n  Agent          Northwind laptop OpenClaw (agt_bd448de555064311)\n  LumoAuth       https://app.lumoauth.dev, organization acme-corp\n  Agent page     https://app.lumoauth.dev/orgs/acme-corp/portal/agents/agt_bd448de555064311\n  Key            fingerprint m_XQ-Yh3l-24S7-h2Ym\n  Preset         assistant\n  Decisions      local; not granted → ask; approvals auto\n  Taint          on, 30 min, escalates external\n  Lock           off\n  LumoAuth       connected; 13 capabilities\n    • files:read Read files\n    • files:write Create and change files\n    • web:search Search the web\n    • web:fetch Open web pages\n    …\n\n  Last report from OpenClaw (process 1363962, 2026-11-28T02:14:57Z)\n    Receipts: 4 sent, 0 queued, 0 running, 0 dropped\n    Recent decisions:\n      2026-11-28T02:13:46Z  expired  exec shell:exec · not_granted:cancelled\n      2026-11-28T02:13:45Z  blocked  read files:read · hard_rule\n      2026-11-28T02:13:39Z  allowed  read files:read · granted\n      2026-11-28T02:13:20Z  blocked  read files:read · snapshot_unavailable",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The steps were followed with OpenClaw 2026.11.5 and `@lumoauth/openclaw` 0.1.1 against a LumoAuth organization, up to the suspend and the reactivation in the portal. The tool calls of the checks came from a test model that asks for one fixed tool call, in place of a real model."
+}

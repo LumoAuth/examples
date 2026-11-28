@@ -1,0 +1,23 @@
+{
+    "name": "lumoauth/recipe-verify-a-session-laravel",
+    "description": "A Laravel API that personal agents call, with the LumoAuth package.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^12.0",
+        "lumoauth/laravel": "^1.7"
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ]
+    },
+    "config": {
+        "allow-plugins": { "php-http/discovery": true },
+        "sort-packages": true
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

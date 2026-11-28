@@ -3,39 +3,70 @@ title: "Use a person's outside accounts"
 description: "An agent calls Google, GitHub or Slack for a person and never holds their credentials. LumoAuth keeps the connection and hands out short-lived tokens."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Delegation and connections"
   order: 50
-  packages: ["@lumoauth/agent", "lumoauth", "@lumoauth/mcp", "lumoauth-fastmcp"]
+  packages: ["@lumoauth/agent", "lumoauth", "lumoauth-fastmcp"]
   sdks: ["js", "python", "http"]
   features: ["token-vault", "account-self-service"]
   docs: ["agents/token-vault"]
+  source: "examples/recipes/delegation/connected-accounts"
 ---
 
+import recipe from '@site/src/generated/recipes/delegation/connected-accounts.json';
 
 ## What it shows
 
-1. Add a connection from a template: Google, Microsoft Graph, Slack, GitHub, Notion and others.
-2. The person links their account on the hosted connections page, for this agent.
+1. An administrator adds a connection from the template "Google Calendar". The connection holds the OAuth app of your organization at Google.
+2. A person links their Google account in their LumoAuth account, and picks the agent "Calendar assistant" as the one agent that may use it.
 3. The agent asks LumoAuth for a token of that connection, for that person.
-4. The agent calls the outside API with it.
+4. The agent calls the Google Calendar API with the token.
+
+The agent never sees the Google password or the refresh token of the person. LumoAuth keeps the refresh token, and hands out access tokens that expire soon.
 
 ## Before you start
 
-- An agent in the registry, with its client ID and secret in `AGENT_CLIENT_ID` and `AGENT_CLIENT_SECRET`.
-- An OAuth app at the outside service, with its client ID and secret in the connection.
+- An OAuth app at Google with the Google Calendar API, and its client ID and secret.
+- The agent "Calendar assistant" with the switch **May act on behalf of users**. The setup script below registers it.
 - Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+<RecipeSetup recipe={recipe} />
+
+Add the connection in the portal:
+
+1. Open **AI Agents**, **Agents**, the tab **Connections**, and click **Add connection**.
+2. Enter a **Connection name**, for example "Google Calendar (Calendar assistant)", and select the **Provider template** "Google Calendar".
+3. Under **Whose account is used**, select **User-delegated**.
+4. Paste the **Client ID** and the **Client secret** of your Google app. Leave **Scopes** empty: the template asks for `calendar.readonly`.
+5. Under **Agent access**, keep **Only selected agents**, and select "Calendar assistant" in **Permitted agents**. Click **Add Connection**.
+6. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Add the callback URL to the redirect URIs of your Google app.
+
+The person links their account:
+
+7. As the person, open `https://app.lumoauth.dev/account/connections` and sign in. The page is **Accounts agents can use**.
+8. On the card of the connection, tick "Calendar assistant" under **Agents that may use this account once linked**, and click **Link account**.
+9. Google shows its consent screen. After the consent, Google sends the person back to LumoAuth, which stores the link.
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | `GET /agents/me/connections`, `POST /agents/me/connections/{connection_id}/token` with `user_id`. |
-| JavaScript / TypeScript | In an MCP server: `auth.vaultToken(connectionId, extra)`. |
-| Python | In FastMCP: `LumoVaultClient`, `auth.vault_token()`. |
+JavaScript and the curl script call the two endpoints of the agent directly: no agent SDK has a call for them. Python uses `LumoVaultClient` of the FastMCP package, which also works outside an MCP server.
 
 ## Check the result
 
-- The person removes the link on the account page. The next request for a token is refused.
+<RecipeOutput recipe={recipe} />
+
+- Before the person links the account, the token request fails with `grant_not_found`.
+- An agent that the connection does not name gets `agent_not_allowed`, and the connection is not in its list.
+- After **Unlink** on the card, or after the person takes the agent off the account, LumoAuth refuses the next token request.
+- The page of the connection in the portal lists the grant of the person, with the agents that may use it.
+
+## Limits
+
+- The person decides, agent by agent, who may use the account. A link with no agent ticked is usable by nobody.
+- A token is issued only to an agent with **May act on behalf of users**, and only for a person who is active and not blocked.
+- The token request needs the full token of the agent. A token that was narrowed with `scope` gets `insufficient_scope`.
+- LumoAuth allows 60 token requests in a minute for each agent.
+- The addresses of a custom provider must be public HTTPS addresses.
+- To use an outside account inside an MCP tool, see [Call an outside API from a tool](/recipes/mcp-servers/outside-apis-from-a-tool).

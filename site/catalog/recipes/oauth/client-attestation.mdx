@@ -3,34 +3,58 @@ title: "Prove where a client runs"
 description: "Let a client show a signed statement about its app or device when it authenticates."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "OAuth and OpenID Connect"
   order: 120
   sdks: ["http"]
   features: ["client-attestation"]
   standards: ["attestation-client-auth"]
   docs: ["oauth/client-attestation"]
+  source: "examples/recipes/oauth/client-attestation"
 ---
 
+import recipe from '@site/src/generated/recipes/oauth/client-attestation.json';
 
 ## What it shows
 
-1. A backend of the client issues an attestation for one app instance and its key.
-2. The client sends the attestation and a proof with the token request.
-3. The server verifies both.
+1. Each installed copy of the Acme Field app makes its own key pair. The private key never leaves the copy.
+2. Your attester, a backend of yours, vouches for the copy and its public key. It signs a Client Attestation JWT that is valid for one hour.
+3. For each token request, the copy signs a proof with its own key. The proof works once.
+4. The copy sends both JWTs in the headers `OAuth-Client-Attestation` and `OAuth-Client-Attestation-PoP`, in place of a client secret.
+5. LumoAuth verifies the attestation with the keys of the attester, and the proof with the key in the attestation.
+
+No copy of the app holds a shared secret, and each copy has a key of its own.
 
 ## Before you start
 
-- An application with the authentication method `attest_jwt_client_auth`.
+- An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
+- A confidential application with the client credentials grant. The setup script creates the application "Acme Field app", the scope `reports:send`, and the key pair of the attester.
+- A public `https` address for the key set of the attester, for example `https://attester.example.com/.well-known/jwks.json`. Publish the line `{"keys":[…]}` that the setup script prints there. LumoAuth reads the address itself, so it cannot be a local file or a private address.
+- Attestation turned on for the application. The Admin API cannot change it, so use the portal:
+  1. Open **Applications & developer tools**, **Applications**, and select **Acme Field app**.
+  2. Open the **Security** tab and go to **FAPI 2.0 and client authentication**.
+  3. Turn on **Attestation-based client auth (attest_jwt_client_auth)**.
+  4. Enter the `iss` of your attester as **Attester issuer**, and the address of its key set as **Attester JWKS URI**.
+  5. Select **Save FAPI settings**.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The headers of attestation-based client authentication at the token endpoint. |
+No SDK builds these JWTs, so the script signs them with openssl. In the script, one shell plays both parts. In production, only your attester holds its private key, and only the copy of the app holds its own.
 
 ## Check the result
 
-- A token request without the proof is refused.
+<RecipeOutput recipe={recipe} />
+
+- Every refusal is the same `401 invalid_client`. When both headers are present, LumoAuth never falls back to another method for that request.
+- The attestation names the application in `sub` and the key of the copy in `cnf.jwk`. The proof names the application in `iss` and the issuer of the organization in `aud`.
+- LumoAuth keeps the key set of the attester for 15 minutes.
+
+## Limits
+
+- The token request was not seen to succeed when this page was checked, because the key set of the attester was not at a public address. The page stays a draft until it is.
+- The switch adds attestation next to the method of the application, so the client secret still works too. To refuse the secret, set **Client authentication method** to **Private key JWT (private_key_jwt)**, or choose a [FAPI 2.0 profile](/recipes/oauth/fapi-2-client).
+- A proof may be valid for 10 minutes at most.

@@ -1,0 +1,2 @@
+google-adk>=2.15
+lumoauth>=1.7.0

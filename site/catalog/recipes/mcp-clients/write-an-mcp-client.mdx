@@ -3,36 +3,52 @@ title: "Write an MCP client that signs in"
 description: "Build the client side of MCP authorization: from the first 401 to a token for that server."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "ready"
   group: "MCP clients"
   order: 30
   sdks: ["js"]
   frameworks: ["mcp-ts-sdk"]
-  features: ["mcp-authorization-flow", "cimd", "resource-indicators"]
+  features: ["mcp-authorization-flow", "resource-indicators", "scopes"]
   standards: ["mcp-authorization", "rfc9728", "rfc8414", "rfc7636", "rfc8707", "oauth21"]
   docs: ["mcp/authorization-flow"]
+  source: "examples/recipes/mcp-clients/write-an-mcp-client"
 ---
 
+import recipe from '@site/src/generated/recipes/mcp-clients/write-an-mcp-client.json';
 
 ## What it shows
 
-1. Call the server, and read `resource_metadata` from the challenge.
-2. Read the metadata of the authorization server.
-3. Run the authorization code flow with PKCE and the `resource` parameter.
-4. Call the tool. On `insufficient_scope`, ask for the scope and try again.
+1. The client calls the server without a token, and reads `resource_metadata` and `scope` from the 401 challenge.
+2. It reads the metadata of the server, which names the resource and the authorization server. Then it reads the metadata of the authorization server, and checks that the issuer matches.
+3. It runs the authorization code flow with PKCE and the `resource` parameter. A person signs in and approves, and LumoAuth issues a token for this server only.
+4. It calls the tool with the MCP TypeScript SDK client. On `403 insufficient_scope`, it asks the person again for the scopes that it holds and the missing ones, and calls again.
+
+Each step is written by hand, with `fetch` and `node:crypto`, so that you can see what an MCP client does. The MCP SDK client only sends the MCP messages.
 
 ## Before you start
 
-- A protected MCP server.
+- An MCP server that answers a missing scope with `403 insufficient_scope`. Start the server of [An MCP server with no LumoAuth package](/recipes/mcp-servers/without-a-package) or of [Ask for more scope when a tool needs it](/recipes/mcp-servers/scope-step-up) in another terminal.
+- A public application for the client, with the redirect URI `http://localhost:8765/callback` and every scope that the client may ask for. The setup script creates "Local MCP client", and the registration of the server if it is missing.
+- A user who can sign in to your organization.
+
+<RecipeSetup recipe={recipe} />
 
 ## Code
 
-The page will have one tab for each language, with the same steps in each. The calls:
+<RecipeCode recipe={recipe} />
 
-| Language | Calls that the code uses |
-|---|---|
-| JavaScript / TypeScript | The client of the MCP TypeScript SDK with its OAuth provider interface. |
+The client prints an address two times. Open each one in a browser, sign in and approve. The second consent screen asks only for `invoices:refund`, and shows the scope that you already gave.
 
 ## Check the result
 
-- The client works against a second server with no code change.
+<RecipeOutput recipe={recipe} />
+
+- The client knows only the address of the MCP server and its own client ID. It found LumoAuth, the endpoints and the first scope in the metadata.
+- Point the client at another MCP server with no change to the code: set `MCP_URL`, `MCP_TOOL`, `MCP_TOOL_ARGS`, and the `MCP_CLIENT_ID` of an application that may ask for the scopes of that server.
+- The person sees the client under **Authorized apps** in their account, at `https://app.lumoauth.dev/account/consents`.
+
+## Limits
+
+- The client keeps the tokens in memory and asks for no refresh token. A client that runs for a long time stores a refresh token, and signs the person in again when it needs a new scope, because a refresh cannot add a scope.
+- The server of [Protect a server built on the MCP TypeScript SDK](/recipes/mcp-servers/typescript-sdk) refuses a missing scope with an error result, not with `403`. Against that server, the client prints the refusal and does not ask again.
+- `MCP_CLIENT_ID` can also be the `https` address of a [client metadata document](https://docs.lumoauth.dev/mcp/client-id-metadata-documents). LumoAuth then reads the client from that document, with no registration. This recipe was run with a registered application only.

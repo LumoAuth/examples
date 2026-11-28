@@ -18,8 +18,8 @@ EMAIL=lena.hoffmann@example.com
 #    is printed as JSON too, with the HTTP status.
 if ANSWER=$(lumo users create --email "$EMAIL" --name "Lena Hoffmann" \
   --given-name Lena --family-name Hoffmann -o json); then
-  USER_ID=$(echo "$ANSWER" | jq -r .data.id)
-elif [ "$(echo "$ANSWER" | jq -r .status)" = 409 ]; then
+  USER_ID=$(printf '%s\n' "$ANSWER" | jq -r .data.id)
+elif [ "$(printf '%s\n' "$ANSWER" | jq -r .status)" = 409 ]; then
   # A user with this address exists, from an earlier run.
   USER_ID=$(lumo users get "$EMAIL" -o json | jq -r .data.id)
 else
@@ -44,9 +44,9 @@ ROWS=""
 PAGE=1
 while :; do
   ANSWER=$(lumo users list --search hoffmann --blocked --page "$PAGE" --limit 25 -o json)
-  ROWS="$ROWS$(echo "$ANSWER" | jq -r '.data[] | "  \(.email)  \(.name)"')
+  ROWS="$ROWS$(printf '%s\n' "$ANSWER" | jq -r '.data[] | "  \(.email)  \(.name)"')
 "
-  [ "$(echo "$ANSWER" | jq -r .pagination.hasNextPage)" = true ] || break
+  [ "$(printf '%s\n' "$ANSWER" | jq -r .pagination.hasNextPage)" = true ] || break
   PAGE=$((PAGE + 1))
 done
 echo "blocked users matching \"hoffmann\": $(printf '%s' "$ROWS" | grep -c .)"

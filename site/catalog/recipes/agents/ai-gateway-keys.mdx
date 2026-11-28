@@ -3,32 +3,57 @@ title: "A model key for each agent"
 description: "Give each agent its own key at your AI gateway, with the cost limit of the agent, and revoke it with the agent."
 catalog:
   type: "recipe"
-  status: "planned"
+  status: "draft"
   group: "Agent permissions"
   order: 90
+  sdks: []
   features: ["ai-gateways", "budgets", "kill-switch"]
-  docs: ["agents/ai-gateways"]
+  docs: ["agents/ai-gateways", "agents/governance"]
+  source: "examples/recipes/agents/ai-gateway-keys"
 ---
 
+import recipe from '@site/src/generated/recipes/agents/ai-gateway-keys.json';
 
 ## What it shows
 
-1. Connect LiteLLM, Portkey, Kong AI Gateway or Cloudflare AI Gateway.
-2. LumoAuth creates a virtual key for each agent and copies the cost limit to it.
-3. Suspend the agent: the key at the gateway stops working.
+1. You connect your AI gateway to LumoAuth: LiteLLM, Portkey, Kong AI Gateway or Cloudflare AI Gateway.
+2. LumoAuth creates a key at the gateway for each active agent. It copies the cost limit of the agent onto the key.
+3. You issue the key on the page of the agent and give its value to the agent, which sends it with each model call.
+4. You suspend the agent. LumoAuth deletes its key at the gateway, so the next model call of the agent fails.
+
+The gateway then counts the spending of each agent separately. There is no code in this recipe: you set it up in the portal, and there is no API that returns the value of a key.
 
 ## Before you start
 
-- An account at one of the gateways.
+- An account at one of the gateways, with a credential that can create keys: the master key of a LiteLLM proxy, a Portkey admin API key, a Konnect access token, or a Cloudflare API token that can create tokens.
+- The gateway must have a public `https://` address. LumoAuth refuses private and loopback addresses.
+- Connecting a gateway uses the same plan feature as the agent trace integrations. Check that your plan includes them in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The permission `settings.manage` to connect the gateway, and `agents.edit` to issue a key.
 
-## Code
+## Set it up in the portal
 
-The page will have one tab for each language, with the same steps in each. The calls:
+The steps use LiteLLM. The forms of the other gateways ask for their own fields.
 
-| Language | Calls that the code uses |
-|---|---|
-| Plain HTTP | The agent calls the gateway with its own virtual key. |
+1. Give the agent a cost limit first, because LumoAuth copies it when it creates the key. Open the agent under **AI Agents**, **Agents**, click **Edit agent**, and fill in **Monthly cost limit** under **Budget and limits**.
+2. Open **Settings**, **Integrations**, **Agent ecosystem**. Under **AI gateways**, choose **LiteLLM**. The portal may ask for your password again.
+3. Enter a **Name**, the **Proxy base URL** and the **Master key** of your proxy. **Team ID**, **Default max budget (USD)** and **Budget duration** are optional.
+4. Leave **Enable this connection** switched on, and click **Add connection**.
+5. On the saved connection, click **Test connection**. An error of the gateway is shown on the page.
+6. Open the agent again and go to **AI gateway keys**. Click **Issue gateway key** and confirm your identity.
+7. Copy the value of the key, and give it to the agent as its LiteLLM key. The page shows the value once.
+
+<RecipeSteps recipe={recipe} />
 
 ## Check the result
 
-- The gateway shows spending for each agent, not one total.
+- The **AI gateway keys** section of the agent lists one key for each gateway, with its key ID and status. It never shows a value.
+- In LiteLLM, the virtual key of the agent has the agent ID in `metadata.lumo_agent_id`, and its spending is separate from that of other agents.
+- Click **Suspend** on the page of the agent. The key gets the status of a revoked key, and LiteLLM refuses the next call with it.
+- The audit log records `ai_gateway.keys_issued` when you issue a key and `ai_gateway.key_revoked` when the kill switch deletes it.
+
+## Limits
+
+- The value of a key is shown once, to a person who is signed in to the portal. No API returns it.
+- A key that LumoAuth created by itself, for a new agent or a new gateway, was never shown to anyone. To get a value, click **Issue new keys**: LumoAuth revokes the current key and creates a new one.
+- The spending at the gateway does not reach the budget of the agent in LumoAuth by itself. Report it through the [usage API](https://docs.lumoauth.dev/agents/registry#report-token-and-cost-usage).
+- When the gateway cannot be reached, a revoked key stays **Revocation pending** and may still work until LumoAuth reaches the gateway.

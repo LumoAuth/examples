@@ -29,3 +29,6 @@ recipes/**/__pycache__
 recipes/**/.venv
 recipes/**/target
 recipes/**/.next
+recipes/**/vendor
+recipes/**/var
+recipes/**/laravel/storage

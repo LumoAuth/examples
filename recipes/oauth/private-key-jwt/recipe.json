@@ -1,0 +1,25 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`. The application itself needs no API key." },
+    { "name": "CLIENT_KEY_FILE", "text": "For the setup script only, and optional: the file that holds the private key. Default: `payroll-export-key.pem` in your home folder." },
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_PRIVATE_KEY", "text": "The private key of the application, as PEM text. The setup script prints a line that reads it from the key file." },
+    { "name": "CLIENT_KEY_ID", "text": "The ID (`kid`) of the registered public key. The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node oauth/private-key-jwt/setup.mjs",
+    "text": "The setup script creates a key pair, writes the private key to a file outside the repository, and creates the application. It prints the public key set that you paste in the portal."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/assertion.mjs"], "run": "node oauth/private-key-jwt/js/assertion.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/assertion.py"], "run": "python oauth/private-key-jwt/python/assertion.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./oauth/private-key-jwt/go", "checked": "run" },
+    { "key": "http", "files": ["http/assertion.sh"], "run": "sh oauth/private-key-jwt/http/assertion.sh", "checked": "run" }
+  ],
+  "output": "key: RS256, kid xwgnmz4sX0gr33u2J7nArrhdzg_xad_uQDvEycnGIHk\ntoken: Bearer, scope payroll:read, no secret sent\nthe same assertion again: 401 invalid_client\nan assertion for the token endpoint: 401 invalid_client\nan assertion signed with another key: 401 invalid_client",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The curl version signs the assertion with openssl and prints the answers of the server. It leaves out the assertion of another key."
+}

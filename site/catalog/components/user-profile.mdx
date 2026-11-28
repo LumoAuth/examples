@@ -1,7 +1,7 @@
 ---
 title: User profile
 sidebar_label: UserProfile
-description: A card with the account of the signed-in person. It shows the email, verification state, MFA, roles and groups, and a sign-out button.
+description: A card with the account of the signed-in person. It shows the name, the email, its verification state and the roles, and a sign-out button.
 catalog:
   type: component
   status: ready
@@ -51,6 +51,8 @@ The card reads the UserInfo response. A row appears only when the response holds
 | MFA | `mfa_enabled` |
 | Roles | `roles` |
 | Groups | `groups` |
+
+LumoAuth sends `roles` only when the application's token settings have **User roles** turned on and saved. The values are role identifiers, such as `ROLE_TENANT_ROLE_EDITOR` for the role `editor`. Its UserInfo response does not hold `mfa_enabled` or `groups`, so with LumoAuth those two rows stay hidden.
 
 ## Examples
 

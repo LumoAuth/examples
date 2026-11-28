@@ -20,13 +20,13 @@ ANSWER=$(curl --silent --show-error "$API/agents/$AGENT_ID/attest" \
   --header "Content-Type: application/json" \
   --data "{\"attestation_token\": \"$PLATFORM_TOKEN\"}")
 
-TOKEN=$(echo "$ANSWER" | jq -r '.access_token // empty')
+TOKEN=$(printf '%s\n' "$ANSWER" | jq -r '.access_token // empty')
 if [ -z "$TOKEN" ]; then
   # The answer never says which check failed. The audit log of the organization does.
-  echo "refused: $(echo "$ANSWER" | jq -r '.error')"
+  echo "refused: $(printf '%s\n' "$ANSWER" | jq -r '.error')"
   exit 1
 fi
-echo "$ANSWER" | jq -r '
+printf '%s\n' "$ANSWER" | jq -r '
   "workload: \(.identity.subject)",
   "token: \(.token_type), valid for \(.expires_in) seconds",
   "scope: \(.scope)"'

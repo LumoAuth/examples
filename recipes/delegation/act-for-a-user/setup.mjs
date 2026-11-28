@@ -1,5 +1,5 @@
-// Creates what the recipe needs: the scope calendar:read, the application
-// through which a person signs in and agrees to it, and an agent that may act
+// Creates what the recipe needs: two scopes for a calendar, the application
+// through which a person signs in and allows them, and an agent that may act
 // for people. Run it again at any time.
 //
 //   node delegation/act-for-a-user/setup.mjs
@@ -9,25 +9,31 @@
 // admin:agents:write.
 import { call, ensure, printEnv } from '../../_lib/admin.mjs';
 
-await ensure('/admin/scopes', (s) => s.name === 'calendar:read', {
-  name: 'calendar:read',
-  description: 'Read the events of your calendar.',
-});
+for (const [name, description] of [
+  ['calendar:read', 'Read the events of your calendar.'],
+  ['calendar:write', 'Add and change events in your calendar.'],
+]) {
+  await ensure('/admin/scopes', (s) => s.name === name, { name, description });
+}
 
-// The person signs in here. The consent screen of this sign-in asks for
-// calendar:read, and the agent can never get more than the person allowed.
+// The person signs in here and allows both scopes. An agent can never get
+// more than the person allowed.
 const redirectUris = [`http://localhost:${process.env.PORT ?? 3000}/auth/callback`];
+const scopes = ['openid', 'profile', 'email', 'offline_access', 'calendar:read', 'calendar:write'];
 const app = await ensure('/admin/clients', (c) => c.name === 'Acme Calendar', {
   name: 'Acme Calendar',
   redirectUris,
   isConfidential: false,
-  scopes: ['openid', 'profile', 'email', 'calendar:read'],
+  scopes,
 });
+// A second run with another port replaces the redirect address.
+await call('PATCH', `/admin/clients/${app.clientId}`, { redirectUris, scopes });
 
 const agent = await ensure('/admin/agents', (a) => a.name === 'Calendar assistant', {
   name: 'Calendar assistant',
   description: 'Reads the calendar of a person and suggests times for meetings.',
   identityType: 'client_secret',
+  // The agent may only read, whatever the person allowed.
   capabilities: ['calendar:read'],
   // The switch "May act on behalf of users" of the portal.
   canActOnBehalfOfUsers: true,

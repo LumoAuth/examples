@@ -1,0 +1,22 @@
+{
+    "name": "lumoauth/recipe-protect-routes-symfony",
+    "description": "A Symfony API whose routes check LumoAuth tokens and permissions.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "lumoauth/symfony-bundle": "^1.7",
+        "nyholm/psr7": "^1.8",
+        "symfony/framework-bundle": "^7.3",
+        "symfony/http-client": "^7.3",
+        "symfony/runtime": "^7.3",
+        "symfony/security-bundle": "^7.3"
+    },
+    "config": {
+        "allow-plugins": { "php-http/discovery": false, "symfony/runtime": true },
+        "sort-packages": true
+    },
+    "extra": {
+        "runtime": { "dotenv_path": null }
+    }
+}

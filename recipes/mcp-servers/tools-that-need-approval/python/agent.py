@@ -38,8 +38,10 @@ async def refund(invoice_id: str, jit_token: str | None = None):
             return result.content[0].text, None
         except ToolError as error:
             # The error text ends with the detail that the server asks for.
-            hint = re.search(r"authorization_details_hint=(\[.*\])", str(error))
-            return None, json.loads(hint.group(1))[0] if hint else None
+            # The hint is one object, or a list with one object in older package versions.
+            hint = re.search(r"authorization_details_hint=(\[.*\]|\{.*\})", str(error))
+            parsed = json.loads(hint.group(1)) if hint else None
+            return None, parsed[0] if isinstance(parsed, list) else parsed
 
 
 async def main() -> None:

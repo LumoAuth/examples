@@ -14,10 +14,10 @@ get() {
     echo "$1 -> ok"
     return
   fi
-  answer=$(echo "$answer" | tr -d ' \n')
+  answer=$(printf '%s\n' "$answer" | tr -d ' \n')
   case "$answer" in
     # A refusal for a missing scope names the scope.
-    *'"status":403'*) echo "$1 -> refused, missing scope: $(echo "$answer" | sed -n 's/.*"required_scopes":\["\([^"]*\)".*/\1/p')" ;;
+    *'"status":403'*) echo "$1 -> refused, missing scope: $(printf '%s\n' "$answer" | sed -n 's/.*"required_scopes":\["\([^"]*\)".*/\1/p')" ;;
     *'"status":401'*) echo "$1 -> refused, the key is not valid" ;;
     *) echo "$answer"; exit 1 ;;
   esac

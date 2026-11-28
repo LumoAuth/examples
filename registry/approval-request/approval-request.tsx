@@ -42,9 +42,17 @@ export interface ApprovalRequestData {
  * `jit.approval_required`, to the props of the card.
  */
 export function fromJitRequest(row: Record<string, any>): ApprovalRequestData {
-  const details: Array<Record<string, unknown>> = Array.isArray(row.authorization_details) ? row.authorization_details : [];
-  const first = details[0] as { type?: string; actions?: string[] } | undefined;
-  const fallback = first ? [first.actions?.join(', '), first.type].filter(Boolean).join(' on ') : 'Permission request';
+  // A request carries one authorization_details object; the JIT token carries a list.
+  const raw = row.authorization_details;
+  const details: Array<Record<string, unknown>> = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? [raw] : [];
+  const first = details[0] as { type?: string; actions?: string[]; identifier?: string } | undefined;
+  // The pending list has no summary. Build the same words that the webhook's summary uses.
+  const target = [first?.type, first?.identifier].filter(Boolean).join(' ');
+  const fallback = first?.actions?.length
+    ? `Wants to ${first.actions.join(', ')}${target ? ` on ${target}` : ''}`
+    : target
+      ? `Wants access to ${target}`
+      : 'Permission request';
   return {
     id: String(row.request_id),
     agentName: row.agent_name ?? 'Agent',

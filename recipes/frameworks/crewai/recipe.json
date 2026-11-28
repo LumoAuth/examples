@@ -1,0 +1,29 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "RESEARCHER_CLIENT_ID", "text": "The client ID of the agent \"Order researcher\". The setup script prints it." },
+    { "name": "RESEARCHER_CLIENT_SECRET", "text": "Its client secret." },
+    { "name": "CLERK_CLIENT_ID", "text": "The client ID of the agent \"Refund clerk\". The setup script prints it." },
+    { "name": "CLERK_CLIENT_SECRET", "text": "Its client secret." },
+    { "name": "OPENAI_API_KEY", "text": "The API key of your OpenAI account, for the model." },
+    { "name": "OPENAI_MODEL", "text": "Optional. The model. Default: `gpt-5-mini`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node frameworks/crewai/setup.mjs",
+    "text": "The setup script registers the two members of the crew as two agents, each with the capability `orders:read`, and gives both to the user Maya Chen, so that you can approve their requests. Its API key needs the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`."
+  },
+  "languages": [
+    {
+      "key": "python",
+      "files": ["python/crew.py", "python/requirements.txt"],
+      "run": "cd frameworks/crewai/python\npython3 -m venv .venv && .venv/bin/pip install -r requirements.txt\n.venv/bin/python crew.py",
+      "checked": "compiled",
+      "note": "The crew was built and its three tools were called directly against an organization (Python 3.13), and the refund was approved in the portal. The crew did not run with a model: it needs a model API key."
+    }
+  ],
+  "output": "look_up_order: orders:read allowed\ncancel_order: orders:cancel refused\nissue_refund: refunds:issue refused\nwaiting for a person: Refund 240 USD of ORD-3318 to Northwind Labs.\ndecision: approved\ncrew: The refund of 240 USD for order ORD-3318 went through.",
+  "checkedOn": "2026-11-27",
+  "checkNote": "The order of the tool calls and the last line depend on the model."
+}

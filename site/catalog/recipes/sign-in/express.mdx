@@ -22,7 +22,7 @@ import recipe from '@site/src/generated/recipes/sign-in/express.json';
 2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and keeps the tokens in the session on the server.
 3. The middleware sets `req.user` on every other request. A page that needs a person redirects to `/auth/login` when `req.user` is empty.
 4. `requireAuth()` protects an API route: it answers 401 without a session, and 403 when a scope is missing.
-5. `/auth/logout` clears the session and ends the session at LumoAuth.
+5. `/auth/logout` clears the session and ends the session at LumoAuth. A small guard in front of it keeps other sites from signing the person out.
 
 ## Before you start
 
@@ -53,6 +53,7 @@ Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a 
 
 - The browser holds only the cookie `connect.sid` of `express-session`, marked httpOnly. The tokens stay on the server.
 - **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+- A link to `/auth/logout` on another site shows a page with the question "Do you want to sign out?". The person stays signed in until they select **Sign out**. A form on another site that posts to the route gets 403.
 
 ## Limits
 

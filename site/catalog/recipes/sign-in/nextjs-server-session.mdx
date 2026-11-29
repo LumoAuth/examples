@@ -23,7 +23,7 @@ import recipe from '@site/src/generated/recipes/sign-in/nextjs-server-session.js
 2. The link **Sign in** goes to the hosted sign-in page. The callback stores the tokens in the encrypted httpOnly cookie `lumo_session`.
 3. `proxy.ts` sends a signed-out visitor of `/dashboard` to sign-in, and it replaces an access token that is about to expire.
 4. Server components read the session with `auth()` and the profile with `currentUser()`.
-5. `protectPage()` protects `/account` in the page itself, and `/api/auth/logout` ends the session.
+5. `protectPage()` protects `/account` in the page itself, and `/api/auth/logout` ends the session. `route.ts` wraps logout, so that no other site can sign the person out.
 
 The server runs the whole exchange with LumoAuth. No token reaches the JavaScript of the browser.
 
@@ -57,6 +57,7 @@ Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a 
 - The developer tools of the browser show the cookie `lumo_session`, marked httpOnly. Local storage and session storage hold no token.
 - A signed-out request for `/dashboard` gets a redirect, and none of the HTML of the page.
 - **Sign out** removes the cookie, ends the session at LumoAuth and returns to `/`. The next visit to `/dashboard` shows the sign-in page again.
+- A link to `/api/auth/logout` on another site shows a page with the question "Do you want to sign out?". The person stays signed in until they select **Sign out**. A form on another site that posts to the route gets 403.
 
 ## Limits
 

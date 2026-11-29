@@ -45,8 +45,37 @@ func main() {
 
 	mux := http.NewServeMux()
 
+	// Another site must not be able to sign a person out. This guard covers
+	// /signout and /auth/logout of the router. A GET signs out at once only
+	// when the browser says that it comes from this app or from a typed
+	// address. Any other GET gets a page with a button, and a POST must come
+	// from this app.
+	signOutGuard := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			site, origin := req.Header.Get("Sec-Fetch-Site"), req.Header.Get("Origin")
+			fromThisApp := origin == address.Scheme+"://"+address.Host || ((origin == "" || origin == "null") && site == "same-origin")
+			if req.Method == http.MethodPost && !fromThisApp {
+				http.Error(rw, "Sign-out refused: the request did not come from this app.", http.StatusForbidden)
+				return
+			}
+			if req.Method != http.MethodPost && site != "same-origin" && site != "none" {
+				rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+				rw.Header().Set("Cache-Control", "no-store")
+				rw.Header().Set("X-Content-Type-Options", "nosniff")
+				rw.Header().Set("X-Frame-Options", "DENY")
+				rw.Header().Set("Referrer-Policy", "same-origin")
+				// No form-action: Chromium applies it to the redirect to LumoAuth too.
+				rw.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+				fmt.Fprint(rw, `<p>Do you want to sign out?</p><form method="post"><button>Sign out</button></form>`)
+				return
+			}
+			next.ServeHTTP(rw, req)
+		})
+	}
+
 	// Adds /auth/login, /auth/callback and /auth/logout.
 	mux.Handle("/auth/", auth.Router())
+	mux.Handle("/auth/logout", signOutGuard(auth.Router()))
 
 	// A public page. UserFromContext returns nil when nobody is signed in.
 	mux.HandleFunc("/{$}", func(rw http.ResponseWriter, req *http.Request) {
@@ -79,7 +108,7 @@ func main() {
 	// /auth/logout of the router ends only the session of this app. This route
 	// also ends the session at LumoAuth: it sends the browser to the logout
 	// endpoint with the ID token, and LumoAuth sends it back to the home page.
-	mux.HandleFunc("/signout", func(rw http.ResponseWriter, req *http.Request) {
+	mux.Handle("/signout", signOutGuard(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		tokens := lumoauth.TokensFromContext(req.Context())
 		if tokens == nil {
 			http.Redirect(rw, req, "/", http.StatusFound)
@@ -101,7 +130,7 @@ func main() {
 		}
 		query := url.Values{"id_token_hint": {tokens.IDToken}, "post_logout_redirect_uri": {appURL + "/"}}
 		http.Redirect(rw, req, auth.Client().BaseURL()+logout+"?"+query.Encode(), http.StatusFound)
-	})
+	})))
 
 	// Middleware reads the session and puts the person on the context of
 	// every request. It does not refuse anybody.

@@ -14,7 +14,7 @@ import jwt
 import requests
 import uvicorn
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from lumoauth.fastapi import lumo_auth_router
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -36,11 +36,40 @@ def build(name: str, port: int, client_id: str) -> FastAPI:
 
     # Each application has its own cookie name: both run on localhost.
     app.add_middleware(SessionMiddleware, secret_key=secrets.token_hex(32), session_cookie=f"session-{port}")
-    # The router adds /auth/login and /auth/callback.
+    # The router adds /auth/login, /auth/callback and /auth/logout. This
+    # application signs out with its own route /sign-out, below.
     app.include_router(
         lumo_auth_router(base_url=base_url, organization=organization, client_id=client_id),
         prefix="/auth",
     )
+
+    @app.middleware("http")
+    async def sign_out_guard(request: Request, call_next):
+        """Another site must not be able to sign a person out. This guard covers
+        /sign-out and /auth/logout of the router. A GET signs out at once only
+        when the browser says that it comes from this app or from a typed
+        address. Any other GET gets a page with a button, and a POST must come
+        from this app."""
+        if request.url.path not in ("/sign-out", "/auth/logout"):
+            return await call_next(request)
+        site, origin = request.headers.get("sec-fetch-site"), request.headers.get("origin")
+        if request.method == "POST":
+            if (origin == f"http://localhost:{port}") if origin not in (None, "null") else (site == "same-origin"):
+                return await call_next(request)
+            return PlainTextResponse("Sign-out refused: the request did not come from this app.", status_code=403)
+        if site in ("same-origin", "none"):
+            return await call_next(request)
+        return HTMLResponse(
+            '<p>Do you want to sign out?</p><form method="post"><button>Sign out</button></form>',
+            headers={
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+                "X-Frame-Options": "DENY",
+                "Referrer-Policy": "same-origin",
+                # No form-action: Chromium applies it to the redirect to LumoAuth too.
+                "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+            },
+        )
 
     def id_token_of(request: Request) -> str | None:
         return (request.session.get("__lumoauth") or {}).get("tokens", {}).get("id_token")
@@ -84,10 +113,11 @@ def build(name: str, port: int, client_id: str) -> FastAPI:
         print(f"{name}: logout token accepted, session ended", flush=True)
         return Response(status_code=200, headers={"Cache-Control": "no-store"})
 
-    @app.get("/sign-out")
+    @app.api_route("/sign-out", methods=["GET", "POST"])
     def sign_out(request: Request) -> RedirectResponse:
         """End the session here, then at LumoAuth: redirect to the end-session
-        endpoint with the ID token as the hint."""
+        endpoint with the ID token as the hint. The button on the confirmation
+        page of sign_out_guard sends a POST."""
         id_token = id_token_of(request)
         request.session.clear()
         query = {"post_logout_redirect_uri": f"http://localhost:{port}/"}

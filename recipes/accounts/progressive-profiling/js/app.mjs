@@ -18,6 +18,28 @@ const port = process.env.PORT ?? 3000;
 const app = express();
 app.use(session({ secret: randomBytes(32).toString('hex'), resave: false, saveUninitialized: false }));
 
+// Another site must not be able to sign a person out. This guard runs before
+// /auth/logout of the middleware. A GET signs out at once only when the
+// browser says that it comes from this app or from a typed address. Any other
+// GET gets a page with a button, and a POST must come from this app.
+app.all('/auth/logout', (req, res, next) => {
+  const site = req.get('Sec-Fetch-Site');
+  if (req.method === 'POST') {
+    const origin = req.get('Origin');
+    if (origin && origin !== 'null' ? origin === `${req.protocol}://${req.get('Host')}` : site === 'same-origin') return next();
+    return res.status(403).send('Sign-out refused: the request did not come from this app.');
+  }
+  if (site === 'same-origin' || site === 'none') return next();
+  res.set({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  });
+  res.send('<p>Do you want to sign out?</p><form method="post"><button>Sign out</button></form>');
+});
+
 // The middleware adds /auth/login, /auth/callback and /auth/logout. The scope
 // abac:read lets the app read the attributes of the signed-in person.
 app.use(

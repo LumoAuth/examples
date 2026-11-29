@@ -56,6 +56,7 @@ The logout addresses of an application are set in the portal. Do this for each o
 
 - Without step 4 of the portal steps, the help center stays signed in until its own session ends. The session at LumoAuth is ended in both cases: a new sign-in asks for the password.
 - A sign-out on a LumoAuth page, a session that an administrator revokes, and a blocked account send the same logout token.
+- A link to the sign-out route on another site shows a page with the question "Do you want to sign out?". A form on another site that posts to the route gets 403. The route is `/auth/logout` in Node.js and `/sign-out` in Python.
 
 ## Limits
 

@@ -20,6 +20,6 @@
     }
   ],
   "output": "Acme Onboarding: http://localhost:3000\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"1 to 10\"",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The program ran against an organization with four sign-ins of one test user. The question pages appeared at the first and at the third sign-in. See the note about the return to the app after the second question."
+  "checkedOn": "2026-11-28",
+  "checkNote": "The program ran against an organization with four sign-ins of one test user. The question pages appeared at the first and at the third sign-in. See the note about the return to the app after the second question. A link and a form on another site did not sign the person out."
 }

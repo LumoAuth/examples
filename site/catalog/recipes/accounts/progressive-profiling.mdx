@@ -52,6 +52,7 @@ The program prints one line for each visit of the start page:
 - The person sees the answers on the hosted page **Personal info**, under **Your answers**.
 - In the portal, the answers are in the **User traits** card of the user.
 - The app reads an answer as the attribute `self_job_title`. The prefix `self_` marks a value that the person typed.
+- A link to `/auth/logout` on another site shows a page with the question "Do you want to sign out?". A form on another site that posts to the route gets 403. A small guard in the app does this, so that no other site can sign the person out.
 
 ## Limits
 

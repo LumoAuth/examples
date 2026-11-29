@@ -31,6 +31,6 @@
     }
   ],
   "output": "Signed out\n  GET /            200  Nobody is signed in.\n  GET /dashboard   307  /api/auth/login?return_to=%2Fdashboard\n  GET /account     307  /api/auth/login?return_to=%2Faccount\n\nSigned in\n  GET /            200  Signed in as maya.chen@example.com.\n  GET /dashboard   200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\n  GET /account     200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The app was built and started with `npm run build` and `npm start`, and a browser signed in and out through the hosted page."
+  "checkedOn": "2026-11-28",
+  "checkNote": "The app was built and started with `npm run build` and `npm start`, and a browser signed in and out through the hosted page. A link and a form on another site did not sign the person out."
 }

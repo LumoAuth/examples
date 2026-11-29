@@ -24,6 +24,6 @@
     }
   ],
   "output": "Acme Store: http://localhost:3001\nAcme Help Center: http://localhost:3002\nAcme Store: logout token accepted, session ended\nAcme Help Center: logout token accepted, session ended",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Both programs signed a person in to the two applications and ended the session at LumoAuth. The route for the logout token refused a wrong token, and it was not called by LumoAuth in the test."
+  "checkedOn": "2026-11-28",
+  "checkNote": "Both programs signed a person in to the two applications and ended the session at LumoAuth. A link and a form on another site did not sign the person out. The route for the logout token refused a wrong token, and it was not called by LumoAuth in the test."
 }

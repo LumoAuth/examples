@@ -22,7 +22,7 @@ import recipe from '@site/src/generated/recipes/sign-in/fastapi.json';
 2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in the session.
 3. The dependency `get_current_user` returns the signed-in person, or `None`. A page that needs a person redirects to `/auth/login`.
 4. `require_auth()` protects an API route: it answers 401 without a session, and 403 when a scope is missing.
-5. The route `/signout` of the app clears the session and ends the session at LumoAuth.
+5. The route `/signout` of the app clears the session and ends the session at LumoAuth. A small guard keeps other sites from signing the person out.
 
 ## Before you start
 
@@ -53,6 +53,7 @@ Open `http://localhost:8000` in a browser, select **Sign in**, and sign in as a 
 
 - The browser holds the cookie `session` of Starlette, marked httpOnly. Local storage and session storage hold no token.
 - **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+- A link to `/signout` on another site shows a page with the question "Do you want to sign out?". The person stays signed in until they select **Sign out**. A form on another site that posts to the route gets 403. The guard of the recipe covers `/signout` and `/auth/logout`.
 
 ## Limits
 

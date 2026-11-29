@@ -8,7 +8,7 @@ from urllib.parse import urlencode, urlsplit
 
 import uvicorn
 from fastapi import Depends, FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from lumoauth.fastapi import User, get_current_user, lumo_auth_router, require_auth
@@ -26,6 +26,35 @@ app.add_middleware(
     secret_key=os.environ["SESSION_SECRET"],
     https_only=APP_URL.startswith("https:"),
 )
+
+
+# Another site must not be able to sign a person out. This guard covers
+# /signout and /auth/logout of the router. A GET signs out at once only when
+# the browser says that it comes from this app or from a typed address. Any
+# other GET gets a page with a button, and a POST must come from this app.
+@app.middleware("http")
+async def sign_out_guard(request: Request, call_next):
+    if request.url.path not in ("/signout", "/auth/logout"):
+        return await call_next(request)
+    site, origin = request.headers.get("sec-fetch-site"), request.headers.get("origin")
+    if request.method == "POST":
+        if (origin == APP_URL) if origin not in (None, "null") else (site == "same-origin"):
+            return await call_next(request)
+        return PlainTextResponse("Sign-out refused: the request did not come from this app.", status_code=403)
+    if site in ("same-origin", "none"):
+        return await call_next(request)
+    return HTMLResponse(
+        '<p>Do you want to sign out?</p><form method="post"><button>Sign out</button></form>',
+        headers={
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "same-origin",
+            # No form-action: Chromium applies it to the redirect to LumoAuth too.
+            "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+        },
+    )
+
 
 # Adds /auth/login, /auth/callback and /auth/logout.
 app.include_router(
@@ -75,7 +104,8 @@ def email(user: User = Depends(require_auth(scopes=["email"]))):
 # /auth/logout of the router clears only the session of this app. This route
 # also ends the session at LumoAuth: it sends the browser to the logout
 # endpoint with the ID token, and LumoAuth sends it back to the home page.
-@app.get("/signout")
+# The button on the confirmation page of sign_out_guard sends a POST.
+@app.api_route("/signout", methods=["GET", "POST"])
 def sign_out(request: Request):
     # The router keeps its data under the key "__lumoauth" of the session.
     tokens = request.session.pop("__lumoauth", {}).get("tokens", {})

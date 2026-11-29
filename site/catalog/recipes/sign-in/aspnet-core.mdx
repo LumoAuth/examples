@@ -22,7 +22,7 @@ import recipe from '@site/src/generated/recipes/sign-in/aspnet-core.json';
 2. `AddLumoAuthWebAppAuthentication` adds a cookie scheme and the OpenID Connect handler of ASP.NET Core, with PKCE. A signed-out browser goes to the hosted sign-in page.
 3. After sign-in the cookie holds the session, and each page reads the person from the claims.
 4. `AddLumoAuthBearer` accepts access tokens on `/api/me`. The SDK asks LumoAuth who the token belongs to.
-5. `/signout` ends the session of the app, then sends the browser to LumoAuth to end the session there.
+5. `/signout` ends the session of the app, then sends the browser to LumoAuth to end the session there. The sign-out form carries an antiforgery token of ASP.NET Core.
 
 ## Before you start
 
@@ -55,6 +55,7 @@ Open `https://localhost:5001` in a browser, select **Sign in**, and sign in as a
 - The session is the cookie `.AspNetCore.LumoAuthCookie`, marked httpOnly. It holds the tokens, encrypted by ASP.NET Core. At about 5 KB, ASP.NET Core splits it into two or three cookies.
 - `/api/me` answers 401 with `WWW-Authenticate: Bearer realm="LumoAuth"` to a request with no token. A browser cookie does not count on this route.
 - **Sign out** sends the browser to LumoAuth and back to `/signout-callback-lumoauth`, then to `/`. After that, `/dashboard` shows the hosted sign-in page again.
+- A form on another site that posts to `/signout` gets 403, because it has no antiforgery token of the app. The person stays signed in.
 
 To call the API with a bearer token, send an access token of a signed-in person:
 

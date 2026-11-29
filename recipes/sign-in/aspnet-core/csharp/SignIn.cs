@@ -11,6 +11,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using LumoAuth.AspNetCore;
 using LumoAuth.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Caching.Memory;
@@ -40,6 +41,9 @@ builder.Services
         oidc => oidc.StateDataFormat = new ShortState(states))
     .AddLumoAuthBearer();
 builder.Services.AddAuthorization();
+// The sign-out form carries an antiforgery token, so that no other site can
+// send it.
+builder.Services.AddAntiforgery();
 
 var app = builder.Build();
 app.UseAuthentication();
@@ -47,13 +51,19 @@ app.UseAuthorization();
 
 static IResult Html(string body) => Results.Content(body, "text/html; charset=utf-8");
 static string Encode(string? text) => WebUtility.HtmlEncode(text ?? "");
+// The hidden field with the antiforgery token, for a form of this app.
+static string TokenField(IAntiforgery antiforgery, HttpContext context)
+{
+    var token = antiforgery.GetAndStoreTokens(context);
+    return $"<input type=\"hidden\" name=\"{token.FormFieldName}\" value=\"{token.RequestToken}\">";
+}
 
 // A public page. It shows who is signed in, if anybody.
-app.MapGet("/", (ClaimsPrincipal user) => Html(
+app.MapGet("/", (ClaimsPrincipal user, HttpContext context, IAntiforgery antiforgery) => Html(
     user.Identity?.IsAuthenticated == true
         ? $"<p>Signed in as {Encode(user.FindFirstValue("email"))}.</p>"
           + "<p><a href=\"/dashboard\">Dashboard</a></p>"
-          + "<form method=\"post\" action=\"/signout\"><button>Sign out</button></form>"
+          + $"<form method=\"post\" action=\"/signout\">{TokenField(antiforgery, context)}<button>Sign out</button></form>"
         : "<p>Nobody is signed in.</p><p><a href=\"/signin\">Sign in</a></p>"));
 
 // Sends the browser to the hosted sign-in page, then back to the dashboard.
@@ -76,10 +86,15 @@ app.MapGet("/api/me", (ClaimsPrincipal user) => new
 
 // Sign-out. The cookie scheme removes the session of the app. The OpenID
 // Connect scheme then sends the browser to LumoAuth with the ID token. LumoAuth
-// ends its session and returns to /signout-callback-lumoauth.
-app.MapPost("/signout", () => Results.SignOut(
-    new AuthenticationProperties { RedirectUri = "/" },
-    [LumoAuthDefaults.CookieScheme, LumoAuthDefaults.OpenIdConnectScheme]));
+// ends its session and returns to /signout-callback-lumoauth. Another site
+// must not be able to sign a person out: a form without the antiforgery token
+// of this app gets 403.
+app.MapPost("/signout", async (HttpContext context, IAntiforgery antiforgery) =>
+    await antiforgery.IsRequestValidAsync(context)
+        ? Results.SignOut(
+            new AuthenticationProperties { RedirectUri = "/" },
+            [LumoAuthDefaults.CookieScheme, LumoAuthDefaults.OpenIdConnectScheme])
+        : Results.StatusCode(StatusCodes.Status403Forbidden));
 
 app.Run();
 

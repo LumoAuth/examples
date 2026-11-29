@@ -22,7 +22,7 @@ import recipe from '@site/src/generated/recipes/sign-in/go.json';
 2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in a signed cookie.
 3. `Middleware` reads the session, and handlers read the person with `UserFromContext()`.
 4. `RequireAuthRedirect()` sends a signed-out visitor of a page to sign-in. `RequireAuth` answers 401 on an API route.
-5. The route `/signout` of the app ends the session of the app and the session at LumoAuth.
+5. The route `/signout` of the app ends the session of the app and the session at LumoAuth. A small guard keeps other sites from signing the person out.
 
 ## Before you start
 
@@ -53,6 +53,7 @@ Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a 
 
 - The browser holds the cookie `lumo_session`, marked httpOnly. Local storage and session storage hold no token.
 - **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
+- A link to `/signout` on another site shows a page with the question "Do you want to sign out?". The person stays signed in until they select **Sign out**. A form on another site that posts to the route gets 403. The guard of the recipe covers `/signout` and `/auth/logout`.
 
 ## Limits
 

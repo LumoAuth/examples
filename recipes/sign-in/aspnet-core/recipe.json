@@ -22,6 +22,6 @@
     }
   ],
   "output": "Signed out\n  GET /            200  Nobody is signed in.\n  GET /dashboard   302  https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?client_id=…\n  GET /api/me      401\n\nSigned in\n  GET /            200  Signed in as maya.chen@example.com.\n  GET /dashboard   200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10  Name: Maya Chen\n\nWith a bearer token\n  GET /api/me      200  {\"sub\":\"0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\",\"email\":\"maya.chen@example.com\"}\n\nAfter Sign out\n  GET /dashboard   302  https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?client_id=…\n                        (the hosted page asks for the email address again)",
-  "checkedOn": "2026-11-27",
-  "checkNote": "A browser signed in and out through the hosted page with .NET 10, and the API route was called with an access token."
+  "checkedOn": "2026-11-28",
+  "checkNote": "A browser signed in and out through the hosted page with .NET 10, and the API route was called with an access token. A form on another site that posted to `/signout` got 403."
 }

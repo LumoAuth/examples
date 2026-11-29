@@ -53,6 +53,29 @@ function start(name, port, clientId) {
   // Each application has its own cookie name: both run on localhost.
   app.use(session({ name: `session-${port}`, store, secret: randomBytes(32).toString('hex'), resave: false, saveUninitialized: false }));
 
+  // Another site must not be able to sign a person out. This guard runs before
+  // /auth/logout of the middleware. A GET signs out at once only when the
+  // browser says that it comes from this app or from a typed address. Any
+  // other GET gets a page with a button, and a POST must come from this app.
+  app.all('/auth/logout', (req, res, next) => {
+    const site = req.get('Sec-Fetch-Site');
+    if (req.method === 'POST') {
+      const origin = req.get('Origin');
+      if (origin && origin !== 'null' ? origin === `http://localhost:${port}` : site === 'same-origin') return next();
+      return res.status(403).send('Sign-out refused: the request did not come from this app.');
+    }
+    if (site === 'same-origin' || site === 'none') return next();
+    res.set({
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'same-origin',
+      // No form-action: Chromium applies it to the redirect to LumoAuth too.
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    });
+    res.send('<p>Do you want to sign out?</p><form method="post"><button>Sign out</button></form>');
+  });
+
   // The middleware adds /auth/login, /auth/callback and /auth/logout. With an
   // absolute return address, /auth/logout also ends the session at LumoAuth:
   // it redirects to the end-session endpoint with the ID token as the hint.

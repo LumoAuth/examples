@@ -1,35 +1,127 @@
-# LumoAuth examples
+<div align="center">
 
-The example catalog for LumoAuth, published at **https://examples.lumoauth.dev**.
+<a href="https://examples.lumoauth.dev">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://docs.lumoauth.dev/img/lumoauth-logo-horizontal-reversed.svg">
+    <img src="https://docs.lumoauth.dev/img/lumoauth-logo-horizontal.svg" alt="LumoAuth" height="36">
+  </picture>
+</a>
 
-It has two halves:
+# LumoAuth Examples
 
-- `site/` is the website: rendered components with their reference, recipes, starters and the pages of the example applications.
-- `apps/`, `recipes/`, `starters/` and `registry/` hold the code that those pages describe.
+**Working code for sign-in, authorization, MCP servers and AI agents with LumoAuth.**<br>
+Browse live previews and full walkthroughs at **[examples.lumoauth.dev](https://examples.lumoauth.dev)**.
 
-The whole catalog on one page, for review: [OUTLINE.md](OUTLINE.md).
+[![Examples: 214](https://img.shields.io/badge/examples-214-111)](https://examples.lumoauth.dev)
+[![Recipes: 133](https://img.shields.io/badge/recipes-133-111)](recipes/)
+[![Starters: 21](https://img.shields.io/badge/starters-21-111)](starters/)
+[![Apps: 20](https://img.shields.io/badge/apps-20-111)](apps/)
+[![Patterns: 17](https://img.shields.io/badge/shadcn%20patterns-17-111)](registry/)
 
-## What is in the catalog
+[Catalog site](https://examples.lumoauth.dev) · [Quick start](#quick-start) · [What is inside](#what-is-inside) · [Featured applications](#featured-applications) · [Agent UI patterns](#agent-ui-patterns) · [Run the site](#run-the-site) · [Docs](https://docs.lumoauth.dev)
 
-| Section | What an entry is | Entries |
+</div>
+
+---
+
+## What is inside
+
+This repository holds the code and source files for [examples.lumoauth.dev](https://examples.lumoauth.dev). Every snippet on the site is built directly from the runnable folders here.
+
+| Section | Directory | Count | What you get |
+|---|---|---:|---|
+| **[Recipes](https://examples.lumoauth.dev/recipes/)** | [`recipes/`](recipes/) | 133 | One feature in a few files across Node.js, Python, Go, PHP, Java, C#, `curl` and the `lumo` CLI. Copy a recipe into an app that you already have. |
+| **[Starters](https://examples.lumoauth.dev/starters/)** | [`starters/`](starters/) | 21 | A minimal new project with LumoAuth connected for each web framework, API runtime, agent framework and MCP SDK. |
+| **[Applications](https://examples.lumoauth.dev/apps/)** | [`apps/`](apps/) | 20 | Complete products that you can clone and run with people, AI agents, MCP servers, approvals and authorization rules. |
+| **[Components & patterns](https://examples.lumoauth.dev/components/)** | [`registry/`](registry/) | 40 | 14 rendered React SDK components, 17 shadcn/ui agent patterns and 9 galleries of hosted pages. |
+
+## Quick start
+
+Need a LumoAuth organization first? [Create one at app.lumoauth.dev](https://app.lumoauth.dev/register), or start a short-lived sandbox with `lumo dev start` (see the [sandbox starter](starters/sandbox/)).
+
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples
+```
+
+### Run a recipe
+
+Every recipe reads your LumoAuth URL, organization slug and credential from environment variables.
+
+```bash
+cd recipes
+export LUMOAUTH_URL="https://app.lumoauth.dev"     # or https://eu.app.lumoauth.dev
+export LUMOAUTH_ORG_ID="acme-corp"
+export LUMOAUTH_API_KEY="lmk_..."
+
+npm install                                        # Node.js recipes
+node authorization/check-a-permission/setup.mjs    # creates sample data via the Admin API
+node authorization/check-a-permission/js/check.mjs
+```
+
+See [`recipes/README.md`](recipes/README.md) for Python, Go, PHP, Java, C#, `curl` and `lumo` CLI setup.
+
+### Start a new project from a starter
+
+Each starter in [`starters/`](starters/) is a standalone project with a `.env.example` file and its own README.
+
+```bash
+cd starters/nextjs
+cp .env.example .env.local
+# Fill in LUMOAUTH_ORG_ID and LUMOAUTH_CLIENT_ID
+npm install
+npm run dev
+```
+
+### Run a complete application
+
+Every folder in [`apps/`](apps/) includes a seed script that provisions the applications, agents, roles and policies in your organization, plus a README with step-by-step checks.
+
+```bash
+cd apps/invoice-copilot
+cp .env.example .env
+# Fill in LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY
+```
+
+Follow the setup commands in [`apps/invoice-copilot/README.md`](apps/invoice-copilot/README.md).
+
+## Featured applications
+
+Six flagship applications show AI agents end to end: each agent holds its own identity, stays inside its permissions, asks a person before a risky action and writes to the audit log.
+
+| Application | Stack | What it shows |
 |---|---|---|
-| **Components** | A UI part that an SDK gives you, running on the page, with its code, props and theme variables. Also agent UI patterns to copy, and the hosted pages. | 40 |
-| **Recipes** | One feature in a few files, in each SDK that supports it. | 133 |
-| **Starters** | A new project with LumoAuth already connected, for one framework. | 21 |
-| **Applications** | A complete product that you clone and run: people, agents and rules. | 20 |
-| **Coverage** | Generated tables: every feature, standard and package with the entries that show it. | |
+| **[Invoice Copilot](apps/invoice-copilot/)** | Node.js & Python agents, TypeScript MCP server | An agent reads invoices through an MCP server and asks a person for a just-in-time approval before it issues a refund. |
+| **[Havendesk](apps/havendesk/)** | Next.js, two FastMCP servers, LangGraph | A support copilot works tickets beside a human agent, acts on behalf of that person and requests approval for large refunds. |
+| **[Atlas Ops](apps/atlas-ops/)** | GitHub Actions, Go on Kubernetes, Google ADK, React | Unattended agents triage alerts and roll back deployments without static secrets by proving where they run. |
+| **[Concierge](apps/concierge/)** | Next.js, OpenAI Agents SDK, Travel MCP server | A personal assistant books travel and updates a calendar through the person's linked accounts without receiving their credentials. |
+| **[Wire Desk](apps/wire-desk/)** | LangGraph (Python), FastAPI | A treasury agent prepares wire transfers that cannot execute until the treasurer approves each transfer on their phone. |
+| **[Toolshed](apps/toolshed/)** | FastMCP, TypeScript MCP SDK, Envoy | Internal MCP servers behind one authorization layer, with per-tool and per-caller decisions. |
 
-Every entry has a status:
+Browse all 20 applications in [`apps/`](apps/) or on [examples.lumoauth.dev/apps](https://examples.lumoauth.dev/apps/).
 
-| Status | Meaning |
-|---|---|
-| `ready` | The page is complete and its code runs as written. |
-| `draft` | The code is in this repository, and not all of it has been run against an organization yet. The page says what was checked. |
-| `planned` | Not built. The page is the specification for the example. |
+## Agent UI patterns
 
-The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 95 are `ready`, and 38 are `draft` because some of their code needs something that the test setup did not have, such as a cloud account, a model API key, a Kubernetes cluster or a public address. Every starter has its code in [`starters/`](starters/) and every application has its code in [`apps/`](apps/): all 21 starters and all 20 applications are built and checked locally (`draft`) until each one runs top to bottom against a new organization.
+The 17 patterns in [`registry/`](registry/) are built with React, Tailwind CSS and shadcn/ui for applications where AI agents act for people: approval cards, approval inboxes, traces of tool calls, delegation chains, budgets and kill switches.
+
+Install any pattern directly into your project with the shadcn CLI:
+
+```bash
+npx shadcn@latest add https://examples.lumoauth.dev/r/approval-request.json
+```
+
+See [`registry/README.md`](registry/README.md) for the registry layout and preview workflow.
+
+## Languages and frameworks covered
+
+- **SDKs and tools:** TypeScript / JavaScript, Python, Go, PHP, Java, C# (.NET), `curl` and the `lumo` CLI.
+- **Web and API frameworks:** Next.js, React, Vue, Angular, React Native (Expo), Express, FastAPI, Go `net/http`, Laravel, Symfony, Spring Boot and ASP.NET Core.
+- **Agent and MCP ecosystems:** MCP TypeScript SDK, FastMCP, Claude Code, Cursor, VS Code, LangGraph, OpenAI Agents SDK, CrewAI, Google ADK, Agno, Microsoft Agent Framework, OpenClaw and Hermes.
+- **Standards:** OAuth 2.1, OIDC, PKCE, DPoP, PAR, RAR (RFC 9396), Token Exchange (RFC 8693), Resource Indicators (RFC 8707), Protected Resource Metadata (RFC 9728), CIBA, Device Flow, WebAuthn / Passkeys, SAML 2.0, SCIM 2.0, AuthZEN, SSF / CAEP and AAuth.
 
 ## Run the site
+
+The source of the catalog website is in [`site/`](site/) and runs on Docusaurus.
 
 ```bash
 cd site
@@ -39,60 +131,37 @@ npm start          # http://localhost:3200
 
 | Command | What it does |
 |---|---|
-| `npm start` | Dev server. It reads the catalog again when a page or a taxonomy file changes. |
-| `npm run check` | Validates every page, starter, recipe and application, and prints the coverage. With a checkout of the docs repository next to this one, it also checks that every docs link is a real page. Exit code 1 on a problem. |
-| `npm run build` | `check`, then the static site in `site/build/`. |
-| `npm run patterns` | Builds the agent UI patterns: the style sheet of their previews and the shadcn registry files in `static/r/`. |
-| `npm run recipes` | Builds the generated data for the recipe pages from `recipes/`. |
-| `npm run starters` | Builds the generated data for the starter pages from `starters/`. |
-| `npm run apps` | Builds the generated data for the application pages from `apps/`. |
-| `npm run typecheck` | Checks the patterns with TypeScript. |
-| `npm run outline` | Writes `OUTLINE.md` from the pages. |
-| `npm run capture` | Takes the screenshots of the hosted pages from a development server with the demo dataset. See [AUTHORING.md](AUTHORING.md#hosted-page). |
-| `npm run new -- <type> <path> "<Title>"` | Creates a page from a template. |
-| `CATALOG_HIDE_PLANNED=1 npm run build` | Builds without the planned entries: no page, no card, no row. |
+| `npm start` | Starts the local dev server and reloads when pages or taxonomy files change. |
+| `npm run check` | Validates every entry, recipe, starter, application and taxonomy reference. |
+| `npm run build` | Runs type checks, validates the catalog and builds the static site into `site/build/`. |
+| `npm run patterns` | Builds the shadcn registry JSON files under `site/static/r/` and preview styles. |
+| `npm run recipes` / `starters` / `apps` | Regenerates the JSON payloads that the site pages import. |
+| `npm run outline` | Writes [`OUTLINE.md`](OUTLINE.md) from the front matter of the pages. |
+| `npm run new -- <type> <path> "<Title>"` | Creates a new catalog entry from a template. |
 
-The site is static. Publish the content of `site/build/`.
+See [`AUTHORING.md`](AUTHORING.md) for the catalog schema, writing rules and entry templates.
 
-## How the catalog works
+## Repository layout
 
-Each page under `site/catalog/` describes itself in its front matter: type, status, packages, features, standards, docs pages, source. Everything else is generated from that:
-
-- the sidebars and the navigation (`site/sidebars.js`),
-- the header of each page, and its "Related" list,
-- the grids, the search filters and the home page,
-- the coverage tables and `OUTLINE.md`.
-
-`site/taxonomy/` holds the lists that the pages refer to. `features.json` is the list of what LumoAuth does, and `npm run check` reports every feature, standard and package that no entry shows. That report is how the catalog stays complete: add a feature to the taxonomy, and the check asks for an example.
-
-[AUTHORING.md](AUTHORING.md) has the schema, the page anatomy for each type, and the writing rules.
-
-## Layout
-
-```
+```text
 examples/
-├── README.md            this file
-├── AUTHORING.md         how to add and write entries
-├── OUTLINE.md           generated: the whole catalog on one page
-├── site/                the website (Docusaurus, same theme as docs.lumoauth.dev)
-│   ├── catalog/         the pages: components/ recipes/ starters/ apps/ reference/
-│   ├── taxonomy/        features, standards, packages, frameworks, sections
-│   ├── templates/       one page template for each entry type
-│   ├── src/previews/    the demo files that component pages render
-│   ├── static/img/hosted/   screenshots of the hosted pages, and their manifest
-│   ├── src/components/catalog/   preview frame, grids, tables, entry header
-│   ├── plugins/         the catalog plugin
-│   └── scripts/         check, outline, new entry
-├── apps/                source of the applications, one folder each
-├── recipes/             source of the recipes, one folder each
-├── starters/            source of the starters, one folder each
-└── registry/            the agent UI patterns: the source of a shadcn registry
+├── recipes/             133 focused recipes across 6 SDKs, curl and lumo CLI
+├── starters/            21 minimal starter projects for frameworks, agents and MCP
+├── apps/                20 complete multi-service applications with seed scripts
+├── registry/            17 shadcn/ui agent UI patterns
+├── site/                Docusaurus catalog site (examples.lumoauth.dev)
+│   ├── catalog/         MDX pages for components, recipes, starters, apps and reference
+│   ├── taxonomy/        features, standards, packages, frameworks and sections
+│   ├── src/             UI components for the catalog, live SDK previews and theme styles
+│   └── scripts/         catalog checks, generators and screenshot capture
+├── AUTHORING.md         how to add and write catalog entries
+└── OUTLINE.md           generated index of the entire catalog
 ```
 
-## Agent UI patterns
+## Links
 
-The 17 patterns in `registry/` are written for a reader's project: React, Tailwind and shadcn/ui. A reader installs one with `npx shadcn@latest add https://examples.lumoauth.dev/r/<name>.json`. The site renders each pattern in a shadow root with its own style sheet, so the previews look as they will in a new shadcn/ui project. [registry/README.md](registry/README.md) has the rules.
-
-## Rendered components
-
-A component page runs the real component from the published `@lumoauth/react` package. The preview frame gives it a real `LumoAuthProvider` and answers its requests from sample data in the browser, so no page needs a LumoAuth organization and no request leaves the page. `site/src/components/catalog/PreviewAuth.js` explains how.
+- **Examples catalog:** [examples.lumoauth.dev](https://examples.lumoauth.dev)
+- **Documentation:** [docs.lumoauth.dev](https://docs.lumoauth.dev)
+- **Dashboard:** [app.lumoauth.dev](https://app.lumoauth.dev)
+- **Agent Skills:** [github.com/LumoAuth/agent-skills](https://github.com/LumoAuth/agent-skills)
+- **Discord:** [discord.gg/SZn6VCNv8](https://discord.gg/SZn6VCNv8)

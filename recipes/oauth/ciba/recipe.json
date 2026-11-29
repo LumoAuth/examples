@@ -12,11 +12,10 @@
       "key": "http",
       "files": ["http/ciba.sh"],
       "run": "sh oauth/ciba/http/ciba.sh",
-      "checked": "compiled",
-      "note": "Ran against an organization up to the polling. Nobody could confirm the request: LumoAuth sent the user no prompt, so the polling ended with expired_token."
+      "checked": "run"
     }
   ],
-  "output": "{\"auth_req_id\":\"16919b18…\",\"expires_in\":120,\"interval\":5}\nwaiting for the customer\nwaiting for the customer\n{\"error\":\"expired_token\",\"error_description\":\"The authentication request (auth_req_id) has expired\"}",
-  "checkedOn": "2026-11-27",
-  "checkNote": "This output is from a run in which the user did not answer. After a confirmation, the last line shows the token answer: token_type, expires_in, scope, and whether an ID token came with it."
+  "output": "{\"auth_req_id\":\"945cdd7e…\",\"expires_in\":120,\"interval\":5}\nwaiting for the customer\n{\"token_type\":\"Bearer\",\"expires_in\":3600,\"scope\":\"openid profile email\",\"id_token\":true}",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified both approval (returns tokens) and denial (returns `access_denied`) through the email link to the organization's Sign-in requests page."
 }

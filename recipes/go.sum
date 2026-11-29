@@ -23,8 +23,8 @@ github.com/lestrrat-go/jwx/v2 v2.1.7 h1:bnYeET+S8IOyAw6W4LTc6SEeK7Xs58SKKZkR7scb
 github.com/lestrrat-go/jwx/v2 v2.1.7/go.mod h1:exQ9ZBuN1cMLYmxwhTlHUru08ykONG0z+HbLEeDG9qo=
 github.com/lestrrat-go/option v1.0.1 h1:oAzP2fvZGQKWkvHa1/SAcFolBEca1oN+mQ7eooNBEYU=
 github.com/lestrrat-go/option v1.0.1/go.mod h1:5ZHFbivi4xwXxhxY9XHDe2FHo6/Z7WWmtT7T5nBBp3I=
-github.com/lumoauth/lumo-auth-go v1.7.0 h1:ZsawTw5IESJBcHY2FxNgG0UDej2uFFKLoYarGw9Gv6A=
-github.com/lumoauth/lumo-auth-go v1.7.0/go.mod h1:5OiowcPsI+q9ywti28c2VPApxS2+IgA/dm1c6dNzXyA=
+github.com/lumoauth/lumo-auth-go v1.8.0 h1:q3MSL6THwvq9fBNtXVd2hgiVJu1KChK8+aH/b/R7t3s=
+github.com/lumoauth/lumo-auth-go v1.8.0/go.mod h1:nvvlwaEfomryj5jikdORVAyReyin9h8uB8dqimOluoI=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/segmentio/asm v1.2.1 h1:DTNbBqs57ioxAD4PrArqftgypG4/qNpXoJx8TVXxPR0=

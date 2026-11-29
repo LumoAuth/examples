@@ -35,6 +35,6 @@
     }
   ],
   "output": "Listening on http://localhost:3000\nGET  /balance  -> 200, signed in with: pwd\nPOST /payouts  -> 401 insufficient_user_authentication, acr_values=\"urn:lumoauth:acr:mfa\", max_age=\"300\"\nPOST /payouts  -> 201 sent, signed in with: pwd otp mfa (urn:lumoauth:acr:mfa)",
-  "checkedOn": "2026-11-27",
-  "checkNote": "In each language the first file is the API and the second file is the web app, which also starts the API. A browser signed in with a password, set up an authenticator app at the step-up, and came back with the payout sent. The step-up of a person who already had an authenticator app was checked only in part."
+  "checkedOn": "2026-11-29",
+  "checkNote": "In each language the first file is the API and the second file is the web app, which also starts the API. A browser verified both paths in Express and FastAPI: enrolling a new authenticator app at step-up, and stepping up again with an already-enrolled authenticator app after `MAX_AGE` expired."
 }

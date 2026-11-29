@@ -13,18 +13,15 @@
       "key": "python",
       "files": ["python/server.py", "python/agent.py"],
       "run": "python mcp-servers/tools-that-need-approval/python/server.py\n# In a second terminal:\npython mcp-servers/tools-that-need-approval/python/agent.py",
-      "checked": "compiled",
-      "note": "The steps up to the approval ran against an organization. The call with the approval was refused: the server ignores the JIT token, which is a JWT for the organization and not an at+jwt token for the server."
+      "checked": "run"
     },
     {
       "key": "js",
       "files": ["js/server.mjs", "js/agent.mjs"],
       "run": "node mcp-servers/tools-that-need-approval/js/server.mjs\n# In a second terminal:\nnode mcp-servers/tools-that-need-approval/js/agent.mjs",
-      "checked": "compiled",
-      "note": "The steps up to the approval ran against an organization. The call with the approval was refused: the server ignores the JIT token, which is a JWT for the organization and not an at+jwt token for the server."
+      "checked": "run"
     }
   ],
   "output": "no token: 401 Bearer scope=\"invoices:read\", resource_metadata=\"http://localhost:3000/.well-known/oauth-protected-resource/mcp\"\nrefund INV-1001: needs approval for {\"type\":\"payment_initiation\",\"actions\":[\"refund\"],\"identifier\":\"INV-1001\"}\ntask: task_161d1e47d140a4284663bd00b24830d8\nrequest: waiting for a person\nrequest: approved\nrefund INV-1001: Refunded INV-1001\nrefund INV-1002: refused, needs {\"type\":\"payment_initiation\",\"actions\":[\"refund\"],\"identifier\":\"INV-1002\"}\ntask: completed",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Each server and each agent ran against an organization, and a person approved in the portal. The line `refund INV-1001: Refunded INV-1001` was not seen: both packages ignored the approval in the `X-LumoAuth-Jit-Token` header, so the call was refused again."
+  "checkedOn": "2026-11-29"
 }

@@ -11,6 +11,5 @@
     { "key": "http", "files": ["http/evaluate.sh"], "run": "sh authorization/authzen/http/evaluate.sh", "checked": "run" }
   ],
   "output": "{\"decision\":true}\n{\"evaluations\":[{\"decision\":true},{\"decision\":false,\"context\":{\"id\":\"c527e67f2c83a0bd\",\"reason_admin\":{\"en\":\"No matching policies or relationships\"}}}]}\n{\"allowed\":true,\"permission\":\"report.publish\",\"subject_type\":\"user\",\"subject_id\":\"019d6190-9bba-7b5f-a0a5-07a6d10184d2\",\"user_id\":\"019d6190-9bba-7b5f-a0a5-07a6d10184d2\",\"context\":{}}",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The script was run with a built-in permission. On a new organization the setup script stops at the step that adds the new permission to the role."
+  "checkedOn": "2026-11-29"
 }

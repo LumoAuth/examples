@@ -52,6 +52,6 @@
     { "key": "http", "id": "try", "label": "Try it (curl)", "files": ["http/try.sh"], "run": "sh authorization/protect-routes/http/try.sh", "checked": "run" }
   ],
   "output": "public, no token: 200\nme, no token: 401\nme, reader: 200\nedit, reader: 403\nedit, editor: 200",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Each API was run, and `try.sh` printed these lines against it. The Next.js version was run with `next build` and `next start`. On a new organization the setup script stops at the step that adds the new permission to the role."
+  "checkedOn": "2026-11-29",
+  "checkNote": "Each API was run, and `try.sh` printed these lines against it. The Next.js version was run with `next build` and `next start`."
 }

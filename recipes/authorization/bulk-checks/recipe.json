@@ -13,6 +13,6 @@
     { "key": "http", "files": ["http/toolbar.sh"], "run": "sh authorization/bulk-checks/http/toolbar.sh", "checked": "run" }
   ],
   "output": "documents.view -> show\ndocuments.edit -> show\ndocuments.delete -> hide\ndocuments.share -> show\nany of documents.edit, documents.delete -> allowed\nall of documents.edit, documents.delete -> denied",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The programs were run with built-in permissions. On a new organization the setup script stops at the step that adds the new permissions to the role. The curl version prints the JSON answers of the three requests."
+  "checkedOn": "2026-11-29",
+  "checkNote": "The curl version prints the JSON answers of the three requests."
 }

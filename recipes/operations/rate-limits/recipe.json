@@ -17,6 +17,6 @@
     { "key": "http", "files": ["http/batch.sh"], "run": "sh operations/rate-limits/http/batch.sh", "checked": "run" }
   ],
   "output": "call 3: 429, Retry-After 1 s, waiting 1.3 s\ncall 3: 429, Retry-After 1 s, waiting 1.4 s\ncall 7: 429, no Retry-After, waiting 1.3 s\n20 of 20 calls answered, 3 waits",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The programs ran against an organization through a local proxy. The proxy answered three requests itself with 429, in the form that LumoAuth uses, so that the test did not use up the real limit. One of the three had no Retry-After header, to test the backoff."
+  "checkedOn": "2026-11-29",
+  "checkNote": "All seven versions ran against a fresh organization, and exceeding the 600 requests/minute credential limit returned a real 429 with `Retry-After`, which the client waited on and retried cleanly. The sample output below also includes a 429 without `Retry-After` to show the exponential backoff."
 }

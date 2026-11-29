@@ -17,6 +17,5 @@
     { "key": "http", "files": ["http/check.sh"], "run": "sh authorization/check-a-permission/http/check.sh", "checked": "run" }
   ],
   "output": "editor: documents.edit -> allowed\nreader: documents.edit -> denied",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The programs were run with a built-in permission. On a new organization the setup script stops at the step that adds the new permission to the role."
+  "checkedOn": "2026-11-29"
 }

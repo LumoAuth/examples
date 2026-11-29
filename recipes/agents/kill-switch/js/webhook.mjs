@@ -5,8 +5,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 
 // The signing secret of the webhook. LumoAuth shows it once, when you create
-// the webhook. `lumo tunnel` forwards events without a signature, so leave
-// the variable unset only for local work with the tunnel.
+// the webhook, and `lumo tunnel` prints a new signing secret each time it
+// opens. Leave the variable unset only when testing with an older CLI that
+// forwards unsigned events.
 const secret = process.env.WEBHOOK_SECRET;
 if (!secret) console.warn('WEBHOOK_SECRET is not set: this handler accepts unsigned events.');
 

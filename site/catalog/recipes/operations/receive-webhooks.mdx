@@ -3,7 +3,7 @@ title: "Receive webhooks"
 description: "Handle events from LumoAuth in your backend: verify the signature, answer fast, and survive a repeat."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Operations"
   order: 10
   packages: ["lumo"]
@@ -36,7 +36,7 @@ The receiver is the same in Express, FastAPI and Go. It uses the framework and t
 
 ## Code
 
-Start a receiver in one terminal, and the tunnel in a second one. Then do something in your organization, for example create a user: the event arrives at the receiver.
+Start the tunnel in one terminal first, copy the signing secret that it prints into `LUMOAUTH_WEBHOOK_SECRET`, and start a receiver in a second terminal. Then do something in your organization, for example create a user: the signed event arrives at the receiver.
 
 <RecipeCode recipe={recipe} />
 
@@ -53,7 +53,7 @@ When the receiver is deployed, run `webhook.sh` once with its public address. Th
 
 ## Limits
 
-- The tunnel does not sign what it forwards, and it sends the inner `data` object without the envelope. The receiver reads the name of the event from the header `X-LumoAuth-Event` for that reason.
+- Each `lumo tunnel` session creates a new signing secret and forwards the signed `{event, timestamp, tenant, data}` envelope byte for byte. Older CLI versions forward unsigned inner `data` objects only (`ALLOW_UNSIGNED=1` supports that fallback locally).
 - A retry of a delivery repeats the delivery ID. A replay from the deliveries list is a new delivery with a new ID, so the receiver handles it again.
 - The receiver keeps the delivery IDs in memory. An app with more than one instance needs a shared store for them.
 - LumoAuth does not follow a redirect. An answer with a 3xx status counts as a failed delivery.

@@ -16,11 +16,10 @@
       "key": "js",
       "files": ["js/incidents.mjs"],
       "run": "node operations/alerts-and-threats/js/incidents.mjs",
-      "checked": "compiled",
-      "note": "The receiver handled requests that were signed with the documented scheme and had the documented fields. No incident of an organization reached it: the test organization had no public receiver, and no incident was opened there."
+      "checked": "run"
     }
   ],
-  "output": "listening on http://localhost:3000/webhooks\nopened password_spraying (medium) 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: open a ticket\nresolved password_spraying 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: close the ticket",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The portal steps for the alert channel were followed on an organization with an email channel: the test alert arrived. The steps for the rule and for the incident were written from the docs and from the pages of the portal."
+  "output": "listening on http://localhost:3000/webhooks\nopened password_spraying (critical) 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: page the person on call\nresolved password_spraying 0192b7c1-6a1e-7c55-9d2e-3f0a8b1c2d4e: close the ticket",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified end-to-end with an email alert channel, a lowered password spraying threshold (5 accounts), five failed sign-ins, an opened and resolved incident in the portal, an email alert, and signed `threat.incident.opened` and `threat.incident.resolved` webhooks delivered through `lumo tunnel`."
 }

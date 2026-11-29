@@ -6,7 +6,7 @@
   ],
   "setup": { "file": "setup.mjs", "run": "node mcp-clients/connect-a-coding-agent/setup.mjs" },
   "languages": [],
-  "steps": "no",
-  "checkedOn": "2026-11-27",
-  "checkNote": "No coding agent was run: the settings come from the LumoAuth documentation and package guides. The sign-in that a client with a client ID and a fixed callback port makes was checked with the FastMCP client against a protected server: the tools were listed and called, and the person's Authorized apps page listed the application."
+  "steps": "run",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Ran the setup script and connected Claude Code (`claude mcp add --transport http --client-id ... --callback-port 8765`, `claude mcp login`, `claude mcp list`) to the local TypeScript MCP server against an organization. Claude Code completed the hosted sign-in and consent flow, showed the server as connected, and the person's Authorized apps page listed the application with the approved scopes. Cursor and VS Code were not run."
 }

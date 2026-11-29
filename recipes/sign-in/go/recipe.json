@@ -19,11 +19,10 @@
       "label": "Go",
       "files": ["go/main.go"],
       "run": "go run ./sign-in/go/go",
-      "checked": "compiled",
-      "note": "The app ran, and sign-in stopped at the callback with `securecookie: the value is too long`: with the default scopes, the session of the SDK is longer than its cookie can hold."
+      "checked": "run"
     }
   ],
   "output": "Signed out\n  GET /            200  Nobody is signed in.\n  GET /dashboard   302  /auth/login?return_to=%2Fdashboard\n  GET /api/me      401  unauthenticated\n\nSigned in\n  GET /            200  Signed in as maya.chen@example.com.\n  GET /dashboard   200  User ID: 0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\n  GET /api/me      200  {\"email\":\"maya.chen@example.com\",\"name\":\"Maya Chen\",\"sub\":\"0195c1e2-7a41-7c3e-9b1d-2f6a8d4e5c10\"}",
-  "checkedOn": "2026-11-28",
-  "checkNote": "The signed-out answers below were seen. With `Scope: \"openid\"` in `WebConfig`, the whole flow ran in a browser, and the profile then has no email address and no name. In that run, a link and a form on another site did not sign the person out."
+  "checkedOn": "2026-11-29",
+  "checkNote": "A browser signed in with the default scopes (`openid profile email`), visited `/`, `/dashboard` and `/api/me`, and signed out through `/auth/logout`. A cross-site GET and POST to `/auth/logout` did not sign the person out."
 }

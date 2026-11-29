@@ -3,7 +3,7 @@ title: "Sign-in for a Go web app"
 description: "Add sign-in to a net/http app with a cookie session, and protect handlers with middleware."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 120
   packages: ["github.com/lumoauth/lumo-auth-go"]
@@ -19,10 +19,10 @@ import recipe from '@site/src/generated/recipes/sign-in/go.json';
 ## What it shows
 
 1. `NewWebAuth()` gives a router with the routes `/auth/login`, `/auth/callback` and `/auth/logout`.
-2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in a signed cookie.
+2. `/auth/login` goes to the hosted sign-in page. The callback exchanges the code and stores the tokens and the profile in an encrypted session cookie.
 3. `Middleware` reads the session, and handlers read the person with `UserFromContext()`.
 4. `RequireAuthRedirect()` sends a signed-out visitor of a page to sign-in. `RequireAuth` answers 401 on an API route.
-5. The route `/signout` of the app ends the session of the app and the session at LumoAuth. A small guard keeps other sites from signing the person out.
+5. `/auth/logout` revokes the refresh token, clears the session cookies, ends the session at LumoAuth, and blocks cross-site sign-out requests.
 
 ## Before you start
 
@@ -51,13 +51,13 @@ Open `http://localhost:3000` in a browser, select **Sign in**, and sign in as a 
 
 <RecipeOutput recipe={recipe} />
 
-- The browser holds the cookie `lumo_session`, marked httpOnly. Local storage and session storage hold no token.
+- The browser holds the encrypted session cookies (`lumo_session` and, when a session exceeds 3,800 bytes, `lumo_session.1` and so on), marked httpOnly. Local storage and session storage hold no token.
 - **Sign out** returns to `/`, and the next visit to `/dashboard` shows the sign-in page again.
-- A link to `/signout` on another site shows a page with the question "Do you want to sign out?". The person stays signed in until they select **Sign out**. A form on another site that posts to the route gets 403. The guard of the recipe covers `/signout` and `/auth/logout`.
+- A link to `/auth/logout` on another site shows a confirmation page first, and the person stays signed in until they submit it. A form on another site that posts to `/auth/logout` gets 403.
 
 ## Limits
 
-- The SDK keeps the whole session in the cookie: the profile, the access token, the refresh token and the ID token. The cookie is signed, not encrypted, and it holds at most 4,096 characters. With the scopes `openid profile email` the session was longer in the test, and the callback answered `could not save the session`. With `Scope: "openid"` it fitted, and the profile then has only the user ID.
-- `/auth/logout` of the router revokes the refresh token and removes the cookie. The person stays signed in at LumoAuth, and the next `/auth/login` returns without a sign-in page. The route `/signout` of this recipe therefore calls the [logout endpoint](https://docs.lumoauth.dev/oauth/logout) itself.
+- By default the SDK keeps the session in encrypted, chunked cookies. Set `WebConfig.Store` to a `gorilla/sessions.Store` if you prefer server-side session storage.
+- Set `WebConfig.LocalLogout: true` if `/auth/logout` should end only the session of your app and leave the person signed in at LumoAuth.
 - `Middleware` does not refresh the access token. Call `RefreshSession()` in a handler that needs a current token.
 - `RequireAuth` and `RequireAuthRedirect()` check that a session exists. They do not check roles or permissions.

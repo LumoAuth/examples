@@ -3,7 +3,7 @@ title: "Give roles through groups"
 description: "Put people in groups, give the groups roles, and let a person inherit the permissions."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Authorization"
   order: 30
   packages: ["lumo"]
@@ -26,11 +26,11 @@ Nobody gives Maya the role directly. She holds it for as long as she is a member
 
 ## Before you start
 
-- An API key with the scopes `admin:groups:write` and `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**.
-- A permission, a role that holds it, and one user. The setup script creates them. Its API key also needs `admin:permissions:write`, `admin:roles:write` and `admin:users:write`.
+- An API key with the scopes `admin:groups:write`, `admin:roles:write` and `authz:check`. Create it in the portal: open **API keys**, under **Applications & developer tools**.
+- A permission, a role that holds it, and one user. The setup script creates them. Its API key also needs `admin:permissions:write` and `admin:users:write`.
 - For the CLI version: the [`lumo` CLI](https://docs.lumoauth.dev/cli). With an API key it needs no `lumo login`.
 
-The person who created the API key must hold every permission of the role. LumoAuth refuses the request otherwise, because a group gives its roles to every member.
+The person who created the API key must be allowed to grant every permission of the role: they must hold any built-in permission, and for the organization's own permissions they need `roles.assign-permissions` while the key carries `admin:roles:write` or `admin:permissions:write`. LumoAuth refuses the request otherwise, because a group gives its roles to every member.
 
 <RecipeSetup recipe={recipe} />
 

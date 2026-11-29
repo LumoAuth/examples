@@ -1,4 +1,4 @@
-#:package LumoAuth@1.7.0
+#:package LumoAuth@1.8.0
 #:property PublishAot=false
 // Set attributes on a person and on three records, then ask LumoAuth which
 // records the person may read.

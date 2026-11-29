@@ -3,7 +3,7 @@ title: "Stop an agent at once"
 description: "Suspend an agent and watch everything that it holds stop working: tokens, approvals in progress and connections."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent permissions"
   order: 50
   packages: ["lumo", "@lumoauth/agent"]
@@ -41,7 +41,7 @@ Start the agent in the first terminal, with the command of the tab **Node.js: th
 
 <RecipeCode recipe={recipe} />
 
-To try the webhook handler, start it and forward the events of your organization to it with `lumo tunnel --to http://localhost:3000/webhooks/lumoauth`. The tunnel forwards events without a signature, so leave `WEBHOOK_SECRET` unset for that test. For a deployed service, create a webhook for the events `agent.updated` and `agent.revoked` in the portal or with `POST /admin/webhooks`, and set `WEBHOOK_SECRET` to its signing secret.
+To try the webhook handler, start `lumo tunnel --to http://localhost:3000/webhooks/lumoauth`, set `WEBHOOK_SECRET` to the signing secret that the tunnel prints, and start the handler. For a deployed service, create a webhook for the events `agent.updated` and `agent.revoked` in the portal or with `POST /admin/webhooks`, and set `WEBHOOK_SECRET` to its signing secret.
 
 ## Check the result
 

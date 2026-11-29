@@ -3,7 +3,8 @@
 #
 #   sh operations/receive-webhooks/cli/tunnel.sh
 #
-# Start the receiver first, with ALLOW_UNSIGNED=1: the tunnel does not sign.
+# Start the tunnel first and copy the signing secret that it prints into
+# LUMOAUTH_WEBHOOK_SECRET before starting the receiver.
 # The script needs the lumo CLI.
 set -eu
 

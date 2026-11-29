@@ -13,6 +13,6 @@
     }
   ],
   "output": "sign in: open https://app.lumoauth.dev/mcp/oauth/authorize?response_type=code&client_id=mcpc_5b1ba8883344aff0463a94e51ef712f8&…\naccess: manage:users:read manage:groups:read manage:roles:read manage:permissions:read manage:clients:read manage:agents:read manage:webhooks:read manage:audit:read manage:clients:write\norganization: Acme Corp (acme-corp), as avery.stone@example.com\ntools: 38\napplication: Northwind storefront\nLUMOAUTH_CLIENT_ID=client_5283981e4cfc0be9e4a5930accfaeeca\ncreate_role: refused (403)",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The check script ran against an organization, and an administrator signed in and chose the access in a headless browser. The coding agents were not run: their settings on this page come from the LumoAuth documentation."
+  "checkedOn": "2026-11-29",
+  "checkNote": "The check script ran against an organization, and an administrator signed in and chose the access in headless Chromium. Claude Code (`claude mcp add --transport http lumoauth ...`, `claude mcp login --no-browser lumoauth`) also reached the area consent screen via CIMD, where Chromium blocked the Authorize form redirect to Claude's ephemeral loopback port (`http://localhost:<port>/callback`) because the server's CSP `form-action` header emitted `http://localhost` without `:*`."
 }

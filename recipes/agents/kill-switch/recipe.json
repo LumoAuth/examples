@@ -67,11 +67,10 @@
         "js/webhook.mjs"
       ],
       "run": "node agents/kill-switch/js/webhook.mjs",
-      "checked": "compiled",
-      "note": "The handler was tested with requests that were signed locally in the documented format. It received no event from LumoAuth: the test organization delivered no webhooks."
+      "checked": "run"
     }
   ],
   "output": "step 1: allowed\nstep 2: allowed\nstep 3: allowed\nstep 4: refused with 401 (Authentication failed — check your access token.)\nThe agent stops.",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Run the agent in one terminal, and suspend it from a second terminal with the lumo CLI or with curl."
+  "checkedOn": "2026-11-29",
+  "checkNote": "Run the agent in one terminal, and suspend it from a second terminal with the lumo CLI or with curl. The webhook handler received signed `agent.updated` events from LumoAuth through `lumo tunnel`."
 }

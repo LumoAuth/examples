@@ -22,6 +22,6 @@
     }
   ],
   "output": "customer administrators may invite people with no account: true\nmembers of northwind-labs: 1\nportal: https://app.lumoauth.dev/b2b/acme-corp/northwind-labs/",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The script and the portal steps were run: an owner invited a new person, the person joined, and the owner changed the role. The webhook events were not seen, because the test organization delivered no webhooks."
+  "checkedOn": "2026-11-29",
+  "checkNote": "The script and the portal steps were run: an owner invited a new person, the person joined, and the owner changed the role. Signed `organization.invitation.accepted`, `organization.member.added` and `organization.member.updated` webhook events arrived through `lumo tunnel`."
 }

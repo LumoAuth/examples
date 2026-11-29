@@ -15,7 +15,7 @@
       "note": "Open `http://localhost:5173`."
     }
   ],
-  "output": "Reader:\n  Read only: you may not edit documents.\n  Save (disabled)\n  Not shared with you.\n  The policy hides the history.\n\nEditor:\n  Editor toolbar: bold, italic, insert table\n  Save\n  Not shared with you.\n  The policy hides the history.",
-  "checkedOn": "2026-11-27",
-  "checkNote": "A real browser signed in as each of two users. The test used the built-in permission `users.view`. Neither user had a relationship tuple or a matching attribute policy, so the relationship and attribute checks were seen to answer no only."
+  "output": "Reader:\n  Read only: you may not edit documents.\n  Save (disabled)\n  Not shared with you.\n  The policy hides the history.\n\nEditor:\n  Editor toolbar: bold, italic, insert table\n  Save\n  Shared with you: comments of the finance team\n  Version history: 12 versions",
+  "checkedOn": "2026-11-29",
+  "checkNote": "A real browser signed in as each of two users: one with no grants, and one with `documents.edit`, a `viewer` tuple on `document:q4-report`, and a matching `document` read policy."
 }

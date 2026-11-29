@@ -27,7 +27,7 @@ Every entry has a status:
 | `draft` | The code is in this repository, and not all of it has been run against an organization yet. The page says what was checked. |
 | `planned` | Not built. The page is the specification for the example. |
 
-The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 75 are `ready`, and 58 are `draft` because some of their code needs something that the test setup did not have, such as a phone, a cloud account or a public address. Every starter has its code in [`starters/`](starters/) and every application has its code in [`apps/`](apps/): all 21 starters and all 20 applications are built and checked locally (`draft`) until each one runs top to bottom against a new organization.
+The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 95 are `ready`, and 38 are `draft` because some of their code needs something that the test setup did not have, such as a cloud account, a model API key, a Kubernetes cluster or a public address. Every starter has its code in [`starters/`](starters/) and every application has its code in [`apps/`](apps/): all 21 starters and all 20 applications are built and checked locally (`draft`) until each one runs top to bottom against a new organization.
 
 ## Run the site
 

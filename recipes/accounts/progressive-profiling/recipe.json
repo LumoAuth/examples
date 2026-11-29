@@ -15,11 +15,10 @@
       "key": "js",
       "files": ["js/app.mjs"],
       "run": "node accounts/progressive-profiling/js/app.mjs",
-      "checked": "run",
-      "note": "In Chromium, the third sign-in did not return to the app after the answer: the browser blocked the redirect from the question page. The answer was saved, and the next visit to the app showed it."
+      "checked": "run"
     }
   ],
   "output": "Acme Onboarding: http://localhost:3000\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"not asked yet\"\nmaya.chen@example.com: job title \"Support lead\", team size \"1 to 10\"",
-  "checkedOn": "2026-11-28",
-  "checkNote": "The program ran against an organization with four sign-ins of one test user. The question pages appeared at the first and at the third sign-in. See the note about the return to the app after the second question. A link and a form on another site did not sign the person out."
+  "checkedOn": "2026-11-29",
+  "checkNote": "A Chromium browser ran four sign-ins of a new test user. The question pages appeared on the first and third sign-ins and returned cleanly to the app after each answer. A link and a form on another site did not sign the person out."
 }

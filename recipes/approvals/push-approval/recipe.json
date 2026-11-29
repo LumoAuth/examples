@@ -9,14 +9,14 @@
   ],
   "setup": { "file": "setup.mjs", "run": "node approvals/push-approval/setup.mjs" },
   "languages": [
-    { "key": "js", "files": ["js/agent.mjs"], "run": "node approvals/push-approval/js/agent.mjs", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
-    { "key": "python", "files": ["python/agent.py"], "run": "python approvals/push-approval/python/agent.py", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
-    { "key": "go", "files": ["go/main.go"], "run": "go run ./approvals/push-approval/go", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
-    { "key": "php", "files": ["php/agent.php"], "run": "php approvals/push-approval/php/agent.php", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
-    { "key": "java", "files": ["java/Agent.java"], "run": "java -cp \"java/lib/*\" approvals/push-approval/java/Agent.java", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." },
-    { "key": "csharp", "files": ["csharp/Agent.cs"], "run": "dotnet run approvals/push-approval/csharp/Agent.cs", "checked": "compiled", "note": "Ran against an organization up to the answer `not delivered`, because the test user has no phone with the LumoAuth app. An approval and a denial on a phone were not seen." }
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node approvals/push-approval/js/agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python approvals/push-approval/python/agent.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./approvals/push-approval/go", "checked": "run" },
+    { "key": "php", "files": ["php/agent.php"], "run": "php approvals/push-approval/php/agent.php", "checked": "run" },
+    { "key": "java", "files": ["java/Agent.java"], "run": "java -cp \"java/lib/*\" approvals/push-approval/java/Agent.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Agent.cs"], "run": "dotnet run approvals/push-approval/csharp/Agent.cs", "checked": "run" }
   ],
   "output": "asking maya.chen@example.com on the phone\napproval: approved\nwire: sent",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Every program was run against an organization with a person who has no phone with the LumoAuth app. Each one printed `approval: not delivered (email_fallback_sent)` and `wire: not sent`. The answers of a phone were not seen."
+  "checkedOn": "2026-11-29",
+  "checkNote": "Every program ran against an organization with a person who had an active push device enrolled via the hosted page's activation code. All six printed `approval: approved` and `wire: sent`; denial printed `approval: denied` and `wire: not sent`, and a user without a device printed `approval: not delivered (email_fallback_sent)`. Prompts were polled and signed with an EC P-256 key through the push-auth device API (`/pending`, `/request-details`, `/respond`) because Firebase Cloud Messaging is not configured locally."
 }

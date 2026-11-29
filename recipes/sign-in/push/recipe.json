@@ -10,11 +10,10 @@
       "label": "React",
       "files": ["js/src/App.jsx", "js/src/main.jsx", "js/vite.config.js"],
       "run": "cd sign-in/push/js && npm install && npm run dev",
-      "checked": "compiled",
-      "note": "The app ran against an organization up to the page with the QR code. No phone with the LumoAuth app was used, so no push was approved."
+      "checked": "run"
     }
   ],
   "output": "Signed in as maya.chen@example.com\nApprove sign-ins on your phone: add the LumoAuth app",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The recipe is a small project with its own `package.json`. A browser signed in with a password, opened the account page from the link and reached the QR code and the activation code of the LumoAuth app."
+  "checkedOn": "2026-11-29",
+  "checkNote": "Ran the React app against an organization in headless Chromium. Signed in with a password, followed the link to Sign-in & security, enrolled a device with the activation code and test push, checked `lumo users authenticators list`, and verified wrong-number denial, Resend with matching-number approval, and passwordless push sign-in. Prompts were polled and signed with an EC P-256 key through the push-auth device API (`/pending`, `/request-details`, `/respond`) because Firebase Cloud Messaging is not configured locally."
 }

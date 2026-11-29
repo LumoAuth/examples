@@ -2,7 +2,7 @@
   "env": [
     "LUMOAUTH_URL",
     "LUMOAUTH_ORG_ID",
-    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:groups:write` and `authz:check`." },
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:groups:write`, `admin:roles:write` and `authz:check`." },
     { "name": "ANALYST_USER_ID", "text": "The ID of a user who holds no role. The setup script prints it." }
   ],
   "setup": { "file": "setup.mjs", "run": "node authorization/roles-through-groups/setup.mjs" },
@@ -11,6 +11,5 @@
     { "key": "http", "files": ["http/groups.sh"], "run": "sh authorization/roles-through-groups/http/groups.sh", "checked": "run" }
   ],
   "output": "before the group: invoices.approve -> denied\nmember of finance: invoices.approve -> allowed\nremoved from finance: invoices.approve -> denied",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The scripts were run with a role that holds a built-in permission. On a new organization the setup script stops at the step that adds the new permission to the role."
+  "checkedOn": "2026-11-29"
 }

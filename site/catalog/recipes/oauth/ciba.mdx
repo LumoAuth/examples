@@ -3,7 +3,7 @@ title: "Approve on another device"
 description: "Start a sign-in or an approval from a backend, for a person who is not at this browser, and wait for the answer from their phone."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 110
   sdks: ["http"]
@@ -27,7 +27,7 @@ import recipe from '@site/src/generated/recipes/oauth/ciba.json';
 - Check that your plan includes backchannel authentication in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
 - A confidential application with CIBA switched on. The setup script creates the application "Acme Support desk" with `cibaEnabled`.
-- A user who can confirm the request on a device, for example with the LumoAuth app.
+- A user who can confirm the request on another device, through the email link to the organization's **Sign-in requests** page (`/orgs/{orgId}/sign-in-requests`) or in the LumoAuth app.
 
 <RecipeSetup recipe={recipe} />
 
@@ -49,5 +49,4 @@ No SDK has a call for CIBA, so the recipe uses curl. The two requests are the sa
 
 - LumoAuth delivers the result in poll mode only. It never calls your server back.
 - The binding message holds at most 255 characters, without control characters.
-- The confirmation step was not seen when this page was checked: the user received no prompt for the request of an application. The page stays a draft until it is.
 - An agent can ask a person to approve one action with CIBA too, through the approvals of LumoAuth. See [Ask a person who is not in the conversation](/recipes/approvals/async-authorization).

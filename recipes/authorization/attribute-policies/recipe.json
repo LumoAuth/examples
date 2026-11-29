@@ -9,13 +9,13 @@
   "languages": [
     { "key": "js", "files": ["js/records.mjs"], "run": "node authorization/attribute-policies/js/records.mjs", "checked": "run" },
     { "key": "python", "files": ["python/records.py"], "run": "python authorization/attribute-policies/python/records.py", "checked": "run" },
-    { "key": "go", "files": ["go/main.go"], "run": "go run ./authorization/attribute-policies/go", "checked": "compiled", "note": "The program stops at the first check with a matched policy: this version of the Go SDK expects the ID of a policy as text, and LumoAuth sends a number." },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./authorization/attribute-policies/go", "checked": "run" },
     { "key": "php", "files": ["php/records.php"], "run": "php authorization/attribute-policies/php/records.php", "checked": "run" },
     { "key": "java", "files": ["java/ReadRecords.java"], "run": "java -cp \"java/lib/*\" authorization/attribute-policies/java/ReadRecords.java", "checked": "run" },
-    { "key": "csharp", "files": ["csharp/ReadRecords.cs"], "run": "dotnet run authorization/attribute-policies/csharp/ReadRecords.cs", "checked": "compiled", "note": "The program stops at the first check with a matched policy: this version of the .NET SDK expects the ID of a policy as text, and LumoAuth sends a number." },
+    { "key": "csharp", "files": ["csharp/ReadRecords.cs"], "run": "dotnet run authorization/attribute-policies/csharp/ReadRecords.cs", "checked": "run" },
     { "key": "http", "files": ["http/records.sh"], "run": "sh authorization/attribute-policies/http/records.sh", "checked": "run" }
   ],
   "output": "department of the caller: cardiology\nread rec-1001 -> allowed (Access allowed by policy: Cardiology reads its records)\nread rec-2001 -> denied (No matching policies - default deny)\nread rec-1002 -> denied (Access denied by policy: No reading on legal hold)\nbulk: rec-1001 allowed, rec-2001 denied, rec-1002 denied",
-  "checkedOn": "2026-11-27",
+  "checkedOn": "2026-11-29",
   "checkNote": "The curl version prints the JSON answers of the three checks and of the bulk check."
 }

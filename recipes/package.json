@@ -4,12 +4,12 @@
   "description": "Dependencies of the Node.js recipes. Run `npm install` here once, then run any recipe from this folder.",
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "@lumoauth/agent": "^1.7.0",
+    "@lumoauth/agent": "^1.8.1",
     "@lumoauth/api-client": "^1.6.0",
-    "@lumoauth/backend": "^1.7.0",
-    "@lumoauth/client": "^1.7.0",
-    "@lumoauth/express": "^1.7.0",
-    "@lumoauth/mcp": "^1.4.0",
+    "@lumoauth/backend": "^1.8.1",
+    "@lumoauth/client": "^1.8.1",
+    "@lumoauth/express": "^1.8.1",
+    "@lumoauth/mcp": "^1.5.0",
     "@modelcontextprotocol/sdk": "^1.20.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "@opentelemetry/api": "^1.9.1",
@@ -18,7 +18,7 @@
     "express": "^5.1.0",
     "express-session": "^1.18.0",
     "jose": "^6.2.18",
-    "lumoauth": "^1.4.0",
+    "lumoauth": "^1.5.0",
     "zod": "^4.6.7"
   }
 }

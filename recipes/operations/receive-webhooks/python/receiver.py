@@ -15,8 +15,9 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse
 
 secret = os.environ.get("LUMOAUTH_WEBHOOK_SECRET", "")
-# `lumo tunnel` forwards events to your laptop without a signature. Set
-# ALLOW_UNSIGNED=1 only for that, never on a deployed receiver.
+# `lumo tunnel` prints a new signing secret each time it opens. Set
+# ALLOW_UNSIGNED=1 only with an older CLI that forwards unsigned events, never
+# on a deployed receiver.
 allow_unsigned = os.environ.get("ALLOW_UNSIGNED") == "1"
 port = int(os.environ.get("PORT", "3000"))
 

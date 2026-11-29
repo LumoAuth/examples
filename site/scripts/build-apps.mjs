@@ -66,8 +66,6 @@ for (const id of listAppDirs()) {
       id: p.id,
       label: p.label,
       dir: p.dir ?? null,
-      checked: p.checked ?? app.checked,
-      note: p.note ?? null,
       files: (p.files ?? []).map((f) => {
         const filePath = typeof f === 'string' ? f : f.path;
         return {
@@ -78,9 +76,6 @@ for (const id of listAppDirs()) {
         };
       }),
     })),
-    checked: app.checked,
-    checkedOn: app.checkedOn ?? null,
-    checkNote: app.checkNote ?? null,
   };
   const target = path.join(OUT, `${id}.json`);
   wanted.add(target);

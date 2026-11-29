@@ -90,6 +90,14 @@ const config = {
 
   markdown: {
     mermaid: true,
+    parseFrontMatter: async (params) => {
+      const result = await params.defaultParseFrontMatter(params);
+      if (result.frontMatter?.catalog && typeof result.frontMatter.catalog === 'object') {
+        const {status, ...catalog} = result.frontMatter.catalog;
+        result.frontMatter.catalog = catalog;
+      }
+      return result;
+    },
     hooks: {
       onBrokenMarkdownLinks: 'throw',
     },

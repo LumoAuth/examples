@@ -9,8 +9,7 @@
  *   <RecipeCode recipe={recipe} />     one tab for each language: the files and the command
  *   <RecipeOutput recipe={recipe} />   what the programs print
  *
- * The code on the page is the code in the folder. Each language says how far
- * it was checked: run against an organization, compiled only, or not run.
+ * The code on the page is the code in the folder.
  */
 import React from 'react';
 import Link from '@docusaurus/Link';
@@ -28,32 +27,11 @@ const COMMON_ENV = {
   AGENT_CLIENT_SECRET: 'The client secret of your agent.',
 };
 
-const CHECK_TEXT = {
-  run: 'Run against a LumoAuth organization.',
-  compiled: 'Compiles. Not run against an organization.',
-  no: 'Not run.',
-};
-
 /** Turns `code` spans in a short text into <code>. */
 function Inline({text}) {
   return String(text)
     .split(/(`[^`]+`)/)
     .map((part, i) => (part.startsWith('`') ? <code key={i}>{part.slice(1, -1)}</code> : part));
-}
-
-function CheckLine({checked, note}) {
-  return (
-    <p className={`cat-recipe__check cat-recipe__check--${checked}`}>
-      <span className="cat-recipe__dot" aria-hidden="true" />
-      {CHECK_TEXT[checked] ?? checked}
-      {note && (
-        <>
-          {' '}
-          <Inline text={note} />
-        </>
-      )}
-    </p>
-  );
 }
 
 export function RecipeSetup({recipe}) {
@@ -111,24 +89,11 @@ export function RecipeSetup({recipe}) {
 export function RecipeCode({recipe}) {
   const languages = recipe.languages ?? [];
   if (languages.length === 0) return null;
-  const all = languages.map((l) => l.checked);
-  const summary = all.every((c) => c === 'run')
-    ? 'Every version below was run against a LumoAuth organization.'
-    : all.every((c) => c === 'no')
-      ? 'The code below was written from the source of the SDKs. It has not been run yet.'
-      : null;
   return (
     <div className="cat-recipe">
       <p className="cat-recipe__lead">
         Run each command from the <code>recipes</code> folder of the examples repository. <Link to="/recipes/#run-a-recipe">Set the folder up once</Link> for
         your language.
-        {summary && <> {summary}</>}
-        {recipe.checkNote && (
-          <>
-            {' '}
-            <Inline text={recipe.checkNote} />
-          </>
-        )}
       </p>
       <Tabs groupId="lang">
         {languages.map((l) => (
@@ -139,12 +104,6 @@ export function RecipeCode({recipe}) {
               </CodeBlock>
             ))}
             {l.run && <CodeBlock language="bash">{l.run}</CodeBlock>}
-            {!summary && <CheckLine checked={l.checked} note={l.note} />}
-            {summary && l.note && (
-              <p className="cat-recipe__check">
-                <Inline text={l.note} />
-              </p>
-            )}
           </TabItem>
         ))}
       </Tabs>
@@ -152,21 +111,9 @@ export function RecipeCode({recipe}) {
   );
 }
 
-/** For a recipe with no code: says whether the portal steps were followed. */
-export function RecipeSteps({recipe}) {
-  if (!recipe.steps) return null;
-  return (
-    <p className={`cat-recipe__check cat-recipe__check--${recipe.steps}`}>
-      <span className="cat-recipe__dot" aria-hidden="true" />
-      {recipe.steps === 'run' ? 'These steps were followed on a LumoAuth organization.' : 'These steps were written from the docs. Nobody has followed them for this page yet.'}
-      {recipe.checkNote && (
-        <>
-          {' '}
-          <Inline text={recipe.checkNote} />
-        </>
-      )}
-    </p>
-  );
+/** Kept as a no-op so existing MDX pages do not render internal verification status. */
+export function RecipeSteps() {
+  return null;
 }
 
 export function RecipeOutput({recipe}) {

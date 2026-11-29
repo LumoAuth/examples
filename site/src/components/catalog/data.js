@@ -17,18 +17,6 @@ export const TYPE_LABELS = {
   app: 'Application',
 };
 
-export const STATUS_LABELS = {
-  ready: 'Ready',
-  draft: 'Draft',
-  planned: 'Planned',
-};
-
-export const STATUS_HELP = {
-  ready: 'The code on this page runs as written.',
-  draft: 'The code exists, and not all of it has been run for this page yet. The page says what was checked.',
-  planned: 'Not built yet. This page is the specification for the example.',
-};
-
 export function useCatalog() {
   const data = usePluginData('lumo-catalog');
   const byKey = (list, key = 'key') => Object.fromEntries(list.map((item) => [item[key], item]));

@@ -70,7 +70,7 @@ export default function Home() {
           Search by feature, package or standard. Each entry also links to its page on{' '}
           <a href={docsUrl}>docs.lumoauth.dev</a>.
         </p>
-        <CatalogGrid filters pageSize={12} sort="status" />
+        <CatalogGrid filters pageSize={12} />
       </main>
     </Layout>
   );

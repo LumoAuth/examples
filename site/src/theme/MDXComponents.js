@@ -19,7 +19,6 @@ import {
   FeatureCoverage,
   PackageTable,
   CoverageMatrix,
-  CatalogStats,
 } from '@site/src/components/catalog/Coverage';
 
 export default {
@@ -46,5 +45,4 @@ export default {
   FeatureCoverage,
   PackageTable,
   CoverageMatrix,
-  CatalogStats,
 };

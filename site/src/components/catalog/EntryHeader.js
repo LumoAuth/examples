@@ -1,8 +1,8 @@
 /**
  * The block under the title of every catalog entry: the one-sentence
- * description, the status, and what the entry uses (packages, frameworks,
- * standards, docs pages, source). All of it is read from the page's own
- * front matter, so a page never repeats these facts in its body.
+ * description, and what the entry uses (packages, frameworks, standards,
+ * docs pages, source). All of it is read from the page's own front matter,
+ * so a page never repeats these facts in its body.
  */
 import React from 'react';
 import Link from '@docusaurus/Link';
@@ -13,17 +13,7 @@ import {
   sourceUrl,
   registryUrl,
   TYPE_LABELS,
-  STATUS_LABELS,
-  STATUS_HELP,
 } from './data';
-
-export function StatusBadge({status}) {
-  return (
-    <span className={`cat-status cat-status--${status}`} title={STATUS_HELP[status]}>
-      {STATUS_LABELS[status] ?? status}
-    </span>
-  );
-}
 
 export function Chip({children, href, to, mono = false, title}) {
   const className = `cat-chip${mono ? ' cat-chip--mono' : ''}`;
@@ -54,7 +44,6 @@ export default function EntryHeader() {
   if (!c) return null;
 
   const isGuide = c.type === 'guide';
-  const status = c.status ?? 'ready';
   const packages = asList(c.packages);
   const frameworks = asList(c.frameworks);
   const sdks = asList(c.sdks);
@@ -70,22 +59,12 @@ export default function EntryHeader() {
         <>
           <div className="cat-entry-header__line">
             <span className="cat-type">{TYPE_LABELS[c.type] ?? c.type}</span>
-            <StatusBadge status={status} />
             {source && (
               <a className="cat-entry-header__link" href={source} target="_blank" rel="noopener noreferrer">
                 View source
               </a>
             )}
           </div>
-          {status !== 'ready' && (
-            <div className={`cat-notice cat-notice--${status}`} role="note">
-              <strong>{status === 'planned' ? 'This example is planned.' : 'This page is a draft.'}</strong>{' '}
-              {STATUS_HELP[status]}
-              {c.source && !source && status === 'draft' && (
-                <> The code is in <code>{c.source}</code> today.</>
-              )}
-            </div>
-          )}
           <dl className="cat-meta">
             {packages.length > 0 && (
               <Row label="Packages">

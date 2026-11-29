@@ -59,6 +59,8 @@ Rules that the check enforces:
 
 ## Status
 
+`status` (and the `checked` / `checkNote` fields in `recipe.json`, `starter.json` and `app.json`) is internal to this repository: `npm run check`, `OUTLINE.md` and `CATALOG_HIDE_PLANNED=1` read it, and it is stripped from the compiled website.
+
 | Status | Use it when | The page |
 |---|---|---|
 | `planned` | Nothing is built. | Is the specification: what the example shows, what it needs, which calls it uses. |

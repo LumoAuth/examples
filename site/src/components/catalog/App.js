@@ -21,12 +21,6 @@ const COMMON_ENV = {
   AGENT_CLIENT_SECRET: 'The client secret of the agent. The seed script prints it.',
 };
 
-const CHECK_TEXT = {
-  run: 'Run against a LumoAuth organization.',
-  compiled: 'Compiles and passes syntax or type checks. Not run end to end against an organization.',
-  no: 'Not run.',
-};
-
 function Inline({text}) {
   return String(text)
     .split(/(`[^`]+`)/)
@@ -168,33 +162,7 @@ export function AppCode({app}) {
             {activeFile.content}
           </CodeBlock>
         </div>
-
-        {(activePart.checked || activePart.note) && (
-          <div className="cat-preview__status">
-            <span className={`cat-recipe__check cat-recipe__check--${activePart.checked ?? app.checked}`}>
-              <span className="cat-recipe__dot" aria-hidden="true" />
-              <span>
-                {CHECK_TEXT[activePart.checked ?? app.checked] ?? activePart.checked}
-                {activePart.note && (
-                  <>
-                    {' '}
-                    <Inline text={activePart.note} />
-                  </>
-                )}
-              </span>
-            </span>
-          </div>
-        )}
       </div>
-
-      {app.checkNote && (
-        <p className={`cat-recipe__check cat-recipe__check--${app.checked}`}>
-          <span className="cat-recipe__dot" aria-hidden="true" />
-          <span>
-            <Inline text={app.checkNote} />
-          </span>
-        </p>
-      )}
     </div>
   );
 }

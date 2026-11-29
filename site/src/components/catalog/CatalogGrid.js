@@ -10,13 +10,11 @@
  * standard, sdk, framework, package). `filters` adds the search field and
  * the drop-downs so a reader can narrow it further. `minWidth` is the
  * smallest width of a card (a CSS length): the grid fits as many columns as
- * that allows, and one column on a phone. `sort="status"` puts ready
- * entries first, then drafts, then planned ones.
+ * that allows, and one column on a phone.
  */
 import React, {useMemo, useState} from 'react';
 import Link from '@docusaurus/Link';
-import {useCatalog, TYPE_LABELS, STATUS_LABELS} from './data';
-import {StatusBadge} from './EntryHeader';
+import {useCatalog, TYPE_LABELS} from './data';
 
 function matches(entry, sel) {
   const has = (field, value) => !value || entry[field].includes(value);
@@ -25,7 +23,6 @@ function matches(entry, sel) {
     is('section', sel.section) &&
     is('group', sel.group) &&
     is('tier', sel.tier) &&
-    is('status', sel.status) &&
     (!sel.type || [].concat(sel.type).includes(entry.type)) &&
     has('features', sel.feature) &&
     has('standards', sel.standard) &&
@@ -45,7 +42,6 @@ export function EntryCard({entry, catalog, showType = false}) {
     <Link className="cat-card" to={entry.permalink}>
       <div className="cat-card__top">
         <span className="cat-card__title">{entry.title}</span>
-        {entry.status !== 'ready' && <StatusBadge status={entry.status} />}
       </div>
       <p className="cat-card__text">{entry.description}</p>
       <div className="cat-card__foot">
@@ -75,25 +71,17 @@ function Select({label, value, onChange, options}) {
   );
 }
 
-const STATUS_RANK = {ready: 0, draft: 1, planned: 2};
-
-export default function CatalogGrid({filters = false, limit, pageSize, minWidth, sort, empty, ...selection}) {
+export default function CatalogGrid({filters = false, limit, pageSize, minWidth, empty, ...selection}) {
   const catalog = useCatalog();
   const [query, setQuery] = useState('');
-  const [picked, setPicked] = useState({type: '', sdk: '', area: '', status: ''});
+  const [picked, setPicked] = useState({type: '', sdk: '', area: ''});
   const [pages, setPages] = useState(1);
   const set = (key) => (value) => setPicked((p) => ({...p, [key]: value}));
 
   const base = useMemo(
-    () => {
-      const list = catalog.listed.filter((e) => !e.isIndex && matches(e, selection));
-      // sort="status": what a reader can run today comes first.
-      return sort === 'status'
-        ? [...list].sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status])
-        : list;
-    },
+    () => catalog.listed.filter((e) => !e.isIndex && matches(e, selection)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog.listed, sort, JSON.stringify(selection)],
+    [catalog.listed, JSON.stringify(selection)],
   );
 
   const areas = useMemo(
@@ -106,7 +94,6 @@ export default function CatalogGrid({filters = false, limit, pageSize, minWidth,
     return base.filter((e) => {
       if (picked.type && e.type !== picked.type) return false;
       if (picked.sdk && !e.sdks.includes(picked.sdk)) return false;
-      if (picked.status && e.status !== picked.status) return false;
       if (picked.area && !e.features.some((k) => catalog.features[k]?.area === picked.area)) return false;
       if (!q) return true;
       const hay = [
@@ -149,8 +136,6 @@ export default function CatalogGrid({filters = false, limit, pageSize, minWidth,
             options={catalog.taxonomy.sdks.map((s) => [s.key, s.label])} />
           <Select label="Area" value={picked.area} onChange={set('area')}
             options={areas.map((a) => [a, a])} />
-          <Select label="Status" value={picked.status} onChange={set('status')}
-            options={Object.entries(STATUS_LABELS)} />
           <span className="cat-filters__count" aria-live="polite">
             {result.length} of {base.length}
           </span>

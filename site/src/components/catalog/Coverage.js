@@ -7,12 +7,11 @@
  *   <FeatureCoverage />     every product feature and the entries that show it
  *   <PackageTable />        every package and the entries that use it
  *   <CoverageMatrix />      features (rows) by applications (columns)
- *   <CatalogStats />        counts by kind and status
  */
 import React from 'react';
 import Link from '@docusaurus/Link';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
-import {useCatalog, useDocsUrl, registryUrl, TYPE_LABELS, STATUS_LABELS} from './data';
+import {useCatalog, useDocsUrl, registryUrl, TYPE_LABELS} from './data';
 
 function groupBy(list, key) {
   const groups = new Map();
@@ -32,7 +31,7 @@ function EntryLinks({entries, max = 6}) {
   return (
     <span className="cat-entry-links">
       {shown.map((e) => (
-        <Link key={e.id} to={e.permalink} className={`cat-entry-link cat-entry-link--${e.status}`}>
+        <Link key={e.id} to={e.permalink} className="cat-entry-link">
           {e.title}
         </Link>
       ))}
@@ -193,44 +192,6 @@ export function CoverageMatrix({type = 'app'}) {
               ))}
             </React.Fragment>
           ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-export function CatalogStats() {
-  const catalog = useCatalog();
-  const entries = catalog.listed.filter((e) => !e.isIndex);
-  const types = Object.keys(TYPE_LABELS).filter((t) => t !== 'guide');
-  const statuses = Object.keys(STATUS_LABELS);
-  return (
-    <div className="cat-props">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Kind</th>
-            {statuses.map((s) => <th key={s} scope="col">{STATUS_LABELS[s]}</th>)}
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {types.map((t) => {
-            const ofType = entries.filter((e) => e.type === t);
-            if (ofType.length === 0) return null;
-            return (
-              <tr key={t}>
-                <th scope="row">{TYPE_LABELS[t]}</th>
-                {statuses.map((s) => <td key={s}>{ofType.filter((e) => e.status === s).length}</td>)}
-                <td>{ofType.length}</td>
-              </tr>
-            );
-          })}
-          <tr>
-            <th scope="row">All</th>
-            {statuses.map((s) => <td key={s}>{entries.filter((e) => e.status === s).length}</td>)}
-            <td>{entries.length}</td>
-          </tr>
         </tbody>
       </table>
     </div>

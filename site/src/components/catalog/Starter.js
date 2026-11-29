@@ -26,12 +26,6 @@ const COMMON_ENV = {
   AGENT_CLIENT_SECRET: 'The client secret of your agent.',
 };
 
-const CHECK_TEXT = {
-  run: 'Run against a LumoAuth organization.',
-  compiled: 'Compiles and passes type checks. Not run against an organization.',
-  no: 'Not run.',
-};
-
 function Inline({text}) {
   return String(text)
     .split(/(`[^`]+`)/)
@@ -147,21 +141,6 @@ export function StarterFiles({starter}) {
         <CodeBlock language="bash" title="Run from the examples repository">
           {runCmd}
         </CodeBlock>
-      )}
-
-      {starter.checked && (
-        <p className={`cat-recipe__check cat-recipe__check--${starter.checked}`}>
-          <span className="cat-recipe__dot" aria-hidden="true" />
-          <span>
-            {CHECK_TEXT[starter.checked] ?? starter.checked}
-            {starter.checkNote && (
-              <>
-                {' '}
-                <Inline text={starter.checkNote} />
-              </>
-            )}
-          </span>
-        </p>
       )}
     </div>
   );

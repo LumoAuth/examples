@@ -4,7 +4,7 @@
  * In dev it re-reads when a page or a taxonomy file changes.
  */
 const path = require('path');
-const {collect, coverageGaps, visibleEntries, hidePlanned, SITE_DIR} = require('../scripts/lib/catalog.cjs');
+const {collect, visibleEntries, SITE_DIR} = require('../scripts/lib/catalog.cjs');
 
 module.exports = function catalogPlugin() {
   return {
@@ -32,15 +32,13 @@ module.exports = function catalogPlugin() {
 
     async contentLoaded({content, actions}) {
       const entries = visibleEntries(content.entries).map((e) => {
-        // `file` and `docId` are build-side fields; the pages do not need them.
-        const {file, docId, ...rest} = e;
+        // Internal/build-side fields stay in the repository and are omitted from the site bundle.
+        const {file, docId, status, checked, ...rest} = e;
         return rest;
       });
       actions.setGlobalData({
         entries,
         taxonomy: content.taxonomy,
-        gaps: coverageGaps({entries, taxonomy: content.taxonomy}),
-        plannedHidden: hidePlanned(),
       });
     },
   };

@@ -15,7 +15,7 @@ import path from 'node:path';
 import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
-const {SITE_DIR, RECIPE_LANGUAGES, RECIPE_CHECKS, readRecipe, listRecipeDirs} = require('./lib/catalog.cjs');
+const {SITE_DIR, RECIPE_LANGUAGES, readRecipe, listRecipeDirs} = require('./lib/catalog.cjs');
 
 const OUT = path.join(SITE_DIR, 'src', 'generated', 'recipes');
 const write = (file, text) => {
@@ -41,18 +41,13 @@ for (const id of listRecipeDirs()) {
       id: l.id ?? l.key,
       label: l.label ?? RECIPE_LANGUAGES[l.key]?.label ?? l.key,
       run: l.run ?? null,
-      checked: l.checked,
-      note: l.note ?? null,
       files: l.files.map((file) => ({
         path: file,
         language: RECIPE_LANGUAGES[l.key]?.prism?.[path.extname(file)] ?? path.extname(file).slice(1),
         content: text(file),
       })),
     })),
-    steps: recipe.steps ?? null,
     output: recipe.output ?? null,
-    checkedOn: recipe.checkedOn ?? null,
-    checkNote: recipe.checkNote ?? null,
   };
   const target = path.join(OUT, `${id}.json`);
   wanted.add(target);

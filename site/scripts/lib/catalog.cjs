@@ -461,7 +461,6 @@ function buildSidebars() {
           type: 'doc',
           id: e.docId,
           label: e.label,
-          className: `sidebar-status-${e.status}`,
         })),
       });
     }

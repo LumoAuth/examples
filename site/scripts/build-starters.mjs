@@ -51,9 +51,6 @@ for (const id of listStarterDirs()) {
         content: text(filePath),
       };
     }),
-    checked: starter.checked,
-    checkedOn: starter.checkedOn ?? null,
-    checkNote: starter.checkNote ?? null,
   };
   const target = path.join(OUT, `${id}.json`);
   wanted.add(target);

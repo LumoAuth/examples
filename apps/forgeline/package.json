@@ -1,0 +1,15 @@
+{
+  "name": "lumoauth-example-forgeline",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Forgeline — internal developer platform demonstrating RFC 8628 device flow, local JWT verification, RFC 7662 opaque introspection, 3-hop RFC 8693 token exchange with RFC 8707 resource indicators, RBAC deploy checks, client credentials M2M cleanup, and CI sandbox sync.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "docker compose up --build",
+    "ci:sync": "node deploy-service/src/ci-sync.mjs",
+    "ci:check": "node deploy-service/src/ci-sync.mjs --check",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:check": "node e2e/walkthrough.mjs --check"
+  }
+}

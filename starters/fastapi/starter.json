@@ -1,0 +1,39 @@
+{
+  "create": "lumo init --framework fastapi",
+  "run": "cd starters/fastapi && cp .env.example .env && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && uvicorn main:app --reload --port 3000",
+  "env": [
+    "LUMO_BASE_URL",
+    "LUMO_ORG_ID",
+    "LUMO_CLIENT_ID",
+    {
+      "name": "LUMO_CLIENT_SECRET",
+      "text": "Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "The secret that Starlette `SessionMiddleware` uses to sign its session cookie. Use a random 32-byte hex value."
+    },
+    {
+      "name": "APP_URL",
+      "text": "Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that `/signout` returns here."
+    },
+    {
+      "name": "SIGNOUT_ALLOWED_ORIGINS",
+      "text": "Optional. Comma-separated origins whose pages may send a `POST` request to `/signout` or `/auth/logout`. Leave it empty to allow only this app."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "requirements.txt",
+      "description": "Lists the Python packages: `fastapi`, `uvicorn[standard]`, `lumoauth[fastapi]`, and `python-dotenv`."
+    },
+    {
+      "path": "main.py",
+      "description": "Mounts Starlette `SessionMiddleware`, the CSRF guard for sign-out, `lumo_auth_router()`, the home route, the protected `/api/me` route, and `/signout`."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `python -m py_compile main.py`, importing `main` with placeholder environment variables, and a `TestClient` smoke test covering `/`, `/api/me`, `/auth/login`, `/auth/logout`, and `/signout`."
+}

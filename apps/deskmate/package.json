@@ -1,0 +1,16 @@
+{
+  "name": "lumoauth-example-deskmate",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deskmate — enterprise chat assistant using Cross App Access (ID-JAG) across two LumoAuth organizations.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:assistant": "npm --prefix assistant run dev",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  }
+}

@@ -1,0 +1,42 @@
+services:
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    ports:
+      - "${API_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      API_PORT: "8000"
+      API_AUDIENCE: "${API_AUDIENCE:-http://localhost:8000}"
+      WEB_URL: "${WEB_URL:-http://localhost:5173}"
+      PAPERTRAIL_DB_PATH: "/app/data/papertrail.db"
+    volumes:
+      - papertrail-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    env_file:
+      - .env
+    environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID}"
+      API_URL: "${API_URL:-http://localhost:8000}"
+      API_AUDIENCE: "${API_AUDIENCE:-http://localhost:8000}"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  papertrail-data:

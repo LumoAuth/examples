@@ -3,64 +3,104 @@ title: "Research Crew"
 description: "A team of agents in which a coordinator hands each task to a specialist with a narrower token, and every result names the whole chain."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Agents, end to end"
   order: 60
-  stack: "CrewAI in Python, Go document service"
-  packages: ["lumoauth", "github.com/lumoauth/lumo-auth-go"]
-  sdks: ["python", "go"]
-  frameworks: ["crewai", "go-http"]
+  stack: "CrewAI in Python, Go document service, React chain viewer"
+  packages: ["lumoauth", "github.com/lumoauth/lumo-auth-go", "@lumoauth/react"]
+  sdks: ["python", "go", "js"]
+  frameworks: ["crewai", "go-http", "react"]
   features: ["delegation", "token-exchange", "txn-tokens", "agent-registry", "agent-capabilities", "ask-api", "budgets", "tracing", "token-verification", "resource-indicators", "audit-logs", "a2a-agent-cards"]
   standards: ["rfc8693", "actor-profile", "txn-tokens", "rfc8707", "trace-context", "a2a"]
   docs: ["agents/delegation", "agents/tracing", "agents/registry-crewai", "agents/jit-crewai"]
+  source: "examples/apps/research-crew"
 ---
 
+import app from '@site/src/generated/apps/research-crew.json';
 
 ## Scenario
 
-An analyst asks for a market report. A coordinator agent splits the work: one agent searches internal documents, one reads the data warehouse, one writes. The searcher can read documents and nothing else. The writer can read nothing. The document service sees, for each request, the analyst, the coordinator and the specialist.
+An analyst at Northwind Labs asks for a quarterly market report. A coordinator agent splits the work into three tasks. One agent searches internal documents, one queries the data warehouse, and one writes the final report. The searcher holds only the permission to read documents. The writer holds no read permission at all. For every request, the document service reads the analyst, the coordinator, and the specialist from the token.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Analyst | Asks for the report. | A user. |
-| Coordinator | Splits and assigns the work. | An agent that acts for the analyst. |
-| Searcher, reader, writer | Do one job each. | Three agents, each with one or two capabilities and its own budget. |
-| Document service | Returns documents. | A resource that reads the actor chain. |
+| Analyst | Asks for the market report and consents to its scopes. | A user who signs in through the web client. |
+| Research Coordinator | Verifies cards, splits tasks, and delegates narrowed tokens. | An agent that acts for the analyst. |
+| Document Searcher | Searches internal briefs with `documents:read` and nothing else. | An agent with one capability and its own budget. |
+| Warehouse Reader | Queries regional metrics with `warehouse:query` and nothing else. | An agent with one capability and its own budget. |
+| Report Writer | Saves reports with `reports:write` and holds no read access. | An agent with one capability and its own budget. |
+| Document service | Verifies tokens, reads the actor chain, and serves records. | A resource named by an RFC 8707 indicator and backed by a confidential client. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Hand over | The analyst allows the coordinator to act. | A delegated token. |
-| Narrow | The coordinator hands the search to the searcher. | A token exchange with fewer scopes. The chain grows by one actor. |
-| Read | The searcher asks for a document. | The service checks that the analyst may read it and that the searcher holds the capability. |
-| Inside the service | The request crosses three internal services. | A transaction token that lives for seconds carries the identity. |
-| Trace | The crew runs under one trace. | Each audit row stores the trace ID. |
-| Cards | Each agent publishes a card. | The coordinator verifies a card before it hands work over. |
+| Verify cards | The coordinator checks each specialist before it sends work. | Serves signed A2A agent cards and verifies each signature against the keys of the organization. |
+| Hand over | The analyst allows the coordinator to act on their behalf. | Exchanges the user token for a delegated token that names the coordinator in `act`. |
+| Narrow | The coordinator hands each subtask to a specialist agent. | Issues a sub-agent token with fewer scopes and adds one nested actor to `act`. |
+| Read and guard | The searcher reads briefs, and the writer tries to read one. | The Ask API checks capabilities before the call, and the Go service rejects missing scopes with HTTP 403. |
+| Inside the service | A verified request crosses three internal services. | Exchanges the delegated token for a Transaction Token that expires after 300 seconds. |
+| Trace and budget | One crew run emits spans under a single trace ID. | Stores the W3C trace ID in each audit row and tracks token usage against each agent's budget. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Analyst["Analyst (Web UI)"] -->|"1. Sign in and consent"| LumoAuth["LumoAuth"]
+  Analyst -->|"2. Request report"| Coordinator["Research Coordinator (CrewAI)"]
+  Coordinator -->|"3. Verify A2A cards and exchange tokens"| LumoAuth
+  Coordinator -->|"documents:read"| Searcher["Document Searcher"]
+  Coordinator -->|"warehouse:query"| Reader["Warehouse Reader"]
+  Coordinator -->|"reports:write only"| Writer["Report Writer"]
+  Searcher -->|"Delegated JWT + traceparent"| DocSvc["Document Service (Go)"]
+  Reader -->|"Delegated JWT + traceparent"| DocSvc
+  Writer -->|"Delegated JWT + traceparent"| DocSvc
+  DocSvc -->|"4. Mint Transaction Token"| LumoAuth
+  DocSvc -->|"5. Verify txn_token+jwt (3 hops)"| Hops["Gateway -> Index -> Storage"]
+  DocSvc -->|"6. Live chain events"| Web["Chain View (React)"]
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Crew | CrewAI, the Python SDK | Four agents and the handover between them. |
-| Document service | Go, the Go SDK | Verifies tokens and prints the chain. |
-| Chain view | React | Draws the chain of each request. |
+| Crew | CrewAI, Python SDK (`lumoauth`) | Runs four agents, verifies A2A cards, narrows tokens, checks the Ask API, and reports usage. |
+| Document service | Go `net/http`, Go SDK (`github.com/lumoauth/lumo-auth-go`) | Verifies delegated tokens, parses the nested `act` chain, and checks Transaction Tokens across three hops. |
+| Chain view | React, Vite, TypeScript (`@lumoauth/react`) | Draws the actor chain, shows capability rejections, displays budgets, and explains each live token. |
 
 ## What the seed script creates
 
-- Four agents with their capabilities and budgets.
-- The document service as a resource.
-- Transaction tokens turned on.
+- Three custom OAuth scopes: `documents:read`, `warehouse:query`, and `reports:write`.
+- Four agents (`Research Coordinator`, `Document Searcher`, `Warehouse Reader`, and `Report Writer`), each with distinct capabilities, user delegation enabled, and an individual budget.
+- A public OAuth application (`Northwind Research Desk`) for the analyst sign-in.
+- A confidential OAuth application (`Northwind Document Service`) with RFC 8693 token exchange enabled for minting Transaction Tokens.
+- The organization setting `txn_tokens_enabled` set to `true`.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Ask for the report.
-2. Read the chain of the first document request.
-3. Ask the writer to read a document, and read the refusal.
-4. Open the trace in the tracing tool.
+1. Sign in as an analyst in the chain view, or run `npm run signin` to place `USER_ACCESS_TOKEN` in `.env`.
+2. Click **Request market report** to start the crew under a single W3C trace ID.
+3. Select the `GET /api/documents` entry and inspect the verified chain: Analyst (`sub`), Research Coordinator, and Document Searcher with only `documents:read`, followed by three internal hops that verify a Transaction Token.
+4. Click **Ask Writer to read document** and inspect the three rejections from the Ask API, the token exchange, and the Go service.
+5. Copy the W3C trace ID from the chain view and open it in LumoAuth **Audit logs** or in local Jaeger (`http://localhost:16686`).
 
 ## Before you run it
 
 - Check that your plan includes acting for users and tracing in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The API key that you pass to `npm run seed` needs `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:permissions:read`, `admin:permissions:write`, and `admin:settings:write`.
+- You publish A2A agent cards in the LumoAuth portal. After `npm run seed`, open the printed edit links to publish each specialist's card, or run the crew without published cards to inspect the pending card step.
+- Setting `OPENAI_API_KEY` runs CrewAI with a language model. Leaving it empty runs the same LumoAuth flows deterministically so that you can test delegation without a model key.

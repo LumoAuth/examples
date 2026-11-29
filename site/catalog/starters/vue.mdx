@@ -3,7 +3,7 @@ title: "Vue"
 description: "A Vue app with sign-in through the hosted page, built on the browser client."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "Web applications"
   order: 30
   packages: ["@lumoauth/client"]
@@ -12,31 +12,37 @@ catalog:
   features: ["auth-code-pkce", "sessions", "hosted-pages"]
   standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/vue"]
+  source: "examples/starters/vue"
 ---
 
+import starter from '@site/src/generated/starters/vue.json';
 
 ## What you get
 
-- A small auth service around the `LumoAuth` client and `LumoAuthSession`.
-- Sign-in, callback and sign-out.
-- A route guard.
-- A permission check for one button.
+- An auth service around `LumoAuth`, `AuthModule`, and `LumoAuthSession`.
+- PKCE sign-in, callback handling on `/auth/callback`, and sign-out with token revocation.
+- A route guard in Vue Router that protects `/dashboard`.
+- A permission check for `documents.edit` on one button.
 
 ## Create it
 
-Create a Vue project with the tool of the framework, then:
+Create a Vue and TypeScript project with Vite, then install the browser client and Vue Router:
 
 ```bash
-npm install @lumoauth/client
+npm create vite@latest my-app -- --template vue-ts
+cd my-app
+npm install @lumoauth/client vue-router
 ```
+
+In your LumoAuth organization, register a public application (**Single-page or mobile app**). Add `http://localhost:5173/auth/callback` under **Redirect URIs** and `http://localhost:5173` under **Browser CORS origins**.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| Domain | `https://app.lumoauth.dev` |
-| Organization | Your organization. |
-| Client ID | The client ID of a public application. |
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 

@@ -1,6 +1,6 @@
 ---
 title: "TypeScript MCP server"
-description: "An Express server on the MCP TypeScript SDK with one tool, protected by LumoAuth."
+description: "An Express server on the MCP TypeScript SDK with two tools, protected by LumoAuth."
 catalog:
   type: "starter"
   status: "draft"
@@ -12,31 +12,56 @@ catalog:
   features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-registration"]
   standards: ["rfc9728", "mcp-authorization"]
   docs: ["mcp/server-implementation", "mcp/registration"]
-  source: "mcp-typescript/packages/mcp"
+  source: "examples/starters/typescript-mcp-server"
 ---
 
+import starter from '@site/src/generated/starters/typescript-mcp-server.json';
 
 ## What you get
 
-- `auth.router()` for discovery and `auth.protect()` on the MCP route.
-- A tool that reads the caller.
+- An Express server in TypeScript that calls `auth.ready()` at start-up to load its registration.
+- `auth.router()` at the root to serve protected resource metadata (RFC 9728) and metadata for your authorization server.
+- `POST /mcp` behind `auth.protect()`, which verifies access tokens from LumoAuth and sets `req.auth`.
+- A `StreamableHTTPServerTransport` connected to an `McpServer` with `whoami` and `list_invoices` tools that read `extra.authInfo`.
+- A `.env.example` template for your organization and the ID of your registered MCP server.
 
 ## Create it
 
+Register an MCP server in LumoAuth first with `http://localhost:3000/mcp` as its Resource URI. Copy the server ID (`mcp_...`) from the server page in the portal.
+
+Clone the examples repository, copy the environment template, and install the packages:
+
 ```bash
-npm install @lumoauth/mcp @modelcontextprotocol/sdk express
+cd starters/typescript-mcp-server
+cp .env.example .env
+npm install
 ```
 
-Then add the server file of the quick start.
+Add your `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID` to `.env`, then start the server:
+
+```bash
+npm run dev
+```
+
+Send a request without a token to confirm that `auth.protect()` returns `401 Unauthorized` with a `WWW-Authenticate` challenge:
+
+```bash
+curl -i -X POST http://localhost:3000/mcp
+```
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
-| `LUMOAUTH_MCP_SERVER_ID` | The ID of the registered server, `mcp_...`. |
+`lumoAuth()` reads your organization and the ID of your registered server from the environment. This server verifies tokens locally and holds no client secret.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
-- [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
-- [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).
+- Register the server and review each setting: [Register an MCP server](/recipes/mcp-servers/register).
+- Restrict individual tools by scope, caller type, or policy: [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
+- Request additional scopes from a client on demand: [Ask for more scope when a tool needs it](/recipes/mcp-servers/scope-step-up).
+- Connect a coding client to your local server: [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).

@@ -1,0 +1,19 @@
+{
+  "name": "kinocast-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kinocast Express streaming, household Zanzibar ReBAC, and OIDC Back-Channel Logout receiver service.",
+  "scripts": {
+    "dev": "node --watch src/server.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@lumoauth/express": "^1.8.0",
+    "express": "^5.1.0",
+    "jose": "^6.0.11"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

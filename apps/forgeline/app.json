@@ -1,0 +1,173 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Scoped organization API key (`lmk_…`) for `seed/seed.mjs`, RBAC checks (`authz:check`) in `deploy-service`, and `ci-sync.mjs`."
+    },
+    {
+      "name": "FORGE_CLI_CLIENT_ID",
+      "text": "Client ID of the public `Forgeline CLI` application (Device Authorization Grant + refresh tokens). Printed by `npm run seed`."
+    },
+    {
+      "name": "GATEWAY_CLIENT_ID",
+      "text": "Client ID of the confidential `Forgeline Gateway` application (introspection + RFC 8693 token exchange). Printed by `npm run seed`."
+    },
+    {
+      "name": "GATEWAY_CLIENT_SECRET",
+      "text": "One-time client secret of `Forgeline Gateway`. Printed by `npm run seed`."
+    },
+    {
+      "name": "BUILD_SERVICE_CLIENT_ID",
+      "text": "Client ID of the confidential `Forgeline Build Service` application (token exchange to `artifact-service`). Printed by `npm run seed`."
+    },
+    {
+      "name": "BUILD_SERVICE_CLIENT_SECRET",
+      "text": "One-time client secret of `Forgeline Build Service`. Printed by `npm run seed`."
+    },
+    {
+      "name": "ARTIFACT_SERVICE_CLIENT_ID",
+      "text": "Client ID of the confidential `Forgeline Artifact Service` application (token exchange to `deploy-service`). Printed by `npm run seed`."
+    },
+    {
+      "name": "ARTIFACT_SERVICE_CLIENT_SECRET",
+      "text": "One-time client secret of `Forgeline Artifact Service`. Printed by `npm run seed`."
+    },
+    {
+      "name": "CLEANUP_CLIENT_ID",
+      "text": "Client ID of the confidential `Forgeline Nightly Cleanup` M2M application (`client_credentials`, `builds:prune` scope only)."
+    },
+    {
+      "name": "CLEANUP_CLIENT_SECRET",
+      "text": "One-time client secret of `Forgeline Nightly Cleanup`. Printed by `npm run seed`."
+    },
+    {
+      "name": "BUILD_SERVICE_RESOURCE",
+      "text": "RFC 8707 resource URI (JWT `aud`) for `build-service`. Defaults to `https://build.forgeline.example.com`."
+    },
+    {
+      "name": "ARTIFACT_SERVICE_RESOURCE",
+      "text": "RFC 8707 resource URI (JWT `aud`) for `artifact-service`. Defaults to `https://artifacts.forgeline.example.com`."
+    },
+    {
+      "name": "DEPLOY_SERVICE_RESOURCE",
+      "text": "RFC 8707 resource URI (JWT `aud`) for `deploy-service`. Defaults to `https://deploy.forgeline.example.com`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/forgeline",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "cli",
+      "label": "CLI (Go)",
+      "dir": "cli",
+      "checked": "compiled",
+      "note": "Verified with go mod tidy, go build ./..., and go vet ./... using github.com/lumoauth/lumo-auth-go v1.7.0.",
+      "files": [
+        {
+          "path": "cli/main.go",
+          "description": "Go CLI `forge` implementing RFC 8628 device login with refresh caching, `deploy <env>` 3-hop chain display, M2M `cleanup`, RFC 7009 `logout`, and `doctor`."
+        },
+        {
+          "path": "cli/go.mod",
+          "description": "Go module definition pinned to the published github.com/lumoauth/lumo-auth-go v1.7.0 SDK."
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "label": "Gateway (Go)",
+      "dir": "gateway",
+      "checked": "compiled",
+      "note": "Verified with go mod tidy, go build ./..., and go vet ./... using github.com/lumoauth/lumo-auth-go v1.7.0.",
+      "files": [
+        {
+          "path": "gateway/main.go",
+          "description": "Go HTTP gateway performing local JWKS JWT verification, cached RFC 7662 opaque token introspection, and RFC 8693 token exchange into `build-service`."
+        },
+        {
+          "path": "gateway/go.mod",
+          "description": "Go module definition for the gateway service."
+        }
+      ]
+    },
+    {
+      "id": "build-service",
+      "label": "Build service (Go)",
+      "dir": "build-service",
+      "checked": "compiled",
+      "note": "Verified with go mod tidy, go build ./..., and go vet ./... using github.com/lumoauth/lumo-auth-go v1.7.0.",
+      "files": [
+        {
+          "path": "build-service/main.go",
+          "description": "Go service verifying the `build-service` audience, exchanging tokens via RFC 8693 for `artifact-service`, and serving `/v1/prune` for the nightly job."
+        },
+        {
+          "path": "build-service/go.mod",
+          "description": "Go module definition for the build service."
+        }
+      ]
+    },
+    {
+      "id": "artifact-service",
+      "label": "Artifact service (FastAPI)",
+      "dir": "artifact-service",
+      "checked": "compiled",
+      "note": "Passed python3 -m py_compile on main.py with lumoauth[fastapi,verify]>=1.7.0 in requirements.txt.",
+      "files": [
+        {
+          "path": "artifact-service/main.py",
+          "description": "FastAPI service verifying the `artifact-service` audience with `require_access_token` and exchanging tokens via RFC 8693 for `deploy-service`."
+        },
+        {
+          "path": "artifact-service/requirements.txt",
+          "description": "Published Python dependencies including `lumoauth[fastapi,verify]>=1.7.0`, FastAPI, Uvicorn, and httpx."
+        }
+      ]
+    },
+    {
+      "id": "deploy-service",
+      "label": "Deploy service & CI sync (Express + GitHub Actions)",
+      "dir": "deploy-service",
+      "checked": "compiled",
+      "note": "Passed node --check, npm install against published packages, and local HTTP checks via e2e/walkthrough.mjs --check; GitHub Actions workflow validated with PyYAML.",
+      "files": [
+        {
+          "path": "deploy-service/src/server.mjs",
+          "description": "Express 5 service verifying the `deploy-service` audience, checking `deploy.staging` or `deploy.production` via `@lumoauth/backend`, and returning the 3-hop audit trail."
+        },
+        {
+          "path": "deploy-service/src/ci-sync.mjs",
+          "description": "CI configuration sync and drift checker using `@lumoauth/backend` and the generated `@lumoauth/api-client` (`lumo.api`)."
+        },
+        {
+          "path": "deploy-service/package.json",
+          "description": "Published npm dependencies for `deploy-service` and `ci-sync.mjs`."
+        },
+        {
+          "path": ".github/workflows/sandbox-config.yml",
+          "description": "GitHub Actions workflow that spawns a temporary sandbox via `lumo dev start`, seeds and checks zero drift, and destroys the sandbox."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Go CLI, gateway, and build-service passed go mod tidy, go build ./..., and go vet ./...; artifact-service passed python3 -m py_compile; deploy-service, seed scripts, and e2e walkthrough passed node --check, npm install, and local HTTP contract checks in e2e/walkthrough.mjs --check; compose.yaml and sandbox-config.yml validated with PyYAML. Not yet run end to end against a live LumoAuth organization."
+}

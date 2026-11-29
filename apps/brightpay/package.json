@@ -1,0 +1,13 @@
+{
+  "name": "lumoauth-example-brightpay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Brightpay — FAPI 2.0 consumer payments app with PAR, private_key_jwt, DPoP, RFC 9470 step-up, and CIBA call-centre console.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "docker compose up --build",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:check": "node e2e/walkthrough.mjs --check"
+  }
+}

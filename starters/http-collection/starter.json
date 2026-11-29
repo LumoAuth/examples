@@ -1,0 +1,36 @@
+{
+  "create": null,
+  "run": "cd starters/http-collection\n# Open agent-api.http in VS Code (REST Client) or a JetBrains IDE (HTTP Client)\ncode agent-api.http",
+  "env": [
+    {
+      "name": "baseUrl",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev` for US, `https://eu.app.lumoauth.dev` for EU, or `https://localhost:8000` for local development."
+    },
+    {
+      "name": "org",
+      "text": "The slug of your organization, for example `acme-corp`."
+    },
+    {
+      "name": "adminToken",
+      "text": "An admin token from `lumo login`. To use an API key of your organization (`lmk_...`) with `admin:agents:write` and `admin:audit:read`, replace `Authorization: Bearer` with `X-API-Key:` on the `/admin/` requests."
+    },
+    {
+      "name": "mcpUrl",
+      "text": "The address of your MCP server, for example `http://localhost:8081/mcp`. Used as `resource_uri`, `endpoint_url`, and the token audience."
+    }
+  ],
+  "envFile": "http-client.env.json",
+  "files": [
+    {
+      "path": "agent-api.http",
+      "description": "HTTP requests that register an MCP server and an agent, mint tokens, call a tool, request just-in-time permissions, and query the audit log."
+    },
+    {
+      "path": "http-client.env.json",
+      "description": "JetBrains HTTP Client environments for local (`https://localhost:8000`), US (`https://app.lumoauth.dev`), and EU (`https://eu.app.lumoauth.dev`) endpoints."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified JSON validity of `http-client.env.json` and `starter.json`, validated all 13 request blocks and JSON bodies in `agent-api.http`, and cross-checked every LumoAuth path against `server/openapi.json`."
+}

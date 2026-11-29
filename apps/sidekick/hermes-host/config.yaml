@@ -1,0 +1,18 @@
+# Hermes Agent settings for the Sidekick walkthrough.
+# Keep `approvals.mode: manual`: LumoAuth Guard blocks calls if Hermes would
+# auto-approve without asking (`approvals.mode: off` or `--yolo`).
+plugins:
+  enabled:
+    - lumoauth
+  # Wait up to 3 minutes so the owner has time to answer in Slack, Discord,
+  # or the LumoAuth mobile app.
+  hook_callback_timeout: 180
+
+approvals:
+  mode: manual
+
+terminal:
+  # In this demo container, commands stay inside the container filesystem.
+  # On a developer laptop, `hermes lumoauth doctor` recommends switching to:
+  #   hermes config set terminal.backend docker
+  backend: local

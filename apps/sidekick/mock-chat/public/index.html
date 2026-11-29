@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sidekick — LumoAuth Guard Approval Inspector</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --ok: #15803d;
+      --ok-bg: #dcfce7;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+      --slack-stripe: #4a154b;
+      --discord-stripe: #5865f2;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --surface: #111827;
+        --surface-muted: #1e293b;
+        --border: #334155;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #60a5fa;
+        --ok: #4ade80;
+        --ok-bg: rgba(34, 197, 94, 0.14);
+        --warn: #fbbf24;
+        --warn-bg: rgba(245, 158, 11, 0.14);
+        --err: #f87171;
+        --err-bg: rgba(239, 68, 68, 0.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--sans); background: var(--bg); color: var(--text); line-height: 1.5; }
+    a { color: var(--accent); }
+    code, pre { font-family: var(--mono); }
+    header.topbar {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      padding: 14px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    }
+    .brand { font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 0.75rem; font-weight: 600;
+      padding: 2px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-muted);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+    .pill.warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+    .pill.err { color: var(--err); background: var(--err-bg); border-color: transparent; }
+    .actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      font: inherit; font-size: 0.85rem; font-weight: 500; padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    button:hover { background: var(--surface-muted); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    button.primary:hover { filter: brightness(0.95); }
+    button.approve { background: #15803d; color: #fff; border-color: transparent; }
+    button.deny { background: #b91c1c; color: #fff; border-color: transparent; }
+    button.ghost { background: transparent; }
+    .wrap { max-width: 1360px; margin: 0 auto; padding: 18px 20px 48px; display: grid; gap: 18px; }
+    .config-banner {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+    }
+    .config-banner h2 { margin: 0 0 8px; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
+    .config-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+    .config-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.82rem;
+      background: var(--surface-muted);
+    }
+    .config-item strong { font-family: var(--mono); font-size: 0.78rem; }
+    .config-item .links { margin-top: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .layout { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.95fr); align-items: start; }
+    @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .panel-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 0.98rem; }
+    .panel-body { padding: 14px 16px; }
+    .card-list { display: grid; gap: 14px; }
+    .approval-card {
+      border: 1px solid var(--border); border-left: 5px solid var(--slack-stripe); border-radius: 10px;
+      padding: 14px; background: var(--surface); display: grid; gap: 10px;
+    }
+    .approval-card.discord { border-left-color: var(--discord-stripe); }
+    .card-title { font-weight: 700; font-size: 0.98rem; }
+    .card-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; font-size: 0.83rem; }
+    .card-fields dt { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.03em; }
+    .card-fields dd { margin: 2px 0 0; }
+    pre.codebox {
+      margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-muted);
+      border: 1px solid var(--border); font-size: 0.78rem; overflow-x: auto; white-space: pre-wrap;
+    }
+    .card-footer { font-size: 0.78rem; color: var(--muted); }
+    .card-buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .refusal-note {
+      font-size: 0.8rem; padding: 8px 10px; border-radius: 8px; background: var(--err-bg); color: var(--err);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: var(--mono); font-size: 0.76rem; word-break: break-all; }
+    .htw-list { list-style: none; margin: 0; padding: 0; }
+    .htw-step { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 6px; }
+    .htw-step:last-child { border-bottom: 0; }
+    .htw-step.pending { opacity: 0.65; }
+    .htw-title { font-weight: 600; font-size: 0.88rem; display: flex; align-items: baseline; gap: 6px; }
+    .htw-req { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+    .htw-note { margin: 0; font-size: 0.82rem; color: var(--muted); }
+    .htw-err { margin: 0; font-size: 0.82rem; color: var(--err); }
+    .htw-links { display: flex; gap: 14px; align-items: center; font-size: 0.78rem; }
+    .token-box { border: 1px solid var(--border); border-radius: 8px; padding: 10px; background: var(--surface-muted); font-size: 0.78rem; display: grid; gap: 8px; }
+    .claim-row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .claim-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .empty { color: var(--muted); font-size: 0.86rem; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      Sidekick
+      <span class="pill" id="lockPill">Agent active</span>
+      <span class="pill" id="presetPill">Preset: assistant</span>
+    </div>
+    <div class="actions">
+      <button class="primary" id="runDemoBtn">Run interactive walkthrough</button>
+      <button id="channelToggleBtn">Preview: Slack card</button>
+      <button id="lockToggleBtn">Lock agent (kill switch)</button>
+      <button class="ghost" id="resetBtn">Reset</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="config-banner" aria-label="Configuration check">
+      <h2>
+        Configuration check
+        <span class="pill" id="configSummaryPill">Checking…</span>
+      </h2>
+      <div class="config-grid" id="configGrid"></div>
+    </section>
+
+    <div class="layout">
+      <div style="display:grid; gap:18px;">
+        <section class="panel" aria-label="Approval channel simulator">
+          <div class="panel-head">
+            <h2 id="channelHeading">Approval channel (#sidekick-approvals · Slack)</h2>
+            <span class="pill" id="approvalCount">0 cards</span>
+          </div>
+          <div class="panel-body">
+            <div class="card-list" id="approvalList">
+              <p class="empty">
+                No approval cards yet. Click <strong>Run interactive walkthrough</strong> above, or run
+                <code>npm run tasks:openclaw -- --demo</code> / <code>npm run tasks:hermes -- --demo</code>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-label="Tool-call receipts">
+          <div class="panel-head">
+            <h2>Tool-call receipts (<code>POST /agents/me/tool-calls</code>)</h2>
+            <span class="pill" id="receiptCount">0 receipts</span>
+          </div>
+          <div class="panel-body" style="padding:0; overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Host</th>
+                  <th>Tool &amp; capability</th>
+                  <th>Decision</th>
+                  <th>Arguments SHA-256 (values stay local)</th>
+                  <th>DPoP key (<code>cnf.jkt</code>)</th>
+                </tr>
+              </thead>
+              <tbody id="receiptRows">
+                <tr><td colspan="5" class="empty" style="padding:14px 16px;">No receipts recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <aside class="panel" aria-label="How this works" id="htwPanel">
+        <div class="panel-head">
+          <h2>How this works</h2>
+          <button class="ghost" id="toggleHtwBtn" style="padding:4px 8px; font-size:0.78rem;">Hide</button>
+        </div>
+        <ol class="htw-list" id="htwList">
+          <li class="htw-step"><p class="empty" style="margin:0;">Live HTTP requests, decoded JWT claims, and docs links appear here as Sidekick runs.</p></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    let channelStyle = 'slack';
+    let htwHidden = false;
+    let expandedTokenId = null;
+    let currentState = null;
+
+    const CLAIM_HELP = {
+      iss: 'The LumoAuth organization that issued the token.',
+      sub: 'The enrolled agent identity.',
+      client_id: 'The agent client ID.',
+      aud: 'The LumoAuth API that accepts this token.',
+      scope: 'Capabilities granted to the agent by the owner.',
+      cnf: 'DPoP public key thumbprint (RFC 9449) bound to this token.',
+      htm: 'HTTP method covered by this DPoP proof.',
+      htu: 'Exact URL covered by this DPoP proof.',
+      exp: 'Unix timestamp after which the token is refused.',
+      iat: 'Unix timestamp when the token was issued.',
+    };
+
+    function esc(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function decodeJwt(token) {
+      try {
+        const parts = String(token).split('.');
+        if (parts.length !== 3) return null;
+        const dec = (p) => JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+        return { header: dec(parts[0]), payload: dec(parts[1]) };
+      } catch {
+        return null;
+      }
+    }
+
+    function renderConfig(config) {
+      const missingRequired = config.checks.filter((c) => c.required && !c.ok);
+      const pill = document.getElementById('configSummaryPill');
+      pill.textContent = missingRequired.length ? `${missingRequired.length} required setting(s) missing` : 'Ready for local & live runs';
+      pill.className = `pill ${missingRequired.length ? 'warn' : 'ok'}`;
+      document.getElementById('presetPill').textContent = `Preset: ${config.preset} · Approvals: ${config.approvalsMode}`;
+
+      document.getElementById('configGrid').innerHTML = config.checks
+        .map((c) => `
+          <div class="config-item">
+            <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+              <strong>${esc(c.name)}</strong>
+              <span class="pill ${c.ok ? 'ok' : c.required ? 'err' : 'warn'}">${c.ok ? 'Set' : c.required ? 'Missing' : 'Optional'}</span>
+            </div>
+            <div style="margin-top:4px; color:var(--muted);">${esc(c.summary)}</div>
+            <div class="links">
+              <a href="${esc(c.portalHref)}" target="_blank" rel="noreferrer">${esc(c.portalLabel)}</a>
+              ${c.secondaryHref ? `<a href="${esc(c.secondaryHref)}" target="_blank" rel="noreferrer">${esc(c.secondaryLabel)}</a>` : ''}
+            </div>
+          </div>
+        `)
+        .join('');
+    }
+
+    function renderApprovals(approvals, config) {
+      document.getElementById('approvalCount').textContent = `${approvals.length} card${approvals.length === 1 ? '' : 's'}`;
+      document.getElementById('channelHeading').textContent =
+        channelStyle === 'discord'
+          ? 'Approval channel (#sidekick-approvals · Discord embed)'
+          : 'Approval channel (#sidekick-approvals · Slack Block Kit)';
+
+      const el = document.getElementById('approvalList');
+      if (!approvals.length) {
+        el.innerHTML = `<p class="empty">No approval cards yet. Click <strong>Run interactive walkthrough</strong> above, or run <code>npm run tasks:openclaw -- --demo</code> / <code>npm run tasks:hermes -- --demo</code>.</p>`;
+        return;
+      }
+
+      el.innerHTML = approvals
+        .map((card) => {
+          const riskTone = card.impact === 'critical' || card.impact === 'high' ? 'err' : card.impact === 'medium' ? 'warn' : 'ok';
+          const argsText = card.meta.args.length ? card.meta.args.join('\n') : '(no arguments)';
+          const statusBlock =
+            card.status === 'pending'
+              ? `
+                <div class="card-buttons">
+                  <button class="approve" data-decide="approved" data-ref="${esc(card.request_ref)}" data-actor="${esc(card.owner_email)}" data-name="${esc(card.owner_name)}">
+                    Approve as ${esc(card.owner_name)} (owner)
+                  </button>
+                  <button class="deny" data-decide="denied" data-ref="${esc(card.request_ref)}" data-actor="${esc(card.owner_email)}" data-name="${esc(card.owner_name)}">
+                    Deny as owner
+                  </button>
+                  <button data-decide="approved" data-ref="${esc(card.request_ref)}" data-actor="alex.rivera@example.com" data-name="Alex Rivera">
+                    Press as Alex Rivera (non-owner)
+                  </button>
+                </div>`
+              : `<div class="pill ${card.status === 'approved' ? 'ok' : 'err'}" style="justify-self:start;">
+                  ${card.status === 'approved' ? '✓ Approved' : card.status === 'denied' ? '✗ Denied' : 'Expired'}
+                  ${card.decided_by ? `by ${esc(card.decided_by)} in ${esc(card.decided_via)}` : ''}
+                </div>`;
+
+          const rejections = (card.rejected_attempts || [])
+            .map((r) => `<div class="refusal-note">Refused click from ${esc(r.actor)} (${esc(r.email)}) in ${esc(r.channel)}: ${esc(r.reason)}</div>`)
+            .join('');
+
+          return `
+            <article class="approval-card ${channelStyle === 'discord' ? 'discord' : ''}">
+              <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+                <div class="card-title">${esc(card.meta.title)}</div>
+                <span class="pill ${riskTone}">${esc(card.impact)} · ${esc(card.meta.risk)}</span>
+              </div>
+              <div style="font-size:0.86rem;">
+                <strong>${esc(card.agent_name)}</strong> wants to run <code>${esc(card.meta.tool)}</code>.
+              </div>
+              <dl class="card-fields">
+                <div><dt>Capability</dt><dd><code>${esc(card.meta.capability)}</code></dd></div>
+                <div><dt>Why</dt><dd>${esc(card.meta.why)}</dd></div>
+                <div><dt>Host</dt><dd>${esc(card.meta.host)}</dd></div>
+                <div><dt>Expires</dt><dd>${esc(new Date(card.expires_at).toLocaleTimeString())}</dd></div>
+              </dl>
+              <pre class="codebox">${esc(argsText)}</pre>
+              <div class="card-footer">
+                On behalf of <strong>${esc(card.owner_name)}</strong> (${esc(card.owner_email)}) · Request <code>${esc(card.request_ref)}</code> · LumoAuth Guard
+              </div>
+              ${statusBlock}
+              ${rejections}
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    function renderReceipts(receipts) {
+      document.getElementById('receiptCount').textContent = `${receipts.length} receipt${receipts.length === 1 ? '' : 's'}`;
+      const tbody = document.getElementById('receiptRows');
+      if (!receipts.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty" style="padding:14px 16px;">No receipts recorded yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = receipts
+        .map((r) => {
+          const tone = r.decision === 'allowed' || r.decision === 'approved' ? 'ok' : 'err';
+          return `
+            <tr>
+              <td><span class="pill">${esc(r.host)}</span></td>
+              <td><code>${esc(r.tool)}</code><br /><span style="color:var(--muted);">${esc(r.capability)}</span></td>
+              <td><span class="pill ${tone}">${esc(r.decision)}</span><br /><span style="color:var(--muted);">${esc(r.outcome)} (${r.duration_ms} ms)</span></td>
+              <td class="mono">${esc(r.arguments_sha256.slice(0, 24))}…</td>
+              <td class="mono">${esc(r.dpop_jkt.slice(0, 18))}…</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    function renderTokenBox(token) {
+      const decoded = decodeJwt(token);
+      if (!decoded) return '<div class="token-box">Opaque token (no JWT payload to decode).</div>';
+      const rows = Object.entries(decoded.payload)
+        .filter(([k]) => CLAIM_HELP[k])
+        .map(([k, v]) => `
+          <div class="claim-row">
+            <div><strong>${esc(k)}</strong></div>
+            <div>
+              <div class="mono">${esc(typeof v === 'object' ? JSON.stringify(v) : String(v))}</div>
+              <div style="color:var(--muted); font-size:0.74rem;">${esc(CLAIM_HELP[k])}</div>
+            </div>
+          </div>
+        `)
+        .join('');
+      return `
+        <div class="token-box">
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <span class="pill">${esc(decoded.header.typ || 'JWT')}</span>
+            <span class="pill">${esc(decoded.header.alg || 'ES256')}</span>
+            ${decoded.payload.cnf ? '<span class="pill ok">DPoP-bound</span>' : ''}
+          </div>
+          ${rows}
+          <details>
+            <summary style="cursor:pointer; color:var(--muted);">Raw decoded header and payload</summary>
+            <pre class="codebox" style="margin-top:6px;">${esc(JSON.stringify(decoded, null, 2))}</pre>
+          </details>
+        </div>
+      `;
+    }
+
+    function renderSteps(steps) {
+      const list = document.getElementById('htwList');
+      list.style.display = htwHidden ? 'none' : 'block';
+      document.getElementById('toggleHtwBtn').textContent = htwHidden ? 'Show' : 'Hide';
+      if (!steps.length) {
+        list.innerHTML = '<li class="htw-step"><p class="empty" style="margin:0;">Live HTTP requests, decoded JWT claims, and docs links appear here as Sidekick runs.</p></li>';
+        return;
+      }
+      list.innerHTML = steps
+        .map((step, i) => {
+          const icon = step.state === 'done' ? '✓' : step.state === 'failed' ? '✗' : step.state === 'active' ? '●' : '○';
+          const statusClass = step.status >= 400 ? 'err' : 'ok';
+          const expanded = expandedTokenId === step.id;
+          return `
+            <li class="htw-step ${esc(step.state)}">
+              <div class="htw-title"><span>${icon}</span><span>${i + 1}. ${esc(step.title)}</span></div>
+              ${step.request ? `
+                <div class="htw-req">
+                  <span class="pill">${esc(step.request.method)}</span>
+                  <span>${esc(step.request.url)}</span>
+                  ${step.status !== undefined ? `<span class="pill ${statusClass}">${esc(step.status)}</span>` : ''}
+                </div>` : ''}
+              ${step.note ? `<p class="htw-note">${esc(step.note)}</p>` : ''}
+              ${step.error ? `<p class="htw-err">${esc(step.error)}</p>` : ''}
+              <div class="htw-links">
+                ${step.token ? `<button class="ghost" style="padding:2px 6px; font-size:0.76rem;" data-token="${esc(step.id)}">${expanded ? 'Hide the token' : 'Show the token'}</button>` : ''}
+                ${step.docsHref ? `<a href="${esc(step.docsHref)}" target="_blank" rel="noreferrer">Docs</a>` : ''}
+              </div>
+              ${expanded && step.token ? renderTokenBox(step.token) : ''}
+            </li>
+          `;
+        })
+        .join('');
+    }
+
+    function renderAll(data) {
+      currentState = data;
+      const lockPill = document.getElementById('lockPill');
+      const lockBtn = document.getElementById('lockToggleBtn');
+      lockPill.textContent = data.lock.locked ? 'Locked (kill switch ON)' : 'Agent active';
+      lockPill.className = `pill ${data.lock.locked ? 'err' : 'ok'}`;
+      lockBtn.textContent = data.lock.locked ? 'Unlock agent' : 'Lock agent (kill switch)';
+
+      renderConfig(data.config);
+      renderApprovals(data.approvals, data.config);
+      renderReceipts(data.receipts);
+      renderSteps(data.steps);
+    }
+
+    async function refresh() {
+      const res = await fetch('/api/state');
+      if (res.ok) renderAll(await res.json());
+    }
+
+    document.getElementById('runDemoBtn').addEventListener('click', async () => {
+      await fetch('/api/demo/walkthrough', { method: 'POST' });
+      await refresh();
+    });
+
+    document.getElementById('channelToggleBtn').addEventListener('click', (e) => {
+      channelStyle = channelStyle === 'slack' ? 'discord' : 'slack';
+      e.target.textContent = channelStyle === 'slack' ? 'Preview: Slack card' : 'Preview: Discord embed';
+      if (currentState) renderApprovals(currentState.approvals, currentState.config);
+    });
+
+    document.getElementById('lockToggleBtn').addEventListener('click', async () => {
+      const locked = !(currentState?.lock?.locked);
+      await fetch('/api/lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locked, via: 'portal', reason: 'Walkthrough kill switch' }),
+      });
+      await refresh();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', async () => {
+      await fetch('/api/reset', { method: 'POST' });
+      expandedTokenId = null;
+      await refresh();
+    });
+
+    document.getElementById('toggleHtwBtn').addEventListener('click', () => {
+      htwHidden = !htwHidden;
+      if (currentState) renderSteps(currentState.steps);
+    });
+
+    document.body.addEventListener('click', async (e) => {
+      const decideBtn = e.target.closest('button[data-decide]');
+      if (decideBtn) {
+        await fetch(`/api/approvals/${encodeURIComponent(decideBtn.dataset.ref)}/decide`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            decision: decideBtn.dataset.decide,
+            actorEmail: decideBtn.dataset.actor,
+            actorName: decideBtn.dataset.name,
+            channel: channelStyle,
+          }),
+        });
+        await refresh();
+        return;
+      }
+      const tokenBtn = e.target.closest('button[data-token]');
+      if (tokenBtn) {
+        expandedTokenId = expandedTokenId === tokenBtn.dataset.token ? null : tokenBtn.dataset.token;
+        if (currentState) renderSteps(currentState.steps);
+      }
+    });
+
+    refresh();
+    setInterval(refresh, 4000);
+  </script>
+</body>
+</html>

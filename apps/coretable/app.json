@@ -1,0 +1,144 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "LUMOAUTH_API_KEY",
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth for `@lumoauth/nextjs`, matching `LUMOAUTH_URL` (`https://app.lumoauth.dev` or `https://eu.app.lumoauth.dev`)."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "The slug of your LumoAuth organization for `@lumoauth/nextjs`, matching `LUMOAUTH_ORG_ID`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the confidential \"Coretable Web\" application (with JWT access tokens). The seed script prints it."
+    },
+    "LUMOAUTH_CLIENT_ID",
+    "LUMOAUTH_CLIENT_SECRET",
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "At least 32 characters used by `@lumoauth/nextjs` to encrypt the httpOnly session cookie. The seed script generates one."
+    },
+    {
+      "name": "SCIM_TOKEN",
+      "text": "Inbound SCIM 2.0 bearer token used by `mock-idp/scim-sync.mjs`. The seed script generates and prints it."
+    },
+    {
+      "name": "WEBHOOK_PUBLIC_URL",
+      "text": "Optional public `https://` address for persistent LumoAuth webhooks. Leave empty locally and use `lumo tunnel --to http://localhost:4000/webhooks`."
+    },
+    {
+      "name": "LUMOAUTH_WEBHOOK_SECRET",
+      "text": "HMAC-SHA256 signing secret used by `api/src/webhooks.mjs` to verify `X-LumoAuth-Signature` headers."
+    },
+    {
+      "name": "ALLOW_UNSIGNED_WEBHOOKS",
+      "text": "Set to `1` only when forwarding local events with `lumo tunnel`. Leave `0` on deployed receivers."
+    },
+    {
+      "name": "CORETABLE_API_URL",
+      "text": "Address of the Express API (`http://localhost:4000` locally, or `http://api:4000` inside Docker Compose)."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/coretable",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run install:all",
+    "docker compose up -d saml-idp",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "web",
+      "label": "App (Next.js)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/nextjs`.",
+      "files": [
+        {
+          "path": "web/app/api/auth/[...lumoauth]/route.ts",
+          "description": "Mounts `@lumoauth/nextjs/server` auth routes and forwards `organization` and `login_hint` to LumoAuth for org switching and email-first SSO."
+        },
+        {
+          "path": "web/app/api/workspace/route.ts",
+          "description": "Reads the sealed server session, calls the Express API with the Bearer JWT, and records live HTTP steps and decoded claims."
+        },
+        {
+          "path": "web/components/OrganizationSwitcher.tsx",
+          "description": "Switches customer organizations and launches the LumoAuth Customer Admin Portal for organization administrators."
+        },
+        {
+          "path": "web/components/WorkspaceApp.tsx",
+          "description": "Renders the org-scoped projects board, isolation checks, team view, webhook feed, and instant offboarding state."
+        },
+        {
+          "path": "web/components/HowThisWorks.tsx",
+          "description": "Displays live HTTP requests, status codes, decoded `org_slug` and `org_role` JWT claims, and docs links."
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "label": "API (Express)",
+      "dir": "api",
+      "checked": "compiled",
+      "note": "Checked with `node --check` and installed against published `@lumoauth/express`, `@lumoauth/backend`, and `@lumoauth/agent`.",
+      "files": [
+        {
+          "path": "api/src/server.mjs",
+          "description": "Verifies JWT access tokens locally, checks live revocation via `@lumoauth/backend`, enforces `org_slug` and `org_role` with `@lumoauth/express`, and serves org-scoped projects and company sign-up."
+        },
+        {
+          "path": "api/src/webhooks.mjs",
+          "description": "Verifies HMAC-SHA256 `X-LumoAuth-Signature` headers (including rotation grace signatures), deduplicates deliveries, and syncs `organization.*` and `user.*` events."
+        },
+        {
+          "path": "api/src/store.mjs",
+          "description": "Stores isolated project boards per customer organization alongside webhook logs and offboarded user revocations."
+        }
+      ]
+    },
+    {
+      "id": "mock-idp",
+      "label": "Sample identity provider (SAML + SCIM)",
+      "dir": "mock-idp",
+      "checked": "compiled",
+      "note": "Checked `scim-sync.mjs` with `node --check` and validated `idp-config.json` and SimpleSAMLphp configs.",
+      "files": [
+        {
+          "path": "mock-idp/idp-config.json",
+          "description": "Declares Acme's local SAML 2.0 endpoints, `acme.test` test users, Globex OIDC reference settings, and SCIM group-to-role mapping."
+        },
+        {
+          "path": "mock-idp/scim-sync.mjs",
+          "description": "Pushes Acme users and groups to LumoAuth's SCIM 2.0 endpoint and deactivates users to end active sessions immediately."
+        },
+        {
+          "path": "mock-idp/authsources.php",
+          "description": "Defines Acme's local test accounts (`jordan`, `claire`, `priya`) for the SimpleSAMLphp Docker container."
+        },
+        {
+          "path": "mock-idp/saml20-idp-hosted.php",
+          "description": "Configures SimpleSAMLphp to emit each employee's email address as the SAML NameID."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Seed, launcher, SCIM pusher, Express API, and e2e scripts passed `node --check`; Next.js app passed `tsc --noEmit` and `next build`; YAML, JSON, and PHP configs validated; `e2e/walkthrough.mjs --check` passed. Not yet run end to end against a live LumoAuth organization."
+}

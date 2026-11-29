@@ -1,0 +1,64 @@
+{
+  "create": "npm create vite@latest my-app -- --template react-ts && cd my-app && npm install @lumoauth/react react-router-dom",
+  "run": "cd starters/react && npm install && npm run dev",
+  "env": [
+    {
+      "name": "VITE_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "VITE_LUMOAUTH_ORG_ID",
+      "text": "Your organization, for example `acme-corp`."
+    },
+    {
+      "name": "VITE_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of your public application."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/main.tsx",
+      "description": "Wraps the app in `LumoAuthProvider` and `BrowserRouter` with the Vite settings."
+    },
+    {
+      "path": "src/App.tsx",
+      "description": "Defines the public home page, the `/auth/callback` route, and the protected `/dashboard` route."
+    },
+    {
+      "path": "src/components/Header.tsx",
+      "description": "Shows `SignInButton` when nobody is signed in and `UserButton` when a person is signed in."
+    },
+    {
+      "path": "src/pages/AuthCallback.tsx",
+      "description": "Exchanges the authorization code with `AuthCallback` and navigates to `/dashboard`."
+    },
+    {
+      "path": "src/pages/Dashboard.tsx",
+      "description": "Reads the signed-in profile with `useUser` and checks a permission with `Protect`."
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "description": "Declares TypeScript types for the `VITE_LUMOAUTH_*` settings."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists `@lumoauth/react`, `react-router-dom`, and the scripts for Vite and TypeScript."
+    },
+    {
+      "path": "vite.config.ts",
+      "description": "Configures Vite with the React plugin on port 5173."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "Configures strict TypeScript checking for the source files."
+    },
+    {
+      "path": "index.html",
+      "description": "Mounts the React application into the `#root` element."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `npm install`, `npx tsc --noEmit`, and `npm run build`."
+}

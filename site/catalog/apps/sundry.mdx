@@ -3,7 +3,7 @@ title: "Sundry"
 description: "A shop in which a guest checks out with a link by email, becomes a customer without a form, and is asked for a second factor only when a sign-in looks risky."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Product applications"
   order: 50
   stack: "Next.js storefront, Express orders API"
@@ -13,54 +13,96 @@ catalog:
   features: ["magic-link", "social-login", "progressive-profiling", "adaptive-mfa", "bot-protection", "email-templates", "message-delivery", "webhooks", "analytics-crm", "account-self-service", "branding", "rate-limiting", "hosted-pages", "passkeys"]
   standards: ["webauthn", "oidc-core"]
   docs: ["user-guide/user-management/progressive-profiling", "user-guide/authentication/magic-link", "user-guide/integrations/email-templates", "user-guide/integrations/webhooks", "integrations/risk-and-bot-protection"]
+  source: "examples/apps/sundry"
 ---
 
+import app from '@site/src/generated/apps/sundry.json';
 
 ## Scenario
 
-A visitor puts a kettle in the basket and types an email address at checkout. A link arrives, and the order is theirs. At the second visit the shop asks for a name, at the third for a phone number. A sign-in from a new country asks for a code. A script that tries a thousand addresses meets a CAPTCHA and a rate limit.
+A visitor puts an electric kettle in a basket and types an email address at checkout. A branded link arrives by email, and the order belongs to that shopper with no registration form. On the second sign-in LumoAuth asks for a full name, and on the third sign-in it asks for a phone number. Returning shoppers can add a passkey so later visits need no email link. A sign-in from a new country triggers an email code for that session only. A script that requests links for many addresses hits a CAPTCHA and a rate limit.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Shopper | Buys. | A user created by the first magic link. |
-| Marketing tools | Receive events. | An analytics destination and a webhook. |
+| Shopper | Browses goods, checks out by email, and manages orders. | A user provisioned at checkout and signed in through a magic link, passkey, or Google. |
+| Marketing tools | Receive sign-up and sign-in events from the shop. | A webhook receiver in the orders API that forwards events to an analytics destination. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Checkout | The shopper types an email address. | Sends a magic link in the shop's own template. |
-| Return | The shopper comes back. | Offers a passkey, so the next visit needs no email. |
-| Profile | The second sign-in asks one question. | Stores the answer as a trait. |
-| Risk | A sign-in from a new device and country. | Asks for a second factor this time only. |
-| Abuse | A script requests links for many addresses. | Requires a CAPTCHA, then limits the rate. |
-| Events | A sign-up happens. | Sends `user.created` to the webhook and to analytics. |
+| Checkout | The shopper types an email address in the email-first card. | Checks allowed methods, then emails a single-use link in the shop's own template. |
+| Claim order | The shopper opens the link and returns to checkout. | Completes PKCE sign-in and issues a Bearer token that the orders API verifies. |
+| Return | The shopper returns to the shop or opens the account page. | Offers a passkey on the account security page so the next visit needs no email. |
+| Profile | The shopper signs in a second and third time. | Collects full name and phone number, then stores them as user traits prefixed with `self_`. |
+| Risk | A sign-in arrives from a new device or a new country. | Scores the sign-in and asks for a verification code sent by email for that session only. |
+| Abuse | A script requests sign-in links for many addresses in a burst. | Requires a valid CAPTCHA token on magic links and applies rate limits with `Retry-After`. |
+| Events | A new shopper signs up or signs in. | Sends signed `user.created` and `user.login` webhooks that the orders API verifies and forwards. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Shopper["Shopper (Browser)"] -->|"1. Browse & email-first checkout"| Storefront["Storefront (Next.js)"]
+  Storefront -->|"2. check-email & magic-link"| LumoAuth["LumoAuth Organization"]
+  Storefront -->|"3. Create guest order & claim"| OrdersAPI["Orders API (Express)"]
+  OrdersAPI -->|"4. Verify Bearer token"| LumoAuth
+  Storefront -->|"5. Read self_* traits"| LumoAuth
+  LumoAuth -->|"6. Signed user.created webhook"| OrdersAPI
+  OrdersAPI -->|"7. Forward event"| Marketing["Marketing and CRM Log"]
+  AbuseScript["Abuse Script (Sandbox Only)"] -->|"8. Probe CAPTCHA & 429 limits"| LumoAuth
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Storefront | Next.js, `@lumoauth/nextjs` | Catalogue, basket, the email-first card. |
-| Orders API | Express | Orders, and the webhook receiver. |
+| Storefront | Next.js, `@lumoauth/nextjs` | Catalogue, basket, email-first card for checkout, account page with traits and passkey prompt, configuration check, and How this works panel. |
+| Orders API | Express, `@lumoauth/express` | Guest-to-customer order linking, HMAC verification for webhooks, mock CRM forwarding, and the abuse script for sandboxes. |
 
 ## What the seed script creates
 
-- Magic links and one social provider turned on.
-- Traits and two profile steps.
-- A risk policy.
-- A CAPTCHA provider.
-- An email template.
-- A webhook.
+- An OAuth application named `Sundry Storefront` with PKCE, browser CORS origins, and the `abac:read` scope.
+- Magic links, email-first sign-in, self-registration, and Sundry branding for the organization and the application.
+- Passkeys, a risk-based MFA policy with email fallback for shoppers without a second factor, and two progressive-profiling rules.
+- Custom definitions for the user attributes `full_name` and `phone_number` when the organization's plan includes ABAC.
+- A branded email template for magic links, previewed and saved for the `magic_link` type.
+- A Google social provider when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env`.
+- A webhook for `user.created` and `user.login` when `WEBHOOK_URL` is set to a public HTTPS address.
+- A fictional demo shopper account (`maya.chen@example.com`).
+
+Running `npm run seed` twice creates no duplicates and keeps the same settings.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Check out as a guest.
-2. Open the link, and read the order.
-3. Sign in again, and answer the profile question.
-4. Run the abuse script against a sandbox.
+1. Run `npm run install:all`, copy `.env.example` to `.env`, and add `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`.
+2. Run `npm run seed`, then copy the printed client and session values into `.env`.
+3. Turn on the adaptive security engine and the CAPTCHA placements for `magic_link` and `login` in the portal.
+4. Run `npm run dev`, open `http://localhost:3000`, add the Electric Kettle to your basket, and open Checkout.
+5. Enter an email address in the email-first card, open the branded magic link, and confirm on LumoAuth.
+6. Return to Checkout to see the guest order linked to your account and inspect the decoded JWT in the How this works panel.
+7. Open Account, enroll a passkey on LumoAuth's security page, and inspect the marketing events received through webhooks.
+8. Sign out and sign in twice more to answer the `full_name` and `phone_number` prompts, then confirm both traits on Account.
+9. Run `SANDBOX_ABUSE_OK=1 npm run abuse:sim` against your sandbox organization to observe CAPTCHA and rate-limit responses.
 
 ## Before you run it
 
-- Check that your plan includes adaptive MFA in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes adaptive MFA, progressive profiling, and ABAC in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Thresholds for adaptive security and keys for CAPTCHA providers are configured in the portal and have no Admin API endpoint.
+- Webhooks require a public HTTPS address. For local development, leave `WEBHOOK_URL` blank and forward events with `lumo tunnel`.
+- Orders, received webhooks, and forwarded CRM events stay in memory while the Express service runs.
+- Run `npm run abuse:sim` only against a sandbox organization that you own.

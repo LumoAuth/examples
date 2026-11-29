@@ -3,7 +3,7 @@ title: "Kinocast"
 description: "A streaming app for a TV: the screen shows a code, the viewer approves it on a phone, and the owner can remove a device from the sofa."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Protocol corners"
   order: 10
   stack: "A TV web app, Express streaming API"
@@ -12,47 +12,90 @@ catalog:
   frameworks: ["react", "express"]
   features: ["device-flow", "social-login", "refresh-tokens", "logout", "sessions", "rebac", "account-self-service"]
   standards: ["rfc8628", "oidc-logout", "rfc6749"]
-  docs: ["oauth/device", "user-guide/authentication/device-flow", "user-guide/authentication/social-login", "oauth/logout"]
+  docs: ["oauth/device", "user-guide/authentication/device-flow", "user-guide/authentication/social-login", "oauth/logout", "authorization/zanzibar"]
+  source: "examples/apps/kinocast"
 ---
 
+import app from '@site/src/generated/apps/kinocast.json';
 
 ## Scenario
 
-A TV has a remote and no keyboard. The app shows a short code and an address. The viewer opens the address on a phone and signs in with Google. The TV stays signed in for months. When the owner of the household removes the TV, it is signed out within seconds.
+A TV has a remote and no keyboard. The app shows a short code, a web address, and a QR code. The viewer opens that address on a phone and signs in with Google or a household account. Rotating refresh tokens keep the TV signed in across months of playback. Each family member picks a profile that belongs to the household, while private profiles stay locked to their owner. When the household owner removes the TV, playback stops and the TV signs out within seconds.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Household owner | Pays, and manages devices. | A user. The owner of a household. |
-| Family member | Watches. | A user. A member of the household. |
-| TV | Plays. | A public application that uses the device grant. |
+| Maya Chen (household owner) | Pays for the household, opens every profile, and removes TVs. | A user (`maya.chen@example.com`) who holds `owner` on `household:northwind-home` and `profile:maya-personal`. |
+| Noah Rivera (family member) | Watches shared household profiles on the TV. | A user (`noah.rivera@example.com`) who holds `member` on `household:northwind-home`. |
+| Living Room TV | Shows the pairing code and streams films. | A public application (`Kinocast Living Room TV`) that uses the Device Authorization Grant and refresh tokens. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Code | The TV asks for a code and shows it. | Issues a device code and a user code. |
-| Approve | The viewer signs in on a phone. | The hosted activation page, with social sign-in. |
-| Play | The TV polls and receives tokens. | Refresh tokens that rotate keep the TV signed in. |
-| Profiles | A family member picks a profile. | A relationship: member of the household, viewer of the profile. |
-| Remove | The owner removes the TV. | Ends the session. A back-channel logout reaches the streaming API. |
+| Code | The TV asks for a pairing code and shows it beside a QR code. | Issues a `device_code`, an 8-character `user_code`, and `verification_uri_complete`. |
+| Approve | The viewer opens the address on a phone and signs in. | Serves the hosted activation page at `/oauth/device` with Google social sign-in. |
+| Play | The TV polls `/oauth/token` until approval, then refreshes tokens in the background. | Returns `authorization_pending` or `slow_down` during polling, then issues a JWT access token and a rotating refresh token. |
+| Profiles | The viewer picks Living Room, Kids Corner, or Maya's Cinema. | Evaluates `household` and `profile` Zanzibar relationships so members inherit access to shared profiles and not private ones. |
+| Remove | The owner removes the TV or signs out on the account page. | Ends the session, revokes tokens, and sends a signed OIDC Back-Channel Logout JWT to the streaming API. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Viewer["Viewer (Phone Browser)"] -->|"1. Enters code & signs in (Google)"| LumoAuth["LumoAuth Organization"]
+  TV["Kinocast TV App (React + Vite)"] -->|"2. Device auth, poll & refresh"| LumoAuth
+  TV -->|"3. Bearer JWT for profiles & streams"| API["Streaming API (Express)"]
+  TV <-->|"4. Live SSE logout stream"| API
+  API -->|"5. JWKS verify & Zanzibar check"| LumoAuth
+  LumoAuth -->|"6. POST /auth/backchannel-logout (logout+jwt)"| API
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| TV app | React, `@lumoauth/client` | The code screen and the player. |
-| API | Express | Streams, households, and the logout receiver. |
+| TV app | React, Vite, TypeScript, `@lumoauth/client` | Displays the 10-foot pairing code and QR code, polls `/oauth/token`, rotates refresh tokens, picks profiles, plays films, and shows **How this works**. |
+| Streaming API | Express, `@lumoauth/express`, `jose` | Verifies JWT access tokens from the TV against JWKS, checks Zanzibar relationships for households and profiles, verifies Back-Channel Logout JWTs, and pushes logout events over SSE. |
 
 ## What the seed script creates
 
-- An application with the device grant.
-- One social provider.
-- A namespace for households and profiles.
+- A public OAuth 2.0 application named `Kinocast Living Room TV` with the Device Authorization Grant, rotating refresh tokens, JWT access tokens, the CORS origin for the browser, and an optional HTTPS `backchannelLogoutUri`.
+- Google as a social provider when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set in `.env`.
+- Two verified fictional household users: Maya Chen (`maya.chen@example.com`) and Noah Rivera (`noah.rivera@example.com`).
+- A portal blueprint at `seed/zanzibar-blueprint.json` with the `household` and `profile` schemas for Zanzibar and five sample tuples.
+
+Running `npm run seed` twice creates no duplicates and keeps the same settings.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Open the TV app in one window and the phone page in another.
-2. Type the code.
-3. Remove the device from the account page.
+1. Copy `.env.example` to `.env` and fill in `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`.
+2. Run `npm run seed` and copy the printed `LUMOAUTH_CLIENT_ID`, `OWNER_USER_ID`, and `MEMBER_USER_ID` values into `.env`.
+3. Add the `household` and `profile` Zanzibar namespaces and the five tuples from `seed/zanzibar-blueprint.json` in the portal.
+4. Run `npm run install:all` and `npm run dev`, then open `http://localhost:5174` in one browser window.
+5. Click **Open phone activation page** (or scan the QR code) in a second window, sign in as Maya Chen (`maya.chen@example.com`) or with Google, and approve the code.
+6. Watch the **How this works** panel record `authorization_pending` polls, the `200 OK` token exchange, the decoded access token, and the Zanzibar checks for **Living Room**, **Kids Corner**, and **Maya's Cinema**.
+7. Open a profile, start a film, and click **Rotate refresh token** to watch `@lumoauth/client` obtain a new access token and rotate the refresh token.
+8. Sign in again as Noah Rivera (`noah.rivera@example.com`) and select **Maya's Cinema**. LumoAuth Zanzibar answers `403 relationship_denied`, while shared household profiles still open.
+9. Remove the TV from **Connected TVs** or from LumoAuth's account page for sessions (`/account/sessions`). Watch the streaming API end the session and push a logout event over SSE so the TV signs out immediately.
+
+## Before you run it
+
+- LumoAuth sends OIDC Back-Channel Logout tokens only to public `https://` addresses. For live push delivery to your local Express API, expose port `4100` through an HTTPS tunnel such as `lumo tunnel 4100`. Then set `BACKCHANNEL_LOGOUT_URI` in `.env` and run `npm run seed` again.
+- LumoAuth authors Zanzibar namespaces and tuples in the portal rather than through a REST API. Create the two namespaces and five tuples from `seed/zanzibar-blueprint.json` once before testing profile isolation.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, Zanzibar checks always return `denied`.
+- The streaming API stores connected TV sessions and metadata for sample films in memory for the local walkthrough.
+- Run `npm run check` for an offline check of the manifest, files, and Back-Channel Logout verifier before pointing at a live organization.

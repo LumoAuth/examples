@@ -1,0 +1,125 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) for `npm run seed` with scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, `admin:users:write`, and optional `admin:audit:read` for correlated audit queries."
+    },
+    "AGENT_CLIENT_ID",
+    "AGENT_CLIENT_SECRET",
+    {
+      "name": "APPROVER_EMAIL",
+      "text": "Email of the treasurer who receives phone push approval prompts. The seed script creates `treasurer@northwind-labs.example` by default."
+    },
+    {
+      "name": "PAYMENTS_API_URL",
+      "text": "Address where the agent calls the Payments API. Default: `http://localhost:8001`."
+    },
+    {
+      "name": "PAYMENTS_API_RESOURCE_URI",
+      "text": "Registered RFC 8707 resource URI checked as `aud` by the Payments API. Default: `http://localhost:8001`."
+    },
+    {
+      "name": "PAYMENTS_API_CLIENT_ID",
+      "text": "Confidential OAuth client ID used by the Payments API for live `/oauth/introspect` revocation checks. The seed script prints it."
+    },
+    {
+      "name": "PAYMENTS_API_CLIENT_SECRET",
+      "text": "Secret for `PAYMENTS_API_CLIENT_ID`. The seed script prints it."
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "text": "OpenAI API key used by the LangGraph `plan` node. Optional when running the agent with `--demo-plan`."
+    },
+    {
+      "name": "APPROVAL_TIMEOUT_S",
+      "text": "Seconds to wait for the treasurer's decision on their phone. Default: `120`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/wire-desk",
+    "cp .env.example .env",
+    "npm run seed",
+    "python3 -m venv .venv && . .venv/bin/activate",
+    "pip install -r payments-api/requirements.txt -r agent/requirements.txt",
+    "npm run dev",
+    "# In a second terminal:",
+    "npm run agent"
+  ],
+  "parts": [
+    {
+      "id": "agent",
+      "label": "Wire agent (LangGraph, Python)",
+      "dir": "agent",
+      "checked": "compiled",
+      "note": "Verified with `python3 -m py_compile`.",
+      "files": [
+        {
+          "path": "agent/wire_agent.py",
+          "description": "LangGraph graph (`plan` -> `ask_human` -> `send_wire` / `cancel`) using DPoP-bound tokens, 120s push approval, RFC 9396 JIT tokens, budget usage reporting, and OpenTelemetry `traceparent`."
+        },
+        {
+          "path": "agent/trace.py",
+          "description": "Structured \"How this works\" CLI step tracer that decodes JWT and DPoP proof claims and prints docs links without exposing raw tokens."
+        },
+        {
+          "path": "agent/requirements.txt",
+          "description": "Published Python packages required by the LangGraph treasury agent."
+        }
+      ]
+    },
+    {
+      "id": "payments-api",
+      "label": "Payments API (FastAPI, Python)",
+      "dir": "payments-api",
+      "checked": "compiled",
+      "note": "Verified with `python3 -m py_compile`.",
+      "files": [
+        {
+          "path": "payments-api/main.py",
+          "description": "FastAPI service enforcing `require_access_token(..., require_dpop=True)`, exact RFC 9396 amount and recipient verification, W3C `traceparent` propagation, idempotent wire ledger, and `GET /how-this-works`."
+        },
+        {
+          "path": "payments-api/requirements.txt",
+          "description": "Published Python packages required by the FastAPI Payments API."
+        },
+        {
+          "path": "payments-api/Dockerfile",
+          "description": "Container image definition for the Payments API service."
+        }
+      ]
+    },
+    {
+      "id": "seed",
+      "label": "Seed script (Admin API)",
+      "dir": "seed",
+      "checked": "compiled",
+      "note": "Verified with `node --check`.",
+      "files": [
+        {
+          "path": "seed/seed.mjs",
+          "description": "Idempotently creates the fictional agent owner, test treasurer (`treasurer@northwind-labs.example`), `treasury-approver` role, Wire Agent with DPoP and daily budget, and Payments API resource."
+        },
+        {
+          "path": "seed/admin.mjs",
+          "description": "Zero-dependency Admin API client with automatic `.env` loading and first-run configuration checks."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Python agent and Payments API passed `python3 -m py_compile`; Node.js seed and walkthrough scripts passed `node --check` and `e2e/walkthrough.mjs --check`; `compose.yaml`, `package.json`, and `app.json` validated."
+}

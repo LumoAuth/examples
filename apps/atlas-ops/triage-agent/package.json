@@ -1,0 +1,18 @@
+{
+  "name": "atlas-ops-triage-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx triage.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lumoauth/agent": "^1.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

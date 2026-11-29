@@ -1,0 +1,50 @@
+services:
+  mcp:
+    build:
+      context: ./mcp
+      dockerfile: Dockerfile
+    ports:
+      - "${PORT:-3101}:3101"
+    env_file:
+      - .env
+    environment:
+      PORT: "3101"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3101/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent-js:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./agent-js:/app
+      - ./.env:/app/.env:ro
+    env_file:
+      - .env
+    environment:
+      # Reach the MCP server container over the Compose network while keeping the
+      # registered Resource URI in RFC 9728 metadata (http://localhost:3101/mcp).
+      MCP_URL: "http://mcp:3101/mcp"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    profiles: ["run-agent"]
+    command: ["sh", "-c", "npm install --no-audit --no-fund && node src/run.mjs"]
+
+  agent-py:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - ./agent-py:/app
+      - ./.env:/app/.env:ro
+    env_file:
+      - .env
+    environment:
+      MCP_URL: "http://mcp:3101/mcp"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    profiles: ["run-agent-py"]
+    command: ["sh", "-c", "pip install --quiet -r requirements.txt && python run.py"]

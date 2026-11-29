@@ -1,9 +1,9 @@
 ---
 title: "Carepoint"
-description: "A clinical records portal in which attributes decide access: care team, shift and network. It includes an emergency override and the records that GDPR asks for."
+description: "A clinical records portal where LumoAuth checks care team, shift, and network attributes, with an emergency override and GDPR records."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Product applications"
   order: 40
   stack: "Next.js portal, FastAPI records API"
@@ -13,56 +13,89 @@ catalog:
   features: ["abac", "authz-check", "mfa", "step-up", "sessions", "audit-logs", "siem-log-export", "observability", "gdpr", "data-residency", "ai-policy-authoring", "webhooks", "threat-detection", "enterprise-sso-saml", "device-posture", "rate-limiting"]
   standards: ["saml2", "rfc9470"]
   docs: ["authorization/abac", "authorization/attributes", "user-guide/access-control/ai-policy-authoring", "user-guide/compliance/gdpr", "user-guide/compliance/data-residency", "user-guide/integrations/observability"]
+  source: "examples/apps/carepoint"
 ---
 
+import app from '@site/src/generated/apps/carepoint.json';
 
 ## Scenario
 
-A clinician may read a patient record when three things are true: they are on the care team of the patient, they are on shift, and they are on the hospital network. In an emergency a clinician can break the glass: access is given, a reason is required, and the privacy officer is told at once. The same portal answers a patient who asks for a copy of their data.
+At the fictional Northwind General Hospital, a clinician may open a patient record when three conditions hold. The clinician must belong to the care team of the patient, be on an active shift, and connect from the hospital network. In an emergency, an eligible clinician can invoke a one-hour override after a fresh second factor, with a written reason. The privacy officer receives an immediate alert and can export or erase patient records to answer requests under GDPR.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Clinician | Reads and writes records. | A user with attributes: department, shift, clearance. Signs in through the hospital's identity provider. |
-| Privacy officer | Reviews access. | A user with access to the audit log and the GDPR tools. |
-| Patient | Reads their own record. | A user in a separate application. |
+| Clinician | Reads and writes patient records for their ward. | A user with `department`, `care_team`, `on_shift`, `clearance`, and `break_glass_eligible` attributes who signs in through hospital SAML SSO or LumoAuth. |
+| Privacy officer | Reviews emergency overrides, authors policies, and handles GDPR requests. | A user who inspects the audit log, signed webhook deliveries, and GDPR records. |
+| Patient | Reads their own record and submits privacy requests. | A user in a separate Patient Portal application who uses `/account/privacy`. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Policy | The officer writes the rule in plain words, reviews the proposal and applies it. | Creates the attribute policy. |
-| Read | A clinician opens a record. | The API sends the resource and the action. The server adds the network and the time. |
-| Refused | A clinician off shift tries. | A deny, with the attribute that failed. |
-| Break glass | The clinician states an emergency. | A step-up with a second factor, access for one hour, and a webhook to the officer. |
-| Review | The officer reads who opened the record. | Audit events, also in the hospital's SIEM. |
-| Patient request | A patient asks for their data. | A data subject request with an export. |
+| Policy | The officer writes a rule in plain language, reviews the proposed JSON, and applies it. | Creates the attribute policy through `POST /abac/policies`. |
+| Read | A clinician opens a patient record in the portal. | Evaluates stored user and resource attributes together with the network zone and the UTC clock of the server. |
+| Refused | An off-shift clinician or an external connection tries to open a record. | Returns a deny result, and the Records API reports the exact attribute that failed. |
+| Break glass | The clinician enters an emergency reason to read a refused record. | Requires a recent second factor under RFC 9470, allows read access for one hour, and sends a signed webhook alert. |
+| Review | The privacy officer reviews who opened each record and why. | Provides entries from the audit log and streams OTLP records to the SIEM collector of the hospital. |
+| Patient request | A patient requests a copy of their data or asks for erasure. | Supplies the account profile and audit trail for export, and processes account erasure in the portal under Subject requests. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  clinician(["Clinician (Browser)"]) -->|"Session cookie (PKCE + RFC 9470 step-up)"| portal["Clinical Portal (Next.js)"]
+  portal -->|"OAuth authorize, token, and MFA step-up"| lumo[("LumoAuth (EU Region)")]
+  portal -->|"Bearer JWT + X-Network-Zone"| api["Records API (FastAPI)"]
+  api -->|"POST /abac/check and /abac/check-bulk"| lumo
+  api -->|"GET /admin/audit-logs and /admin/users"| lumo
+  api -->|"POST /api/webhooks/break-glass (HMAC-SHA256)"| portal
+  lumo -->|"Signed webhooks (MFA and threat events)"| portal
+  api -->|"OTLP/HTTP POST /v1/logs"| siem["Hospital SIEM (OpenTelemetry Collector)"]
+  lumo -->|"SIEM log sink (OTLP/HTTP)"| siem
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Portal | Next.js, `@lumoauth/nextjs` | Records, the break-glass dialog, the review page. |
-| Records API | FastAPI, `lumoauth[fastapi]` | An attribute check on every read and write. |
+| Portal | Next.js, `@lumoauth/nextjs` | List of patient records, explainer for denied attributes, break-glass dialog, webhook receiver, privacy console, and a "How this works" panel. |
+| Records API | FastAPI, `lumoauth[verify,fastapi]` | Local verification of JWT tokens, ABAC checks on every read and write, RFC 9470 step-up checks, drafting of policies in plain language, and endpoints for GDPR export and erasure. |
 
 ## What the seed script creates
 
-- Attribute definitions and values for three clinicians.
-- Two policies: the care-team rule and the break-glass rule.
-- A required second factor.
-- A log destination.
-- A webhook for the override.
+- Ten attribute definitions for users, patient records, and request environment (`department`, `on_shift`, `care_team`, `clearance`, `break_glass_eligible`, `record_care_team`, `record_department`, `legal_hold`, `network_zone`, and `break_glass_active`).
+- Four fictional accounts for Northwind General Hospital: Dr. Elena Rossi (on shift), Dr. Marcus Cole (off shift), Privacy Officer Priya Nair, and patient Sofia Lindqvist.
+- Four ABAC policies: two allow policies for care teams, one policy for emergency break-glass reads, and one explicit deny policy for records on legal hold.
+- Two OAuth applications: the confidential Carepoint Clinical Portal (with `abac:read` and `abac:write` scopes) and the separate public Carepoint Patient Portal.
+- An MFA policy for the organization that requires a tier-3 or stronger second factor with a 300-second step-up window.
+- An outbound LumoAuth webhook for MFA and threat events when `BREAK_GLASS_WEBHOOK_URL` uses public HTTPS, plus setup links for the OpenTelemetry sink and SAML SSO.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Open a record as a clinician on shift.
-2. Change the shift, and read the refusal.
-3. Break the glass.
-4. Read the override as the privacy officer.
-5. Export the data of a patient.
+1. Open `http://localhost:3000`, sign in, and select **Initialize clinical attributes** to store the initial ABAC values for the three clinicians and three patient records.
+2. Open Sofia Lindqvist (`pat-1001`) while on shift and on the `hospital` network, and verify that reading the chart and saving a progress note succeed.
+3. Select **End shift (set on_shift=false)** on the dashboard, open `pat-1001` again, and read the 403 refusal that names `user.on_shift`.
+4. Select **Break glass (emergency override)**, enter a clinical emergency reason, complete the RFC 9470 second-factor challenge at LumoAuth, and verify one-hour read-only access.
+5. Open **Privacy & GDPR console** (`/privacy`) to review the override and inspect the webhook alert verified with HMAC. Draft and apply an ABAC policy in plain language, then export the GDPR Art. 15 bundle for Sofia Lindqvist.
 
 ## Before you run it
 
-- Create the organization in the EU region to keep the data there.
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Create the organization in the EU region (`https://eu.app.lumoauth.dev`) so that identity data stays in Europe.
+- Check that your plan includes fine-grained authorization and SIEM log export in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Writing values of user and resource attributes requires the access token of a signed-in administrator with scope `abac:write`. Either pass `LUMOAUTH_ADMIN_ACCESS_TOKEN` to `npm run seed` or select **Initialize clinical attributes** inside the portal after signing in.
+- LumoAuth sends outbound webhooks and SIEM log sinks only to public HTTPS addresses. Expose `/api/webhooks/break-glass` and the OpenTelemetry Collector behind HTTPS (or use `lumo tunnel`) to receive LumoAuth deliveries locally.
+- The code compiles and passes type and syntax checks across all parts. Run it against a sandbox organization before using it in production.

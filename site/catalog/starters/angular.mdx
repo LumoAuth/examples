@@ -1,9 +1,9 @@
 ---
 title: "Angular"
-description: "A Angular app with sign-in through the hosted page, built on the browser client."
+description: "An Angular app with sign-in through the hosted page, built on the browser client."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "Web applications"
   order: 40
   packages: ["@lumoauth/client"]
@@ -12,31 +12,39 @@ catalog:
   features: ["auth-code-pkce", "sessions", "hosted-pages"]
   standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/angular"]
+  source: "examples/starters/angular"
 ---
 
+import starter from '@site/src/generated/starters/angular.json';
 
 ## What you get
 
-- A small auth service around the `LumoAuth` client and `LumoAuthSession`.
-- Sign-in, callback and sign-out.
-- A route guard.
-- A permission check for one button.
+- An injectable Angular service around `LumoAuth`, `AuthModule` and `LumoAuthSession` with signals for session state and the user profile.
+- Sign-in with PKCE, callback handling on `/auth/callback` and OIDC end-session sign-out.
+- A functional route guard (`authGuard`) that protects `/dashboard`.
+- A permission check (`document.edit`) for one button on the dashboard.
 
 ## Create it
 
-Create a Angular project with the tool of the framework, then:
+Create an Angular standalone project with routing, then install `@lumoauth/client`:
 
 ```bash
+npx @angular/cli@19 new my-app --standalone --routing
+cd my-app
 npm install @lumoauth/client
 ```
 
+You can also run the complete starter directly from `examples/starters/angular`.
+
 ## Settings
 
-| Variable | Value |
-|---|---|
-| Domain | `https://app.lumoauth.dev` |
-| Organization | Your organization. |
-| Client ID | The client ID of a public application. |
+Copy these three values into `src/environments/environment.ts` before you start the app. In the LumoAuth portal, register `http://localhost:4200/auth/callback` as a redirect URI and add `http://localhost:4200` under **Browser CORS origins**.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 

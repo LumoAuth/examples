@@ -1,6 +1,6 @@
 ---
 title: "LangGraph agent with approval"
-description: "A LangGraph agent whose risky tool runs only after the person approved on their phone."
+description: "A LangGraph agent whose risky tool runs only after a person approves the action on their phone."
 catalog:
   type: "starter"
   status: "draft"
@@ -11,33 +11,45 @@ catalog:
   frameworks: ["langgraph"]
   features: ["push-approval", "agent-registry", "delegation"]
   docs: ["agents/push-approval", "agents/jit-langgraph"]
-  source: "sdk-python/examples/langgraph-approval"
+  source: "examples/starters/langgraph-agent"
 ---
 
+import starter from '@site/src/generated/starters/langgraph-agent.json';
 
 ## What you get
 
-- A graph with a planning node, an `ask_human` node and a tool node.
-- A cancelled action that the model learns about.
+- A LangGraph graph with a `plan` node, an `ask_human` node, a `send_wire` tool node, and a `cancel` node.
+- An agent that signs in to LumoAuth with client credentials and sends a push prompt before `wire_transfer` runs.
+- Handling for denials, timeouts, and an approver who has no enrolled device (`LumoAuthApprovalNotDeliveredError`), so `cancel` returns the status to the model.
 
 ## Create it
 
+Before you run the agent, prepare two items in your LumoAuth organization:
+
+- An agent with **May act on behalf of users** turned on.
+- A user in the same organization who has the LumoAuth app enrolled on their phone.
+
+Install the Python dependencies, copy `.env.example` to `.env`, load the file, and run `wire_agent.py`:
+
 ```bash
-pip install -r requirements.txt
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 cp .env.example .env
-python wire_agent.py
+set -a && . ./.env && set +a
+.venv/bin/python wire_agent.py
 ```
+
+Approve the prompt on the phone, and the graph runs `send_wire`. Deny it, let 90 seconds pass, or ask a user who has no enrolled phone, and the graph runs `cancel`.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
-| `AGENT_CLIENT_ID`, `AGENT_CLIENT_SECRET` | The credentials of the agent. |
-| `APPROVER_EMAIL` | The person to ask. They need the LumoAuth app. |
-| `OPENAI_API_KEY` | A key for the model. |
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
-- [LangChain and LangGraph](/recipes/frameworks/langgraph).
+- Check every tool with the Ask API and pause a graph with `interrupt()`: [LangChain and LangGraph](/recipes/frameworks/langgraph).
+- Compare push approval across every SDK and see its limits: [Ask the person on their phone](/recipes/approvals/push-approval).

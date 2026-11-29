@@ -24,10 +24,10 @@ Every entry has a status:
 | Status | Meaning |
 |---|---|
 | `ready` | The page is complete and its code runs as written. |
-| `draft` | The code exists, and not all of it has been run for the page. The page says what was checked. (A few older drafts of starters and applications are still outlines that point at code elsewhere.) |
+| `draft` | The code is in this repository, and not all of it has been run against an organization yet. The page says what was checked. |
 | `planned` | Not built. The page is the specification for the example. |
 
-The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 75 are `ready`, and 58 are `draft` because some of their code needs something that the test setup did not have, such as a phone, a cloud account or a public address. Starters and applications are `draft` or `planned`: the outline of the site, with the facts of each example in its front matter.
+The Components section is `ready`: the SDK components, the agent UI patterns and the hosted pages. Every recipe has its code in [`recipes/`](recipes/): 75 are `ready`, and 58 are `draft` because some of their code needs something that the test setup did not have, such as a phone, a cloud account or a public address. Every starter has its code in [`starters/`](starters/) and every application has its code in [`apps/`](apps/): all 21 starters and all 20 applications are built and checked locally (`draft`) until each one runs top to bottom against a new organization.
 
 ## Run the site
 
@@ -40,9 +40,12 @@ npm start          # http://localhost:3200
 | Command | What it does |
 |---|---|
 | `npm start` | Dev server. It reads the catalog again when a page or a taxonomy file changes. |
-| `npm run check` | Validates every page and prints the coverage. With a checkout of the docs repository next to this one, it also checks that every docs link is a real page. Exit code 1 on a problem. |
+| `npm run check` | Validates every page, starter, recipe and application, and prints the coverage. With a checkout of the docs repository next to this one, it also checks that every docs link is a real page. Exit code 1 on a problem. |
 | `npm run build` | `check`, then the static site in `site/build/`. |
 | `npm run patterns` | Builds the agent UI patterns: the style sheet of their previews and the shadcn registry files in `static/r/`. |
+| `npm run recipes` | Builds the generated data for the recipe pages from `recipes/`. |
+| `npm run starters` | Builds the generated data for the starter pages from `starters/`. |
+| `npm run apps` | Builds the generated data for the application pages from `apps/`. |
 | `npm run typecheck` | Checks the patterns with TypeScript. |
 | `npm run outline` | Writes `OUTLINE.md` from the pages. |
 | `npm run capture` | Takes the screenshots of the hosted pages from a development server with the demo dataset. See [AUTHORING.md](AUTHORING.md#hosted-page). |

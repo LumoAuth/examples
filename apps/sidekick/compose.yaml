@@ -1,0 +1,78 @@
+services:
+  mock-chat:
+    build:
+      context: ./mock-chat
+    ports:
+      - "${MOCK_CHAT_PORT:-4310}:4310"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MOCK_CHAT_PORT: "4310"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-northwind-labs}"
+      SIDEKICK_PRESET: "${SIDEKICK_PRESET:-assistant}"
+      SIDEKICK_APPROVALS: "${SIDEKICK_APPROVALS:-auto}"
+      SIDEKICK_OWNER_NAME: "${SIDEKICK_OWNER_NAME:-Maya Chen}"
+      SIDEKICK_OWNER_EMAIL: "${SIDEKICK_OWNER_EMAIL:-maya.chen@example.com}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4310/healthz').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+
+  openclaw-host:
+    build:
+      context: ./openclaw-host
+    depends_on:
+      mock-chat:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-northwind-labs}"
+      SIDEKICK_PRESET: "${SIDEKICK_PRESET:-assistant}"
+      SIDEKICK_APPROVALS: "${SIDEKICK_APPROVALS:-auto}"
+      SIDEKICK_AGENT_NAME_OPENCLAW: "${SIDEKICK_AGENT_NAME_OPENCLAW:-Sidekick OpenClaw}"
+      SIDEKICK_OWNER_NAME: "${SIDEKICK_OWNER_NAME:-Maya Chen}"
+      SIDEKICK_OWNER_EMAIL: "${SIDEKICK_OWNER_EMAIL:-maya.chen@example.com}"
+      MOCK_CHAT_URL: "http://mock-chat:4310"
+      MOCK_LLM_PORT: "${MOCK_LLM_PORT:-47321}"
+      OPENCLAW_GATEWAY_PORT: "${OPENCLAW_GATEWAY_PORT:-28789}"
+      LUMOAUTH_GUARD_HOME: "/home/sidekick/.lumoauth/guard/openclaw"
+    volumes:
+      - openclaw_guard:/home/sidekick/.lumoauth
+    stdin_open: true
+    tty: true
+
+  hermes-host:
+    build:
+      context: ./hermes-host
+    depends_on:
+      mock-chat:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-northwind-labs}"
+      SIDEKICK_PRESET: "${SIDEKICK_PRESET:-assistant}"
+      SIDEKICK_APPROVALS: "${SIDEKICK_APPROVALS:-auto}"
+      SIDEKICK_AGENT_NAME_HERMES: "${SIDEKICK_AGENT_NAME_HERMES:-Sidekick Hermes}"
+      SIDEKICK_OWNER_NAME: "${SIDEKICK_OWNER_NAME:-Maya Chen}"
+      SIDEKICK_OWNER_EMAIL: "${SIDEKICK_OWNER_EMAIL:-maya.chen@example.com}"
+      MOCK_CHAT_URL: "http://mock-chat:4310"
+      LUMOAUTH_GUARD_HOME: "/home/sidekick/.lumoauth/guard/hermes"
+      HERMES_HOME: "/home/sidekick/.hermes"
+    volumes:
+      - hermes_guard:/home/sidekick/.lumoauth
+    stdin_open: true
+    tty: true
+
+volumes:
+  openclaw_guard:
+  hermes_guard:

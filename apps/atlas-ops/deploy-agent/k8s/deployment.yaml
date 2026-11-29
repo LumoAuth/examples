@@ -1,0 +1,68 @@
+# Kubernetes manifest for the Atlas Ops deploy agent.
+# Mounts a short-lived projected ServiceAccount token bound to the LumoAuth
+# audience of the deploy agent so the pod runs with zero stored secrets.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: atlas-ops
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: atlas-deploy
+  namespace: atlas-ops
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atlas-deploy-agent
+  namespace: atlas-ops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: atlas-deploy-agent
+  template:
+    metadata:
+      labels:
+        app: atlas-deploy-agent
+    spec:
+      serviceAccountName: atlas-deploy
+      containers:
+        - name: deploy-agent
+          image: registry.northwind-labs.test/atlas-ops/deploy-agent:1.0
+          args: ["--serve"]
+          ports:
+            - containerPort: 8081
+          env:
+            - name: LUMOAUTH_URL
+              value: "https://app.lumoauth.dev"
+            - name: LUMOAUTH_ORG_ID
+              value: "northwind-labs"
+            # Replace with the DEPLOY_AGENT_ID printed by `npm run seed`
+            - name: DEPLOY_AGENT_ID
+              value: "agt_replace_with_deploy_agent_id"
+            - name: ONCALL_ENGINEER_EMAIL
+              value: "marcus.okafor@northwind-labs.example.com"
+            - name: REMEDIATION_SERVICE_URL
+              value: "http://remediation-service.atlas-ops.svc.cluster.local:8080"
+            - name: REMEDIATION_RESOURCE_URI
+              value: "https://remediation.northwind-labs.test/api/rollbacks"
+            - name: WORKLOAD_TOKEN_FILE
+              value: "/var/run/secrets/lumoauth/token"
+          volumeMounts:
+            - name: lumoauth-workload-token
+              mountPath: /var/run/secrets/lumoauth
+              readOnly: true
+      volumes:
+        - name: lumoauth-workload-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  # Must match the audience printed by `npm run seed`.
+                  audience: "https://app.lumoauth.dev/orgs/northwind-labs/api/v1/agents/agt_replace_with_deploy_agent_id"
+                  expirationSeconds: 600
+                  path: token
+        # To use a SPIFFE JWT-SVID via the SPIRE CSI driver instead, mount the
+        # SPIRE socket or projected SVID volume and set WORKLOAD_PROVIDER=spiffe
+        # before running `npm run seed`.

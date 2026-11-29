@@ -1,67 +1,105 @@
 ---
 title: "Brightpay"
-description: "A payments app built to the strictest OAuth profile: pushed requests, tokens bound to a key, and a call-centre flow that the customer approves on their phone."
+description: "A payments application built to the FAPI 2.0 profile with pushed requests, DPoP-bound tokens, step-up challenges, and phone-approved call-centre payments."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Product applications"
   order: 20
-  stack: "Vue app, Go payments API, a call-centre console"
+  stack: "Vue app, Go payments API, and a Go call-centre console"
   packages: ["@lumoauth/client", "github.com/lumoauth/lumo-auth-go"]
   sdks: ["js", "go"]
-  frameworks: ["vue", "go-http"]
+  frameworks: ["vue", "go-http", "docker-compose"]
   features: ["fapi2", "par", "dpop", "private-key-jwt", "ciba", "push-auth", "client-attestation", "adaptive-mfa", "mfa", "step-up", "introspection-revocation", "token-verification", "audit-logs", "siem-log-export", "bot-protection", "signing-keys"]
   standards: ["fapi2", "rfc9126", "rfc9449", "rfc7523", "rfc9101", "jarm", "rfc9207", "ciba", "attestation-client-auth", "rfc7662", "rfc7009", "rfc9470"]
   docs: ["oauth/fapi", "oauth/par", "oauth/ciba", "oauth/client-attestation", "oauth/security", "user-guide/authentication/adaptive-mfa"]
+  source: "examples/apps/brightpay"
 ---
 
+import app from '@site/src/generated/apps/brightpay.json';
 
 ## Scenario
 
-A customer pays a bill from a web app. A regulator sets the bar: no part of the request may travel through the browser unprotected, and a stolen token must be useless. Later the customer calls the service line, and the person on the phone starts a payment that the customer approves in the app.
+Maya Chen pays monthly bills from Brightpay, a consumer banking application operated by Northwind Financial. Financial regulators set two strict rules. No authorization parameter may travel through the browser unprotected, and a stolen access token must not work without its signing key. When Maya submits a bill above 500 dollars, the bank requires a fresh second factor before moving money. Later, Maya calls the service line, and a representative starts a bill payment that Maya approves on her phone.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Customer | Pays and approves. | A user with a second factor and an enrolled phone. |
-| Web app | The payment client. | An application with the FAPI 2.0 profile and a registered key. |
-| Call-centre console | Starts payments for a caller. | A confidential application that may use CIBA. |
-| Payments API | Moves the money. | A resource that verifies DPoP-bound tokens. |
+| Customer | Pays bills on the web and approves phone prompts. | A user (`maya.chen@example.com`) with a second factor and an enrolled phone. |
+| Web app | Presents balances, bill forms, and live security traces. | Served behind the `Brightpay Web` FAPI 2.0 Advanced application with an EC P-256 public key. |
+| Payments API | Runs the FAPI 2.0 server backend and settles bills. | A Go resource server that verifies DPoP-bound tokens and enforces step-up rules. |
+| Call-centre console | Starts bill payments for callers who have no browser session. | A confidential application (`Brightpay Call Centre`) that uses OpenID CIBA. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Pushed request | The app sends the authorization request from its server. | Returns a reference. The browser carries only that. |
-| Client authentication | The app signs an assertion with its key. | No client secret exists. |
-| Bound token | The app sends a proof with each call. | The token carries the thumbprint of the key. The API checks each proof. |
-| Step-up | A payment above a limit needs a fresh second factor. | The API answers with a step-up challenge. |
-| By phone | The console starts a payment for the caller. | The customer sees the request and approves it. The console polls for the token. |
-| Evidence | An auditor asks for the record. | Every event is in the audit log and in the SIEM. |
+| Pushed request | The Go server signs a request object and posts it to `/oauth/par`. | Returns a short-lived `request_uri`. The browser carries only that reference and the client ID. |
+| Key-based client auth | The Go server signs a single-use JWT assertion with its EC P-256 key. | Verifies the assertion against the inline JWKS. No client secret exists for the web application. |
+| Signed response | LumoAuth returns a signed JARM `response` JWT to `/auth/callback`. | Signs the code, `state`, and `iss` claim (RFC 9207) so the server detects tampering and mix-up attacks. |
+| Bound token | Every payment call sends a fresh DPoP proof with the current server nonce. | Binds the access token's `cnf.jkt` claim to the DPoP key. The API rejects plain Bearer tokens and replayed proofs. |
+| Step-up | A bill above 500 dollars requires a recent second factor. | The API returns `401 insufficient_user_authentication` (RFC 9470), and LumoAuth runs MFA through a new PAR request. |
+| By phone | The call-centre console starts a CIBA request with a shared binding message. | Prompts the customer on their phone and issues tokens once the customer approves. |
+| Evidence | An auditor reviews sign-ins, MFA prompts, and token revocations. | Records every event in the audit log and streams records to a SIEM sink in the portal. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  web["Web App (Vue 3)"] -->|"POST /api/auth/start and /api/bff/pay"| api["Payments API and FAPI BFF (Go)"]
+  api -->|"POST /oauth/par (ES256 JAR + private_key_jwt + DPoP)"| lumo[("LumoAuth")]
+  web -->|"Browser redirect (client_id + request_uri)"| lumo
+  lumo -->|"GET /auth/callback (JARM response JWT)"| api
+  api -->|"POST /oauth/token (private_key_jwt + DPoP)"| lumo
+  api -->|"POST /api/payments (DPoP proof + RFC 9470 check)"| api
+  console["Call-Centre Console (Go Templates)"] -->|"POST /oauth/bc-authorize (CIBA)"| lumo
+  lumo -->|"Push approval with binding message"| phone(["Customer Phone"])
+  console -->|"POST /oauth/token (CIBA poll)"| lumo
+  console -->|"POST /api/payments/ciba-settle"| api
+  lumo -->|"OTLP/HTTP audit logs (portal sink)"| siem["OpenTelemetry Collector (:4318)"]
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Web app | Vue, `@lumoauth/client` | Payment form and the "How this works" panel. |
-| Payments API | Go, the Go SDK | `RequireAccessToken` with DPoP, and the step-up challenge. |
-| Console | Go templates | The CIBA flow. |
+| Payments API | Go, `github.com/lumoauth/lumo-auth-go` | Runs PAR, JAR, JARM, `private_key_jwt`, introspection, and revocation. Enforces `RequireAccessToken` with DPoP and RFC 9470 step-up. |
+| Web app | Vue 3, Vite, TypeScript, `@lumoauth/client` | Renders the form for bill payments, the tester for DPoP replays, the setup guard, and the "How this works" panel. |
+| Call-centre console | Go `net/http`, `html/template`, `github.com/lumoauth/lumo-auth-go` | Starts OpenID CIBA requests, polls for phone approval, and settles approved payments. |
 
 ## What the seed script creates
 
-- An application with the FAPI 2.0 profile and its public key.
-- A CIBA application.
-- An adaptive MFA policy.
-- A log destination.
+- Two custom OAuth scopes: `payments:read` and `payments:write`.
+- A signing key pair (EC P-256) saved at `.keys/brightpay-fapi.pem` with its RFC 7638 thumbprint as `kid`.
+- The `Brightpay Web` confidential application with `fapi2_advanced`, `private_key_jwt`, inline JWKS, PAR, and DPoP-bound JWT tokens.
+- The `Brightpay Call Centre` confidential application with OpenID CIBA enabled.
+- A fictional customer user (`maya.chen@example.com`).
+- An adaptive MFA policy (`requirement: "risk_based"`, `min_tier_step_up: 3`, `step_up_max_age_seconds: 300`), auth settings, and enforcement of DPoP nonces.
+- An optional webhook for security audits when `SIEM_WEBHOOK_URL` uses HTTPS, plus portal instructions for an OpenTelemetry log sink.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Pay a small bill, and read the pushed request in the panel.
-2. Copy the token and replay it with `curl`: the API refuses it.
-3. Pay a large bill, and pass the step-up.
-4. Start a payment from the console, and approve it on the phone.
+1. Open `http://localhost:5173`, select **Sign in with FAPI 2.0**, and submit the 85 dollar bill to Acme Utilities. Inspect the pushed request object, `request_uri`, and thumbprint of the DPoP key (`cnf.jkt`) in the **How this works** panel.
+2. Copy the `curl` command from the **DPoP sender-constraint & replay test** card, or select **Run DPoP attack tests**. Confirm that the Payments API returns HTTP `401` for plain `Bearer` tokens, replayed proofs, and proofs signed by another key.
+3. Select the 1,250 dollar preset for Contoso Mortgage and submit the form. Read the `401 insufficient_user_authentication` step-up challenge, complete the MFA prompt, and watch the retried payment settle.
+4. Open the Call-Centre Console at `http://localhost:8082` and start a CIBA payment for `maya.chen@example.com`. Approve the binding message on the customer's phone, and watch the settled payment appear in the web ledger.
 
 ## Before you run it
 
-- Check that your plan includes the FAPI 2.0 profile and backchannel authentication in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes the FAPI 2.0 profile, backchannel authentication, and SIEM log export in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Enroll a second factor and the LumoAuth mobile app on `maya.chen@example.com`. You need both to pass MFA step-up challenges and approve CIBA phone prompts.
+- LumoAuth log sinks have no Admin API. Expose the bundled OpenTelemetry Collector on port `4318` behind a public HTTPS proxy. Then add an OpenTelemetry sink in **Settings**, **Integrations**, **SIEM & log export**.
+- The Go Payments API, the Go Call-Centre Console, and the Vue 3 web app compile and pass static checks. Run Brightpay against a sandbox organization before using these patterns in production.

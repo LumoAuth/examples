@@ -1,0 +1,16 @@
+{
+  "name": "northgrid-erp-sp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Northgrid ERP — lightweight SAML 2.0 Service Provider and Outbound SCIM 2.0 receiver for LumoAuth.",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.8",
+    "express": "^5.1.0",
+    "xml-crypto": "^6.1.2"
+  }
+}

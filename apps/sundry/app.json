@@ -1,0 +1,107 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Organization API key (`lmk_…`) with `admin:settings`, `admin:clients`, `admin:users`, `admin:social`, `admin:webhooks`, and `admin:abac` read/write scopes. Used by `npm run seed` and guest checkout provisioning."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "Client ID of the `Sundry Storefront` OAuth application printed by `npm run seed`. Set the same value in `LUMOAUTH_CLIENT_ID`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "Client secret of `Sundry Storefront`. Printed once by `npm run seed` and used by the BFF callback and Orders API introspection."
+    },
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "Random 32+ character secret used by `@lumoauth/nextjs` to seal the encrypted httpOnly session cookie."
+    },
+    {
+      "name": "GOOGLE_CLIENT_ID",
+      "text": "Optional Google OAuth client ID (paired with `GOOGLE_CLIENT_SECRET`) so `npm run seed` turns on Google social sign-in."
+    },
+    {
+      "name": "WEBHOOK_URL",
+      "text": "Optional public `https://` address of `/webhooks/lumoauth` for deployed webhook creation. Leave blank locally and use `lumo tunnel`."
+    },
+    {
+      "name": "LUMOAUTH_WEBHOOK_SECRET",
+      "text": "HMAC-SHA256 signing secret printed once when the webhook is created, used to verify `X-LumoAuth-Signature` headers."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/sundry",
+    "cp .env.example .env",
+    "npm run install:all",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "web",
+      "label": "Storefront (Next.js)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Type-checked with `tsc --noEmit` and built cleanly with `next build` against published `@lumoauth/nextjs` and `@lumoauth/react`.",
+      "files": [
+        {
+          "path": "web/app/api/auth/[...lumoauth]/route.ts",
+          "description": "Next.js BFF auth handler wrapping `createRouteHandler()`, logout CSRF checks, and `?provider=` forwarding for social sign-in."
+        },
+        {
+          "path": "web/app/checkout/page.tsx",
+          "description": "Email-first magic-link checkout using `useEmailFirst()` and `useMagicLink()`, guest-to-customer order linking, and passkey upgrade prompts."
+        },
+        {
+          "path": "web/app/account/page.tsx",
+          "description": "Customer account page displaying progressive-profiling traits (`self_full_name`, `self_phone_number`), passkey enrollment, linked orders, and forwarded CRM webhooks."
+        },
+        {
+          "path": "web/components/HowThisWorks.tsx",
+          "description": "Interactive panel showing live LumoAuth requests, HTTP statuses, locally decoded JWT claims, and documentation links."
+        },
+        {
+          "path": "web/components/ConfigCheck.tsx",
+          "description": "First-run setup screen naming every missing `.env` variable with direct links to the portal page that creates it."
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Orders and webhook API (Express)",
+      "dir": "api",
+      "checked": "compiled",
+      "note": "Syntax-checked with `node --check` and verified locally against published `@lumoauth/express` and `express` with `e2e/walkthrough.mjs --check`.",
+      "files": [
+        {
+          "path": "api/src/server.mjs",
+          "description": "Express 5 service that links guest orders after verifying Bearer tokens with `LumoAuthBackend`, verifies HMAC webhooks with rotation support, and forwards marketing events."
+        },
+        {
+          "path": "api/src/abuse-sim.mjs",
+          "description": "Sandbox-only script with a structured CLI flow tracer that probes CAPTCHA enforcement on `/oauth/magic-link` and `429` rate limits on `/oauth/check-email`."
+        },
+        {
+          "path": "api/package.json",
+          "description": "Orders API manifest pinned to published `@lumoauth/express` and `express` packages."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "All JavaScript modules passed `node --check`, `web/` passed `tsc --noEmit` and `next build` against published `@lumoauth/nextjs` and `@lumoauth/react`, `compose.yaml` and `app.json` validated cleanly, and `api/` passed `e2e/walkthrough.mjs --check` (guest checkout, Bearer guard, HMAC webhook verification and deduplication, CRM forwarding, and abuse-sim dry run). Full end-to-end magic-link email delivery, progressive profiling, passkeys, and adaptive MFA require a live LumoAuth sandbox organization."
+}

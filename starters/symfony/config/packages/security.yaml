@@ -1,0 +1,16 @@
+security:
+    providers:
+        lumoauth:
+            id: App\Security\TokenUserProvider
+
+    firewalls:
+        api:
+            stateless: true
+            provider: lumoauth
+            entry_point: LumoAuth\Symfony\Security\LumoAuthEntryPoint
+            access_token:
+                token_handler: LumoAuth\Symfony\Security\LumoAuthAccessTokenHandler
+
+    access_control:
+        - { path: ^/public$, roles: PUBLIC_ACCESS }
+        - { path: ^/, roles: IS_AUTHENTICATED }

@@ -1,0 +1,80 @@
+services:
+  mcp-ticketing:
+    build:
+      context: ./mcp-ticketing
+    env_file:
+      - .env
+    environment:
+      PORT: "8001"
+      HOST: "0.0.0.0"
+      LUMOAUTH_MCP_SERVER_ID: ${TICKETING_MCP_SERVER_ID:-}
+      LUMOAUTH_MCP_CLIENT_ID: ${TICKETING_MCP_CLIENT_ID:-}
+      LUMOAUTH_MCP_CLIENT_SECRET: ${TICKETING_MCP_CLIENT_SECRET:-}
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/.well-known/oauth-protected-resource/mcp', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mcp-billing:
+    build:
+      context: ./mcp-billing
+    env_file:
+      - .env
+    environment:
+      PORT: "8002"
+      HOST: "0.0.0.0"
+      LUMOAUTH_MCP_SERVER_ID: ${BILLING_MCP_SERVER_ID:-}
+      LUMOAUTH_MCP_CLIENT_ID: ${BILLING_MCP_CLIENT_ID:-}
+      LUMOAUTH_MCP_CLIENT_SECRET: ${BILLING_MCP_CLIENT_SECRET:-}
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/.well-known/oauth-protected-resource/mcp', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  agent:
+    build:
+      context: ./agent
+    env_file:
+      - .env
+    environment:
+      PORT: "8003"
+      HOST: "0.0.0.0"
+      TICKETING_MCP_URL: http://mcp-ticketing:8001/mcp
+      BILLING_MCP_URL: http://mcp-billing:8002/mcp
+      HAVEN_AAUTH_PRIVATE_KEY_FILE: /app/keys/haven-aauth.pem
+    volumes:
+      - ./keys:/app/keys:ro
+    ports:
+      - "8003:8003"
+    depends_on:
+      mcp-ticketing:
+        condition: service_healthy
+      mcp-billing:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      HAVEN_AGENT_URL: http://agent:8003
+      TICKETING_MCP_URL: http://mcp-ticketing:8001/mcp
+      BILLING_MCP_URL: http://mcp-billing:8002/mcp
+    ports:
+      - "3000:3000"
+    depends_on:
+      agent:
+        condition: service_healthy

@@ -3,7 +3,7 @@ title: "React single-page app"
 description: "A Vite and React app with sign-in through the hosted page and a callback route."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "Web applications"
   order: 20
   packages: ["@lumoauth/react"]
@@ -12,41 +12,35 @@ catalog:
   features: ["auth-code-pkce", "sessions", "hosted-pages"]
   standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/react"]
+  source: "examples/starters/react"
 ---
 
+import starter from '@site/src/generated/starters/react.json';
 
 ## What you get
 
-- The provider around the app.
-- A header that changes with the session.
-- A callback route.
-- A protected route.
+- `LumoAuthProvider` and `BrowserRouter` around the app.
+- A header that changes with the session using `SignedIn`, `SignedOut`, `SignInButton`, and `UserButton`.
+- A callback route at `/auth/callback` that exchanges the authorization code for tokens.
+- A protected `/dashboard` route that reads the profile with `useUser` and checks a permission with `Protect`.
 
 ## Create it
 
 ```bash
 npm create vite@latest my-app -- --template react-ts
 cd my-app
-npm install @lumoauth/react
+npm install @lumoauth/react react-router-dom
 ```
 
-Then add the files below.
+Then copy `.env.example` to `.env`, add the files below, and register `http://localhost:5173/auth/callback` as a redirect URI in your LumoAuth organization. Also add `http://localhost:5173` under **Browser CORS origins** on the application's **Configuration** tab.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `VITE_LUMOAUTH_DOMAIN` | `https://app.lumoauth.dev` |
-| `VITE_LUMOAUTH_ORG_ID` | Your organization. |
-| `VITE_LUMOAUTH_CLIENT_ID` | The client ID of a public application. |
+<StarterEnv starter={starter} />
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `src/main.tsx` | `LumoAuthProvider` |
-| `src/pages/AuthCallback.tsx` | `AuthCallback` |
-| `src/components/Header.tsx` | `SignedIn`, `SignedOut`, `UserButton`, `SignInButton` |
+<StarterFiles starter={starter} />
 
 ## Next steps
 

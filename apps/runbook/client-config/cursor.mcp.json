@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "lumoauth": {
+      "url": "https://app.lumoauth.dev/mcp"
+    }
+  }
+}

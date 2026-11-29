@@ -1,0 +1,56 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 28789
+  },
+  "plugins": {
+    "allow": ["lumoauth"],
+    "entries": {
+      "lumoauth": {
+        "enabled": true,
+        "hooks": {
+          "timeouts": {
+            "before_tool_call": 180000
+          }
+        }
+      }
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "mock": {
+        "baseUrl": "http://127.0.0.1:47321/v1",
+        "apiKey": "sidekick-mock-key",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "mock-1",
+            "name": "Sidekick Scripted Mock",
+            "api": "openai-completions",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 128000,
+            "maxTokens": 4096
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "mock/mock-1"
+      },
+      "sandbox": {
+        "mode": "non-main"
+      }
+    }
+  }
+}

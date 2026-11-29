@@ -1,0 +1,24 @@
+{
+  "name": "lumoauth-starter-react-native",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lumoauth/client": "^1.7.0",
+    "expo": "~58.1.0",
+    "expo-crypto": "~58.0.9",
+    "expo-secure-store": "~58.0.3",
+    "expo-web-browser": "~58.1.0",
+    "react": "19.3.0",
+    "react-native": "0.88.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.0"
+  }
+}

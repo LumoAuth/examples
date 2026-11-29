@@ -1,0 +1,193 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) with `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, and `admin:users:write`."
+    },
+    {
+      "name": "GATEWAY_PUBLIC_URL",
+      "text": "Public base URL of the Envoy gateway, default `http://localhost:8080`. All three MCP servers register under this origin."
+    },
+    {
+      "name": "WAREHOUSE_MCP_SERVER_ID",
+      "text": "Registered MCP server ID (`mcp_…`) for the Python FastMCP Warehouse server (DPoP off). Printed by `npm run seed`."
+    },
+    {
+      "name": "ISSUES_MCP_SERVER_ID",
+      "text": "Registered MCP server ID (`mcp_…`) for the TypeScript Issues server (DPoP required). Printed by `npm run seed`."
+    },
+    {
+      "name": "VENDOR_MCP_SERVER_ID",
+      "text": "Registered MCP server ID (`mcp_…`) for the unchanged legacy Vendor server. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_MCP_CLIENT_ID",
+      "text": "Confidential OAuth client ID with the `mcp:authorize` scope used by all servers for per-tool Zanzibar checks. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_MCP_CLIENT_SECRET",
+      "text": "Client secret for `LUMOAUTH_MCP_CLIENT_ID`. Printed by `npm run seed`."
+    },
+    {
+      "name": "RELEASE_AGENT_CLIENT_ID",
+      "text": "Agent ID (`agt_…`) for the Release Agent that calls Issues with DPoP-bound tokens. Printed by `npm run seed`."
+    },
+    {
+      "name": "RELEASE_AGENT_CLIENT_SECRET",
+      "text": "Client secret for the Release Agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "DEVELOPER_AGENT_CLIENT_ID",
+      "text": "Agent ID (`agt_…`) for the Developer Helper comparison identity holding developer tool grants. Printed by `npm run seed`."
+    },
+    {
+      "name": "DEVELOPER_AGENT_CLIENT_SECRET",
+      "text": "Client secret for the Developer Helper comparison identity. Printed by `npm run seed`."
+    },
+    {
+      "name": "ISSUES_AGENT_CLIENT_ID",
+      "text": "Agent ID (`agt_…`) that the Issues server signs in as when requesting user-delegated tokens from Token Vault. Printed by `npm run seed`."
+    },
+    {
+      "name": "ISSUES_AGENT_CLIENT_SECRET",
+      "text": "Client secret for `ISSUES_AGENT_CLIENT_ID`. Printed by `npm run seed`."
+    },
+    {
+      "name": "TRACKER_CONNECTION_ID",
+      "text": "Optional Token Vault connection ID (`conn_…`) created in the portal for live upstream issue tracker calls."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/toolshed",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "warehouse-mcp",
+      "label": "Warehouse server (Python + FastMCP)",
+      "dir": "warehouse-mcp",
+      "checked": "compiled",
+      "note": "Verified with python3 -m py_compile server.py.",
+      "files": [
+        {
+          "path": "warehouse-mcp/server.py",
+          "description": "FastMCP server using LumoAuthProvider with DPoP off, Zanzibar per-tool filtering via auth.tool_policy(), and RFC 9396 JIT approval on drop_staging_table."
+        },
+        {
+          "path": "warehouse-mcp/requirements.txt",
+          "description": "Published Python dependencies pinning lumoauth-fastmcp, lumoauth, fastmcp, and uvicorn."
+        },
+        {
+          "path": "warehouse-mcp/Dockerfile",
+          "description": "Container image for the Warehouse FastMCP server."
+        }
+      ]
+    },
+    {
+      "id": "issues-mcp",
+      "label": "Issues server (TypeScript + @lumoauth/mcp)",
+      "dir": "issues-mcp",
+      "checked": "compiled",
+      "note": "Verified with npm install, npx tsc --noEmit, and npm run build.",
+      "files": [
+        {
+          "path": "issues-mcp/src/server.ts",
+          "description": "Express + MCP TypeScript SDK server enforcing DPoP-bound tokens, RFC 6750 403 insufficient_scope step-up, Zanzibar per-tool filtering, JIT approval on delete_project, and Token Vault outbound calls."
+        },
+        {
+          "path": "issues-mcp/package.json",
+          "description": "Node.js package pinning @lumoauth/mcp, @lumoauth/agent, @modelcontextprotocol/sdk, and express."
+        },
+        {
+          "path": "issues-mcp/tsconfig.json",
+          "description": "Strict TypeScript compiler configuration for NodeNext ESM output."
+        },
+        {
+          "path": "issues-mcp/Dockerfile",
+          "description": "Multi-stage container build for the Issues TypeScript MCP server."
+        }
+      ]
+    },
+    {
+      "id": "vendor-mcp",
+      "label": "Vendor server (Unchanged Node.js + lumoauth secure)",
+      "dir": "vendor-mcp",
+      "checked": "compiled",
+      "note": "Verified with node --check server.mjs and sh -n start.sh.",
+      "files": [
+        {
+          "path": "vendor-mcp/server.mjs",
+          "description": "Completely unchanged legacy vendor MCP server with zero LumoAuth imports that trusts verified X-LumoAuth-* headers."
+        },
+        {
+          "path": "vendor-mcp/start.sh",
+          "description": "Wrapper script running npx lumoauth secure in front of server.mjs without modifying its code."
+        },
+        {
+          "path": "vendor-mcp/package.json",
+          "description": "Dependencies pinning @modelcontextprotocol/sdk, express, and lumoauth."
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "label": "Gateway (Envoy + lumoauth ext-authz + Kubernetes)",
+      "dir": "gateway",
+      "checked": "compiled",
+      "note": "Verified YAML syntax on envoy.yaml and all documents of k8s/gateway.yaml.",
+      "files": [
+        {
+          "path": "gateway/envoy.yaml",
+          "description": "Envoy v3 configuration routing /warehouse, /issues, and /vendor under one origin, stripping client identity headers, and calling lumoauth ext-authz on /vendor/mcp."
+        },
+        {
+          "path": "gateway/k8s/gateway.yaml",
+          "description": "Kubernetes Deployment, ConfigMap, and Service manifests for Envoy + lumoauth ext-authz and the lumoauth secure sidecar pattern."
+        },
+        {
+          "path": "gateway/Dockerfile.ext-authz",
+          "description": "Container image running lumoauth ext-authz as Envoy's external authorization service."
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "label": "Release Agent (Node.js + @lumoauth/agent)",
+      "dir": "agent",
+      "checked": "compiled",
+      "note": "Verified with node --check release-agent.mjs and tracer.mjs, plus npm install resolution.",
+      "files": [
+        {
+          "path": "agent/release-agent.mjs",
+          "description": "Release Agent script exercising DPoP-bound MCP calls, plain-Bearer rejection, Zanzibar tool-list comparison, scope step-up, JIT approval, and Envoy ext-authz."
+        },
+        {
+          "path": "agent/tracer.mjs",
+          "description": "Structured CLI flow tracer logging HTTP steps, safe decoded JWT claims, missing-config portal links, and docs URLs."
+        },
+        {
+          "path": "agent/package.json",
+          "description": "Dependencies pinning @lumoauth/agent and @modelcontextprotocol/sdk."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Python Warehouse server compiled with py_compile; TypeScript Issues server installed and type-checked with tsc --noEmit and built cleanly; Vendor server, Release Agent, seed, and e2e scripts syntax-checked with node --check and sh -n; Envoy, Compose, and Kubernetes YAML plus JSON manifests validated."
+}

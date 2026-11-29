@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brightpay Call-Centre Console — OpenID CIBA</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dde3ec;
+      --text: #102136;
+      --muted: #52647a;
+      --primary: #0f4c81;
+      --ok-bg: #e6f6ee; --ok-text: #0f6b3e;
+      --warn-bg: #fff5e5; --warn-text: #945200;
+      --err-bg: #fdecec; --err-text: #a61b1b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    code, pre { font-family: var(--mono); }
+    .shell { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; }
+    .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+    .topbar h1 { margin: 0; font-size: 1.25rem; }
+    .muted { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    .grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr); gap: 22px; align-items: start; }
+    @media (max-width: 920px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; }
+    .card h2, .card h3 { margin: 0 0 8px; font-size: 1.05rem; }
+    .guard { border-color: #f0c36d; background: #fffcf5; }
+    .missing-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+    .missing-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 500; }
+    input { padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.94rem; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; padding: 9px 14px; font-size: 0.9rem; font-weight: 600; border: 1px solid transparent; cursor: pointer; text-decoration: none; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary { background: #fff; color: var(--text); border-color: var(--border); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; }
+    .badge-pending { background: var(--warn-bg); color: var(--warn-text); }
+    .badge-approved { background: var(--ok-bg); color: var(--ok-text); }
+    .badge-denied, .badge-expired, .badge-failed { background: var(--err-bg); color: var(--err-text); }
+    .alert-err { background: var(--err-bg); color: var(--err-text); padding: 11px 14px; border-radius: 10px; margin-bottom: 16px; font-weight: 500; }
+    .req-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+    .req-item { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .req-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .binding-box { background: #f1f5f9; border-left: 3px solid var(--primary); padding: 8px 10px; border-radius: 4px; font-size: 0.86rem; margin: 8px 0; }
+    .claims-pre { background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.74rem; overflow-x: auto; margin: 8px 0 0; }
+    .htw-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+    .htw-item { border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.85rem; }
+    .htw-item:first-child { border-top: none; padding-top: 0; }
+    .method-pill { background: #edf1f6; padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 0.74rem; font-weight: 700; margin-right: 6px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div>
+        <h1>Brightpay Call-Centre Console</h1>
+        <p class="muted">Northwind Financial Service Desk &middot; OpenID CIBA Backchannel Payments</p>
+      </div>
+      <a class="btn btn-secondary" href="{{.WebOrigin}}" target="_blank" rel="noreferrer">Open Customer Web App &nearr;</a>
+    </header>
+
+    {{if not .Configured}}
+    <section class="card guard" role="alert">
+      <h2>Configure CIBA credentials before starting phone approvals</h2>
+      <p class="muted">Run <code>npm run seed</code> and add the printed CIBA application settings to <code>.env</code>.</p>
+      <ul class="missing-list">
+        {{range .Missing}}
+        <li>
+          <div>
+            <code>{{.Name}}</code>
+            <p class="muted">{{.Description}}</p>
+          </div>
+          <a class="btn btn-secondary" href="{{.PortalURL}}" target="_blank" rel="noreferrer">Open portal</a>
+        </li>
+        {{end}}
+      </ul>
+    </section>
+    {{end}}
+
+    {{if .FlashError}}
+    <div class="alert-err">{{.FlashError}}</div>
+    {{end}}
+
+    <div class="grid">
+      <div>
+        <section class="card">
+          <h2>Start a phone-approved bill payment</h2>
+          <p class="muted">
+            The caller has no browser session with the desk. Enter the customer's email and read the
+            binding message aloud so they can verify it on their LumoAuth mobile app.
+          </p>
+          <form method="POST" action="/ciba/start" class="form-grid">
+            <label>
+              <span>Customer email (login_hint)</span>
+              <input type="email" name="customer_email" value="{{.CustomerEmail}}" required />
+            </label>
+            <label>
+              <span>Payee</span>
+              <input type="text" name="payee" value="Globex Telecom" required />
+            </label>
+            <label>
+              <span>Amount (USD)</span>
+              <input type="number" name="amount" step="0.01" min="1" value="185.00" required />
+            </label>
+            <label>
+              <span>Reference</span>
+              <input type="text" name="reference" value="CALL-4821" />
+            </label>
+            <label class="full">
+              <span>Binding message (read aloud on the phone &amp; shown on phone prompt)</span>
+              <input type="text" name="binding_message" value="Pay Globex Telecom $185.00 - Ref CALL-4821" maxlength="255" />
+            </label>
+            <div class="full">
+              <button type="submit" class="btn btn-primary" {{if not .Configured}}disabled{{end}}>
+                Send phone approval prompt (CIBA)
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <h3>Active &amp; recent CIBA requests</h3>
+          <p class="muted">Live status refreshes automatically while requests are pending.</p>
+          <ul id="ciba-requests" class="req-list">
+            {{if eq (len .Requests) 0}}
+            <li class="muted">No CIBA requests started yet.</li>
+            {{end}}
+            {{range .Requests}}
+            <li class="req-item">
+              <div class="req-head">
+                <strong>{{.Payee}} &middot; {{.AmountDisplay}} ({{.CustomerEmail}})</strong>
+                <span class="badge badge-{{.Status}}">{{.Status}}</span>
+              </div>
+              <div class="binding-box">Binding message: <strong>{{.BindingMessage}}</strong></div>
+              <p class="muted">{{.StatusNote}}</p>
+              <p class="muted">Request <code>{{.ID}}</code> &middot; <code>auth_req_id={{.AuthReqIDShort}}</code> &middot; polls: {{.PollCount}}</p>
+            </li>
+            {{end}}
+          </ul>
+        </section>
+      </div>
+
+      <aside class="card" aria-label="How this works">
+        <h2>How this works</h2>
+        <p class="muted">Live OpenID CIBA backchannel trace</p>
+        <ol id="ciba-trace" class="htw-list">
+          {{if eq (len .Steps) 0}}
+          <li class="muted">Start a CIBA request to watch <code>POST /oauth/bc-authorize</code> and token polling in real time.</li>
+          {{end}}
+          {{range .Steps}}
+          <li class="htw-item">
+            <strong>{{.Title}}</strong>
+            {{if .URL}}<div><span class="method-pill">{{.Method}}</span><code>{{.URL}}</code> {{if .Status}}({{.Status}}){{end}}</div>{{end}}
+            {{if .Note}}<p class="muted">{{.Note}}</p>{{end}}
+            {{if .Error}}<p style="color:var(--err-text);margin:4px 0;">{{.Error}}</p>{{end}}
+            {{if .DocsHref}}<a href="{{.DocsHref}}" target="_blank" rel="noreferrer" style="font-size:0.8rem;">Docs &nearr;</a>{{end}}
+          </li>
+          {{end}}
+        </ol>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
+    }
+
+    async function refreshStatus() {
+      try {
+        const res = await fetch('/ciba/status');
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const reqList = document.getElementById('ciba-requests');
+        if (reqList && Array.isArray(data.requests) && data.requests.length > 0) {
+          reqList.innerHTML = data.requests.map((r) => `
+            <li class="req-item">
+              <div class="req-head">
+                <strong>${escapeHtml(r.payee)} &middot; ${escapeHtml(r.amountDisplay)} (${escapeHtml(r.customerEmail)})</strong>
+                <span class="badge badge-${escapeHtml(r.status)}">${escapeHtml(r.status)}</span>
+              </div>
+              <div class="binding-box">Binding message: <strong>${escapeHtml(r.bindingMessage)}</strong></div>
+              <p class="muted">${escapeHtml(r.statusNote)}</p>
+              <p class="muted">Request <code>${escapeHtml(r.id)}</code> &middot; <code>auth_req_id=${escapeHtml(r.authReqIdShort)}</code> &middot; polls: ${escapeHtml(r.pollCount)}</p>
+              ${r.tokenClaims ? `<pre class="claims-pre">${escapeHtml(JSON.stringify(r.tokenClaims, null, 2))}</pre>` : ''}
+            </li>
+          `).join('');
+        }
+
+        const traceList = document.getElementById('ciba-trace');
+        if (traceList && Array.isArray(data.steps) && data.steps.length > 0) {
+          traceList.innerHTML = data.steps.map((s) => `
+            <li class="htw-item">
+              <strong>${escapeHtml(s.title)}</strong>
+              ${s.url ? `<div><span class="method-pill">${escapeHtml(s.method)}</span><code>${escapeHtml(s.url)}</code> ${s.status ? `(${escapeHtml(s.status)})` : ''}</div>` : ''}
+              ${s.note ? `<p class="muted">${escapeHtml(s.note)}</p>` : ''}
+              ${s.error ? `<p style="color:var(--err-text);margin:4px 0;">${escapeHtml(s.error)}</p>` : ''}
+              ${s.claims ? `<pre class="claims-pre">${escapeHtml(JSON.stringify(s.claims, null, 2))}</pre>` : ''}
+              ${s.docsHref ? `<a href="${escapeHtml(s.docsHref)}" target="_blank" rel="noreferrer" style="font-size:0.8rem;">Docs &nearr;</a>` : ''}
+            </li>
+          `).join('');
+        }
+      } catch (_) {
+        // Retry on next tick.
+      }
+    }
+
+    setInterval(refreshStatus, 2500);
+  </script>
+</body>
+</html>

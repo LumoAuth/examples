@@ -1,9 +1,9 @@
 ---
 title: "Deskmate"
-description: "An enterprise assistant that reaches a second company app for the signed-in employee, through the identity provider that both trust, with no consent screen."
+description: "An enterprise assistant that reaches a second company app for the signed-in employee, through the identity provider that both organizations use, with no consent screen."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Agents, end to end"
   order: 100
   stack: "Next.js assistant, FastAPI wiki API, two organizations"
@@ -13,51 +13,96 @@ catalog:
   features: ["cross-app-access", "token-exchange", "enterprise-sso-oidc", "auth-code-pkce", "agent-registry", "token-verification", "audit-logs", "scopes"]
   standards: ["id-jag", "rfc8693", "rfc7523", "oidc-core", "rfc9068"]
   docs: ["agents/cross-app-access"]
+  source: "examples/apps/deskmate"
 ---
 
+import app from '@site/src/generated/apps/deskmate.json';
 
 ## Scenario
 
-An employee asks the assistant of the company chat tool: "What did the wiki say about the travel policy?" The wiki is a different application with its own authorization server. The company's identity provider already knows that the chat tool may read the wiki for employees. So the assistant gets a wiki token without sending the employee through a consent screen.
+An employee at Northwind Labs asks the assistant of the internal chat tool: "What did the wiki say about the travel policy?" The internal wiki is a separate application with its own authorization server. The company's identity provider already holds a policy that allows the chat tool to read the wiki for employees. Deskmate obtains an access token for the wiki without sending the employee through a consent screen.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Employee | Asks the assistant. | A user of organization A, the identity provider. |
-| Deskmate | The assistant of the chat tool. | An application in organization A. |
-| Wiki | The second application. | A resource in organization B, which trusts A. |
+| Employee | Signs in and asks Deskmate about company policies. | A user in organization A (`alex.morgan@northwind-labs.example`) and a matching verified user in organization B. |
+| Deskmate | The assistant of the chat tool. | A confidential OAuth client in organization A that exchanges ID tokens for identity assertions. |
+| Wiki | The second internal application. | A confidential OAuth client and FastAPI server in organization B that accepts assertions from organization A. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Sign-in | The employee signs in to the chat tool. | Organization A issues an ID token. |
-| Grant | Deskmate asks A for a grant for the wiki. | A checks its policy and issues an identity assertion grant. |
-| Redeem | Deskmate sends the grant to B. | B verifies it, finds the employee by verified email, and issues an access token. |
-| Read | Deskmate calls the wiki API. | The wiki verifies a token from its own authorization server. |
-| Policy | An administrator removes the policy at A. | The next grant request is refused. |
+| Sign-in | The employee signs in to Deskmate through organization A. | Organization A authenticates the employee with PKCE and returns an ID token. |
+| Grant | Deskmate sends the employee's ID token to organization A and asks for a wiki grant. | Organization A checks its Cross App Access policy and signs a single-use Identity Assertion Authorization Grant (ID-JAG). |
+| Redeem | Deskmate presents the ID-JAG to organization B with the JWT bearer grant. | Organization B verifies the signature against organization A's keys and matches the employee by verified email. It issues an access token with an `act` claim and no refresh token. |
+| Read | Deskmate calls `GET /articles` on the FastAPI Wiki API with the Bearer token. | The Wiki API verifies the JWT locally against organization B's keys, checks the audience and `wiki:read` scope, and returns matching articles. |
+| Policy | An administrator pauses or removes the grant policy in organization A. | Organization A rejects the next grant request with `invalid_target`, and Deskmate shows the error in the panel. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  employee["Employee browser"]
+  assistant["Deskmate assistant (Next.js)"]
+  orgA["Organization A (Identity provider)"]
+  orgB["Organization B (Wiki authorization server)"]
+  wiki["Wiki API (FastAPI)"]
+
+  employee -->|"1. Sign in (OIDC + PKCE)"| assistant
+  assistant -->|"2. Exchange ID token for ID-JAG (RFC 8693)"| orgA
+  assistant -->|"3. Redeem ID-JAG (RFC 7523, no consent)"| orgB
+  orgB -.->|"Verify signature via JWKS"| orgA
+  assistant -->|"4. GET /articles with Bearer token"| wiki
+  wiki -.->|"Verify JWT via JWKS"| orgB
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Assistant | Next.js, `@lumoauth/nextjs` | Chat, and the two token requests. |
-| Wiki API | FastAPI | Verifies tokens of organization B. |
+| Assistant | Next.js, `@lumoauth/nextjs` | Runs employee sign-in against organization A and performs both Cross App Access token requests on the server. It also checks missing settings on first run and displays decoded tokens in the **How this works** panel. |
+| Wiki API | FastAPI, `lumoauth` | Verifies access tokens from organization B locally with `require_access_token`. It enforces the `wiki:read` scope and resource audience, and serves Northwind Labs policy articles. |
 
 ## What the seed script creates
 
-- Two organizations.
-- At A: the identity-provider role, and a policy for the pair of applications.
-- At B: the resource role, and A as a trusted identity provider.
-- The same test employee in both, with a verified email.
+Running `npm run seed` configures both organizations through the LumoAuth Admin API. Running it twice creates no duplicates.
+
+- In organization A: enables the Cross App Access identity-provider role (`xaa_idp_enabled`) and creates the confidential client **Deskmate Assistant**.
+- In organization B: enables the resource role (`xaa_resource_enabled` and `xaa_resource_require_scope`), registers the custom scope `wiki:read`, and creates the confidential client **Northwind Wiki** with JWT access tokens.
+- In both organizations: creates `alex.morgan@northwind-labs.example` with a verified email address, or marks the existing account verified.
+
+After `npm run seed` prints the client IDs and issuer URLs, complete the two trust links on the Cross-app access page (`/portal/delegation`) of each organization:
+
+- In organization A: turn on **Can obtain assertions** for **Deskmate Assistant**, and add a grant policy for organization B's issuer with **Northwind Wiki**'s client ID and allowed scope `wiki:read`.
+- In organization B: turn on **Can redeem assertions** for **Northwind Wiki**, and register organization A's issuer as a **Trusted identity provider**.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Sign in as the employee.
-2. Ask the question, and read the two token requests in the panel.
-3. Remove the policy, and ask again.
+1. Open `http://localhost:3000` and sign in as `alex.morgan@northwind-labs.example` through organization A.
+2. Ask **"What did the wiki say about the travel policy?"** and inspect the four steps in the **How this works** panel.
+   - Step 2 displays the decoded `oauth-id-jag+jwt` assertion that organization A signed, including `aud`, `client_id` at the target, `email_verified: true`, and `scope: wiki:read`.
+   - Step 3 displays the decoded `at+jwt` access token that organization B issued, including the `act` claim pointing back to organization A, with no consent screen.
+   - Step 4 displays the matching Travel Policy article and the verified caller identity that the Wiki API returned.
+3. Open **Cross-app access** in organization A's portal, pause or delete the policy for **Deskmate Assistant**, and ask the same question again. Organization A rejects step 2 with `invalid_target`.
+4. Open **Audit logs** in both portals. Organization A records `xaa.id_jag_issued` and `xaa.id_jag_rejected`, and organization B records `xaa.id_jag_redeemed`.
 
 ## Before you run it
 
-- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix) for both organizations.
+- Create two separate organizations so that the identity provider and the resource server for the wiki have distinct issuers.
+- Ensure that the test employee holds a verified email address in both organizations. Redemption matches by verified email only and never creates an account.
+- The redemption at organization B returns no refresh token. When the access token expires, Deskmate requests a new single-use ID-JAG from organization A.

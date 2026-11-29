@@ -1,0 +1,38 @@
+# Deskmate — Next.js assistant (Organization A) + FastAPI Wiki API (Organization B).
+# Copy .env.example to .env, run `npm run seed`, finish the portal trust steps, then:
+#   docker compose up --build
+
+services:
+  wiki-api:
+    build:
+      context: ./wiki-api
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      WIKI_PORT: "8001"
+      WIKI_RESOURCE_URI: "${WIKI_RESOURCE_URI:-http://localhost:8001}"
+    ports:
+      - "${WIKI_PORT:-8001}:8001"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  assistant:
+    build:
+      context: ./assistant
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      WIKI_API_URL: "http://wiki-api:8001"
+      WIKI_RESOURCE_URI: "${WIKI_RESOURCE_URI:-http://localhost:8001}"
+    ports:
+      - "${ASSISTANT_PORT:-3000}:3000"
+    depends_on:
+      wiki-api:
+        condition: service_healthy

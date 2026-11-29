@@ -1,0 +1,5 @@
+lumoauth:
+    url: '%env(default:lumoauth.default_url:LUMOAUTH_URL)%'
+    org_id: '%env(default::LUMOAUTH_ORG_ID)%'
+    api_key: '%env(default::LUMOAUTH_API_KEY)%'
+    audience: '%env(default::LUMOAUTH_AUDIENCE)%'

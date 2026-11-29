@@ -1,0 +1,58 @@
+{
+  "create": "npx @angular/cli@19 new my-app --standalone --routing && cd my-app && npm install @lumoauth/client",
+  "run": "cd starters/angular && npm install && npm start",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a public application in your organization."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/environments/environment.ts",
+      "description": "Holds the LumoAuth domain, organization ID and public client ID for the browser app."
+    },
+    {
+      "path": "src/app/auth/lumo-auth.service.ts",
+      "description": "Wraps `LumoAuth`, `AuthModule` and `LumoAuthSession` with Angular signals for sign-in, callback handling, sign-out and permission checks."
+    },
+    {
+      "path": "src/app/auth/auth.guard.ts",
+      "description": "Protects routes with a functional `CanActivateFn` guard that redirects signed-out visitors to the home page."
+    },
+    {
+      "path": "src/app/app.routes.ts",
+      "description": "Maps the home, callback and guarded dashboard routes."
+    },
+    {
+      "path": "src/app/pages/home.component.ts",
+      "description": "Shows a sign-in button for signed-out visitors and a link to the dashboard for signed-in users."
+    },
+    {
+      "path": "src/app/pages/callback.component.ts",
+      "description": "Exchanges the authorization code on `/auth/callback` and navigates to `/dashboard`."
+    },
+    {
+      "path": "src/app/pages/dashboard.component.ts",
+      "description": "Displays the signed-in user's profile and a permission-checked edit button."
+    },
+    {
+      "path": "src/app/app.component.ts",
+      "description": "Renders the page shell, navigation bar and router outlet."
+    },
+    {
+      "path": "src/app/app.config.ts",
+      "description": "Configures the Angular router and change detection with Zone.js."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists the Angular 19 and `@lumoauth/client` dependencies and scripts."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "`npm install`, `npm run typecheck` (`tsc --noEmit -p tsconfig.app.json`) and `npm run build` (`ng build`) passed with exit code 0."
+}

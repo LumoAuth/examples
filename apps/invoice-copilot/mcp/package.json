@@ -1,0 +1,28 @@
+{
+  "name": "invoice-copilot-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Northwind Labs Invoices MCP server protected by @lumoauth/mcp.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@lumoauth/mcp": "^1.5.0",
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "express": "^5.1.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^20.19.43",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.0"
+  }
+}

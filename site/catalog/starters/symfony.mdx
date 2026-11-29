@@ -3,7 +3,7 @@ title: "Symfony"
 description: "A Symfony API that accepts LumoAuth access tokens on a firewall and checks permissions in a controller."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "APIs and services"
   order: 70
   packages: ["lumoauth/symfony-bundle", "lumoauth/lumoauth"]
@@ -11,29 +11,49 @@ catalog:
   frameworks: ["symfony"]
   features: ["rbac", "authz-check", "token-verification"]
   docs: ["developer/sdks"]
+  source: "examples/starters/symfony"
 ---
 
+import starter from '@site/src/generated/starters/symfony.json';
 
 ## What you get
 
-- The bundle and its `lumoauth` configuration.
-- A firewall with `LumoAuthAccessTokenHandler` as the token handler.
-- A controller that asks `$lumo->permissions->check()`.
+- `LumoAuthBundle` registered in `config/bundles.php` and configured in `config/packages/lumoauth.yaml`.
+- A stateless `api` firewall in `config/packages/security.yaml` that uses `LumoAuthAccessTokenHandler` as the token handler and `LumoAuthEntryPoint` for missing tokens.
+- `TokenUserProvider` in `src/Security/TokenUserProvider.php`, which builds an in-memory Symfony user from the verified `sub` claim.
+- `DocumentController` in `src/Controller/DocumentController.php` with `GET /public`, `GET /me`, and `PUT /documents/{id}`. The edit route asks `$lumo->permissions->check('documents.edit', userId: ...)`.
 
 ## Create it
+
+Add the bundle to an existing Symfony project:
 
 ```bash
 composer require lumoauth/symfony-bundle
 ```
 
+Then register `LumoAuth\Symfony\LumoAuthBundle::class => ['all' => true]` in `config/bundles.php`.
+
+Or run the complete starter directly from `examples/starters/symfony` with PHP 8.2 or later:
+
+```bash
+cd starters/symfony
+cp .env.example .env
+composer install
+php -S localhost:8000 -t public
+```
+
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
-| `LUMOAUTH_API_KEY` | An API key for the permission checks. |
+Copy `.env.example` to `.env` and fill in your values before starting the server. Create an API key with the `authz:check` scope in the LumoAuth portal so that permission checks succeed.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
+- Check permissions from your backend: [Check a permission](/recipes/authorization/check-a-permission).
+- Create scoped keys for services: [API keys](/recipes/authorization/api-keys).

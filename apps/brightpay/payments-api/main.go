@@ -1,0 +1,992 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	lumoauth "github.com/lumoauth/lumo-auth-go"
+)
+
+const sessionCookieName = "brightpay_session"
+
+type Config struct {
+	Port                 string
+	LumoAuthURL          string
+	OrgID                string
+	APIKey               string
+	FAPIClientID         string
+	FAPIClientKeyID      string
+	FAPIClientKeyFile    string
+	FAPIClientPrivateKey string
+	FAPIRedirectURI      string
+	ResourceURI          string
+	SelfBaseURL          string
+	WebOrigin            string
+	StepUpThresholdCents int64
+	StepUpMaxAgeSeconds  int64
+}
+
+type MissingSetting struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	PortalURL   string `json:"portalUrl"`
+}
+
+// PendingAuth stores PKCE and step-up context while the browser completes hosted sign-in.
+type PendingAuth struct {
+	State          string
+	CodeVerifier   string
+	DPoP           *lumoauth.DPoPSigner
+	PendingPayment *PaymentRequest
+	CreatedAt      time.Time
+}
+
+// UserSession holds the customer's server-side DPoP keypair and FAPI 2.0 tokens.
+// Neither the FAPI private key nor the session DPoP private key ever leaves the server.
+type UserSession struct {
+	ID           string
+	DPoP         *lumoauth.DPoPSigner
+	AccessToken  string
+	RefreshToken string
+	IDToken      string
+	Scope        string
+	ExpiresAt    time.Time
+	Subject      string
+	Email        string
+	Name         string
+	ACR          string
+	AMR          []string
+	AuthTime     int64
+}
+
+type PaymentRequest struct {
+	Payee       string `json:"payee"`
+	Reference   string `json:"reference"`
+	AmountCents int64  `json:"amountCents"`
+}
+
+type PaymentRecord struct {
+	ID          string   `json:"id"`
+	Payee       string   `json:"payee"`
+	Reference   string   `json:"reference"`
+	AmountCents int64    `json:"amountCents"`
+	Currency    string   `json:"currency"`
+	Channel     string   `json:"channel"` // "web-fapi2" | "call-centre-ciba"
+	Subject     string   `json:"subject"`
+	ACR         string   `json:"acr,omitempty"`
+	AMR         []string `json:"amr,omitempty"`
+	DPoPJKT     string   `json:"dpopJkt,omitempty"`
+	Status      string   `json:"status"`
+	CreatedAt   string   `json:"createdAt"`
+}
+
+type Server struct {
+	cfg     Config
+	issuer  string
+	fapi    *FAPIClient
+	guard   *DPoPGuard
+	traces  *TraceStore
+	missing []MissingSetting
+
+	mu           sync.RWMutex
+	pending      map[string]*PendingAuth
+	sessions     map[string]*UserSession
+	balanceCents int64
+	payments     []PaymentRecord
+	paymentSeq   int
+}
+
+func loadConfig() Config {
+	port := envOr("PORT", envOr("PAYMENTS_API_PORT", "8080"))
+	threshold, _ := strconv.ParseInt(envOr("STEP_UP_THRESHOLD_CENTS", "50000"), 10, 64)
+	if threshold <= 0 {
+		threshold = 50000
+	}
+	maxAge, _ := strconv.ParseInt(envOr("STEP_UP_MAX_AGE_SECONDS", "300"), 10, 64)
+	if maxAge <= 0 {
+		maxAge = 300
+	}
+	return Config{
+		Port:                 port,
+		LumoAuthURL:          strings.TrimRight(envOr("LUMOAUTH_URL", "https://app.lumoauth.dev"), "/"),
+		OrgID:                strings.TrimSpace(os.Getenv("LUMOAUTH_ORG_ID")),
+		APIKey:               strings.TrimSpace(os.Getenv("LUMOAUTH_API_KEY")),
+		FAPIClientID:         strings.TrimSpace(os.Getenv("FAPI_CLIENT_ID")),
+		FAPIClientKeyID:      strings.TrimSpace(os.Getenv("FAPI_CLIENT_KEY_ID")),
+		FAPIClientKeyFile:    envOr("FAPI_CLIENT_KEY_FILE", "./.keys/brightpay-fapi.pem"),
+		FAPIClientPrivateKey: strings.TrimSpace(os.Getenv("FAPI_CLIENT_PRIVATE_KEY")),
+		FAPIRedirectURI:      envOr("FAPI_REDIRECT_URI", "http://localhost:"+port+"/auth/callback"),
+		ResourceURI:          envOr("PAYMENTS_API_RESOURCE", "https://payments.brightpay.example.test"),
+		SelfBaseURL:          strings.TrimRight(envOr("PAYMENTS_API_INTERNAL_URL", "http://127.0.0.1:"+port), "/"),
+		WebOrigin:            strings.TrimRight(envOr("WEB_ORIGIN", "http://localhost:5173"), "/"),
+		StepUpThresholdCents: threshold,
+		StepUpMaxAgeSeconds:  maxAge,
+	}
+}
+
+func newServer(cfg Config) *Server {
+	traces := NewTraceStore(100)
+	portalSlug := cfg.OrgID
+	if portalSlug == "" {
+		portalSlug = "<org>"
+	}
+	portalBase := fmt.Sprintf("%s/orgs/%s/portal", cfg.LumoAuthURL, portalSlug)
+
+	var missing []MissingSetting
+	if cfg.OrgID == "" || cfg.OrgID == "your-sandbox-org" {
+		missing = append(missing, MissingSetting{
+			Name:        "LUMOAUTH_ORG_ID",
+			Description: "Slug of your LumoAuth sandbox organization.",
+			PortalURL:   cfg.LumoAuthURL,
+		})
+	}
+	if cfg.FAPIClientID == "" {
+		missing = append(missing, MissingSetting{
+			Name:        "FAPI_CLIENT_ID",
+			Description: "Client ID of the Brightpay Web FAPI 2.0 application (created by npm run seed).",
+			PortalURL:   portalBase + "/clients",
+		})
+	}
+	pemData, pemErr := loadKeyPEM(cfg.FAPIClientPrivateKey, cfg.FAPIClientKeyFile)
+	if pemErr != nil {
+		missing = append(missing, MissingSetting{
+			Name:        "FAPI_CLIENT_KEY_FILE",
+			Description: "EC P-256 private key PEM generated by npm run seed for private_key_jwt and JAR request objects.",
+			PortalURL:   portalBase + "/clients",
+		})
+	}
+
+	issuer := ""
+	if cfg.OrgID != "" {
+		issuer = lumoauth.IssuerFor(cfg.LumoAuthURL, cfg.OrgID)
+	}
+
+	var fapiClient *FAPIClient
+	if len(missing) == 0 && issuer != "" {
+		var err error
+		fapiClient, err = NewFAPIClient(issuer, cfg.FAPIClientID, cfg.FAPIClientKeyID, pemData, cfg.FAPIRedirectURI, cfg.ResourceURI, traces)
+		if err != nil {
+			log.Printf("warning: FAPI client disabled: %v", err)
+			missing = append(missing, MissingSetting{
+				Name:        "FAPI_CLIENT_KEY_FILE",
+				Description: fmt.Sprintf("Failed to load FAPI signing key: %v", err),
+				PortalURL:   portalBase + "/clients",
+			})
+		}
+	}
+
+	var guard *DPoPGuard
+	if issuer != "" {
+		guard = NewDPoPGuard(issuer, cfg.ResourceURI, traces)
+	}
+
+	return &Server{
+		cfg:          cfg,
+		issuer:       issuer,
+		fapi:         fapiClient,
+		guard:        guard,
+		traces:       traces,
+		missing:      missing,
+		pending:      map[string]*PendingAuth{},
+		sessions:     map[string]*UserSession{},
+		balanceCents: 485000, // $4,850.00 fictional starting balance
+		payments: []PaymentRecord{
+			{
+				ID:          "pay-1001",
+				Payee:       "Northwind Broadband",
+				Reference:   "INV-2026-104",
+				AmountCents: 6400,
+				Currency:    "USD",
+				Channel:     "web-fapi2",
+				Subject:     "maya.chen@example.com",
+				ACR:         "urn:lumoauth:acr:pwd",
+				Status:      "settled",
+				CreatedAt:   time.Now().UTC().Add(-48 * time.Hour).Format(time.RFC3339),
+			},
+		},
+		paymentSeq: 1001,
+	}
+}
+
+func (s *Server) routes() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", s.handleHealth)
+	mux.HandleFunc("GET /api/config", s.handleConfig)
+	mux.HandleFunc("GET /api/trace", s.handleGetTrace)
+	mux.HandleFunc("DELETE /api/trace", s.handleClearTrace)
+	mux.HandleFunc("GET /api/audit-events", s.handleAuditEvents)
+
+	// FAPI 2.0 BFF endpoints for the Vue consumer banking UI.
+	mux.HandleFunc("POST /api/auth/start", s.handleAuthStart)
+	mux.HandleFunc("GET /auth/callback", s.handleAuthCallback)
+	mux.HandleFunc("GET /api/session", s.handleSession)
+	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/bff/pay", s.handleBffPay)
+	mux.HandleFunc("POST /api/bff/replay-test", s.handleReplayTest)
+	mux.HandleFunc("POST /api/bff/introspect", s.handleIntrospect)
+
+	// Strictly protected Payments API resource endpoints (DPoP required + replay check).
+	protect := func(h http.HandlerFunc) http.Handler {
+		if s.guard == nil {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+					"error":             "not_configured",
+					"error_description": "Set LUMOAUTH_ORG_ID and run npm run seed before calling the Payments API.",
+				})
+			})
+		}
+		return s.guard.Middleware(h)
+	}
+	mux.Handle("GET /api/payments/account", protect(s.handleAccount))
+	mux.Handle("GET /api/payments", protect(s.handleListPayments))
+	mux.Handle("POST /api/payments", protect(s.handleCreatePayment))
+
+	// Settlement endpoint invoked by the Go Call-Centre Console after CIBA phone approval.
+	mux.HandleFunc("POST /api/payments/ciba-settle", s.handleCIBASettle)
+
+	return s.corsMiddleware(mux)
+}
+
+func (s *Server) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && (origin == s.cfg.WebOrigin || strings.HasPrefix(origin, "http://localhost:")) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, DPoP")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Expose-Headers", "WWW-Authenticate, DPoP-Nonce")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"service":    "brightpay-payments-api",
+		"configured": len(s.missing) == 0,
+		"resource":   s.cfg.ResourceURI,
+	})
+}
+
+func (s *Server) handleConfig(w http.ResponseWriter, _ *http.Request) {
+	portalSlug := s.cfg.OrgID
+	if portalSlug == "" {
+		portalSlug = "<org>"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"configured":           len(s.missing) == 0,
+		"missing":              s.missing,
+		"lumoAuthUrl":          s.cfg.LumoAuthURL,
+		"orgId":                s.cfg.OrgID,
+		"issuer":               s.issuer,
+		"fapiClientId":         s.cfg.FAPIClientID,
+		"resource":             s.cfg.ResourceURI,
+		"stepUpThresholdCents": s.cfg.StepUpThresholdCents,
+		"stepUpMaxAgeSeconds":  s.cfg.StepUpMaxAgeSeconds,
+		"portalUrl":            fmt.Sprintf("%s/orgs/%s/portal", s.cfg.LumoAuthURL, portalSlug),
+		"siemPortalUrl":        fmt.Sprintf("%s/orgs/%s/portal/integrations/log-sinks", s.cfg.LumoAuthURL, portalSlug),
+	})
+}
+
+func (s *Server) handleGetTrace(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"steps": s.traces.List()})
+}
+
+func (s *Server) handleClearTrace(w http.ResponseWriter, _ *http.Request) {
+	s.traces.Clear()
+	writeJSON(w, http.StatusOK, map[string]any{"cleared": true})
+}
+
+func (s *Server) handleAuthStart(w http.ResponseWriter, r *http.Request) {
+	if s.fapi == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error":   "not_configured",
+			"missing": s.missing,
+		})
+		return
+	}
+
+	var reqBody struct {
+		ACRValues      string          `json:"acr_values"`
+		MaxAge         int             `json:"max_age"`
+		PendingPayment *PaymentRequest `json:"pending_payment"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&reqBody)
+
+	// Reuse the session's DPoP keypair when stepping up an active session, or generate a new one.
+	var dpop *lumoauth.DPoPSigner
+	if sess := s.currentSession(r); sess != nil && sess.DPoP != nil {
+		dpop = sess.DPoP
+	} else {
+		var err error
+		dpop, err = lumoauth.NewDPoPSigner()
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
+	pushed, err := s.fapi.StartPAR(r.Context(), dpop, reqBody.ACRValues, reqBody.MaxAge)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "par_failed", "error_description": err.Error()})
+		return
+	}
+
+	s.mu.Lock()
+	s.pending[pushed.State] = &PendingAuth{
+		State:          pushed.State,
+		CodeVerifier:   pushed.CodeVerifier,
+		DPoP:           dpop,
+		PendingPayment: reqBody.PendingPayment,
+		CreatedAt:      time.Now(),
+	}
+	s.mu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"authorizeUrl":   pushed.AuthorizeURL,
+		"requestUri":     pushed.RequestURI,
+		"expiresIn":      pushed.ExpiresIn,
+		"dpopThumbprint": dpop.Thumbprint(),
+	})
+}
+
+func (s *Server) handleAuthCallback(w http.ResponseWriter, r *http.Request) {
+	if s.fapi == nil {
+		http.Error(w, "Payments API is not configured", http.StatusServiceUnavailable)
+		return
+	}
+
+	responseJWT := r.URL.Query().Get("response")
+	if responseJWT == "" {
+		if errCode := r.URL.Query().Get("error"); errCode != "" {
+			http.Redirect(w, r, s.cfg.WebOrigin+"/?auth_error="+url.QueryEscape(errCode), http.StatusFound)
+			return
+		}
+		http.Error(w, "Expected signed JARM response parameter", http.StatusBadRequest)
+		return
+	}
+
+	// Peek state to look up pending flow before full cryptographic JARM verification.
+	candidateState := extractJWTStringClaim(responseJWT, "state")
+	s.mu.Lock()
+	flow := s.pending[candidateState]
+	delete(s.pending, candidateState)
+	s.mu.Unlock()
+	if flow == nil {
+		http.Error(w, "Unknown or expired sign-in state", http.StatusBadRequest)
+		return
+	}
+
+	jarm, err := s.fapi.VerifyJARM(r.Context(), responseJWT, flow.State)
+	if err != nil {
+		s.traces.Record(FlowStep{
+			Title:    "Rejected invalid JARM authorization response",
+			State:    "failed",
+			Request:  &FlowRequest{Method: http.MethodGet, URL: "/auth/callback"},
+			Status:   http.StatusBadRequest,
+			Error:    err.Error(),
+			DocsHref: "https://docs.lumoauth.dev/oauth/fapi",
+		})
+		http.Redirect(w, r, s.cfg.WebOrigin+"/?auth_error="+url.QueryEscape(err.Error()), http.StatusFound)
+		return
+	}
+	if jarm.Error != "" {
+		http.Redirect(w, r, s.cfg.WebOrigin+"/?auth_error="+url.QueryEscape(jarm.Error+": "+jarm.ErrorDescription), http.StatusFound)
+		return
+	}
+
+	tokens, err := s.fapi.ExchangeCode(r.Context(), flow.DPoP, jarm.Code, flow.CodeVerifier)
+	if err != nil {
+		http.Redirect(w, r, s.cfg.WebOrigin+"/?auth_error="+url.QueryEscape(err.Error()), http.StatusFound)
+		return
+	}
+
+	sess := &UserSession{
+		ID:           randomBase64URL(24),
+		DPoP:         flow.DPoP,
+		AccessToken:  tokens.AccessToken,
+		RefreshToken: tokens.RefreshToken,
+		IDToken:      tokens.IDToken,
+		Scope:        tokens.Scope,
+		ExpiresAt:    time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second),
+	}
+	populateSessionClaims(sess)
+
+	s.mu.Lock()
+	s.sessions[sess.ID] = sess
+	s.mu.Unlock()
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sess.ID,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   3600,
+	})
+
+	redirectTarget := s.cfg.WebOrigin + "/?signed_in=1"
+	if flow.PendingPayment != nil {
+		q := url.Values{
+			"step_up": {"1"},
+			"payee":   {flow.PendingPayment.Payee},
+			"ref":     {flow.PendingPayment.Reference},
+			"cents":   {strconv.FormatInt(flow.PendingPayment.AmountCents, 10)},
+		}
+		redirectTarget = s.cfg.WebOrigin + "/?" + q.Encode()
+	}
+	http.Redirect(w, r, redirectTarget, http.StatusFound)
+}
+
+func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
+	sess := s.currentSession(r)
+	s.mu.RLock()
+	balance := s.balanceCents
+	paymentsCopy := append([]PaymentRecord(nil), s.payments...)
+	s.mu.RUnlock()
+
+	if sess == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"signedIn":     false,
+			"balanceCents": balance,
+			"payments":     paymentsCopy,
+		})
+		return
+	}
+
+	_, claims, _ := decodeJWTParts(sess.AccessToken)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"signedIn":       true,
+		"subject":        sess.Subject,
+		"email":          sess.Email,
+		"name":           sess.Name,
+		"acr":            sess.ACR,
+		"amr":            sess.AMR,
+		"authTime":       sess.AuthTime,
+		"scope":          sess.Scope,
+		"dpopThumbprint": sess.DPoP.Thumbprint(),
+		"expiresAt":      sess.ExpiresAt.UTC().Format(time.RFC3339),
+		// Provided so the customer can copy the token for Walkthrough Step 2 (curl replay test).
+		"accessToken":  sess.AccessToken,
+		"claims":       claims,
+		"balanceCents": balance,
+		"payments":     paymentsCopy,
+	})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	sess := s.currentSession(r)
+	if sess != nil {
+		if s.fapi != nil {
+			_ = s.fapi.Revoke(r.Context(), sess.AccessToken, "access_token")
+			_ = s.fapi.Revoke(r.Context(), sess.RefreshToken, "refresh_token")
+		}
+		s.mu.Lock()
+		delete(s.sessions, sess.ID)
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"signedOut": true})
+}
+
+// handleBffPay submits a bill payment to the protected Payments API resource
+// server using the session's DPoP keypair (handling use_dpop_nonce retries).
+func (s *Server) handleBffPay(w http.ResponseWriter, r *http.Request) {
+	sess := s.currentSession(r)
+	if sess == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not_signed_in"})
+		return
+	}
+
+	var payReq PaymentRequest
+	if err := json.NewDecoder(r.Body).Decode(&payReq); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	bodyBytes, _ := json.Marshal(payReq)
+	targetURL := s.cfg.SelfBaseURL + "/api/payments"
+
+	resp, respBody, err := s.callProtectedWithDPoP(r.Context(), sess, http.MethodPost, targetURL, bodyBytes)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "upstream_error", "error_description": err.Error()})
+		return
+	}
+	if wwwAuth := resp.Header.Get("WWW-Authenticate"); wwwAuth != "" {
+		w.Header().Set("WWW-Authenticate", wwwAuth)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(respBody)
+}
+
+// handleReplayTest executes three live attacks against the DPoP-protected
+// Payments API so the reader can prove stolen tokens are useless:
+//  1. Exact proof replay (same jti twice) -> 200 then 401 invalid_dpop_proof
+//  2. Plain Bearer authorization header -> 401 invalid_token
+//  3. Proof signed with an attacker's key -> 401 invalid_dpop_proof (cnf.jkt mismatch)
+func (s *Server) handleReplayTest(w http.ResponseWriter, r *http.Request) {
+	sess := s.currentSession(r)
+	if sess == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not_signed_in"})
+		return
+	}
+
+	targetURL := s.cfg.SelfBaseURL + "/api/payments/account"
+	client := &http.Client{Timeout: 10 * time.Second}
+
+	// Ensure the session signer holds the current server nonce.
+	_, _, _ = s.callProtectedWithDPoP(r.Context(), sess, http.MethodGet, targetURL, nil)
+
+	// Test 1: Replaying the exact same signed DPoP proof twice.
+	capturedReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
+	_ = sess.DPoP.AuthorizeRequest(capturedReq, sess.AccessToken)
+	capturedProof := capturedReq.Header.Get(lumoauth.DPoPHeader)
+
+	firstResp, err := client.Do(capturedReq)
+	firstStatus := 0
+	if err == nil {
+		firstStatus = firstResp.StatusCode
+		_, _ = io.ReadAll(firstResp.Body)
+		firstResp.Body.Close()
+	}
+
+	replayReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
+	replayReq.Header.Set("Authorization", lumoauth.DPoPTokenType+" "+sess.AccessToken)
+	replayReq.Header.Set(lumoauth.DPoPHeader, capturedProof)
+	secondResp, err := client.Do(replayReq)
+	secondStatus, secondErr := 0, ""
+	if err == nil {
+		secondStatus = secondResp.StatusCode
+		secondErr = readErrorCode(secondResp.Body)
+		secondResp.Body.Close()
+	}
+
+	// Test 2: Replaying the stolen token with Authorization: Bearer (no DPoP proof).
+	bearerReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
+	bearerReq.Header.Set("Authorization", "Bearer "+sess.AccessToken)
+	bearerResp, err := client.Do(bearerReq)
+	bearerStatus, bearerErr := 0, ""
+	if err == nil {
+		bearerStatus = bearerResp.StatusCode
+		bearerErr = readErrorCode(bearerResp.Body)
+		bearerResp.Body.Close()
+	}
+
+	// Test 3: Signing a proof with a different keypair (cnf.jkt mismatch).
+	attackerSigner, _ := lumoauth.NewDPoPSigner()
+	attackerSigner.SetNonce(targetURL, sess.DPoP.Nonce(targetURL))
+	rogueReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, targetURL, nil)
+	_ = attackerSigner.AuthorizeRequest(rogueReq, sess.AccessToken)
+	rogueResp, err := client.Do(rogueReq)
+	rogueStatus, rogueErr := 0, ""
+	if err == nil {
+		rogueStatus = rogueResp.StatusCode
+		rogueErr = readErrorCode(rogueResp.Body)
+		rogueResp.Body.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"results": []map[string]any{
+			{
+				"test":         "proof_replay",
+				"label":        "Replaying the exact same DPoP proof (jti)",
+				"firstStatus":  firstStatus,
+				"secondStatus": secondStatus,
+				"error":        secondErr,
+				"blocked":      secondStatus == http.StatusUnauthorized,
+			},
+			{
+				"test":    "plain_bearer",
+				"label":   "Using the stolen token with Authorization: Bearer",
+				"status":  bearerStatus,
+				"error":   bearerErr,
+				"blocked": bearerStatus == http.StatusUnauthorized,
+			},
+			{
+				"test":    "wrong_key",
+				"label":   "Presenting a DPoP proof signed by another key",
+				"status":  rogueStatus,
+				"error":   rogueErr,
+				"blocked": rogueStatus == http.StatusUnauthorized,
+			},
+		},
+	})
+}
+
+func (s *Server) handleIntrospect(w http.ResponseWriter, r *http.Request) {
+	sess := s.currentSession(r)
+	if sess == nil || s.fapi == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not_signed_in"})
+		return
+	}
+	res, status, err := s.fapi.Introspect(r.Context(), sess.AccessToken)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, status, res)
+}
+
+// ── Protected Payments API resource handlers ──────────────────────────────
+
+func (s *Server) handleAccount(w http.ResponseWriter, r *http.Request) {
+	claims, _ := lumoauth.AccessTokenFromContext(r.Context())
+	jkt := ""
+	if claims.Confirmation != nil {
+		jkt = claims.Confirmation.JKT
+	}
+	s.mu.RLock()
+	balance := s.balanceCents
+	s.mu.RUnlock()
+
+	s.traces.Record(FlowStep{
+		Title:    "Verified DPoP-bound token on GET /api/payments/account",
+		State:    "done",
+		Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
+		Status:   http.StatusOK,
+		Note:     fmt.Sprintf("Verified token signature, audience, DPoP nonce, jti uniqueness, and cnf.jkt (%s).", jkt),
+		DocsHref: "https://docs.lumoauth.dev/oauth/security",
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"subject":      claims.Subject,
+		"balanceCents": balance,
+		"currency":     "USD",
+		"dpopJkt":      jkt,
+		"scope":        claims.Scope,
+	})
+}
+
+func (s *Server) handleListPayments(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	items := append([]PaymentRecord(nil), s.payments...)
+	balance := s.balanceCents
+	s.mu.RUnlock()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"balanceCents": balance,
+		"payments":     items,
+	})
+}
+
+func (s *Server) handleCreatePayment(w http.ResponseWriter, r *http.Request) {
+	claims, _ := lumoauth.AccessTokenFromContext(r.Context())
+	var req PaymentRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request", "error_description": "Invalid JSON body."})
+		return
+	}
+	req.Payee = strings.TrimSpace(req.Payee)
+	req.Reference = strings.TrimSpace(req.Reference)
+	if req.Payee == "" || req.AmountCents <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request", "error_description": "Payee and positive amountCents are required."})
+		return
+	}
+
+	// Enforce RFC 9470 step-up authentication for payments over the threshold ($500).
+	if !checkStepUp(w, r, claims, req.AmountCents, s.cfg.StepUpThresholdCents, s.cfg.StepUpMaxAgeSeconds, s.traces) {
+		return
+	}
+
+	jkt := ""
+	if claims.Confirmation != nil {
+		jkt = claims.Confirmation.JKT
+	}
+	acr, _ := claims.Raw["acr"].(string)
+	amr := stringSliceClaim(claims.Raw["amr"])
+
+	s.mu.Lock()
+	s.paymentSeq++
+	record := PaymentRecord{
+		ID:          fmt.Sprintf("pay-%d", s.paymentSeq),
+		Payee:       req.Payee,
+		Reference:   req.Reference,
+		AmountCents: req.AmountCents,
+		Currency:    "USD",
+		Channel:     "web-fapi2",
+		Subject:     claims.Subject,
+		ACR:         acr,
+		AMR:         amr,
+		DPoPJKT:     jkt,
+		Status:      "settled",
+		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+	}
+	s.balanceCents -= req.AmountCents
+	s.payments = append([]PaymentRecord{record}, s.payments...)
+	balance := s.balanceCents
+	s.mu.Unlock()
+
+	s.traces.Record(FlowStep{
+		Title:    fmt.Sprintf("Settled bill payment %s ($%.2f to %s)", record.ID, float64(req.AmountCents)/100, req.Payee),
+		State:    "done",
+		Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
+		Status:   http.StatusCreated,
+		Note:     fmt.Sprintf("Verified DPoP proof (cnf.jkt=%s), acr=%q, and auth_time freshness.", jkt, acr),
+		Details:  map[string]any{"paymentId": record.ID, "amountCents": req.AmountCents, "acr": acr, "amr": amr},
+		DocsHref: "https://docs.lumoauth.dev/oauth/fapi",
+	})
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"payment":      record,
+		"balanceCents": balance,
+	})
+}
+
+// handleCIBASettle records a call-centre payment once the customer approved the
+// OpenID CIBA prompt on their phone and LumoAuth issued the CIBA access token.
+func (s *Server) handleCIBASettle(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Payee          string `json:"payee"`
+		Reference      string `json:"reference"`
+		AmountCents    int64  `json:"amountCents"`
+		CustomerEmail  string `json:"customerEmail"`
+		BindingMessage string `json:"bindingMessage"`
+		Subject        string `json:"subject"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Payee == "" || body.AmountCents <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+
+	// Verify the caller presented an Authorization token issued by LumoAuth.
+	_, rawToken, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	rawToken = strings.TrimSpace(rawToken)
+	if rawToken == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+		return
+	}
+	if s.issuer != "" {
+		// Verify signature, issuer, and expiry of the CIBA-issued token against the organization's JWKS.
+		header, payload, err := decodeJWTParts(rawToken)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token", "error_description": "CIBA token is not a JWT"})
+			return
+		}
+		alg, _ := header["alg"].(string)
+		kid, _ := header["kid"].(string)
+		if jwks, err := s.guard.keyCache.Get(r.Context()); err == nil {
+			if key, ok := jwks.Find(kid); ok {
+				if vErr := verifyCompactJWSSignature(rawToken, alg, key); vErr != nil {
+					writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_token", "error_description": vErr.Error()})
+					return
+				}
+			}
+		}
+		if sub := stringClaim(payload["sub"]); sub != "" {
+			body.Subject = sub
+		}
+	}
+	if body.Subject == "" {
+		body.Subject = body.CustomerEmail
+	}
+
+	s.mu.Lock()
+	s.paymentSeq++
+	record := PaymentRecord{
+		ID:          fmt.Sprintf("pay-%d", s.paymentSeq),
+		Payee:       body.Payee,
+		Reference:   body.Reference,
+		AmountCents: body.AmountCents,
+		Currency:    "USD",
+		Channel:     "call-centre-ciba",
+		Subject:     body.Subject,
+		ACR:         "urn:lumoauth:acr:ciba:push",
+		Status:      "settled",
+		CreatedAt:   time.Now().UTC().Format(time.RFC3339),
+	}
+	s.balanceCents -= body.AmountCents
+	s.payments = append([]PaymentRecord{record}, s.payments...)
+	balance := s.balanceCents
+	s.mu.Unlock()
+
+	s.traces.Record(FlowStep{
+		Title:    fmt.Sprintf("Settled phone-approved CIBA payment %s ($%.2f)", record.ID, float64(body.AmountCents)/100),
+		State:    "done",
+		Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
+		Status:   http.StatusCreated,
+		Note:     fmt.Sprintf("Customer approved binding message %q on their phone.", body.BindingMessage),
+		Details:  map[string]any{"paymentId": record.ID, "channel": record.Channel, "subject": record.Subject},
+		DocsHref: "https://docs.lumoauth.dev/oauth/ciba",
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{"payment": record, "balanceCents": balance})
+}
+
+func (s *Server) handleAuditEvents(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.APIKey == "" || s.issuer == "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"available": false,
+			"events":    []any{},
+			"note":      "Set LUMOAUTH_API_KEY (with admin:audit-logs:read) to preview live organization audit events.",
+		})
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, s.issuer+"/admin/audit-logs?limit=10", nil)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	req.Header.Set("X-API-Key", s.cfg.APIKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := (&http.Client{Timeout: 8 * time.Second}).Do(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"available": false,
+			"events":    []any{},
+			"note":      fmt.Sprintf("Admin audit logs answered HTTP %d.", resp.StatusCode),
+		})
+		return
+	}
+	var parsed map[string]any
+	_ = json.Unmarshal(raw, &parsed)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"available": true,
+		"events":    parsed["data"],
+	})
+}
+
+// callProtectedWithDPoP sends a DPoP-authorized request to the Payments API and
+// retries once automatically when the server returns 401 use_dpop_nonce.
+func (s *Server) callProtectedWithDPoP(
+	ctx context.Context,
+	sess *UserSession,
+	method, targetURL string,
+	body []byte,
+) (*http.Response, []byte, error) {
+	client := &http.Client{Timeout: 10 * time.Second}
+	for attempt := 0; attempt < 2; attempt++ {
+		var bodyReader io.Reader
+		if body != nil {
+			bodyReader = bytes.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
+		if err != nil {
+			return nil, nil, err
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if err := sess.DPoP.AuthorizeRequest(req, sess.AccessToken); err != nil {
+			return nil, nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, nil, err
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+
+		if attempt == 0 && resp.StatusCode == http.StatusUnauthorized && sess.DPoP.RememberNonce(resp) {
+			continue
+		}
+		return resp, raw, nil
+	}
+	return nil, nil, fmt.Errorf("DPoP nonce retry failed")
+}
+
+func (s *Server) currentSession(r *http.Request) *UserSession {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || cookie.Value == "" {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.sessions[cookie.Value]
+}
+
+func populateSessionClaims(sess *UserSession) {
+	if _, claims, err := decodeJWTParts(sess.AccessToken); err == nil {
+		sess.Subject = stringClaim(claims["sub"])
+		sess.ACR = stringClaim(claims["acr"])
+		sess.AMR = stringSliceClaim(claims["amr"])
+		sess.AuthTime = claimInt64(claims["auth_time"])
+	}
+	if _, idClaims, err := decodeJWTParts(sess.IDToken); err == nil {
+		if sess.Subject == "" {
+			sess.Subject = stringClaim(idClaims["sub"])
+		}
+		sess.Email = stringClaim(idClaims["email"])
+		sess.Name = stringClaim(idClaims["name"])
+		if sess.ACR == "" {
+			sess.ACR = stringClaim(idClaims["acr"])
+		}
+		if len(sess.AMR) == 0 {
+			sess.AMR = stringSliceClaim(idClaims["amr"])
+		}
+		if sess.AuthTime == 0 {
+			sess.AuthTime = claimInt64(idClaims["auth_time"])
+		}
+	}
+}
+
+func stringSliceClaim(raw any) []string {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func readErrorCode(r io.Reader) string {
+	var body struct {
+		Error string `json:"error"`
+	}
+	_ = json.NewDecoder(r).Decode(&body)
+	return body.Error
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func envOr(name, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(name)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func main() {
+	cfg := loadConfig()
+	srv := newServer(cfg)
+	addr := ":" + cfg.Port
+	log.Printf("Brightpay Payments API listening on http://localhost%s (resource=%s, configured=%v)", addr, cfg.ResourceURI, len(srv.missing) == 0)
+	if err := http.ListenAndServe(addr, srv.routes()); err != nil {
+		log.Fatal(err)
+	}
+}

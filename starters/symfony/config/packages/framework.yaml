@@ -1,0 +1,4 @@
+framework:
+    secret: '%env(default::APP_SECRET)%'
+    http_method_override: false
+    handle_all_throwables: true

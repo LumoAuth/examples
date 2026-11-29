@@ -1,0 +1,157 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Admin API key (`lmk_…`) used by `seed/seed.mjs` to create scopes, clients, and the four crew agents."
+    },
+    "LUMOAUTH_CLIENT_ID",
+    {
+      "name": "USER_ACCESS_TOKEN",
+      "text": "Analyst access token printed by `npm run signin`, or supplied directly after signing in through the Chain Viewer."
+    },
+    {
+      "name": "COORDINATOR_CLIENT_ID",
+      "text": "Client ID of the Research Coordinator agent (`agt_…`). Printed by `npm run seed`."
+    },
+    {
+      "name": "COORDINATOR_CLIENT_SECRET",
+      "text": "Client secret of the Research Coordinator agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "SEARCHER_CLIENT_ID",
+      "text": "Client ID of the Document Searcher agent (`documents:read` only). Printed by `npm run seed`."
+    },
+    {
+      "name": "SEARCHER_CLIENT_SECRET",
+      "text": "Client secret of the Document Searcher agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "WAREHOUSE_READER_CLIENT_ID",
+      "text": "Client ID of the Warehouse Reader agent (`warehouse:query` only). Printed by `npm run seed`."
+    },
+    {
+      "name": "WAREHOUSE_READER_CLIENT_SECRET",
+      "text": "Client secret of the Warehouse Reader agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "WRITER_CLIENT_ID",
+      "text": "Client ID of the Report Writer agent (`reports:write` only, no read access). Printed by `npm run seed`."
+    },
+    {
+      "name": "WRITER_CLIENT_SECRET",
+      "text": "Client secret of the Report Writer agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "DOCUMENT_SERVICE_AUDIENCE",
+      "text": "RFC 8707 resource indicator that delegated tokens must carry as `aud`, defaulting to `https://documents.northwind.example.com`."
+    },
+    {
+      "name": "DOCUMENT_SERVICE_CLIENT_ID",
+      "text": "Confidential client ID of the Document Service gateway with token exchange enabled for minting RFC Transaction Tokens."
+    },
+    {
+      "name": "DOCUMENT_SERVICE_CLIENT_SECRET",
+      "text": "Confidential client secret of the Document Service gateway. Printed by `npm run seed`."
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "text": "Optional OpenAI API key for LLM-driven CrewAI execution. Leave empty to run the same LumoAuth flows deterministically."
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "text": "Optional OTLP HTTP endpoint for exporting spans, such as `http://localhost:4318/v1/traces` for local Jaeger."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/research-crew",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run signin",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "crew",
+      "label": "Crew (CrewAI, Python)",
+      "dir": "crew",
+      "checked": "compiled",
+      "note": "`python3 -m py_compile` passed on `crew.py` and `cards.py`.",
+      "files": [
+        {
+          "path": "crew/crew.py",
+          "description": "Authenticates all four agents, exchanges narrowed RFC 8693 tokens, enforces Ask API checks, correlates OpenTelemetry traces, and reports model token budgets."
+        },
+        {
+          "path": "crew/cards.py",
+          "description": "Reads and verifies signed A2A agent cards before handover and records structured How This Works steps."
+        },
+        {
+          "path": "crew/requirements.txt",
+          "description": "Published Python dependencies including `lumoauth`, `crewai`, `fastapi`, and OpenTelemetry."
+        }
+      ]
+    },
+    {
+      "id": "document-service",
+      "label": "Document service (Go)",
+      "dir": "document-service",
+      "checked": "compiled",
+      "note": "`go mod tidy`, `go build ./...`, and `go vet ./...` passed against `github.com/lumoauth/lumo-auth-go v1.7.0`.",
+      "files": [
+        {
+          "path": "document-service/main.go",
+          "description": "Verifies delegated tokens with `RequireAccessToken`, checks required scopes, records refusals, and serves `/api/documents`, `/api/warehouse`, `/api/reports`, and `/api/chain-events`."
+        },
+        {
+          "path": "document-service/chain.go",
+          "description": "Extracts and validates the nested RFC 8693 `act` actor chain and mints and verifies short-lived `txn_token+jwt` tokens across three internal service hops."
+        },
+        {
+          "path": "document-service/go.mod",
+          "description": "Go module manifest pinning published `github.com/lumoauth/lumo-auth-go v1.7.0`."
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "label": "Chain view (React, TypeScript)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "`npm install`, `npx tsc --noEmit`, and `npm run build` passed cleanly.",
+      "files": [
+        {
+          "path": "web/src/App.tsx",
+          "description": "Main Northwind Labs Research Crew dashboard with analyst sign-in via `@lumoauth/react`, crew controls, live request feed, and per-agent budget meters."
+        },
+        {
+          "path": "web/src/components/DelegationChain.tsx",
+          "description": "Draws the verified Analyst -> Coordinator -> Specialist chain, dropped scopes, capability refusals, W3C trace IDs, and internal Transaction Token hops."
+        },
+        {
+          "path": "web/src/components/HowThisWorks.tsx",
+          "description": "Interactive panel showing each live HTTP step, status code, decoded JWT header and payload claims, and documentation links."
+        },
+        {
+          "path": "web/src/components/ConfigCheck.tsx",
+          "description": "First-run setup banner naming missing client and service variables with direct links to the LumoAuth portal pages that create them."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified Go build and vet (`document-service/`), Python bytecode compilation (`crew/`), TypeScript check and Vite production bundle (`web/`), Node.js syntax checks (`seed/`, `scripts/`, `e2e/`), YAML/JSON validation, and `e2e/walkthrough.mjs --check`."
+}

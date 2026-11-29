@@ -1,0 +1,21 @@
+{
+  "name": "lumoauth-example-northgrid",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Northgrid — Enterprise IdP example with LDAP directory sign-in, MFA, SAML 2.0 ERP, Next.js OIDC Wiki, Single Logout, signing key rotation, and outbound SCIM leaver offboarding.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "node scripts/dev.mjs",
+    "keys:inspect": "node seed/rotate-key.mjs",
+    "keys:watch": "node seed/rotate-key.mjs --watch",
+    "leaver:deactivate": "node seed/leaver.mjs",
+    "leaver:rehire": "node seed/leaver.mjs --rehire",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:check": "node e2e/walkthrough.mjs --check",
+    "install:all": "npm --prefix wiki install && npm --prefix erp-sp install"
+  }
+}

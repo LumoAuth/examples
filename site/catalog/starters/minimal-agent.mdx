@@ -10,33 +10,34 @@ catalog:
   features: ["agent-registry", "agent-credentials", "mcp-authorization-flow", "jit"]
   standards: ["rfc9728"]
   docs: ["quickstarts/ai-agent-mcp-5min"]
-  source: "server/examples"
+  source: "examples/starters/minimal-agent"
 ---
 
+import starter from '@site/src/generated/starters/minimal-agent.json';
 
 ## What you get
 
 - `agent.mjs` for Node 20 and `agent.py` for Python 3.10, with the standard library only.
-- `mcp-server.mjs`, a sample MCP server to call.
-- The same calls as a request collection for an HTTP client.
+- `mcp-server.mjs`, a sample MCP server that serves RFC 9728 protected resource metadata and returns a `401` challenge.
+- `agent-api.http`, the same Admin API, MCP, and just-in-time calls for an HTTP client.
 
 ## Create it
 
-Copy the files, set the variables below, start the sample server in one terminal and the agent in another.
+Copy the folder `starters/minimal-agent` from the examples repository, and export the required variables from `.env.example`. Start `mcp-server.mjs` in one terminal, then run `agent.mjs` or `agent.py` in a second terminal.
+
+The sample MCP server checks only that a `Bearer` token is present so that it runs offline. A real MCP server verifies each token against the JWKS or introspection endpoint of LumoAuth.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMO_BASE_URL` | `https://app.lumoauth.dev` |
-| `LUMO_ORG` | Your organization. |
-| `LUMO_ADMIN_TOKEN` | A token or an API key that may register agents. |
-| `MCP_URL` | The address of the sample server. |
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
 - Move to the SDK: [An agent gets its first token](/recipes/agents/first-token).
-
-## Where the code is today
-
-The examples folder of the server repository. It will move into this catalog.
+- Add real token verification to your server: [An MCP server with no LumoAuth package](/recipes/mcp-servers/without-a-package).
+- Let LumoAuth evaluate each tool call: [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
+- Poll for human approval in full: [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).

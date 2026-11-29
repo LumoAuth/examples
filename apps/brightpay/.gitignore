@@ -1,0 +1,9 @@
+.env
+.keys/
+node_modules/
+web/node_modules/
+web/dist/
+payments-api/payments-api
+payments-api/examples-brightpay-payments-api
+console/console
+console/examples-brightpay-console

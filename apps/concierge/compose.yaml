@@ -1,0 +1,78 @@
+services:
+  mock-services:
+    build:
+      context: ./mock-services
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      CALENDAR_PORT: "4103"
+      TRAVEL_PORT: "4104"
+    ports:
+      - "4103:4103"
+      - "4104:4104"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4103/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mcp-travel:
+    build:
+      context: ./mcp-travel
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PORT: "4102"
+      LUMOAUTH_MCP_SERVER_ID: ${TRAVEL_MCP_SERVER_ID:-}
+      LUMOAUTH_MCP_CLIENT_ID: ${TRAVEL_MCP_CLIENT_ID:-}
+      LUMOAUTH_MCP_CLIENT_SECRET: ${TRAVEL_MCP_CLIENT_SECRET:-}
+      TRAVEL_MCP_URL: ${TRAVEL_MCP_URL:-http://localhost:4102/mcp}
+      CALENDAR_API_URL: http://mock-services:4103
+      TRAVEL_API_URL: http://mock-services:4104
+    ports:
+      - "4102:4102"
+    depends_on:
+      mock-services:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4102/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent:
+    build:
+      context: ./agent
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PORT: "4101"
+      TRAVEL_MCP_URL: http://mcp-travel:4102/mcp
+    ports:
+      - "4101:4101"
+    depends_on:
+      mcp-travel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4101/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build:
+      context: ./web
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PORT: "3000"
+      CONCIERGE_AGENT_URL: http://agent:4101
+    ports:
+      - "3000:3000"
+    depends_on:
+      agent:
+        condition: service_healthy

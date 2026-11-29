@@ -3,22 +3,29 @@ title: "Sandbox organization"
 description: "A short-lived organization for a test run, created and removed from the terminal."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "Tools"
   order: 20
   packages: ["lumo"]
   sdks: ["cli"]
+  frameworks: ["github-actions"]
   features: ["sandboxes", "cli"]
   docs: ["cli/dev"]
+  source: "examples/starters/sandbox"
 ---
 
+import starter from '@site/src/generated/starters/sandbox.json';
 
 ## What you get
 
-- An empty organization that removes itself after a number of hours.
-- A place to run the seed script of any application in this catalog.
+- An empty organization that removes itself after its lifespan ends.
+- A dedicated API key that `lumo dev start` saves locally so that `lumo --org <slug>` works without extra setup.
+- `sandbox.sh`, a shell script that starts a sandbox, verifies it, creates a test user and application, and stops it on exit.
+- `pr-preview.yml`, a GitHub Actions workflow that creates a sandbox for a pull request, seeds and tests it, and stops it on close.
 
 ## Create it
+
+Install the [lumo CLI](/starters/lumo-cli) and `jq`. Sign in with `lumo login --org acme-corp`, or export `LUMO_ORG` and `LUMO_API_KEY`.
 
 ```bash
 lumo dev start --name pr-142 --ttl-hours 24
@@ -26,13 +33,24 @@ lumo dev list
 lumo dev stop <slug>
 ```
 
+To run the full create, seed, and teardown flow locally, run `sh starters/sandbox/sandbox.sh` from the root of the examples repository.
+
+Set `KEEP_SANDBOX=1` to leave the sandbox running after the script exits, then run `lumo dev stop <slug>` when you are done.
+
+For pull requests, copy `pr-preview.yml` to `.github/workflows/pr-preview.yml`. In GitHub, open **Settings**, **Secrets and variables**, **Actions**. Add the secret `LUMOAUTH_API_KEY` and the variables `LUMOAUTH_ORG_ID` and `LUMOAUTH_URL`.
+
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMO_ORG` | The slug that `lumo dev start` printed. |
+`sandbox.sh` reads the `LUMO_*` variables of the CLI and falls back to `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, and `LUMOAUTH_API_KEY`. The GitHub Actions workflow reads `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, and `LUMOAUTH_API_KEY` from repository variables and secrets.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
 - [Manage configuration from CI](/recipes/operations/configuration-from-ci).
 - Check that your plan includes sandbox organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A sandbox can also run the seed script of any application in this catalog.

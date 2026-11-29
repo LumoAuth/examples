@@ -12,50 +12,40 @@ catalog:
   features: ["auth-code-pkce", "sessions", "scaffolding", "hosted-pages"]
   standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/nextjs", "cli/init"]
-  source: "cli/cmd/templates/init/next"
+  source: "examples/starters/nextjs"
 ---
 
+import starter from '@site/src/generated/starters/nextjs.json';
 
 ## What you get
 
 - A page with the sign-in card for a signed-out visitor and the user button for a signed-in one.
-- A layout with the provider.
-- A callback page.
-- Three settings in `.env.local`, filled in by the command.
+- A root layout with `<LumoAuthProvider>`.
+- A callback page at `/auth/callback` that completes the OAuth callback and returns to `/`.
+- Three settings in `.env.example` that you copy to `.env.local`, or that `lumo init` writes for you.
 
 ## Create it
 
-Install the [lumo CLI](/starters/lumo-cli), then run:
+Install the [lumo CLI](/starters/lumo-cli), sign in to your organization, and run:
 
 ```bash
-lumo init --framework next
+lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID
 ```
 
-The command asks for your organization and the client ID, and writes the project and its `.env` file.
+The command reads the base URL and organization from your `lumo login` session. It writes the project files and creates `.env.local`. You can also copy `starters/nextjs` from the examples repository and run it directly.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_LUMOAUTH_DOMAIN` | `https://app.lumoauth.dev` |
-| `NEXT_PUBLIC_LUMOAUTH_ORG_ID` | Your organization. |
-| `NEXT_PUBLIC_LUMOAUTH_CLIENT_ID` | The client ID of the application. |
+Copy `.env.example` to `.env.local` and set these three variables. Every new organization includes a **Starter App** client that already allows `http://localhost:3000/auth/callback` and the `http://localhost:3000` origin.
+
+<StarterEnv starter={starter} />
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `app/layout.tsx` | The provider. |
-| `app/page.tsx` | The sign-in card and the user button. |
-| `app/auth/callback/page.tsx` | The callback page. |
+<StarterFiles starter={starter} />
 
 ## Next steps
 
-- Keep tokens out of the browser: [Server-side session in Next.js](/recipes/sign-in/nextjs-server-session) adds the route handler, the middleware and the two server settings `LUMOAUTH_CLIENT_SECRET` and `LUMOAUTH_SECRET`.
+- Keep tokens out of the browser: [Server-side session in Next.js](/recipes/sign-in/nextjs-server-session) adds the route handler, the proxy and the two server settings `LUMOAUTH_CLIENT_SECRET` and `LUMOAUTH_SECRET`.
 - Hide parts of the page by permission: [Show and hide UI by permission](/recipes/authorization/show-and-hide-ui).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
-- Every new organization has a "Starter App" that allows `http://localhost:3000`, so the first run needs no setup in the portal.
-
-## Where the code is today
-
-`lumo init --framework next` writes this project. The example app of the SDK, `sdk-js/examples/nextjs`, adds server-side sessions and shows every component and hook.

@@ -1,0 +1,36 @@
+{
+  "create": null,
+  "run": "cd starters/langgraph-agent\npython3 -m venv .venv && .venv/bin/pip install -r requirements.txt\ncp .env.example .env\n# Fill in .env, then load it and run the agent:\nset -a && . ./.env && set +a\n.venv/bin/python wire_agent.py",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "AGENT_CLIENT_ID",
+    "AGENT_CLIENT_SECRET",
+    {
+      "name": "APPROVER_EMAIL",
+      "text": "The email address of the person who approves on their phone. They need the LumoAuth app enrolled. Default: `treasurer@northwind-labs.example`."
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "text": "The API key of your OpenAI account, for the model."
+    },
+    {
+      "name": "OPENAI_MODEL",
+      "text": "Optional. The model. Default: `gpt-4o-mini`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "wire_agent.py",
+      "description": "The LangGraph graph that authenticates the agent, requests push approval on the approver's phone, and runs `wire_transfer` only after an approval."
+    },
+    {
+      "path": "requirements.txt",
+      "description": "The published Python packages for LangGraph, OpenAI, and the LumoAuth SDK."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `python3 -m py_compile wire_agent.py`, `sh -n .env.example`, and import and graph checks against `langgraph` and `lumoauth`."
+}

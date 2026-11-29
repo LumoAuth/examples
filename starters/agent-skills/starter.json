@@ -1,0 +1,27 @@
+{
+  "create": "npx skills add lumoauth/agent-skills",
+  "run": "sh starters/agent-skills/install.sh",
+  "env": [
+    {
+      "name": "LUMOAUTH_URL",
+      "text": "Optional. The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. Skills ask for your region when this is not set."
+    },
+    {
+      "name": "LUMOAUTH_ORG_ID",
+      "text": "Optional. Your organization slug, for example `acme-corp`. Skills read existing `.env` files first and ask when this is missing."
+    }
+  ],
+  "files": [
+    {
+      "path": "install.sh",
+      "description": "Shell script in POSIX `sh` that runs `npx skills add lumoauth/agent-skills` and verifies the installed `lumoauth-*` skills."
+    },
+    {
+      "path": "prompts.md",
+      "description": "Ready-to-paste prompts for Claude Code, Cursor, Codex and GitHub Copilot across LumoAuth framework and feature skills."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `sh -n install.sh` and tested `--help` and `--verify-only` locally."
+}

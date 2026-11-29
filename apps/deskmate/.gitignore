@@ -1,0 +1,9 @@
+.env
+.env.local
+node_modules/
+assistant/node_modules/
+assistant/.next/
+assistant/tsconfig.tsbuildinfo
+wiki-api/.venv/
+wiki-api/__pycache__/
+*.pyc

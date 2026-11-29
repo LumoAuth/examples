@@ -1,0 +1,52 @@
+{
+  "create": null,
+  "run": "cd starters/react-native && npm install && npx expo run:android",
+  "env": [
+    {
+      "name": "EXPO_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "EXPO_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "Your organization slug, for example `acme-corp`."
+    },
+    {
+      "name": "EXPO_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a public application with the redirect URI `myapp://auth/callback`. A mobile app uses PKCE and has no client secret."
+    },
+    {
+      "name": "EXPO_PUBLIC_API_URL",
+      "text": "Optional. The URL of a protected API that verifies the access token. When unset, the app calls the UserInfo endpoint of LumoAuth."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/auth.ts",
+      "description": "Sets up `expo-crypto`, token storage on `expo-secure-store`, `LumoAuthSession`, `LumoAuth`, PKCE sign-in in the system browser, and `callApi()`."
+    },
+    {
+      "path": "src/App.tsx",
+      "description": "Renders the sign-in screen, the signed-in profile, a button that calls a protected API, and sign-out."
+    },
+    {
+      "path": "index.ts",
+      "description": "Registers `src/App.tsx` as the root component for Expo."
+    },
+    {
+      "path": "app.json",
+      "description": "Declares the Expo configuration and the `myapp` URL scheme for the redirect URI."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists `@lumoauth/client`, the Expo packages for PKCE and secure storage, and the project scripts."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "Extends Expo's TypeScript configuration with strict checking."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passes `npx tsc --noEmit` with strict TypeScript checking. Not run on a device or simulator."
+}

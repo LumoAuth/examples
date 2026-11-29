@@ -6,62 +6,92 @@ catalog:
   status: "draft"
   group: "Agents, end to end"
   order: 110
-  stack: "Claude Code or another MCP client, the LumoAuth MCP server, agent skills"
-  packages: ["lumoauth/agent-skills"]
-  sdks: ["cli"]
-  frameworks: ["mcp-client"]
+  stack: "Claude Code or another MCP client, the LumoAuth MCP server, agent skills, Express"
+  packages: ["lumoauth/agent-skills", "@lumoauth/express"]
+  sdks: ["js", "cli"]
+  frameworks: ["mcp-client", "express"]
   features: ["mcp-management-server", "agent-skills", "admin-api", "cimd", "mcp-authorization-flow", "audit-logs", "rbac", "user-management", "webhooks", "config-as-code"]
   standards: ["mcp-authorization", "cimd", "rfc9728"]
   docs: ["mcp-server/index", "mcp-server/tools", "mcp-server/access"]
-  source: "agent-skills/skills/lumoauth-mcp-management"
+  source: "examples/apps/runbook"
 ---
 
+import app from '@site/src/generated/apps/runbook.json';
 
 ## Scenario
 
-A developer has a checklist for each new customer: an application, three roles, a webhook, a first administrator. They give the checklist to their coding agent. The agent does the work through the LumoAuth MCP server, with exactly the access that the developer chose at sign-in, and then writes the settings into the project.
+Northwind Labs onboards each new business customer from a standard checklist. For Acme Logistics, a developer needs one application, three roles, one webhook and a first administrator. The developer hands that checklist to a coding agent. The agent runs each step through the LumoAuth MCP server with only the access that the developer chose at sign-in. It then writes the new settings into `.env` so the sample application can verify sign-in, webhooks and audit entries.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Developer | Gives the instruction and chose the access. | An administrator of the organization. |
-| Coding agent | Calls the tools. | An MCP client. It acts with the permissions of the developer, narrowed at the consent screen. |
+| Developer | Gives the checklist to the agent and chooses the access. | An administrator of the organization. |
+| Coding agent | Calls tools on the LumoAuth MCP server and writes `.env`. | An MCP client that acts with the developer's permissions, narrowed at the consent screen. |
+| Dana Patel | First administrator for Acme Logistics. | A user in the organization who holds the `customer-admin` role. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Connect | The developer adds the server to the client. | Sign-in, then a consent screen with one choice for each area: none, read, or read and change. |
-| Read | The agent calls `whoami` and lists the applications. | Serves the tools that the access allows. |
-| Change | The agent creates an application and three roles. | Applies the same rules as the portal: permissions, plan limits, step-up. |
-| Refuse | The agent tries to change sign-in settings. | That area has no tool that changes it. |
-| Record | The developer reads the audit log. | Each change names the connection. |
+| Connect | The developer adds the MCP server to Claude Code, Cursor or VS Code. | Runs sign-in, then shows a consent screen with one choice per area: none, read, or read and change. |
+| Read | The agent calls `whoami` and lists applications, roles and webhooks. | Serves only the tools that both the chosen access and the developer's permissions allow. |
+| Change | The agent creates the application, three roles, webhook and first administrator. | Applies the same permissions, plan limits and step-up rules as the portal. |
+| Reject | The agent tries to change sign-in settings or writes outside its granted areas. | Offers no write tool for sign-in settings, and returns `403 insufficient_scope` for ungranted areas. |
+| Record | The developer opens `GET /audit` or the audit log in the portal. | Writes one `mcp.management.tool_call` entry for every allowed and rejected tool call. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  dev["Developer (Admin)"] -->|"1. Gives checklist"| agent["Coding agent (Claude Code / Cursor / VS Code)"]
+  agent -->|"2. OAuth 2.1 + PKCE + consent"| mcp["LumoAuth MCP server (/mcp)"]
+  mcp -->|"3. Tool calls + audit log"| org["Sandbox organization (LumoAuth)"]
+  agent -->|"4. Writes .env"| sample["Sample app (Express :3000)"]
+  dev -->|"5. Signs in + opens /audit"| sample
+  sample -->|"6. OIDC sign-in + GET /audit"| org
+  org -->|"7. Signed webhooks"| sample
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Skill | The agent skill `lumoauth-mcp-management` | Tells the coding agent how to use the tools. |
-| Checklist | A Markdown file in the sample project | The instruction that the developer gives. |
+| Checklist | `checklist/ONBOARDING_CHECKLIST.md` and `checklist/customer-spec.json` | Defines the application, three roles, webhook events, first administrator and `.env` output that the agent creates. |
+| Client configs and skill | `client-config/*.mcp.json` and `install-skill.sh` | Installs `lumoauth-mcp-management` from `lumoauth/agent-skills` and connects Claude Code, Cursor or VS Code to `/mcp`. |
+| Sample app | Express and `@lumoauth/express` in `sample-app/` | Checks `.env` on first run, tests sign-in and verifies signed webhooks. Shows live requests in a "How this works" panel and reads audit entries for MCP calls at `GET /audit`. |
+| Preflight check | Node.js in `seed/seed.mjs` | Confirms that the regional MCP server and empty sandbox organization are reachable, without creating any objects. |
 
 ## What the seed script creates
 
 - Nothing. The application starts from an empty sandbox organization.
+- `npm run seed` runs a read-only preflight check. It checks RFC 9728 metadata, confirms that your sandbox organization answers, and prints the regional `/mcp` address and consent choices.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Install the skill.
-2. Add the MCP server, and choose "read and change" for applications and roles only.
-3. Give the agent the checklist.
-4. Read the `.env` file that it wrote.
-5. Read the audit log.
+1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` to an empty sandbox organization, and run `npm run seed`.
+2. Run `sh client-config/install-skill.sh --client claude-code` (or use `cursor` or `vscode`) to install `lumoauth-mcp-management` and add the MCP server.
+3. Connect the server in your client, sign in to your sandbox organization, and choose **Read and change** for **Applications** and **Roles** first.
+4. Hand `checklist/ONBOARDING_CHECKLIST.md` to the agent. Watch it call `whoami`, create `Acme Logistics Portal` and the three roles, and receive `403 insufficient_scope` when **Webhooks** has read access only.
+5. Reconnect and choose **Read and change** for **Applications**, **Roles**, **Webhooks** and **Users**, plus **Read** for **Audit logs** and **Organization settings**. Complete the remaining steps of the checklist.
+6. Run `npm run verify` and `npm run dev`, then open `http://localhost:3000`. Sign in through the new application and verify webhook signatures locally.
+7. Open **Audit logs** in the portal, or add a read-only `LUMOAUTH_API_KEY` (`admin:audit:read`) to view `mcp.management.tool_call` entries at `GET /audit`.
 
 ## Before you run it
 
-- The server offers tools only, on the address of each region. It is not served on custom domains.
-- It cannot set a password or change an email address.
-
-## Where the code is today
-
-The skill is in the `agent-skills` repository. The sample project and the checklist are the parts to build.
+- The LumoAuth MCP server serves tools only at `https://app.lumoauth.dev/mcp` (US) and `https://eu.app.lumoauth.dev/mcp` (EU). It is not served on custom domains.
+- The server cannot set a password, mark an email address as verified, or change a user's email address. For a new user, the agent calls `send_password_reset` so the person chooses a password from the email.
+- The server cannot change sign-in settings, MFA policies, social providers, connections for enterprise SSO or Admin API keys. Those changes stay in the organization portal.
+- Every tool call applies the limits of your organization's plan. Check what your plan includes in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

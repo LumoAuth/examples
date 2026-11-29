@@ -1,0 +1,103 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CUSTOM_DOMAIN",
+      "text": "Optional custom domain for your organization, for example `auth.example.com`. Leave blank on the platform host."
+    },
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Organization API key (`lmk_…`) with `admin:settings:write`, `admin:clients:write`, and `admin:users:write`. Used by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "Client ID of the confidential application whose allowed scopes include `poppy:verify`. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "Client secret of that confidential application. Printed once by `npm run seed`."
+    },
+    {
+      "name": "COMPANY_DOMAIN",
+      "text": "The Company domain registered under Personal Agent Protocol settings, for example `shop.example.com`."
+    },
+    {
+      "name": "PUBLIC_ORIGIN",
+      "text": "The public URL that personal agents call (compared against each Session JWT `htu`). Defaults to `http://localhost:8787`."
+    },
+    {
+      "name": "AGENT_CLIENT_ID",
+      "text": "Public `https://` URL where you host the test agent's `agent.json` metadata document (CIMD)."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/cartwise",
+    "cp .env.example .env",
+    "npm run install:all",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "shop-api",
+      "label": "Shop API (Express)",
+      "dir": "shop-api",
+      "checked": "compiled",
+      "note": "Syntax checked with `node --check`, installed against published `@lumoauth/express` and `@lumoauth/backend`, and verified locally with `e2e/walkthrough.mjs --check`.",
+      "files": [
+        {
+          "path": "shop-api/src/server.mjs",
+          "description": "Express 5 API that proxies Poppy discovery documents, verifies requests with `poppySession()`, manages carts and orders, and handles browser-session joins."
+        },
+        {
+          "path": "shop-api/src/catalog.mjs",
+          "description": "Specialty coffee catalog, per-Session cart store keyed by `session.id`, per-account order store keyed by `account.sub`, and OpenAPI 3.1 specification."
+        },
+        {
+          "path": "shop-api/src/how-this-works.mjs",
+          "description": "First-run configuration check with portal links and the live SSE `/how-this-works` dashboard showing decoded JWT claims and docs links."
+        },
+        {
+          "path": "shop-api/package.json",
+          "description": "Shop API dependencies pinned to published `@lumoauth/express`, `@lumoauth/backend`, and `express` packages."
+        }
+      ]
+    },
+    {
+      "id": "personal-agent",
+      "label": "Test personal agent (Node.js)",
+      "dir": "personal-agent",
+      "checked": "compiled",
+      "note": "Syntax checked with `node --check` and verified offline with `node personal-agent/src/agent.mjs self-test`.",
+      "files": [
+        {
+          "path": "personal-agent/src/agent.mjs",
+          "description": "Personal agent CLI implementing CIMD keygen, Poppy discovery, PKCE and Device Sign-In with DPoP, shopping commands, revocation handling, and structured flow tracing."
+        },
+        {
+          "path": "personal-agent/src/jose.mjs",
+          "description": "Zero-dependency Node.js crypto helpers for ES256/PS384 client assertions, delegations, per-request Session JWTs, DPoP proofs, PKCE, and safe claim decoding."
+        },
+        {
+          "path": "personal-agent/package.json",
+          "description": "Test personal agent package manifest using Node.js 20+ standard library only."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "All JavaScript modules passed `node --check`, `compose.yaml` and `app.json` validated cleanly, `personal-agent` passed its offline cryptographic `self-test`, and `shop-api` booted and passed `e2e/walkthrough.mjs --check` against published `@lumoauth/express` and `@lumoauth/backend`. Full end-to-end sign-in with a publicly hosted CIMD agent requires a live LumoAuth organization and public HTTPS host."
+}

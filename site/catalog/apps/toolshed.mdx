@@ -3,7 +3,7 @@ title: "Toolshed"
 description: "A company's internal MCP servers behind one authorization layer: three servers in three styles, with a decision for each tool and each caller."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Agents, end to end"
   order: 70
   tier: "flagship"
@@ -14,57 +14,100 @@ catalog:
   features: ["mcp-registration", "mcp-resource-metadata", "mcp-authorization-flow", "mcp-token-verification", "mcp-tool-authorization", "mcp-dpop", "cimd", "scopes", "agent-fga", "jit", "token-vault", "dpop", "tracing", "audit-logs"]
   standards: ["rfc9728", "mcp-authorization", "cimd", "rfc9449", "rfc8707", "oauth21", "rfc8414", "rfc9396"]
   docs: ["mcp/index", "mcp/registration", "mcp/server-implementation", "mcp/client-id-metadata-documents", "mcp/authorization-flow"]
+  source: "examples/apps/toolshed"
 ---
 
+import app from '@site/src/generated/apps/toolshed.json';
 
 ## Scenario
 
-An engineering team runs three MCP servers: a new one in Python for the data warehouse, one in TypeScript for the issue tracker, and an older one from a vendor that nobody can change. Developers connect from Claude Code and Cursor. Agents connect too. Each caller sees only the tools that it may run.
+An engineering team at Northwind Labs runs three internal MCP servers. One server in Python exposes the data warehouse, and a second server in TypeScript exposes the issue tracker. A third server comes from an outside vendor, and nobody can edit its code. Developers connect from Claude Code and Cursor, and an automated release agent connects too. Each caller receives only the tools that it may run.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Developer | Uses the tools from a coding agent. | A user. The coding agent is a client that identifies itself with a URL. |
-| Release agent | Files and closes issues. | A registered agent with a DPoP-bound token. |
-| Three MCP servers | Warehouse, issues, vendor. | Three registered MCP servers. |
+| Developer | Runs warehouse queries and issue tools from a coding agent. | A user. The coding agent identifies itself with a Client ID Metadata Document URL or a PKCE client. |
+| Release agent | Files issues, closes issues, and requests project deletion. | A registered agent that binds tokens with DPoP proofs. |
+| Developer helper | Demonstrates the developer's tool grants during automated runs. | A registered agent with grants for warehouse queries and read-only issue scopes. |
+| Three MCP servers | Warehouse, issues, and vendor catalog. | Three registered MCP servers under one gateway origin. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Connect | A developer adds the warehouse server to Claude Code. | 401, metadata, sign-in, consent, a token for that server. |
-| Tool list | The developer and the agent list the tools. | Each receives a different list. |
-| More scope | The developer calls a write tool. | An `insufficient_scope` challenge. One more consent for one scope. |
-| Bound tokens | The agent calls the issues server. | That server accepts only DPoP-bound tokens. |
-| Approval | The agent calls "delete project". | The tool needs a just-in-time approval for that project. |
-| Vendor server | A call reaches the server that cannot be changed. | The proxy checked the token before the server saw the request. |
+| Connect | A developer adds the warehouse server to Claude Code. | Returns 401 with metadata, runs sign-in and consent, and issues a token for that server. |
+| Tool list | The developer and the release agent list available tools. | Evaluates Zanzibar grants for each tool, so each caller receives a different list. |
+| More scope | A caller with read-only scopes runs `close_issue`. | Returns a 403 `insufficient_scope` challenge asking for `issues:read issues:write`. |
+| Bound tokens | The release agent calls the issues server. | Requires DPoP-bound tokens and rejects plain bearer tokens with HTTP 401. |
+| Approval | The release agent runs `delete_project` or a developer drops a staging table. | Requires a just-in-time human approval bound to that exact identifier. |
+| Vendor server | A request reaches the legacy server that nobody can edit. | Envoy `ext_authz` or `lumoauth secure` verifies the token, strips forged headers, and forwards verified identity headers. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  dev(["Developer (Claude Code / Cursor)"]) -->|"Bearer token (PKCE / CIMD)"| envoy["Envoy Gateway (:8080)"]
+  agent["Release Agent (@lumoauth/agent)"] -->|"DPoP-bound token + JIT header"| envoy
+  agent -->|"Token exchange & JIT"| lumo[("LumoAuth")]
+  dev -->|"Sign-in & consent"| lumo
+  envoy -->|"/warehouse/mcp"| wh["Warehouse Server (FastMCP)"]
+  envoy -->|"/issues/mcp"| iss["Issues Server (@lumoauth/mcp)"]
+  envoy -->|"/vendor/mcp (ext_authz)"| ext["lumoauth ext-authz (:9001)"]
+  ext -->|"200 + X-LumoAuth-* headers"| envoy
+  envoy -->|"No auth header, path /mcp"| vnd["Legacy Vendor Server (:3013)"]
+  proxy["lumoauth secure (:3003)"] -->|"Verified headers, path /mcp"| vnd
+  wh -->|"tools/authorize (mcp:authorize)"| lumo
+  iss -->|"tools/authorize & Token Vault"| lumo
+  ext -->|"JWKS & tools/authorize"| lumo
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Warehouse server | FastMCP, `lumoauth-fastmcp` | Tool policy and approval-only tools. |
-| Issues server | `@lumoauth/mcp` | Scope step-up, DPoP, a vault token for the tracker API. |
-| Vendor server | `npx lumoauth secure` | Runs in front of the unchanged server. |
-| Gateway | Envoy with `lumoauth ext-authz` | One entry address for all three. |
+| Warehouse server | Python, FastMCP, `lumoauth-fastmcp` | Verifies bearer tokens with DPoP off, filters tools through Zanzibar, and requires approval for `drop_staging_table`. |
+| Issues server | TypeScript, `@lumoauth/mcp`, Express | Requires DPoP-bound tokens, returns `403 insufficient_scope` on writes, checks JIT approval on `delete_project`, and calls Token Vault. |
+| Vendor server | Unchanged Node.js server, `npx lumoauth secure` | Runs the legacy catalog with zero LumoAuth code behind the authenticating proxy. |
+| Gateway | Envoy, `lumoauth ext-authz`, Kubernetes | Serves `/warehouse`, `/issues`, and `/vendor` from one address and strips forged identity headers. |
+| Release agent | Node.js, `@lumoauth/agent` | Runs DPoP calls, demonstrates plain bearer rejection, compares tool lists, and prints a structured flow trace. |
 
 ## What the seed script creates
 
-- Three MCP server registrations with their scopes.
-- The release agent.
-- Relationship tuples for tool access.
-- A connection for the issue tracker.
+- Two fictional Northwind Labs users: an agent owner and a developer.
+- One confidential OAuth client with the `mcp:authorize` scope shared by the MCP servers for per-tool checks.
+- One public PKCE OAuth client for developer clients on localhost.
+- Three registrations for MCP servers under `GATEWAY_PUBLIC_URL`: `Toolshed Warehouse` (DPoP off), `Toolshed Issues` (DPoP required), and `Toolshed Vendor Legacy` (DPoP off).
+- Two types for RFC 9396 authorization details (`warehouse_maintenance` and `project_deletion`) for destructive tools.
+- Three agents: `Toolshed Release Agent`, `Toolshed Developer Helper`, and `Toolshed Issues Server` (with user delegation enabled for Token Vault).
+- Zanzibar relationship tuples that grant different tool lists on each server to `Toolshed Release Agent` and `Toolshed Developer Helper`.
+- Portal instructions for creating the optional connection for the issue tracker in Token Vault, because the Admin API has no endpoint for connections.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Start everything with Docker Compose.
-2. Connect a coding agent to the warehouse server.
-3. Compare the tool list of the developer and of the agent.
-4. Call a write tool, and give the extra scope.
-5. Send a plain bearer token to the issues server, and read the refusal.
+1. Start all services with Docker Compose (`npm run dev`) so that Envoy listens on `http://localhost:8080`.
+2. Connect Claude Code or Cursor to `http://localhost:8080/warehouse/mcp` and complete the OAuth sign-in and consent prompt.
+3. Run `npm run agent` and compare the tool list that `Toolshed Release Agent` receives against `Toolshed Developer Helper`.
+4. Inspect the `403 insufficient_scope` step-up challenge that the issues server returns when `close_issue` runs with a read-only token.
+5. Inspect the `401` rejection that the issues server returns when the same access token arrives as a plain bearer header without a DPoP proof.
+6. Run `npm run agent:approve` to request just-in-time approval for `delete_project`. Approve the request in the portal, and confirm that the approval covers only the named project.
 
 ## Before you run it
 
-- Some MCP clients do not send DPoP proofs. The warehouse server leaves DPoP off so that they can connect.
-- Check that your plan includes fine-grained authorization, without which every tool is refused in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Some coding agents do not send DPoP proofs. The warehouse server leaves DPoP off so that Claude Code and Cursor can connect.
+- Check that your plan includes fine-grained authorization, without which every tool is rejected, in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Check that your plan includes agent connections (Token Vault) if you link a live GitHub or upstream issue tracker in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- LumoAuth has no Admin API endpoint for creating Token Vault connections or Zanzibar tuples for users. Follow the portal links printed by `npm run seed` to add your own user grants and optional connection for the tracker.
+- The code compiles and passes syntax, type, and manifest checks across all five parts. Run it against a sandbox organization before using it in production.

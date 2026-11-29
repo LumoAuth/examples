@@ -11,6 +11,8 @@ import HostedPreview from '@site/src/components/catalog/HostedPreview';
 import PatternPreview, {PatternInstall} from '@site/src/components/catalog/PatternPreview';
 import PropsTable from '@site/src/components/catalog/PropsTable';
 import {RecipeSetup, RecipeCode, RecipeOutput, RecipeSteps} from '@site/src/components/catalog/Recipe';
+import {StarterEnv, StarterFiles} from '@site/src/components/catalog/Starter';
+import {AppEnv, AppRun, AppCode} from '@site/src/components/catalog/App';
 import CatalogGrid from '@site/src/components/catalog/CatalogGrid';
 import {
   StandardsTable,
@@ -33,6 +35,11 @@ export default {
   RecipeCode,
   RecipeOutput,
   RecipeSteps,
+  StarterEnv,
+  StarterFiles,
+  AppEnv,
+  AppRun,
+  AppCode,
   PropsTable,
   CatalogGrid,
   StandardsTable,

@@ -1,70 +1,115 @@
 ---
 title: "Concierge"
-description: "A personal assistant that books travel and manages a calendar through the person's own accounts, and never sees their credentials."
+description: "A personal assistant that books travel and manages a calendar through the person's own accounts, and never receives their credentials."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Agents, end to end"
   order: 40
   tier: "flagship"
-  stack: "Next.js app for phones, Node.js agent on the OpenAI Agents SDK, two sample outside services"
-  packages: ["@lumoauth/nextjs", "@lumoauth/agent", "@lumoauth/mcp"]
+  stack: "Next.js app for phones, Node.js agent on the OpenAI Agents SDK, Travel MCP server, two sample outside services"
+  packages: ["@lumoauth/nextjs", "@lumoauth/react", "@lumoauth/agent", "@lumoauth/mcp"]
   sdks: ["js"]
-  frameworks: ["nextjs", "openai-agents", "mcp-ts-sdk"]
-  features: ["passkeys", "magic-link", "auth-code-pkce", "agent-registry", "delegation", "token-vault", "account-self-service", "push-approval", "jit", "budgets", "agent-capabilities", "cimd", "dcr", "ai-gateways", "audit-logs"]
-  standards: ["webauthn", "rfc7636", "rfc8693", "cimd", "rfc7591", "actor-profile"]
+  frameworks: ["nextjs", "openai-agents", "mcp-ts-sdk", "docker-compose"]
+  features: ["passkeys", "magic-link", "auth-code-pkce", "agent-registry", "delegation", "token-vault", "account-self-service", "push-approval", "budgets", "agent-capabilities", "cimd", "dcr", "ai-gateways", "mcp-registration", "mcp-token-verification", "mcp-tool-authorization", "introspection-revocation", "audit-logs"]
+  standards: ["webauthn", "rfc7636", "rfc8693", "cimd", "rfc7591", "actor-profile", "rfc9728", "mcp-authorization", "rfc7009"]
   docs: ["agents/token-vault", "agents/push-approval", "agents/delegation", "mcp/client-id-metadata-documents", "agents/ai-gateways"]
+  source: "examples/apps/concierge"
 ---
 
+import app from '@site/src/generated/apps/concierge.json';
 
 ## Scenario
 
-A person tells the assistant: "Book me a flight to Lisbon on Friday and put it in my calendar." The assistant uses the person's calendar account and travel account. Both are linked once, in LumoAuth. A purchase needs a tap on the phone. The person can see every connected account and remove the assistant at any time.
+Jordan Patel at Northwind Labs opens Concierge on a phone and types: "Book me a flight to Lisbon on Friday and put it in my calendar." Concierge uses Jordan's linked Northwind Calendar account and Globex Travel account. Both accounts are linked once in LumoAuth, where refresh tokens stay encrypted at rest.
+
+Concierge checks Friday's meetings and searches for flights. Before buying a ticket, Concierge sends a push prompt to Jordan's phone with the carrier, route, and price. Jordan taps Approve to finish the booking, or taps Deny to stop it. Jordan can inspect every connected account and remove Concierge at any time.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| The person | Gives instructions and approves purchases. | A user who signs in with a passkey, with a magic link as the fallback. |
-| Concierge | Plans and acts. | A registered agent that acts for the person, with a budget. |
-| Calendar and travel services | Two outside APIs. | Two connections in the token vault. |
+| Jordan Patel (the traveler) | Gives instructions, links outside accounts, and approves or denies purchases. | A user who signs in with a passkey, with a magic link as fallback. |
+| Concierge | Reads the calendar, searches flights, asks before purchasing, and tracks daily usage. | A registered agent that acts for the person, with capabilities and a daily budget. |
+| Northwind Calendar and Globex Travel | Two outside APIs with their own OAuth 2.0 servers. | Two user-delegated connections in the Token Vault. |
+| Server for travel tools | Runs the four calendar and travel tools over Model Context Protocol. | A registered MCP server that verifies delegated tokens and fetches vault tokens. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Sign-in | The person signs in with a passkey. | Hosted sign-in. |
-| Connect | The person links the calendar account. | The hosted connections page runs the consent of the outside service and stores the tokens. |
-| Read | The assistant reads the calendar. | Hands the agent a short-lived token for that connection and that person. |
-| Buy | The assistant wants to book the flight. | Sends an approval request to the phone, with the price in the request. |
-| Tools | The assistant calls the travel tools through an MCP server. | The MCP client identifies itself with a metadata document. |
-| Control | The person opens "My agents" and removes the assistant. | Revokes the delegation. The next call is refused. |
+| Sign-in | Jordan signs in with a passkey or magic link. | Hosted sign-in with authorization code and PKCE, stored in an encrypted server cookie. |
+| Connect | Jordan links Northwind Calendar and Globex Travel and selects Concierge. | Runs consent against each outside service and stores encrypted refresh tokens in the Token Vault. |
+| Delegate | Jordan sends a chat message to Concierge. | Exchanges Jordan's token and Concierge's token under RFC 8693 (`sub` is Jordan, `act.sub` is Concierge). |
+| Call tools | Concierge calls the Travel MCP server for events and flights. | The MCP client publishes a Client ID Metadata Document, and the server fetches short-lived vault tokens. |
+| Buy | Concierge prepares to book the Lisbon flight for 640 dollars. | Sends a push prompt to Jordan's phone with the price in `meta`. Booking runs only after approval. |
+| Control | Jordan opens "My agents" and removes Concierge, or revokes the token. | Revokes the delegation and removes Concierge from linked accounts. The next exchange is rejected. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Jordan Patel (Phone Browser)"] -->|"Passkey or magic-link sign-in"| Web["Concierge App (Next.js)"]
+  Web -->|"OAuth PKCE, /oauth/revoke, account links"| Lumo["LumoAuth Organization"]
+  Web -->|"Chat turn + user access token"| Agent["Concierge Agent (OpenAI Agents SDK)"]
+  Agent -->|"RFC 8693 exchange, push approvals, usage"| Lumo
+  Lumo -->|"Push approval with price"| Phone["LumoAuth Mobile App"]
+  Phone -->|"Signed Approve or Deny"| Lumo
+  Agent -->|"Delegated JWT + CIMD identity"| Mcp["Travel MCP Server (@lumoauth/mcp)"]
+  Mcp -->|"POST /agents/me/connections/{id}/token"| Lumo
+  Mcp -->|"Short-lived vault token"| Cal["Northwind Calendar (:4103)"]
+  Mcp -->|"Short-lived vault token"| Trv["Globex Travel (:4104)"]
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| App | Next.js, `@lumoauth/nextjs` | Chat, connections, the approval state. |
-| Agent | OpenAI Agents SDK, `@lumoauth/agent` | The agent loop. |
-| Travel tools | `@lumoauth/mcp` | An MCP server that calls the sample travel service with a vault token. |
-| Sample services | Node.js | A calendar and a travel API, each with its own OAuth server, for local runs. |
+| App (`web/`) | Next.js, `@lumoauth/nextjs`, `@lumoauth/react` | First-run setup check, mobile chat, push-approval tracker, connected accounts, revocation, and the "How this works" panel. |
+| Agent (`agent/`) | OpenAI Agents SDK, `@lumoauth/agent` | CIMD metadata document, RFC 8693 delegation, AI Gateway client, push approvals, and daily budget reporting. |
+| Travel tools (`mcp-travel/`) | `@lumoauth/mcp`, MCP TypeScript SDK | Streamable HTTP MCP server that enforces delegated callers and calls outside APIs with vault tokens. |
+| Sample services (`mock-services/`) | Node.js | Northwind Calendar and Globex Travel APIs, each with OAuth 2.0 PKCE, refresh rotation, and revocation endpoints. |
 
 ## What the seed script creates
 
-- An application for the app.
-- The agent, with a daily budget.
-- Two connections that point at the sample services.
-- An MCP server registration.
+Running `npm run seed` calls the LumoAuth Admin API and is idempotent, so running it twice creates no duplicates:
+
+- Custom OAuth scopes (`calendar:read`, `calendar:write`, `travel:search`, `travel:book`).
+- Organization settings that enable passkeys, Client ID Metadata Documents, and magic-link fallback (plus an optional token for Dynamic Client Registration with `--enable-dcr`).
+- The confidential application `Concierge App` with the Next.js callback and post-logout addresses.
+- The agent `Concierge` with `canActOnBehalfOfUsers` enabled, all four capabilities, and a daily budget of 50,000 tokens and 5 dollars.
+- The tool-authorizer client `Concierge Travel MCP` (`mcp:authorize`), the registration for `Concierge Travel Tools`, and grants for all four tools.
+
+Two items have no Admin API endpoint, and the seed script prints direct portal links and tunnel commands for both:
+
+- The two custom OAuth 2.0 connections in the Token Vault (`Northwind Calendar` and `Globex Travel`), which require public `https://` endpoints.
+- An optional AI gateway connection and per-agent key under **Integrations -> Agent ecosystem**.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Sign in with a passkey.
-2. Link the calendar.
-3. Ask for the flight, and approve the purchase on the phone.
-4. Ask for a second purchase and deny it.
-5. Remove the assistant, and ask again.
+1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`, run `npm run seed`, and paste the printed values into `.env`.
+2. Start all four parts with `npm run dev` (or `docker compose up --build`), expose ports `4103` and `4104` with `lumo tunnel`, and add both Token Vault connections in the portal.
+3. Open `http://localhost:3000` and sign in with a passkey or magic link.
+4. Open **Connections**, launch **Accounts agents can use**, tick **Concierge**, and link both Northwind Calendar and Globex Travel.
+5. Return to **Chat** and ask: "Book me a flight to Lisbon on Friday and put it in my calendar." Approve the prompt for 640 dollars on your phone. Open the decoded JWT in **How this works** to inspect `sub` and `act.sub`.
+6. Ask for the business upgrade to Zurich for 1,280 dollars and tap **Deny** on your phone. Confirm that Concierge stops without booking.
+7. Open **My agents** and remove the assistant through **AI agents acting for you** or the revocation button. Return to **Chat** and ask again to see LumoAuth reject the token exchange.
 
 ## Before you run it
 
-- The approval request shows the text that the agent sends. LumoAuth does not enforce a spending limit for each person.
-- Check that your plan includes agent connections and acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The approval prompt displays the text and price fields that the agent sends in `meta`. LumoAuth does not enforce a spending limit for each traveler.
+- Token Vault connections accept public `https://` endpoints only. Use `lumo tunnel` or another HTTPS tunnel when connecting the local sample services.
+- Push approvals require the LumoAuth mobile app to be enrolled under **My account -> Sign-in & security**. Without an enrolled phone, LumoAuth sends an email notice and Concierge stops the purchase.
+- Check that your plan includes agent connections, push approvals, and acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

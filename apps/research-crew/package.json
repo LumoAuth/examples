@@ -1,0 +1,17 @@
+{
+  "name": "lumoauth-app-research-crew",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Research Crew: CrewAI multi-agent delegation, A2A agent cards, Go document service with transaction tokens, and React chain viewer.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "signin": "node seed/signin.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  }
+}

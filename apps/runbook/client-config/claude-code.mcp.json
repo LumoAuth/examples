@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "lumoauth": {
+      "type": "http",
+      "url": "https://app.lumoauth.dev/mcp"
+    }
+  }
+}

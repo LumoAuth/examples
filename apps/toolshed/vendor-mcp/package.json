@@ -1,0 +1,20 @@
+{
+  "name": "toolshed-vendor-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Unchanged legacy vendor catalog MCP server wrapped by `npx lumoauth secure` without modifying its source code.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "sh ./start.sh",
+    "start:upstream": "node server.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "express": "^5.1.0",
+    "lumoauth": "^1.4.0",
+    "zod": "^3.25.0"
+  }
+}

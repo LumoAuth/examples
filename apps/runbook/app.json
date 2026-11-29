@@ -1,0 +1,113 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The OAuth client ID of the customer application. The coding agent writes it to `.env` after calling `create_application`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The one-time client secret returned by `create_application` for the confidential application. Stored only in `.env`, never echoed in chat."
+    },
+    {
+      "name": "LUMOAUTH_WEBHOOK_SECRET",
+      "text": "The one-time signing secret returned by `create_webhook`. Used by `POST /webhooks/lumoauth` to verify `X-LumoAuth-Signature`."
+    },
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Optional read-only API key (`lmk_…`) with `admin:audit:read`, `admin:clients:read`, `admin:roles:read` and `admin:webhooks:read` for `GET /audit` and live resource verification. The coding agent itself never uses an API key."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "Random secret string used by `express-session` to sign cookies in `sample-app`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/runbook",
+    "cp .env.example .env",
+    "npm run seed",
+    "sh client-config/install-skill.sh --client claude-code",
+    "npm --prefix sample-app install",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "checklist",
+      "label": "Onboarding checklist (Markdown + JSON)",
+      "dir": "checklist",
+      "checked": "compiled",
+      "note": "Validated JSON schema and verified all referenced MCP tool names against docs/mcp-server/tools.",
+      "files": [
+        {
+          "path": "checklist/ONBOARDING_CHECKLIST.md",
+          "description": "Step-by-step customer onboarding runbook that the developer hands to the coding agent."
+        },
+        {
+          "path": "checklist/customer-spec.json",
+          "description": "Machine-readable specification for Acme Logistics: application, three roles, webhook events, first administrator and required MCP access areas."
+        }
+      ]
+    },
+    {
+      "id": "client-config",
+      "label": "MCP client configs and skill installer (JSON + Shell)",
+      "dir": "client-config",
+      "checked": "compiled",
+      "note": "All JSON configs parsed cleanly and install-skill.sh passed sh -n.",
+      "files": [
+        {
+          "path": "client-config/claude-code.mcp.json",
+          "description": "Project-level MCP configuration for Claude Code pointing at the LumoAuth MCP server."
+        },
+        {
+          "path": "client-config/cursor.mcp.json",
+          "description": "Project-level MCP configuration for Cursor pointing at the LumoAuth MCP server."
+        },
+        {
+          "path": "client-config/vscode.mcp.json",
+          "description": "Project-level MCP configuration for VS Code pointing at the LumoAuth MCP server."
+        },
+        {
+          "path": "client-config/install-skill.sh",
+          "description": "Installs the lumoauth-mcp-management agent skill and writes the selected MCP client configuration for US or EU."
+        }
+      ]
+    },
+    {
+      "id": "sample-app",
+      "label": "Sample customer app (Express)",
+      "dir": "sample-app",
+      "checked": "compiled",
+      "note": "Passed node --check, installed dependencies cleanly, and passed all local HTTP checks in e2e/walkthrough.mjs --check (first-run setup check, requireAuth, GET /audit and signed webhook verification).",
+      "files": [
+        {
+          "path": "sample-app/server.mjs",
+          "description": "Express 5 customer portal with @lumoauth/express sign-in, first-run configuration check, interactive How this works panel, GET /audit MCP inspector and signed webhook receiver."
+        },
+        {
+          "path": "sample-app/verify-env.mjs",
+          "description": "CLI verification script with a structured How this works tracer that checks .env hygiene, discovery endpoints, created objects and MCP audit entries."
+        },
+        {
+          "path": "sample-app/package.json",
+          "description": "Published npm dependencies for the sample Express customer application."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passed node --check on every JS/MJS module, sh -n on install-skill.sh, JSON/YAML validation, and local HTTP verification via e2e/walkthrough.mjs --check. Not yet run end to end against a live LumoAuth organization."
+}

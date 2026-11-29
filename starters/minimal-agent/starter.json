@@ -1,0 +1,50 @@
+{
+  "create": null,
+  "run": "cd starters/minimal-agent\n# Terminal 1: start the sample MCP server\nnode mcp-server.mjs\n\n# Terminal 2: run the Node or Python agent\nnode agent.mjs\n# or:\npython3 agent.py",
+  "env": [
+    "LUMO_BASE_URL",
+    "LUMO_ORG",
+    {
+      "name": "LUMO_ADMIN_TOKEN",
+      "text": "An admin token from `lumo login`, or an API key of your organization (`lmk_...`) with `admin:agents:read` and `admin:agents:write`."
+    },
+    {
+      "name": "MCP_URL",
+      "text": "The address of the sample MCP server. Defaults to `http://localhost:8081/mcp`."
+    },
+    {
+      "name": "LUMO_MCP_SERVER_ID",
+      "text": "Optional. The ID of your registered MCP server (`mcp_...`), used in the metadata link that `mcp-server.mjs` serves."
+    },
+    {
+      "name": "MCP_PORT",
+      "text": "Optional. The local port that `mcp-server.mjs` listens on. Defaults to `8081`."
+    },
+    {
+      "name": "MCP_RESOURCE_URI",
+      "text": "Optional. The resource URI that `mcp-server.mjs` advertises in its metadata. Defaults to `http://localhost:8081/mcp`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "mcp-server.mjs",
+      "description": "Sample MCP server in Node 20 that serves RFC 9728 protected resource metadata and returns a 401 challenge without a bearer token."
+    },
+    {
+      "path": "agent.mjs",
+      "description": "Node 20 script that registers an agent, mints a scoped token, calls the sample MCP server, and requests a just-in-time permission."
+    },
+    {
+      "path": "agent.py",
+      "description": "Python 3.10 equivalent of `agent.mjs`, using only `urllib` from the standard library."
+    },
+    {
+      "path": "agent-api.http",
+      "description": "HTTP requests for the same Admin API, MCP, and just-in-time calls in VS Code REST Client or JetBrains HTTP Client."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `node --check mcp-server.mjs`, `node --check agent.mjs`, and `python3 -m py_compile agent.py`, and tested `mcp-server.mjs` locally for RFC 9728 metadata and the 401 challenge."
+}

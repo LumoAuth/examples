@@ -1,0 +1,13 @@
+{
+  "name": "lumoauth-example-atlas-ops",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Atlas Ops — workload-attested agent fleet with DPoP, Zanzibar, CIBA/push approval, budgets, kill switch, and CAEP revocation.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "docker compose up --build",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:check": "node e2e/walkthrough.mjs --check"
+  }
+}

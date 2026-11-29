@@ -1,0 +1,19 @@
+# The starter reads this section. The values come from the environment.
+lumoauth:
+  url: ${LUMOAUTH_URL:https://app.lumoauth.dev}
+  org-id: ${LUMOAUTH_ORG_ID}
+  # Needed for @RequirePermission checks during a browser session (scope: authz:check).
+  # Bearer-token requests run checks under the caller's own token.
+  api-key: ${LUMOAUTH_API_KEY:}
+  login:
+    # Setting the client ID turns sign-in and the default filter chain on.
+    client-id: ${LUMOAUTH_CLIENT_ID}
+    # Leave empty for a public (PKCE-only) application.
+    client-secret: ${LUMOAUTH_CLIENT_SECRET:}
+    # Open to everybody. Every other path requires a session or a bearer token.
+    permit-all: [/, /error, /favicon.ico, /actuator/health/**]
+
+management:
+  endpoint:
+    health:
+      show-details: always

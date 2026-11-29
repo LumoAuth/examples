@@ -11,26 +11,50 @@ catalog:
   frameworks: ["mcp-client"]
   features: ["agent-skills", "scaffolding"]
   docs: ["developer/sdks"]
-  source: "agent-skills"
+  source: "examples/starters/agent-skills"
 ---
 
+import starter from '@site/src/generated/starters/agent-skills.json';
 
 ## What you get
 
-- One skill for each framework: Next.js, React, Vue, Angular, Express, FastAPI, Go, Spring Boot, ASP.NET Core, Laravel, Symfony.
-- Skills for features: agent identity, approvals, MCP servers, enterprise SSO, SCIM, webhooks and more.
-- A skill for the LumoAuth MCP server.
+- 45 skills in the Agent Skills format for Claude Code, Cursor, Codex and GitHub Copilot.
+- One skill for each framework: Next.js, React, Vue, Angular, React Native, Express, FastAPI, Go, Spring Boot, ASP.NET Core, Laravel and Symfony.
+- Skills for features: AI agent identity, push approval, MCP servers, enterprise SSO, SCIM provisioning, webhooks, authorization and migrations.
+- A skill for the LumoAuth MCP server (`lumoauth-mcp-management`) so that your coding agent can manage your organization directly.
+- An install script (`install.sh`) and ready-to-paste prompts (`prompts.md`) that name the exact skill directories.
 
 ## Create it
+
+Install all 45 skills into your project:
 
 ```bash
 npx skills add lumoauth/agent-skills
 ```
 
-Then ask your coding agent to "add LumoAuth sign-in to this app".
+To install and verify the skill folders in one step, run `sh starters/agent-skills/install.sh` from the examples repository. You can pass `--skill lumoauth-nextjs` to install one skill, or `-g` to install for all projects.
+
+In Claude Code, you can also install the skills and the LumoAuth MCP server together as one plugin:
+
+```text
+/plugin install lumoauth --marketplace lumoauth/agent-skills
+```
+
+Then ask your coding agent in plain words, for example "Add LumoAuth sign-in to this Next.js app", or paste a prompt from `prompts.md`.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| None | The skill asks for your organization and the client ID when it needs them. |
+The skills need no environment variables before you install them. When you ask for a change, your agent reads existing `.env` files and asks for any missing value.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
+
+## Next steps
+
+- Let your coding agent create applications, roles and AI agents directly: [Manage your organization from a coding agent](/recipes/mcp-clients/manage-lumoauth-from-an-agent).
+- Connect a coding agent to a protected MCP server: [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).
+- Scaffold a new project from the terminal: [lumo CLI](/starters/lumo-cli).
+- Browse all 45 skills and their reference files in the [agent-skills repository](https://github.com/LumoAuth/agent-skills).

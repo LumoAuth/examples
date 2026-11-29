@@ -1,0 +1,79 @@
+services:
+  remediation-service:
+    build:
+      context: ./remediation-service
+      dockerfile: Dockerfile
+    ports:
+      - "${REMEDIATION_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY}"
+      REMEDIATION_RESOURCE_URI: "${REMEDIATION_RESOURCE_URI:-https://remediation.northwind-labs.test/api/rollbacks}"
+      SSF_AUDIENCE: "${SSF_AUDIENCE:-https://remediation.northwind-labs.test}"
+      SSF_BEARER_TOKEN: "${SSF_BEARER_TOKEN}"
+      TRIAGE_AGENT_ID: "${TRIAGE_AGENT_ID}"
+      DEPLOY_AGENT_ID: "${DEPLOY_AGENT_ID}"
+      CORS_ALLOWED_ORIGIN: "http://localhost:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  deploy-agent:
+    build:
+      context: ./deploy-agent
+      dockerfile: Dockerfile
+    depends_on:
+      remediation-service:
+        condition: service_healthy
+    ports:
+      - "${DEPLOY_AGENT_PORT:-8081}:8081"
+    environment:
+      PORT: "8081"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      DEPLOY_AGENT_ID: "${DEPLOY_AGENT_ID}"
+      ONCALL_ENGINEER_EMAIL: "${ONCALL_ENGINEER_EMAIL:-marcus.okafor@northwind-labs.example.com}"
+      REMEDIATION_SERVICE_URL: "http://remediation-service:8080"
+      REMEDIATION_RESOURCE_URI: "${REMEDIATION_RESOURCE_URI:-https://remediation.northwind-labs.test/api/rollbacks}"
+      WORKLOAD_TOKEN_FILE: "${WORKLOAD_TOKEN_FILE:-/var/run/secrets/lumoauth/token}"
+      CIBA_CLIENT_ID: "${CIBA_CLIENT_ID:-}"
+      CIBA_CLIENT_SECRET: "${CIBA_CLIENT_SECRET:-}"
+      GOOGLE_API_KEY: "${GOOGLE_API_KEY:-}"
+      GOOGLE_MODEL: "${GOOGLE_MODEL:-gemini-2.5-flash}"
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    depends_on:
+      - remediation-service
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_LUMOAUTH_DOMAIN: "${VITE_LUMOAUTH_DOMAIN:-https://app.lumoauth.dev}"
+      VITE_LUMOAUTH_ORG_ID: "${VITE_LUMOAUTH_ORG_ID:-${LUMOAUTH_ORG_ID}}"
+      VITE_LUMOAUTH_CLIENT_ID: "${VITE_LUMOAUTH_CLIENT_ID}"
+      VITE_REMEDIATION_API_URL: "${VITE_REMEDIATION_API_URL:-http://localhost:8080}"
+      VITE_TRIAGE_AGENT_ID: "${VITE_TRIAGE_AGENT_ID:-${TRIAGE_AGENT_ID}}"
+      VITE_DEPLOY_AGENT_ID: "${VITE_DEPLOY_AGENT_ID:-${DEPLOY_AGENT_ID}}"
+
+  # On-demand runner for testing the GitHub Actions triage agent locally:
+  #   docker compose --profile triage run --rm triage-agent
+  triage-agent:
+    profiles: ["triage"]
+    build:
+      context: ./triage-agent
+      dockerfile: Dockerfile
+    depends_on:
+      - deploy-agent
+    environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      TRIAGE_AGENT_ID: "${TRIAGE_AGENT_ID}"
+      DEPLOY_AGENT_URL: "http://deploy-agent:8081"
+      REMEDIATION_SERVICE_URL: "http://remediation-service:8080"
+      WORKLOAD_TOKEN_FILE: "${WORKLOAD_TOKEN_FILE:-/var/run/secrets/lumoauth/token}"

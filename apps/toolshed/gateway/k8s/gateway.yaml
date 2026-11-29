@@ -1,0 +1,322 @@
+# Kubernetes manifests for Toolshed:
+#   1. Namespace and Envoy ConfigMap routing /warehouse, /issues, and /vendor
+#   2. Gateway Deployment pairing Envoy with a `lumoauth ext-authz` sidecar
+#   3. Vendor MCP Deployment demonstrating the `lumoauth secure` sidecar pattern
+#      in front of the unchanged legacy server listening on 127.0.0.1:3013
+#
+# Before applying, create the Secret with the values printed by `npm run seed`:
+#   kubectl create namespace toolshed
+#   kubectl -n toolshed create secret generic toolshed-lumoauth \
+#     --from-literal=LUMOAUTH_URL=https://app.lumoauth.dev \
+#     --from-literal=LUMOAUTH_ORG_ID=<org> \
+#     --from-literal=VENDOR_MCP_SERVER_ID=<mcp_...> \
+#     --from-literal=LUMOAUTH_MCP_CLIENT_ID=<client_id> \
+#     --from-literal=LUMOAUTH_MCP_CLIENT_SECRET=<client_secret>
+#
+#   kubectl apply -f gateway/k8s/gateway.yaml
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: toolshed
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: toolshed-envoy-config
+  namespace: toolshed
+data:
+  envoy.yaml: |
+    static_resources:
+      listeners:
+        - name: toolshed_gateway
+          address:
+            socket_address: { address: 0.0.0.0, port_value: 8080 }
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: toolshed
+                    route_config:
+                      virtual_hosts:
+                        - name: toolshed
+                          domains: ["*"]
+                          routes:
+                            - match: { path: "/healthz" }
+                              direct_response:
+                                status: 200
+                                body: { inline_string: '{"status":"ok","service":"toolshed-gateway"}' }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { path: "/.well-known/oauth-protected-resource/warehouse/mcp" }
+                              route: { cluster: warehouse_mcp }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { path: "/.well-known/oauth-protected-resource/issues/mcp" }
+                              route: { cluster: issues_mcp }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { path: "/.well-known/oauth-protected-resource/vendor/mcp" }
+                              route: { cluster: lumoauth_ext_authz }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { path: "/.well-known/oauth-authorization-server" }
+                              route: { cluster: lumoauth_ext_authz }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { prefix: "/warehouse" }
+                              route: { cluster: warehouse_mcp }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { prefix: "/issues" }
+                              route: { cluster: issues_mcp }
+                              typed_per_filter_config:
+                                envoy.filters.http.ext_authz:
+                                  "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                                  disabled: true
+                            - match: { prefix: "/vendor/mcp" }
+                              route: { cluster: vendor_upstream, prefix_rewrite: "/mcp" }
+                              request_headers_to_remove: ["authorization", "dpop", "x-lumoauth-jit-token"]
+                    http_filters:
+                      - name: envoy.filters.http.header_mutation
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+                          mutations:
+                            request_mutations:
+                              - remove: x-lumoauth-subject
+                              - remove: x-lumoauth-subject-type
+                              - remove: x-lumoauth-agent-id
+                              - remove: x-lumoauth-actor
+                              - remove: x-lumoauth-client-id
+                              - remove: x-lumoauth-scopes
+                              - remove: x-lumoauth-trace-id
+                              - remove: x-lumoauth-is-jit
+                      - name: envoy.filters.http.ext_authz
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                          with_request_body: { max_request_bytes: 65536, allow_partial_message: true }
+                          http_service:
+                            server_uri: { uri: "http://127.0.0.1:9001", cluster: lumoauth_ext_authz, timeout: 5s }
+                            authorization_request:
+                              allowed_headers:
+                                patterns:
+                                  - exact: authorization
+                                  - exact: dpop
+                                  - exact: traceparent
+                                  - exact: x-lumoauth-jit-token
+                                  - exact: content-type
+                            authorization_response:
+                              allowed_upstream_headers:
+                                patterns:
+                                  - prefix: x-lumoauth-
+                                  - exact: traceparent
+                              allowed_client_headers:
+                                patterns:
+                                  - exact: www-authenticate
+                                  - exact: insufficient-authorization-details
+                                  - exact: x-lumoauth-denied-tool
+                                  - exact: content-type
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+      clusters:
+        - name: warehouse_mcp
+          type: STRICT_DNS
+          load_assignment:
+            cluster_name: warehouse_mcp
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: { address: { socket_address: { address: warehouse-mcp.toolshed.svc.cluster.local, port_value: 3001 } } }
+        - name: issues_mcp
+          type: STRICT_DNS
+          load_assignment:
+            cluster_name: issues_mcp
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: { address: { socket_address: { address: issues-mcp.toolshed.svc.cluster.local, port_value: 3002 } } }
+        - name: vendor_upstream
+          type: STRICT_DNS
+          load_assignment:
+            cluster_name: vendor_upstream
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: { address: { socket_address: { address: vendor-legacy.toolshed.svc.cluster.local, port_value: 3013 } } }
+        - name: lumoauth_ext_authz
+          type: STATIC
+          load_assignment:
+            cluster_name: lumoauth_ext_authz
+            endpoints:
+              - lb_endpoints:
+                  - endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9001 } } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: toolshed-gateway
+  namespace: toolshed
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: toolshed-gateway
+  template:
+    metadata:
+      labels:
+        app: toolshed-gateway
+    spec:
+      containers:
+        - name: envoy
+          image: envoyproxy/envoy:v1.32-latest
+          args: ["-c", "/etc/envoy/envoy.yaml"]
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: envoy-config
+              mountPath: /etc/envoy
+              readOnly: true
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+        - name: lumoauth-ext-authz
+          image: node:22-alpine
+          command:
+            - npx
+            - --yes
+            - lumoauth@1.4.0
+            - ext-authz
+            - --port=9001
+            - --scope=vendor:read
+            - --public=/healthz
+          env:
+            - name: LUMOAUTH_URL
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_URL } }
+            - name: LUMOAUTH_ORG_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_ORG_ID } }
+            - name: LUMOAUTH_MCP_SERVER_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: VENDOR_MCP_SERVER_ID } }
+            - name: LUMOAUTH_MCP_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_MCP_CLIENT_ID } }
+            - name: LUMOAUTH_MCP_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_MCP_CLIENT_SECRET } }
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: ext-authz
+              containerPort: 9001
+          readinessProbe:
+            httpGet: { path: /healthz, port: ext-authz }
+            initialDelaySeconds: 10
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: envoy-config
+          configMap:
+            name: toolshed-envoy-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: toolshed-gateway
+  namespace: toolshed
+spec:
+  selector:
+    app: toolshed-gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Alternative pod layout for wrapping an unchanged MCP server directly with a
+# `lumoauth secure` sidecar (no Envoy required).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vendor-mcp-sidecar
+  namespace: toolshed
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vendor-mcp-sidecar
+  template:
+    metadata:
+      labels:
+        app: vendor-mcp-sidecar
+    spec:
+      containers:
+        - name: lumoauth-proxy
+          image: node:22-alpine
+          command:
+            - npx
+            - --yes
+            - lumoauth@1.4.0
+            - secure
+            - --upstream=http://127.0.0.1:3013/mcp
+            - --port=3003
+            - --path=/vendor/mcp
+            - --scope=vendor:read
+            - --public=/healthz
+          env:
+            - name: LUMOAUTH_URL
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_URL } }
+            - name: LUMOAUTH_ORG_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_ORG_ID } }
+            - name: LUMOAUTH_MCP_SERVER_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: VENDOR_MCP_SERVER_ID } }
+            - name: LUMOAUTH_MCP_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_MCP_CLIENT_ID } }
+            - name: LUMOAUTH_MCP_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: toolshed-lumoauth, key: LUMOAUTH_MCP_CLIENT_SECRET } }
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: mcp
+              containerPort: 3003
+          readinessProbe:
+            httpGet: { path: /healthz, port: mcp }
+            initialDelaySeconds: 10
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+        - name: vendor-legacy
+          image: registry.northwind-labs.example.com/toolshed-vendor-legacy:1.0.0
+          command: ["node", "server.mjs"]
+          env:
+            - name: VENDOR_UPSTREAM_HOST
+              value: "127.0.0.1"
+            - name: VENDOR_UPSTREAM_PORT
+              value: "3013"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vendor-mcp-sidecar
+  namespace: toolshed
+spec:
+  selector:
+    app: vendor-mcp-sidecar
+  ports:
+    - name: mcp
+      port: 80
+      targetPort: mcp

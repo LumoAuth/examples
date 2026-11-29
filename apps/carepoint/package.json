@@ -1,0 +1,19 @@
+{
+  "name": "carepoint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Carepoint — Healthcare ABAC, RFC 9470 break-glass override, SIEM export, and GDPR compliance example application for LumoAuth.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "concurrently --kill-others-on-fail -n api,web -c cyan,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "cd api && uvicorn main:app --host 0.0.0.0 --port 8000 --reload",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "typecheck": "npm --prefix web run typecheck",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

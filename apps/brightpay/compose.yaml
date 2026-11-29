@@ -1,0 +1,79 @@
+services:
+  payments-api:
+    build:
+      context: ./payments-api
+      dockerfile: Dockerfile
+    ports:
+      - "${PAYMENTS_API_PORT:-8080}:8080"
+    volumes:
+      - ./.keys:/run/keys:ro
+    environment:
+      PORT: "8080"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY:-}"
+      FAPI_CLIENT_ID: "${FAPI_CLIENT_ID}"
+      FAPI_CLIENT_KEY_ID: "${FAPI_CLIENT_KEY_ID}"
+      FAPI_CLIENT_KEY_FILE: "/run/keys/brightpay-fapi.pem"
+      FAPI_CLIENT_PRIVATE_KEY: "${FAPI_CLIENT_PRIVATE_KEY:-}"
+      FAPI_REDIRECT_URI: "${FAPI_REDIRECT_URI:-http://localhost:8080/auth/callback}"
+      PAYMENTS_API_RESOURCE: "${PAYMENTS_API_RESOURCE:-https://payments.brightpay.example.test}"
+      PAYMENTS_API_INTERNAL_URL: "http://127.0.0.1:8080"
+      WEB_ORIGIN: "${WEB_ORIGIN:-http://localhost:5173}"
+      STEP_UP_THRESHOLD_CENTS: "${STEP_UP_THRESHOLD_CENTS:-50000}"
+      STEP_UP_MAX_AGE_SECONDS: "${STEP_UP_MAX_AGE_SECONDS:-300}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    depends_on:
+      payments-api:
+        condition: service_healthy
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_LUMOAUTH_URL: "${VITE_LUMOAUTH_URL:-${LUMOAUTH_URL:-https://app.lumoauth.dev}}"
+      VITE_LUMOAUTH_ORG_ID: "${VITE_LUMOAUTH_ORG_ID:-${LUMOAUTH_ORG_ID}}"
+      VITE_FAPI_CLIENT_ID: "${VITE_FAPI_CLIENT_ID:-${FAPI_CLIENT_ID}}"
+      VITE_PAYMENTS_API_URL: "${VITE_PAYMENTS_API_URL:-http://localhost:8080}"
+      VITE_CONSOLE_URL: "${VITE_CONSOLE_URL:-http://localhost:8082}"
+
+  console:
+    build:
+      context: ./console
+      dockerfile: Dockerfile
+    depends_on:
+      payments-api:
+        condition: service_healthy
+    ports:
+      - "${CONSOLE_PORT:-8082}:8082"
+    environment:
+      PORT: "8082"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      CIBA_CLIENT_ID: "${CIBA_CLIENT_ID}"
+      CIBA_CLIENT_SECRET: "${CIBA_CLIENT_SECRET}"
+      CUSTOMER_EMAIL: "${CUSTOMER_EMAIL:-maya.chen@example.com}"
+      PAYMENTS_API_URL: "http://payments-api:8080"
+      WEB_ORIGIN: "${WEB_ORIGIN:-http://localhost:5173}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8082/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # OpenTelemetry Collector for LumoAuth OTLP/HTTP SIEM log export.
+  # Put a public HTTPS proxy in front of :4318 and add it in the portal under
+  # Settings -> Integrations -> SIEM & log export.
+  otel-collector:
+    image: otel/opentelemetry-collector:0.114.0
+    ports:
+      - "${OTEL_COLLECTOR_PORT:-4318}:4318"
+    volumes:
+      - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro

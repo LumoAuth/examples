@@ -1,0 +1,46 @@
+# Watchfloor local security operations stack:
+#   1. collector — OpenTelemetry Collector receiving OTLP/HTTP logs on port 4318,
+#                  writing detailed records to stdout and JSONL to ./collector/data.
+#   2. receiver  — Express SOC dashboard, webhook verifier, OCSF/SIEM ingester,
+#                  outbound SSF/CAEP receiver, and inbound CAEP signal sender on port 3000.
+#
+# Start both services:
+#   docker compose up --build
+#
+# Note: LumoAuth delivers log sinks, webhooks, and outbound SSF streams only to
+# public HTTPS addresses. For local work, run `lumo tunnel` for webhooks or put
+# a public HTTPS tunnel in front of port 3000 and port 4318.
+services:
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./collector/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - ./collector/data:/var/lib/watchfloor
+    ports:
+      - "${COLLECTOR_PORT:-4318}:4318"
+    restart: unless-stopped
+
+  receiver:
+    build:
+      context: ./receiver
+      dockerfile: Dockerfile
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      PORT: "${PORT:-3000}"
+      COLLECTOR_URL: "http://collector:4318"
+      COLLECTOR_EXPORT_FILE: "/var/lib/watchfloor/siem-events.jsonl"
+      SSF_SIGNING_PRIVATE_KEY_PATH: "/app/.keys/ssf-transmitter.pem"
+    volumes:
+      - ./collector/data:/var/lib/watchfloor:ro
+      - watchfloor-keys:/app/.keys
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      - collector
+    restart: unless-stopped
+
+volumes:
+  watchfloor-keys:

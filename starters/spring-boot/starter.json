@@ -1,0 +1,42 @@
+{
+  "create": null,
+  "run": "cd starters/spring-boot\ncp .env.example .env\nset -a && source .env && set +a\nmvn spring-boot:run",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of your application (bound to `lumoauth.login.client-id`). Register `http://localhost:8080/login/oauth2/code/lumoauth` as a redirect URI."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "Optional. The client secret of a confidential application (bound to `lumoauth.login.client-secret`). Leave it empty for a public (PKCE-only) application."
+    },
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Optional. An API key of your organization (`lmk_…`) with the `authz:check` scope (bound to `lumoauth.api-key`). Required when `@RequirePermission` runs for a browser session; bearer-token requests use the caller's token."
+    },
+    {
+      "name": "SERVER_PORT",
+      "text": "Optional. The HTTP port that Spring Boot listens on. Default: `8080`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/main/resources/application.yml",
+      "description": "Configures `lumoauth.*` properties from environment variables, sets public paths in `permit-all`, and shows Actuator health details."
+    },
+    {
+      "path": "src/main/java/com/example/starter/StarterApplication.java",
+      "description": "Defines the public home page, `/dashboard`, `/api/me`, a `PUT /api/documents/{id}` method guarded by `@RequirePermission(\"documents.edit\")`, and the OpenID Connect sign-out handler."
+    },
+    {
+      "path": "pom.xml",
+      "description": "Declares Spring Boot 4, `io.lumoauth:lumo-auth-spring-boot-starter:1.6.0`, OAuth2 client and resource server starters, and Actuator."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `mvn -q compile` and a local boot smoke test covering `/`, `/dashboard`, `/api/me`, `PUT /api/documents/{id}` with `@RequirePermission(\"documents.edit\")`, and `/actuator/health/lumoauth`."
+}

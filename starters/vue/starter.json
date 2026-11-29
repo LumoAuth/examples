@@ -1,0 +1,56 @@
+{
+  "create": "npm create vite@latest my-app -- --template vue-ts && cd my-app && npm install @lumoauth/client vue-router",
+  "run": "cd starters/vue && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    {
+      "name": "VITE_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "VITE_LUMOAUTH_ORG_ID",
+      "text": "Your organization, for example `acme-corp`."
+    },
+    {
+      "name": "VITE_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a public application."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/auth/lumo.ts",
+      "description": "Wraps `LumoAuth`, `AuthModule`, and `LumoAuthSession` with reactive state, sign-in, callback handling, sign-out, and `checkPermission()`."
+    },
+    {
+      "path": "src/router.ts",
+      "description": "Defines `/`, `/auth/callback`, and `/dashboard` with a `beforeEach` route guard."
+    },
+    {
+      "path": "src/views/HomeView.vue",
+      "description": "Starts PKCE sign-in or links signed-in visitors to the dashboard."
+    },
+    {
+      "path": "src/views/CallbackView.vue",
+      "description": "Exchanges the authorization code on `/auth/callback` and redirects the user to `/dashboard`."
+    },
+    {
+      "path": "src/views/DashboardView.vue",
+      "description": "Shows the signed-in user and checks the `documents.edit` permission for one button."
+    },
+    {
+      "path": "src/App.vue",
+      "description": "Renders the navigation bar, the sign-in or sign-out button, and the active route."
+    },
+    {
+      "path": "src/main.ts",
+      "description": "Restores the saved session and mounts the Vue app with Vue Router."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists `@lumoauth/client`, `vue`, `vue-router`, and the Vite and TypeScript build scripts."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passed `npx vue-tsc --noEmit` and `npm run build`."
+}

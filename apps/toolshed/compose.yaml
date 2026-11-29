@@ -1,0 +1,80 @@
+# Toolshed local stack:
+#   - warehouse-mcp   (FastMCP Python + lumoauth-fastmcp, port 3001)
+#   - issues-mcp      (TypeScript SDK + @lumoauth/mcp + DPoP, port 3002)
+#   - vendor-upstream (unchanged legacy server, internal network only, port 3013)
+#   - vendor-mcp      (`npx lumoauth secure` wrapper in front of vendor-upstream, port 3003)
+#   - ext-authz       (`lumoauth ext-authz` check service for Envoy, internal port 9001)
+#   - gateway         (Envoy routing /warehouse, /issues, /vendor on port 8080)
+
+services:
+  warehouse-mcp:
+    build: ./warehouse-mcp
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3001"
+      MCP_PATH: "/warehouse/mcp"
+      LUMOAUTH_MCP_SERVER_ID: "${WAREHOUSE_MCP_SERVER_ID:-}"
+    ports:
+      - "3001:3001"
+
+  issues-mcp:
+    build: ./issues-mcp
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3002"
+      LUMOAUTH_MCP_SERVER_ID: "${ISSUES_MCP_SERVER_ID:-}"
+    ports:
+      - "3002:3002"
+
+  # Unchanged legacy vendor MCP server — intentionally NOT published to the host
+  # so every caller must pass through Envoy + ext-authz or the lumoauth secure proxy.
+  vendor-upstream:
+    build: ./vendor-mcp
+    command: ["node", "server.mjs"]
+    environment:
+      VENDOR_UPSTREAM_HOST: "0.0.0.0"
+      VENDOR_UPSTREAM_PORT: "3013"
+
+  # Standalone `lumoauth secure` proxy wrapping the unchanged vendor server.
+  vendor-mcp:
+    build: ./vendor-mcp
+    env_file:
+      - .env
+    environment:
+      PORT: "3003"
+      MCP_PATH: "/vendor/mcp"
+      LUMOAUTH_MCP_SERVER_ID: "${VENDOR_MCP_SERVER_ID:-}"
+      VENDOR_UPSTREAM_URL: "http://vendor-upstream:3013/mcp"
+    ports:
+      - "3003:3003"
+    depends_on:
+      - vendor-upstream
+
+  # Envoy HTTP ext_authz check service (`lumoauth ext-authz`) protecting /vendor/mcp.
+  ext-authz:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile.ext-authz
+    env_file:
+      - .env
+    environment:
+      PORT: "9001"
+      LUMOAUTH_MCP_SERVER_ID: "${VENDOR_MCP_SERVER_ID:-}"
+
+  # Single entry address for all three MCP servers: http://localhost:8080
+  gateway:
+    image: envoyproxy/envoy:v1.32-latest
+    command: ["-c", "/etc/envoy/envoy.yaml"]
+    volumes:
+      - ./gateway/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      - warehouse-mcp
+      - issues-mcp
+      - vendor-upstream
+      - ext-authz

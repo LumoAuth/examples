@@ -13,57 +13,92 @@ catalog:
   features: ["personal-agent-protocol", "poppy-session-verification", "cimd", "device-flow", "auth-code-pkce", "dpop", "account-self-service", "audit-logs", "custom-domains"]
   standards: ["personal-agent-protocol", "cimd", "rfc9728", "rfc8628", "rfc9449"]
   docs: ["agents/personal-agent-protocol", "agents/personal-agent-protocol-verify", "agents/personal-agent-protocol-sample"]
-  source: "server/examples/poppy"
+  source: "examples/apps/cartwise"
 ---
 
+import app from '@site/src/generated/apps/cartwise.json';
 
 ## Scenario
 
-A customer tells their personal agent: "Order more coffee from Example Shop." The agent has never seen this shop. It reads the shop's discovery document, signs the customer in, and receives a session. Each request of the agent carries that session, and the shop verifies it before it shows an order or takes one.
+A customer tells their personal agent: "Order more coffee from Cartwise." The agent has no prior registration with Cartwise. It reads the discovery document on the shop's domain and browses the coffee catalog in a signed-out session. When the agent checks past orders or places a new order, Cartwise asks for the customer's account. The agent signs the customer in and sends a verified session and a DPoP-bound token on each request. Access stops when the customer removes the agent on the account page.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Customer | Owns the personal agent. | A user of the shop. |
-| Personal agent | Shops for the customer. | A client that identifies itself with a metadata document. Not registered in advance. |
-| Example Shop | The Company of the protocol. | The organization, with the protocol turned on. |
+| Maya Chen (customer) | Owns the personal agent and approves scopes. | A user in the organization (`maya.chen@example.com`). |
+| Personal agent | Browses coffee and places orders for Maya. | A client that identifies itself with a metadata document and `private_key_jwt`. |
+| Cartwise | The Company in Personal Agent Protocol. | The organization, with Personal Agent Protocol turned on and a confidential API application. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Discover | The agent reads `poppy.json` on the shop's domain. | Built the document. The shop serves it. |
-| Sign in | The customer signs in, directly or with a code on a phone. | Hosted sign-in, then a session for this agent and this customer. |
-| Shop | The agent lists orders and places one. | The shop sends the session header to LumoAuth and receives the verified agent, customer and account. |
-| Tasks | The agent asks what it can do here. | Serves the task list. |
-| End | The customer ends the session on the account page. | The next request of the agent is refused. |
+| Discover | The agent reads `/.well-known/poppy.json` and `/.well-known/oauth-protected-resource` from Cartwise. | Builds both documents for the domain and confirms the domain in issuer metadata. |
+| Browse signed out | The agent lists coffee and adds beans to a cart. | Verifies the `Poppy-Session` header and returns a stable `session.id` for cart state. |
+| Sign in | Maya signs in through a browser redirect or with a code on her phone. | Runs hosted sign-in and consent, then issues a DPoP-bound access token and refresh token. |
+| Shop signed in | The agent lists orders and places a coffee order. | Verifies the `Poppy-Session` header, the DPoP proof, and the `orders:read` or `orders:write` scope. |
+| Tasks | The agent asks which tasks Cartwise supports and excludes. | Serves the hosted tasks list and collects feedback reports behind session verification. |
+| End access | Maya disconnects the agent on the Authorized apps page, or Cartwise ends the session. | Rejects the agent's next request with `401 invalid_token` or `400 session_ended`. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Customer["Maya Chen (Browser or Phone)"] -->|"Approves scopes or revokes access"| LumoAuth["LumoAuth Organization"]
+  Agent["Test Personal Agent (CIMD + DPoP)"] -->|"1. Reads poppy.json"| Shop["Cartwise Shop API (Express)"]
+  Agent -->|"2. Direct PKCE or Device Sign-In"| LumoAuth
+  Agent -->|"3. Poppy-Session + DPoP + Token"| Shop
+  Shop -->|"4. poppySession() verify"| LumoAuth
+  Shop -->|"Proxies discovery documents"| LumoAuth
+  Browser["Operator Browser"] -->|"Inspects live trace"| Dashboard["How This Works (/how-this-works)"]
+  Shop --- Dashboard
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Shop API | Express, `poppySession()` | Orders, behind session verification. |
-| Test agent | Node.js | A personal agent for the walkthrough. |
+| Shop API | Express, `@lumoauth/express` (`poppySession()`), `@lumoauth/backend` | Proxies discovery documents, serves catalog, cart, orders, tasks, browser-session join, and the `/how-this-works` dashboard. |
+| Test personal agent | Node.js | Generates CIMD metadata, discovers Cartwise, signs in with PKCE or Device Sign-In and DPoP, shops, and prints a flow trace. |
 
 ## What the seed script creates
 
-- The protocol turned on.
-- A confidential application with the scope `poppy:verify`.
-- A test customer.
+- Personal Agent Protocol turned on for the organization with the company domain and the `orders:read` and `orders:write` scopes.
+- Direct Sign-In, Device Sign-In, an OpenAPI entry, a browser-session endpoint, and hosted tasks and feedback enabled in the protocol settings.
+- A confidential application named `Cartwise Shop API` whose allowed scopes include `poppy:verify`.
+- A fictional test customer account (`maya.chen@example.com`).
+
+Running `npm run seed` twice creates no duplicates and keeps the same settings.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Start the shop.
-2. Run the test agent, and sign in as the customer.
-3. Place an order.
-4. End the session, and run the agent again.
+1. Run `npm run install:all`, copy `.env.example` to `.env`, and add `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`.
+2. Run `npm run seed` and copy the printed `LUMOAUTH_CLIENT_ID` and `LUMOAUTH_CLIENT_SECRET` values into `.env`.
+3. Run `npm run dev` to start the shop API, then open `http://localhost:8787/how-this-works` to confirm that setup checks pass.
+4. Run `npm run agent:self-test` to verify client assertions, delegations, Session JWTs, DPoP proofs, and PKCE offline.
+5. Run `npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json`, then host only `agent.json` and `jwks.json` at that public HTTPS address.
+6. Run `discover`, `catalog`, `cart-add`, and `tasks` with `--insecure-local` to watch signed-out session checks appear on `/how-this-works`.
+7. Run `npm run agent -- orders --insecure-local` to trigger the `401` challenge. Then run `sign-in --scope "orders:read orders:write"` (or add `--device`) and sign in as `maya.chen@example.com`.
+8. Run `orders` and `order` to place a coffee order with a DPoP-bound token, and inspect the decoded claims on `/how-this-works`.
+9. Remove **Cartwise Test Agent** on the customer's Authorized apps page (`/account/consents`), or end the session from `/how-this-works`. Run `orders` again to confirm that the shop rejects the request.
 
 ## Before you run it
 
-- Mediated Sign-In and a hosted conversation endpoint are not available.
-- LumoAuth does not enforce a spending limit for each customer. The shop decides what a session may buy.
-
-## Where the code is today
-
-`company.mjs` and `personal-agent.mjs` in the folder `examples/poppy` of the server repository. The catalog version uses the SDK helper for verification.
+- LumoAuth fetches a personal agent's `agent.json` and `jwks.json` from a public HTTPS address only. Loopback addresses such as `localhost` are rejected for CIMD metadata.
+- Mediated Sign-In and a hosted conversation endpoint are not available in LumoAuth.
+- LumoAuth does not enforce a spending limit for each customer. Your shop code controls what a session may buy.
+- The shop keeps carts, orders, and browser joins in memory for the walkthrough.
+- Check that your plan includes the Admin API, DPoP, custom domains, or audit logs when you use those options.

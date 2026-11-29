@@ -1,0 +1,120 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An organization API key (`lmk_…`) with `authz:check` for runtime checks and `expand` (plus `admin:*:read/write` scopes for `npm run seed`). The administrator behind this key must hold `policies.view`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the public PKCE application \"Papertrail Web\" (`accessTokenFormat: \"jwt\"`). Created by `npm run seed`."
+    },
+    {
+      "name": "WEB_URL",
+      "text": "Public URL of the React + Vite frontend (`http://localhost:5173`). Registered as the allowed origin and callback host."
+    },
+    {
+      "name": "API_URL",
+      "text": "Address of the FastAPI documents API (`http://localhost:8000`)."
+    },
+    {
+      "name": "API_AUDIENCE",
+      "text": "Expected RFC 8707 `aud` claim verified locally by `lumoauth.fastapi.require_access_token` (`http://localhost:8000`)."
+    },
+    {
+      "name": "AUTHOR_USER_ID",
+      "text": "LumoAuth user ID for Author Maya Chen (`maya.chen@northwind-labs.example`). Printed by `npm run seed`."
+    },
+    {
+      "name": "TEAMMATE_USER_ID",
+      "text": "LumoAuth user ID for Teammate Liam Patel (`liam.patel@northwind-labs.example`), member of `design-team`. Printed by `npm run seed`."
+    },
+    {
+      "name": "GUEST_USER_ID",
+      "text": "LumoAuth user ID for External Guest Samira Reyes (`samira.reyes@partner-studio.example`). Printed by `npm run seed`."
+    },
+    {
+      "name": "DESIGN_GROUP_SLUG",
+      "text": "Slug of the seeded teammate group used in folder share usersets (default `design-team`)."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/papertrail",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm --prefix web install",
+    "python3 -m venv api/.venv && api/.venv/bin/pip install -r api/requirements.txt",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "web",
+      "label": "App (React + Vite)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/react`.",
+      "files": [
+        {
+          "path": "web/src/main.tsx",
+          "description": "Runs the first-run configuration check, mounts `LumoAuthProvider` with PKCE callback routing, and renders Papertrail."
+        },
+        {
+          "path": "web/src/App.tsx",
+          "description": "Implements the folder tree, document viewer and editor, group-RBAC comments, and workspace state."
+        },
+        {
+          "path": "web/src/components/RelationshipPanel.tsx",
+          "description": "Draws the Zanzibar `expand` inheritance path and replays live checks and AuthZEN batches for any chosen person."
+        },
+        {
+          "path": "web/src/components/ShareDialog.tsx",
+          "description": "Manages folder and document shares for users or group usersets and sends magic-link invites to external guests."
+        },
+        {
+          "path": "web/src/components/HowThisWorks.tsx",
+          "description": "Displays live Zanzibar, AuthZEN, and RBAC HTTP requests, status codes, decoded access token claims, and docs links."
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "label": "API (FastAPI)",
+      "dir": "api",
+      "checked": "compiled",
+      "note": "Bytecode-compiled with `python3 -m py_compile`.",
+      "files": [
+        {
+          "path": "api/main.py",
+          "description": "Verifies access tokens locally with `lumoauth.fastapi.require_access_token` and checks Zanzibar and AuthZEN on every document route."
+        },
+        {
+          "path": "api/rebac.py",
+          "description": "Wraps `lumoauth.LumoAuth` Zanzibar `check` and `expand`, AuthZEN 1.0 evaluations, group RBAC checks, and guest magic-link invites."
+        },
+        {
+          "path": "api/store.py",
+          "description": "Stores Northwind Labs folders, documents, comments, and tracked share tuples in SQLite."
+        },
+        {
+          "path": "api/requirements.txt",
+          "description": "Lists published Python dependencies including `lumoauth[fastapi,verify]`."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Seed, launcher, and e2e scripts passed `node --check`; web app passed `tsc --noEmit` and `vite build`; FastAPI service passed `python3 -m py_compile`; YAML and JSON manifests validated. Not yet run end to end against a live organization."
+}

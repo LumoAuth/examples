@@ -159,15 +159,15 @@ A planned recipe page has a table "Calls that the code uses" in place of the cod
 
 ### Starter
 
-A new project for one framework.
+A new project for one framework. The code lives in `starters/<slug>/` with a `starter.json` manifest (see [`starters/README.md`](starters/README.md)). `site/scripts/build-starters.mjs` reads each folder and writes `site/src/generated/starters/<slug>.json`, which the page imports.
 
-1. **What you get**. 2. **Create it**: one command where one exists. 3. **Settings**: every variable. 4. **Files**. 5. **Next steps**: the recipes that a reader usually needs next.
+1. **What you get**. 2. **Create it**: one command where one exists. 3. **Settings**: `<StarterEnv starter={starter} />`. 4. **Files**: `<StarterFiles starter={starter} />`. 5. **Next steps**: the recipes that a reader usually needs next.
 
 ### Application
 
-A complete product.
+A complete product. The code lives in `apps/<slug>/` with an `app.json` manifest (see [`apps/README.md`](apps/README.md)). `site/scripts/build-apps.mjs` reads each folder and writes `site/src/generated/apps/<slug>.json`, which the page imports.
 
-1. **Scenario**: a short story, with no feature names. 2. **People and agents**: who they are and what identity each has in LumoAuth. 3. **Flows**: what happens and what LumoAuth does. 4. **Architecture**: a Mermaid diagram. 5. **Parts**. 6. **What the seed script creates**. 7. **Run it**. 8. **Walkthrough**. 9. **Before you run it**: limits and plan features.
+1. **Scenario**: a short story, with no feature names. 2. **People and agents**: who they are and what identity each has in LumoAuth. 3. **Flows**: what happens and what LumoAuth does. 4. **Architecture**: a Mermaid diagram. 5. **Parts**. 6. **What the seed script creates**. 7. **Settings**: `<AppEnv app={app} />`. 8. **Code**: `<AppCode app={app} />`. 9. **Run it**: `<AppRun app={app} />`. 10. **Walkthrough**. 11. **Before you run it**: limits and plan features.
 
 Rules for every application:
 
@@ -211,6 +211,8 @@ All are available in every page without an import.
 | `<PropsTable rows={[…]} kind="prop" />` | A reference table. `kind`: `prop`, `option`, `return`, `argument`, `variable`, `env`. |
 | `<CatalogGrid section group type tier feature standard sdk framework package filters pageSize sort />` | A grid of entries. |
 | `<PatternPreview name story minHeight />`, `<PatternInstall name />` | The preview of an agent UI pattern, and its install block. |
+| `<StarterEnv starter />`, `<StarterFiles starter />` | The settings table, `.env.example` and interactive file viewer of a starter. |
+| `<AppEnv app />`, `<AppCode app />`, `<AppRun app />` | The settings table, tabbed part explorer and run instructions of an application. |
 | `<HostedPreview entry views />` | The screenshots of a hosted page, with switches for the state, the look and the size. |
 | `<ScreenshotPreview src srcDark alt caption />` | One screenshot in the preview frame. |
 | `<Tabs groupId="lang">` / `<TabItem>` | Language tabs. |

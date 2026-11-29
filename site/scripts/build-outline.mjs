@@ -26,7 +26,7 @@ out.push(`${listed.length} entries. Status: ` +
   STATUSES.map((s) => `${listed.filter((e) => e.status === s).length} ${s}`).join(', ') + '.');
 out.push('');
 out.push('- **ready**: the page is complete and its code runs as written.');
-out.push('- **draft**: working code exists in a LumoAuth repository; the page is an outline until the code is moved here and checked.');
+out.push('- **draft**: the code is in this repository, and not all of it has been run against an organization yet.');
 out.push('- **planned**: not built; the page is the specification.');
 out.push('');
 

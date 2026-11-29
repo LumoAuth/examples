@@ -1,0 +1,58 @@
+{
+  "create": "composer require lumoauth/laravel && php artisan vendor:publish --tag=lumoauth-config",
+  "run": "cd starters/laravel && cp .env.example .env && composer install && php artisan serve --port=3001",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization (`lmk_…`) with the `authz:check` scope for permission checks."
+    },
+    {
+      "name": "LUMOAUTH_AUDIENCE",
+      "text": "Optional. The identifier of your API, such as `https://api.example.com`. When set, `lumoauth.auth` verifies signed access tokens and DPoP proofs locally instead of calling userinfo."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "routes/api.php",
+      "description": "Defines `/public`, `/me`, a facade check on `GET /documents/{id}`, and `PUT /documents/{id}` behind `lumoauth.permission:documents.edit`."
+    },
+    {
+      "path": "config/lumoauth.php",
+      "description": "Published configuration for `lumoauth/laravel` that reads the `LUMOAUTH_*` environment variables."
+    },
+    {
+      "path": "config/auth.php",
+      "description": "Sets `lumoauth` as the default guard for the API."
+    },
+    {
+      "path": "app/Providers/AppServiceProvider.php",
+      "description": "Service provider of the app, where you can customize how `lumoauth.permission` resolves the user's subject."
+    },
+    {
+      "path": "bootstrap/app.php",
+      "description": "Boots Laravel with `routes/api.php` at the root path and JSON responses for all errors."
+    },
+    {
+      "path": "bootstrap/providers.php",
+      "description": "Registers `AppServiceProvider` when the application starts."
+    },
+    {
+      "path": "composer.json",
+      "description": "Lists `laravel/framework`, `lumoauth/laravel`, and `lumoauth/lumoauth`, and runs package discovery with Artisan."
+    },
+    {
+      "path": "public/index.php",
+      "description": "HTTP entry point that loads Composer's autoloader and handles each incoming request."
+    },
+    {
+      "path": "artisan",
+      "description": "Command-line entry point for Artisan commands such as `php artisan serve` and `php artisan route:list`."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `composer validate --strict`, `composer install --no-interaction`, `php -l` on every PHP file, `php artisan route:list`, and an HTTP smoke test of `/public`, `/me`, `GET /documents/{id}`, and `PUT /documents/{id}`."
+}

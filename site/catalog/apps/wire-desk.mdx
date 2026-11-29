@@ -14,58 +14,82 @@ catalog:
   features: ["push-approval", "agent-registry", "agent-credentials", "delegation", "jit", "token-verification", "dpop", "budgets", "audit-logs", "tracing"]
   standards: ["rfc9396", "rfc9449", "rfc9068", "trace-context"]
   docs: ["agents/push-approval", "agents/jit-langgraph", "agents/mobile-approvals"]
-  source: "sdk-python/examples/langgraph-approval"
+  source: "examples/apps/wire-desk"
 ---
 
+import app from '@site/src/generated/apps/wire-desk.json';
 
 ## Scenario
 
-A treasurer asks the agent to pay a supplier. The model plans the transfer and calls the wire tool. The graph does not run the tool: it first asks the treasurer, with the amount and the recipient in the request. The payments API accepts only a token that carries that approval.
+Northwind Labs, a fictional company, gives its treasury team an assistant that prepares supplier payments. A treasurer asks the assistant to pay an invoice. The assistant prepares the transfer and calls its payment tool. The workflow pauses before any money moves. It asks the treasurer to review the exact amount and supplier on their phone. The payment service sends the transfer only when it receives an approval that matches those exact figures.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Treasurer | Asks for payments and approves each wire. | A user with the LumoAuth app enrolled. |
-| Wire agent | Plans payments. | A registered agent with the switch "May act on behalf of users". |
-| Payments API | Sends the wire. | A resource that verifies the token and the approved detail. |
+| Treasurer | Requests payments and approves or denies each wire (`treasurer@northwind-labs.example`). | A user with the LumoAuth mobile app enrolled and the `treasury-approver` role (`jit.approve`). |
+| Operations owner | Owns the agent so that separation of duties lets the treasurer review requests (`ops-owner@northwind-labs.example`). | A fictional user account that the seed script assigns as the agent owner. |
+| Wire agent | Plans supplier payments and reports model usage against a daily budget. | A registered agent with `wires:plan`, DPoP-bound tokens, and the switch **May act on behalf of users**. |
+| Payments API | Executes approved supplier wires and keeps an idempotent ledger (retrying one request sends the wire once). | A registered resource that requires DPoP and a confidential client for introspecting tokens. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Plan | The model decides to call `wire_transfer`. | Nothing yet. |
-| Ask | The `ask_human` node sends the request. | Delivers it to the phone and waits up to 120 seconds. |
-| Approve | The treasurer approves. | Returns the approval to the agent. |
-| Send | The tool node calls the payments API. | The API verifies a token that is bound to the agent and approved for this amount and recipient. |
-| Deny | The treasurer denies. | The agent gives the denial to the model, which tells the treasurer. |
+| Plan | The model selects `wire_transfer` and reports token usage for the turn. | Records budget usage and evaluates `wires:plan` through the Ask API under one trace ID. |
+| Ask | The `ask_human` node sends the amount, invoice, and supplier for review. | Sends a push prompt to the treasurer's phone and waits up to 120 seconds. |
+| Approve | The treasurer taps Approve on their phone and confirms the JIT permission. | Issues a short-lived JIT token that carries the exact RFC 9396 `authorization_details`. |
+| Send | The `send_wire` node exchanges its token and calls `POST /wires` with a DPoP proof. | The Payments API verifies the DPoP token, checks the exact amount and supplier, and logs the trace ID. |
+| Deny or expire | The treasurer taps Deny, or 120 seconds pass with no answer. | The graph runs `cancel` and returns the outcome to the model without calling the Payments API. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  treasurer(["Treasurer (LumoAuth app)"]) -->|"Approves or denies (120s)"| lumo[("LumoAuth")]
+  agent["Wire agent (LangGraph, Python)"] -->|"1. DPoP auth, budget, Ask API, push and JIT"| lumo
+  agent -->|"2. POST /wires (DPoP + JIT + traceparent)"| api["Payments API (FastAPI)"]
+  api -->|"3. Verifies JWKS and introspects JIT token"| lumo
+  lumo --> audit["Audit logs (W3C trace ID)"]
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Agent | LangGraph, the Python SDK | The graph with its approval node. |
-| Payments API | FastAPI, `lumoauth[fastapi]` | `require_access_token` with DPoP, and the check of the approved detail. |
+| Wire agent | LangGraph, `lumoauth[dpop,verify]`, OpenTelemetry | Runs `plan`, `ask_human`, `send_wire`, and `cancel`, reports usage, and prints decoded tokens and docs links. |
+| Payments API | FastAPI, `lumoauth[fastapi,dpop,verify]` | Checks `require_access_token` with DPoP, verifies exact RFC 9396 details, keeps an idempotent ledger, and serves `/how-this-works`. |
+| Seed script | Node.js 20 and the Admin API | Idempotently registers the agent, the Payments API resource, the approver role, and the fictional accounts. |
 
 ## What the seed script creates
 
-- The agent.
-- The payments API as a resource.
-- A test treasurer.
+- A fictional agent owner (`ops-owner@northwind-labs.example`) so that the treasurer can review the agent's requests.
+- A fictional test treasurer (`treasurer@northwind-labs.example`) assigned to the `treasury-approver` role with permission `jit.approve`.
+- The registered agent "Wire Agent" with `wires:plan`, **May act on behalf of users**, DPoP-bound tokens, and a daily budget.
+- The registered Payments API resource at `http://localhost:8001` with DPoP required, plus a confidential client for introspecting JIT tokens.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Enroll the phone of the test treasurer.
-2. Ask for a wire and approve it.
-3. Ask for a wire and deny it.
-4. Ask for a wire and let it expire.
-5. Read the three outcomes in the audit log.
+1. Enroll the phone of the test treasurer (or set `APPROVER_EMAIL` to your own enrolled account before seeding).
+2. Start the Payments API with `npm run dev`, then run `npm run agent` to request a wire and approve it on the phone.
+3. Run the agent for a second invoice and tap Deny on the phone, then check that `POST /wires` was not called.
+4. Run the agent for a third invoice and let the 120-second prompt expire, then confirm that the graph cancelled the transfer.
+5. Open `http://localhost:8001/how-this-works` and **Security → Audit logs** in the portal to read all three outcomes by trace ID.
 
 ## Before you run it
 
-- An agent may send 10 requests in 5 minutes for one person.
+- An agent may send 10 approval requests in 5 minutes for one person.
 - Check that your plan includes acting for users in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-
-## Where the code is today
-
-`wire_agent.py` in the Python SDK holds the agent and the approval node. The payments API is the part to build.
+- Create an API key with `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, and `admin:users:write` before running `npm run seed`. Add `admin:audit:read` if you want the agent to print correlated audit entries after each run.

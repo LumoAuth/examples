@@ -1,0 +1,125 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) for `npm run seed` with scopes `admin:agents:read`, `admin:agents:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, `admin:users:write`, and optionally `admin:audit:read` for Flow 6."
+    },
+    {
+      "name": "LUMOAUTH_MCP_SERVER_ID",
+      "text": "The ID of the registered Invoices MCP server (`mcp_…`). The seed script prints it."
+    },
+    "AGENT_CLIENT_ID",
+    "AGENT_CLIENT_SECRET",
+    {
+      "name": "MCP_URL",
+      "text": "Address of the local Invoices MCP server. Default: `http://localhost:3101/mcp`."
+    },
+    {
+      "name": "APPROVER_EMAIL",
+      "text": "Optional email of an existing user in your organization to assign to the `finance-approver` role."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/invoice-copilot",
+    "cp .env.example .env",
+    "npm run install:all",
+    "npm run seed",
+    "npm run dev",
+    "# In a second terminal:",
+    "npm run agent"
+  ],
+  "parts": [
+    {
+      "id": "mcp",
+      "label": "Invoices MCP server (TypeScript)",
+      "dir": "mcp",
+      "checked": "compiled",
+      "note": "Verified with `tsc --noEmit` against published `@lumoauth/mcp` and `@modelcontextprotocol/sdk`.",
+      "files": [
+        {
+          "path": "mcp/src/server.ts",
+          "description": "Serves RFC 9728 metadata, verifies Bearer and `X-LumoAuth-Jit-Token` JWTs with `@lumoauth/mcp`, exposes invoice tools, and serves `/how-this-works`."
+        },
+        {
+          "path": "mcp/src/invoices.ts",
+          "description": "In-memory Northwind Labs invoice ledger with list, lookup, and refund operations."
+        },
+        {
+          "path": "mcp/package.json",
+          "description": "Dependencies and scripts for the TypeScript Express MCP server."
+        }
+      ]
+    },
+    {
+      "id": "agent-js",
+      "label": "Invoice Copilot agent (Node.js)",
+      "dir": "agent-js",
+      "checked": "compiled",
+      "note": "Verified with `node --check` and resolved against published `@lumoauth/agent` and `@modelcontextprotocol/sdk`.",
+      "files": [
+        {
+          "path": "agent-js/src/run.mjs",
+          "description": "Executes all six Invoice Copilot flows using `@lumoauth/agent` and the MCP client transport."
+        },
+        {
+          "path": "agent-js/src/trace.mjs",
+          "description": "Structured \"How this works\" flow tracer that decodes JWT headers and claims and prints docs links without exposing raw tokens."
+        },
+        {
+          "path": "agent-js/package.json",
+          "description": "Dependencies and scripts for the Node.js agent."
+        }
+      ]
+    },
+    {
+      "id": "agent-py",
+      "label": "Invoice Copilot agent (Python)",
+      "dir": "agent-py",
+      "checked": "compiled",
+      "note": "Verified with `python3 -m py_compile`.",
+      "files": [
+        {
+          "path": "agent-py/run.py",
+          "description": "Python twin of the Invoice Copilot agent running all six flows with `lumoauth` and `fastmcp`."
+        },
+        {
+          "path": "agent-py/requirements.txt",
+          "description": "Published Python packages required by the Python agent."
+        }
+      ]
+    },
+    {
+      "id": "seed",
+      "label": "Seed script (Admin API)",
+      "dir": "seed",
+      "checked": "compiled",
+      "note": "Verified with `node --check`.",
+      "files": [
+        {
+          "path": "seed/seed.mjs",
+          "description": "Idempotently registers the Invoices MCP server, Invoice Copilot agent, fictional owner, and `finance-approver` role."
+        },
+        {
+          "path": "seed/admin.mjs",
+          "description": "Zero-dependency Admin API client with automatic `.env` loading and first-run configuration checks."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "TypeScript MCP server passed `tsc --noEmit` and `tsc` build and booted locally against `e2e/walkthrough.mjs --check` (`/health`, `/how-this-works`, 401 challenge, RFC 9728 metadata); Node.js scripts passed `node --check`; Python agent passed `python3 -m py_compile` and `--check`; `compose.yaml` and `app.json` validated."
+}

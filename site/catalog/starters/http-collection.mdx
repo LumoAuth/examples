@@ -1,35 +1,51 @@
 ---
 title: "HTTP request collection"
-description: "The agent and approval calls as requests that you can run from an editor, one at a time."
+description: "The agent, MCP, approval, and audit calls as requests that you can run from an editor, one at a time."
 catalog:
   type: "starter"
   status: "draft"
   group: "Tools"
   order: 40
   sdks: ["http"]
-  features: ["admin-api", "agent-registry", "jit"]
+  features: ["admin-api", "agent-registry", "mcp-registration", "mcp-resource-metadata", "jit", "audit-logs"]
+  standards: ["rfc9728", "rfc9396", "rfc8693"]
   docs: ["quickstarts/ai-agent-mcp-5min", "api-reference/index"]
-  source: "server/examples"
+  source: "examples/starters/http-collection"
 ---
 
+import starter from '@site/src/generated/starters/http-collection.json';
 
 ## What you get
 
-- Register an agent, mint a token, create a task, ask for a permission and collect its token.
-- A file for the REST Client of VS Code and the HTTP Client of JetBrains.
+- `agent-api.http`, a request file for VS Code REST Client and JetBrains HTTP Client.
+- Requests that register an MCP server, read its RFC 9728 metadata, register an agent, and mint short-lived tokens.
+- A JSON-RPC call to a tool on a local MCP server using an audience-bound bearer token.
+- Just-in-time calls that open a task, submit a permission request, poll for a decision, collect the elevated token, and close the task.
+- Queries against the Admin API for the audit log of that agent and for a single entry with its full context.
+- `http-client.env.json` with `local`, `us`, and `eu` environments for JetBrains HTTP Client.
 
 ## Create it
 
-Open `agent-api.http` in your editor and fill in the three variables at the top.
+Copy the folder `starters/http-collection` from the examples repository, and open `agent-api.http` in your editor.
+
+In VS Code with the REST Client extension, set `@baseUrl`, `@org`, `@adminToken`, and `@mcpUrl` at the top of `agent-api.http`. Run each request from top to bottom, and copy each returned ID or token into the next variable.
+
+In JetBrains HTTP Client, comment out those four `@` lines at the top of `agent-api.http`. Choose `local`, `us`, or `eu` from `http-client.env.json`, and place your real token in an untracked `http-client.private.env.json` file.
+
+To run the tool call to your MCP server in step 4, start a local MCP server on `http://localhost:8081/mcp`. When step 5c returns `pending`, approve or deny the request under **AI Agents → Approvals** in the portal. Then run step 5d to check the status.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `baseUrl` | `https://app.lumoauth.dev` |
-| `org` | Your organization. |
-| `adminToken` | A token or an API key. |
+<StarterEnv starter={starter} />
 
-## Where the code is today
+## Files
 
-`agent-api.http` in the examples folder of the server repository.
+<StarterFiles starter={starter} />
+
+## Next steps
+
+- Run the same flow as a script: [Minimal agent in Node and Python](/starters/minimal-agent).
+- Learn every option for MCP setup: [Register an MCP server](/recipes/mcp-servers/register).
+- Use the agent's own credentials instead of an admin mint: [An agent gets its first token](/recipes/agents/first-token).
+- Poll for human approval from code: [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).
+- Export the agent's history from the terminal: [Read what an agent did](/recipes/agents/audit-trail).

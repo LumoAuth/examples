@@ -197,7 +197,7 @@ const config = {
       prism: {
         theme: require('./src/prism/lumoDark'),
         darkTheme: require('./src/prism/lumoDark'),
-        additionalLanguages: ['bash', 'json', 'python', 'php', 'java', 'csharp', 'go', 'yaml', 'toml', 'http'],
+        additionalLanguages: ['bash', 'json', 'python', 'php', 'java', 'csharp', 'go', 'yaml', 'toml', 'http', 'docker', 'ini'],
       },
       mermaid: {
         options: {

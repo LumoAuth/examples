@@ -1,27 +1,33 @@
 ---
 title: "ASP.NET Core"
-description: "An ASP.NET Core app with cookie sign-in, bearer tokens for its API, and permission attributes."
+description: "An ASP.NET Core app with cookie sign-in, bearer tokens for its API, and permission checks."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "APIs and services"
   order: 50
   packages: ["LumoAuth.AspNetCore"]
   sdks: ["csharp"]
   frameworks: ["aspnetcore"]
-  features: ["auth-code-pkce", "sessions", "rbac", "token-verification"]
-  standards: ["oidc-core"]
+  features: ["auth-code-pkce", "sessions", "rbac", "token-verification", "logout"]
+  standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/aspnetcore"]
+  source: "examples/starters/aspnet-core"
 ---
 
+import starter from '@site/src/generated/starters/aspnet-core.json';
 
 ## What you get
 
-- `AddLumoAuth()` and `AddLumoAuthWebAppAuthentication()` in `Program.cs`.
-- A minimal API endpoint with `.RequirePermission(...)`.
-- A health check.
+- `AddLumoAuth()`, `AddLumoAuthWebAppAuthentication()`, and `AddLumoAuthBearer()` configured in `Program.cs`.
+- Cookie sign-in with OpenID Connect, PKCE, and a server-side `state` store for browsers.
+- A bearer-protected `/api/me` endpoint and a `PUT /documents/{id}` endpoint with `.RequirePermission("documents.edit")`.
+- An antiforgery-protected `POST /signout` endpoint that ends both the cookie session and the LumoAuth session.
+- A `/health` endpoint backed by `AddHealthChecks().AddLumoAuth()`.
 
 ## Create it
+
+Create a new ASP.NET Core web project and add the `LumoAuth.AspNetCore` package:
 
 ```bash
 dotnet new web -n MyApp
@@ -29,15 +35,21 @@ cd MyApp
 dotnet add package LumoAuth.AspNetCore
 ```
 
+Trust the local development certificate for HTTPS once with `dotnet dev-certs https --trust`.
+
+In the LumoAuth portal, create a confidential web application with `https://localhost:5001/signin-lumoauth` as a redirect URI. Open **Configuration -> Logout** and add `https://localhost:5001/signout-callback-lumoauth` to **Post-logout redirect URIs**.
+
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LumoAuth:BaseUrl` | `https://app.lumoauth.dev` |
-| `LumoAuth:OrgId` | Your organization. |
-| `LumoAuth:Login:ClientId` | The client ID of a confidential application. |
-| `LumoAuth:Login:ClientSecret` | Its secret. |
+Set these values in `appsettings.json` under the `LumoAuth` section, with `dotnet user-secrets`, or as environment variables. `LumoAuth:BaseUrl`, `LumoAuth:OrgId`, and `LumoAuth:ApiKey` fall back to `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, and `LUMOAUTH_API_KEY`. `Program.cs` also reads `LUMOAUTH_CLIENT_ID` and `LUMOAUTH_CLIENT_SECRET` when `LumoAuth:Login` is blank.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
+- Walk through ASP.NET Core sign-in step by step: [Sign-in for an ASP.NET Core app](/recipes/sign-in/aspnet-core).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

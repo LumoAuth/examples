@@ -1,0 +1,10 @@
+.env
+node_modules/
+web/.next/
+web/node_modules/
+agent/node_modules/
+agent/dist/
+mcp-travel/node_modules/
+mcp-travel/dist/
+keys/
+*.log

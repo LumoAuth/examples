@@ -1,0 +1,160 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) with `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, `admin:users:write`, `admin:webhooks:read`, `admin:webhooks:write`, and `authz:check`."
+    },
+    {
+      "name": "GITHUB_REPO",
+      "text": "The repository (`owner/repo`) that may act as the triage agent, for example `northwind-labs/atlas-ops`."
+    },
+    {
+      "name": "K8S_ISSUER",
+      "text": "The OIDC issuer URL of the Kubernetes cluster that mints projected service account tokens for the deploy agent."
+    },
+    {
+      "name": "ONCALL_ENGINEER_EMAIL",
+      "text": "The email address of the engineer on call who approves production rollbacks on the LumoAuth app."
+    },
+    {
+      "name": "TRIAGE_AGENT_ID",
+      "text": "The agent ID (`agt_…`) of the triage agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "DEPLOY_AGENT_ID",
+      "text": "The agent ID (`agt_…`) of the deploy agent. Printed by `npm run seed`."
+    },
+    {
+      "name": "REMEDIATION_RESOURCE_URI",
+      "text": "The RFC 8707 resource identifier that the deploy agent requests as `aud` and the Go remediation service verifies."
+    },
+    {
+      "name": "SSF_BEARER_TOKEN",
+      "text": "Shared bearer token that LumoAuth sends to `POST /ssf/events` on the remediation service when delivering CAEP events."
+    },
+    {
+      "name": "VITE_LUMOAUTH_CLIENT_ID",
+      "text": "The public OAuth SPA client ID for the React Fleet Console. Printed by `npm run seed`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/atlas-ops",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "remediation-service",
+      "label": "Remediation service (Go)",
+      "dir": "remediation-service",
+      "checked": "compiled",
+      "note": "Verified with go mod tidy, go build ./..., and go vet ./....",
+      "files": [
+        {
+          "path": "remediation-service/main.go",
+          "description": "HTTP server exposing rollback enforcement, Zanzibar relationship checks, and Fleet Console endpoints."
+        },
+        {
+          "path": "remediation-service/dpop.go",
+          "description": "Verifies DPoP-bound agent access tokens, CAEP revocation cache status, and signed production approval tokens."
+        },
+        {
+          "path": "remediation-service/ssf.go",
+          "description": "Receives RFC 8935 SSF/CAEP security event tokens and updates the local revocation cache."
+        },
+        {
+          "path": "remediation-service/go.mod",
+          "description": "Go module pinning github.com/lumoauth/lumo-auth-go v1.7.0 and github.com/lestrrat-go/jwx/v2."
+        }
+      ]
+    },
+    {
+      "id": "triage-agent",
+      "label": "Triage agent (GitHub Actions + TypeScript)",
+      "dir": "triage-agent",
+      "checked": "compiled",
+      "note": "Verified with npm install and tsc --noEmit, plus YAML validation on triage.yml.",
+      "files": [
+        {
+          "path": "triage-agent/.github/workflows/triage.yml",
+          "description": "GitHub Actions workflow that runs the triage agent with id-token: write and no stored secret."
+        },
+        {
+          "path": "triage-agent/triage.ts",
+          "description": "Exchanges the GitHub OIDC token for a DPoP-bound LumoAuth token, reports LLM budget usage, and dispatches rollbacks."
+        },
+        {
+          "path": "triage-agent/tracer.ts",
+          "description": "Structured CLI flow tracer logging HTTP steps, safe decoded JWT claims, and docs links."
+        }
+      ]
+    },
+    {
+      "id": "deploy-agent",
+      "label": "Deploy agent (Python + Google ADK + Kubernetes)",
+      "dir": "deploy-agent",
+      "checked": "compiled",
+      "note": "Verified with python3 -m py_compile and YAML validation on k8s/deployment.yaml.",
+      "files": [
+        {
+          "path": "deploy-agent/deploy_agent.py",
+          "description": "Google ADK workload agent that attests with a Kubernetes projected token, rolls back staging with DPoP, and requests phone approval for production."
+        },
+        {
+          "path": "deploy-agent/k8s/deployment.yaml",
+          "description": "Kubernetes ServiceAccount and Deployment projecting a 600-second OIDC token bound to the deploy agent audience."
+        },
+        {
+          "path": "deploy-agent/tracer.py",
+          "description": "Structured Python flow tracer logging safe JWT claims and LumoAuth docs links."
+        },
+        {
+          "path": "deploy-agent/requirements.txt",
+          "description": "Published Python dependencies including lumoauth[dpop,verify,fastapi] and google-adk."
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "label": "Fleet Console (React + Vite + TypeScript)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Verified with npm install, tsc --noEmit, and vite build.",
+      "files": [
+        {
+          "path": "web/src/pages/FleetConsole.tsx",
+          "description": "Fleet Console displaying agent status, daily budget meters, emergency kill switch, CAEP event log, and HowThisWorks panel."
+        },
+        {
+          "path": "web/src/components/KillSwitchCard.tsx",
+          "description": "Typed-confirmation kill switch control for suspending one agent or the entire fleet."
+        },
+        {
+          "path": "web/src/components/HowThisWorks.tsx",
+          "description": "Interactive panel showing live requests, HTTP status, decoded JWT header and claims, and docs links."
+        },
+        {
+          "path": "web/src/components/MissingConfig.tsx",
+          "description": "First-run guard that names every missing setting and links to the portal page that creates it."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Go remediation service built and vetted; TypeScript triage agent and React Fleet Console type-checked and built; Python deploy agent bytecode-compiled; Node.js seed and walkthrough scripts, YAML manifests, and JSON files validated."
+}

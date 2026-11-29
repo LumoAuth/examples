@@ -1,0 +1,16 @@
+{
+  "name": "lumoauth-example-papertrail",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Papertrail — a document collaboration workspace whose permission model is built on LumoAuth Zanzibar relationships, AuthZEN evaluations, passkeys, and magic-link guest sharing.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm --prefix web run dev",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  }
+}

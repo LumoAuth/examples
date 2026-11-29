@@ -1,0 +1,40 @@
+services:
+  payments-api:
+    build:
+      context: ./payments-api
+      dockerfile: Dockerfile
+    ports:
+      - "${PAYMENTS_API_PORT:-8001}:8001"
+    env_file:
+      - .env
+    environment:
+      PAYMENTS_API_PORT: "8001"
+      PAYMENTS_API_RESOURCE_URI: "${PAYMENTS_API_RESOURCE_URI:-http://localhost:8001}"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/health').status == 200 else 1)",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent:
+    build:
+      context: ./agent
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      # Reach the Payments API container over the Compose network while keeping the
+      # registered RFC 8707 Resource URI (`http://localhost:8001`) as the token audience.
+      PAYMENTS_API_URL: "http://payments-api:8001"
+      PAYMENTS_API_RESOURCE_URI: "${PAYMENTS_API_RESOURCE_URI:-http://localhost:8001}"
+    depends_on:
+      payments-api:
+        condition: service_healthy
+    profiles: ["run-agent"]
+    command: ["--request", "Pay Bluepeak Supplies invoice INV-7741 for $4,500."]

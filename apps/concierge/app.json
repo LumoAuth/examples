@@ -1,0 +1,177 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization (`lmk_…`) with `admin:clients:read/write`, `admin:agents:read/write`, `admin:permissions:read/write`, and `admin:settings:read/write`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "Base URL of your LumoAuth region for the Next.js app (default `https://app.lumoauth.dev`)."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "Your LumoAuth organization slug, shared between server and browser in Next.js."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "Client ID of the `Concierge App` OAuth application created by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "Client secret of the confidential `Concierge App` application created by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "At least 32 characters used by `@lumoauth/nextjs` to seal the httpOnly session cookie (`npm run seed` generates it)."
+    },
+    {
+      "name": "AGENT_CLIENT_ID",
+      "text": "Agent ID (`agt_…`) of `Concierge`, registered with `canActOnBehalfOfUsers: true` and a daily budget."
+    },
+    {
+      "name": "AGENT_CLIENT_SECRET",
+      "text": "Client secret of the `Concierge` agent for RFC 8693 token exchange, push approvals, and Token Vault."
+    },
+    {
+      "name": "TRAVEL_MCP_SERVER_ID",
+      "text": "Registered MCP server ID (`mcp_…`) for `Concierge Travel Tools`, created by `npm run seed`."
+    },
+    {
+      "name": "TRAVEL_MCP_CLIENT_ID",
+      "text": "Client ID of the `Concierge Travel MCP` tool-authorizer client (`mcp:authorize` scope)."
+    },
+    {
+      "name": "TRAVEL_MCP_CLIENT_SECRET",
+      "text": "Client secret of the `Concierge Travel MCP` tool-authorizer client."
+    },
+    {
+      "name": "CALENDAR_CONNECTION_ID",
+      "text": "Token Vault connection ID (`conn_…`) for Northwind Calendar, created in the portal under **AI Agents -> Connections**."
+    },
+    {
+      "name": "TRAVEL_CONNECTION_ID",
+      "text": "Token Vault connection ID (`conn_…`) for Globex Travel, created in the portal under **AI Agents -> Connections**."
+    },
+    {
+      "name": "CONCIERGE_CIMD_CLIENT_ID",
+      "text": "Optional public `https://` URL pointing at the agent's `/oauth/client-metadata.json` document when tunnelled for live CIMD verification."
+    },
+    {
+      "name": "AI_GATEWAY_BASE_URL",
+      "text": "Optional base URL of your AI gateway (LiteLLM, Portkey, Kong, or Cloudflare) connected in LumoAuth."
+    },
+    {
+      "name": "AI_GATEWAY_API_KEY",
+      "text": "Optional per-agent virtual key issued for Concierge on its LumoAuth agent page."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/concierge",
+    "npm run install:all",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "web",
+      "label": "App (Next.js, @lumoauth/nextjs)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Type-checked with `npx tsc --noEmit` and built cleanly with `npx next build` in `web/`.",
+      "files": [
+        {
+          "path": "web/app/api/auth/[...lumoauth]/route.ts",
+          "description": "Mounts `@lumoauth/nextjs/server` `createRouteHandler` with calendar and travel scopes and same-origin sign-out protection."
+        },
+        {
+          "path": "web/components/config-guard.tsx",
+          "description": "First-run setup guard that lists every missing `.env` variable and links to the LumoAuth portal page that creates it."
+        },
+        {
+          "path": "web/components/concierge-shell.tsx",
+          "description": "Mobile-first UI with passkey and magic-link sign-in, travel chat, live push-approval tracker, connected accounts launcher, and My agents revocation."
+        },
+        {
+          "path": "web/components/how-this-works.tsx",
+          "description": "Interactive panel showing live LumoAuth requests, HTTP statuses, expandable decoded JWT claims, and docs links."
+        },
+        {
+          "path": "web/app/api/concierge/revoke/route.ts",
+          "description": "Revokes the signed-in user's access token at `POST /oauth/revoke` so Concierge's next delegated exchange is refused."
+        }
+      ]
+    },
+    {
+      "id": "agent",
+      "label": "Agent (OpenAI Agents SDK, @lumoauth/agent)",
+      "dir": "agent",
+      "checked": "compiled",
+      "note": "Compiled and type-checked cleanly with `npx tsc --noEmit` and `npm run build` in `agent/`.",
+      "files": [
+        {
+          "path": "agent/src/concierge.ts",
+          "description": "Runs the OpenAI Agents SDK loop with RFC 8693 token exchange, AI Gateway client wiring, push approval with price metadata, MCP calls, and daily budget reporting."
+        },
+        {
+          "path": "agent/src/cimd.ts",
+          "description": "Publishes Concierge's Client ID Metadata Document (CIMD) and provides an RFC 7591 Dynamic Client Registration helper."
+        },
+        {
+          "path": "agent/src/tracer.ts",
+          "description": "Records structured flow steps with decoded JWT claims (never raw secrets) and docs links for the How this works panel."
+        }
+      ]
+    },
+    {
+      "id": "mcp-travel",
+      "label": "Travel tools (@lumoauth/mcp)",
+      "dir": "mcp-travel",
+      "checked": "compiled",
+      "note": "Compiled and type-checked cleanly with `npx tsc --noEmit` and `npm run build` in `mcp-travel/`.",
+      "files": [
+        {
+          "path": "mcp-travel/src/server.ts",
+          "description": "LumoAuth-protected Streamable HTTP MCP server that checks delegated callers and fetches short-lived Token Vault tokens for Calendar and Travel APIs."
+        },
+        {
+          "path": "mcp-travel/package.json",
+          "description": "Dependencies and scripts for the TypeScript MCP server."
+        }
+      ]
+    },
+    {
+      "id": "mock-services",
+      "label": "Sample services (Node.js)",
+      "dir": "mock-services",
+      "checked": "compiled",
+      "note": "Verified with `node --check server.mjs` and exercised end to end (PKCE auth code, refresh rotation, RFC 7009 revocation, Calendar and Travel APIs) via `node e2e/walkthrough.mjs --check`.",
+      "files": [
+        {
+          "path": "mock-services/server.mjs",
+          "description": "Zero-dependency Northwind Calendar and Globex Travel APIs, each with an OAuth 2.0 + PKCE + refresh rotation + revocation server."
+        },
+        {
+          "path": "mock-services/package.json",
+          "description": "Package manifest for the local sample services."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified all JS/MJS scripts with `node --check`, type-checked and built `agent/` and `mcp-travel/` with TypeScript, type-checked and built `web/` with `npx tsc --noEmit` and `npx next build`, validated `compose.yaml` and JSON manifests, and passed `node e2e/walkthrough.mjs --check` (including the local OAuth 2.0 + PKCE + revocation flow against `mock-services`). Not run against a live LumoAuth organization."
+}

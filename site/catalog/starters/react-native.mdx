@@ -3,7 +3,7 @@ title: "React Native"
 description: "A mobile app that signs in through the system browser and keeps its tokens in secure storage."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "Web applications"
   order: 50
   packages: ["@lumoauth/client"]
@@ -12,32 +12,53 @@ catalog:
   features: ["auth-code-pkce", "refresh-tokens"]
   standards: ["rfc8252", "rfc7636"]
   docs: ["quickstarts/react-native"]
+  source: "examples/starters/react-native"
 ---
 
+import starter from '@site/src/generated/starters/react-native.json';
 
 ## What you get
 
-- Sign-in with PKCE in the system browser.
-- A redirect back to the app through its URL scheme.
-- A token store on the secure storage of the device.
-- A call to an API with the access token.
+- Sign-in with PKCE in the system browser, returning through the custom scheme `myapp://auth/callback`.
+- A token store on `expo-secure-store` that keeps tokens in the iOS Keychain or Android Keystore.
+- A `LumoAuthSession` that restores the session on launch and renews expired access tokens.
+- A signed-in profile screen with a button that sends the access token to a protected API.
+- Sign-out that revokes the refresh token and clears secure storage.
 
 ## Create it
 
-Create an Expo project, then:
+Copy `starters/react-native` from the examples repository, install the dependencies, and run a development build:
+
+```bash
+cd starters/react-native
+cp .env.example .env
+npm install
+npx expo run:android
+```
+
+Use `npx expo run:ios` to run on iOS instead. Expo Go does not register the `myapp` scheme from `app.json`, so you need a development build.
+
+To add LumoAuth to an Expo project that already exists, install the SDK and Expo packages:
 
 ```bash
 npm install @lumoauth/client
+npx expo install expo-secure-store expo-crypto expo-web-browser
 ```
+
+Register a public application in your organization with the redirect URI `myapp://auth/callback`.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| Domain | `https://app.lumoauth.dev` |
-| Organization | Your organization. |
-| Client ID | The client ID of a public application with the redirect URI of your app scheme. |
+Copy `.env.example` to `.env` and fill in the settings for your organization and application. Expo reads every `EXPO_PUBLIC_` variable when it builds the app.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
-- [Sign-in in a mobile app](/recipes/sign-in/react-native) explains each step.
+- [Sign-in in a mobile app](/recipes/sign-in/react-native) explains each step of the flow.
+- [Protect routes in each framework](/recipes/authorization/protect-routes) shows how your API verifies the access token that the app sends.
+- [Check a permission](/recipes/authorization/check-a-permission) shows how to check roles and permissions with the `LumoAuth` client.

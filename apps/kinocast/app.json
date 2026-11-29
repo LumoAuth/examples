@@ -1,0 +1,119 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An organization API key (`lmk_…`) with `authz:check` (from an admin holding `policies.view`), `admin:sessions:read`, and `admin:sessions:write` for runtime checks, plus `admin:clients:*`, `admin:users:*`, and `admin:social:*` for `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the public \"Kinocast Living Room TV\" application with the Device Authorization Grant and rotating refresh tokens. Created by `npm run seed`."
+    },
+    {
+      "name": "TV_APP_URL",
+      "text": "Origin of the React + Vite 10-foot TV web app (`http://localhost:5174`). Registered in the TV client's `allowedOrigins`."
+    },
+    {
+      "name": "API_URL",
+      "text": "Address of the Express streaming and back-channel logout API (`http://localhost:4100`)."
+    },
+    {
+      "name": "BACKCHANNEL_LOGOUT_URI",
+      "text": "Optional public `https://` address pointing to `POST /auth/backchannel-logout` (for example through `lumo tunnel 4100`). Registered on the TV client by `npm run seed` when set."
+    },
+    {
+      "name": "GOOGLE_CLIENT_ID",
+      "text": "Optional Google OAuth client ID. When paired with `GOOGLE_CLIENT_SECRET`, `npm run seed` turns on Google sign-in for the phone activation page."
+    },
+    {
+      "name": "GOOGLE_CLIENT_SECRET",
+      "text": "Optional Google OAuth client secret paired with `GOOGLE_CLIENT_ID`."
+    },
+    {
+      "name": "HOUSEHOLD_ID",
+      "text": "Identifier of the sample Zanzibar household object (default `northwind-home`)."
+    },
+    {
+      "name": "OWNER_USER_ID",
+      "text": "LumoAuth user ID for household owner Maya Chen (`maya.chen@example.com`). Printed by `npm run seed`."
+    },
+    {
+      "name": "MEMBER_USER_ID",
+      "text": "LumoAuth user ID for family member Noah Rivera (`noah.rivera@example.com`). Printed by `npm run seed`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/kinocast",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run install:all",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "tv-app",
+      "label": "TV app (React + Vite)",
+      "dir": "tv-app",
+      "checked": "compiled",
+      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/client`.",
+      "files": [
+        {
+          "path": "tv-app/src/lib/deviceAuth.ts",
+          "description": "Configures `@lumoauth/client` `AuthModule` and `LumoAuthSession` with instrumented fetch tracing for RFC 8628 polling and rotating refresh tokens."
+        },
+        {
+          "path": "tv-app/src/components/DeviceCodeScreen.tsx",
+          "description": "Displays the 10-foot activation code and QR code, polls `/oauth/token` with `authorization_pending` and `slow_down` handling, and links to the phone activation page."
+        },
+        {
+          "path": "tv-app/src/components/ProfilePicker.tsx",
+          "description": "Renders the keyboard-navigable household profile picker backed by LumoAuth Zanzibar `household` and `profile` checks."
+        },
+        {
+          "path": "tv-app/src/components/Player.tsx",
+          "description": "Plays sample profile films, triggers on-demand refresh-token rotation, and shows the live Back-Channel Logout SSE stream status."
+        },
+        {
+          "path": "tv-app/src/App.tsx",
+          "description": "Coordinates first-run setup checks, persistent TV sessions, SSE remote sign-out handling, connected device management, and the How This Works panel."
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "label": "Streaming API (Express)",
+      "dir": "api",
+      "checked": "compiled",
+      "note": "Syntax-checked with `node --check` and verified with the offline OIDC Back-Channel Logout JWT and SSE self-test.",
+      "files": [
+        {
+          "path": "api/src/server.mjs",
+          "description": "Verifies TV JWT access tokens against organization JWKS, enforces household and profile Zanzibar relationships via `@lumoauth/express`, and serves streams and SSE events."
+        },
+        {
+          "path": "api/src/logout.mjs",
+          "description": "Verifies OIDC Back-Channel Logout 1.0 `logout+jwt` tokens (`typ`, `iss`, `aud`, `events`, no `nonce`, `jti` replay protection) and pushes live logout frames over SSE."
+        },
+        {
+          "path": "api/package.json",
+          "description": "Declares the published Express 5, `@lumoauth/express`, and `jose` dependencies for the streaming API."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Seed, launcher, Express API, and e2e scripts passed `node --check`; TV app passed `tsc --noEmit` and `vite build`; offline Back-Channel Logout JWT verification and SSE push self-test passed; YAML and JSON manifests validated. Not yet run end to end against a live organization."
+}

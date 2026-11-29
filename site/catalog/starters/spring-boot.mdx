@@ -3,44 +3,55 @@ title: "Spring Boot"
 description: "A Spring Boot app with sign-in from properties, bearer tokens for its API, and a permission annotation."
 catalog:
   type: "starter"
-  status: "planned"
+  status: "draft"
   group: "APIs and services"
   order: 40
   packages: ["io.lumoauth:lumo-auth-spring-boot-starter"]
   sdks: ["java"]
   frameworks: ["spring-boot"]
-  features: ["auth-code-pkce", "sessions", "rbac", "token-verification"]
-  standards: ["oidc-core"]
+  features: ["auth-code-pkce", "sessions", "logout", "rbac", "token-verification"]
+  standards: ["oidc-core", "oidc-logout"]
   docs: ["developer/sdks"]
+  source: "examples/starters/spring-boot"
 ---
 
+import starter from '@site/src/generated/starters/spring-boot.json';
 
 ## What you get
 
-- Sign-in with no security configuration class.
-- A controller method with `@RequirePermission`.
-- The `lumoauth` health indicator.
+- Browser sign-in configured from `application.yml`, with no custom `SecurityFilterChain` class.
+- OpenID Connect sign-out that clears the local session and ends the LumoAuth session.
+- A protected `/api/me` route that accepts a browser session or a bearer token.
+- A `PUT /api/documents/{id}` method guarded by `@RequirePermission("documents.edit")`.
+- The `lumoauth` health indicator at `/actuator/health/lumoauth`.
 
 ## Create it
 
-Add the starter to a Spring Boot project:
+Add the starter to a Spring Boot 4 project in `pom.xml`:
 
 ```xml
 <dependency>
   <groupId>io.lumoauth</groupId>
   <artifactId>lumo-auth-spring-boot-starter</artifactId>
+  <version>1.6.0</version>
 </dependency>
 ```
 
+You can also run the complete starter directly from `examples/starters/spring-boot`.
+
+Register `http://localhost:8080/login/oauth2/code/lumoauth` as a redirect URI on your application in the portal. Also register `http://localhost:8080/` under **Post-logout redirect URIs** so that sign-out returns to the home page.
+
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `lumoauth.url` | `https://app.lumoauth.dev` |
-| `lumoauth.org-id` | Your organization. |
-| `lumoauth.login.client-id` | The client ID of a confidential application. |
-| `lumoauth.login.client-secret` | Its secret. |
+`application.yml` reads these environment variables into `lumoauth.*` properties. Set `LUMOAUTH_API_KEY` with the `authz:check` scope when `@RequirePermission` checks browser sessions.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
+- Walk through Spring Boot sign-in step by step: [Sign-in for a Spring Boot app](/recipes/sign-in/spring-boot).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).

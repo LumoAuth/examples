@@ -1,0 +1,114 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) with `admin:abac:read`, `admin:abac:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, `admin:users:write`, `admin:settings:read`, `admin:settings:write`, `admin:webhooks:read`, `admin:webhooks:write`, and `admin:audit:read`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The LumoAuth region URL read by `@lumoauth/nextjs`, for example `https://eu.app.lumoauth.dev` for EU data residency."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "Your organization slug for `@lumoauth/nextjs`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The confidential OAuth client ID for the Carepoint Clinical Portal. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The confidential OAuth client secret used by the Next.js callback and RFC 9470 step-up routes. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "A 32+ character secret used by `@lumoauth/nextjs` to encrypt the httpOnly session cookie. Printed by `npm run seed`."
+    },
+    {
+      "name": "BREAK_GLASS_WEBHOOK_SECRET",
+      "text": "The HMAC-SHA256 signing secret used to verify break-glass override notifications and LumoAuth webhook deliveries. Printed by `npm run seed`."
+    },
+    {
+      "name": "BREAK_GLASS_WEBHOOK_URL",
+      "text": "Optional public HTTPS URL pointing to `/api/webhooks/break-glass` for registering LumoAuth outbound webhooks."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/carepoint",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "portal",
+      "label": "Clinical Portal (Next.js)",
+      "dir": "web",
+      "checked": "compiled",
+      "note": "Verified with npm install, tsc --noEmit, and next build.",
+      "files": [
+        {
+          "path": "web/app/records/[id]/page.tsx",
+          "description": "Server-protected patient record route rendering the ABAC deny explainer, clinical record, break-glass modal, and HowThisWorks panel."
+        },
+        {
+          "path": "web/components/BreakGlassDialog.tsx",
+          "description": "Emergency override dialog collecting clinical justification and driving RFC 9470 MFA step-up challenges."
+        },
+        {
+          "path": "web/app/api/webhooks/break-glass/route.ts",
+          "description": "HMAC-SHA256 webhook receiver verifying break-glass override alerts and LumoAuth event deliveries."
+        },
+        {
+          "path": "web/components/ConfigCheck.tsx",
+          "description": "First-run setup guard listing every missing environment variable with direct links to the LumoAuth portal."
+        },
+        {
+          "path": "web/components/HowThisWorks.tsx",
+          "description": "Interactive panel showing live HTTP requests, status codes, decoded JWT header and claims, and docs links."
+        }
+      ]
+    },
+    {
+      "id": "records-api",
+      "label": "Records API (FastAPI)",
+      "dir": "api",
+      "checked": "compiled",
+      "note": "Verified with python3 -m py_compile on main.py, abac.py, and gdpr.py.",
+      "files": [
+        {
+          "path": "api/main.py",
+          "description": "FastAPI service verifying JWT access tokens with lumoauth.fastapi.require_access_token and enforcing ABAC on clinical reads, writes, break-glass, and GDPR routes."
+        },
+        {
+          "path": "api/abac.py",
+          "description": "Evaluates LumoAuth ABAC policies, reports exact failing attributes on deny, verifies RFC 9470 MFA step-up, dispatches signed webhooks and OTLP SIEM logs, and drafts plain-language ABAC policies."
+        },
+        {
+          "path": "api/gdpr.py",
+          "description": "Implements GDPR Art. 15 and Art. 20 patient data exports and Art. 17 clinical anonymization with LumoAuth account and audit checks."
+        },
+        {
+          "path": "api/requirements.txt",
+          "description": "Published Python dependencies pinning lumoauth[verify,fastapi]>=1.7.0, fastapi, uvicorn, and httpx."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Next.js portal type-checked with tsc --noEmit and built with next build; FastAPI Records API bytecode-compiled with python3 -m py_compile; Node.js seed and walkthrough scripts, YAML manifests, and JSON files validated."
+}

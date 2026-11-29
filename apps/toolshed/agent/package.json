@@ -1,0 +1,18 @@
+{
+  "name": "toolshed-release-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Toolshed Release Agent (@lumoauth/agent) demonstrating DPoP-bound MCP calls, plain-bearer refusal, Zanzibar tool-list comparison, scope step-up, JIT approval, and Envoy ext-authz verification.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node release-agent.mjs",
+    "start:approve": "node release-agent.mjs --request-approval"
+  },
+  "dependencies": {
+    "@lumoauth/agent": "^1.8.0",
+    "@modelcontextprotocol/sdk": "^1.20.0"
+  }
+}

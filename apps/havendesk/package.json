@@ -1,0 +1,19 @@
+{
+  "name": "lumoauth-app-havendesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Havendesk: flagship support desk with an AI copilot (Haven) acting for representatives across two FastMCP servers and LangGraph.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "check": "node e2e/walkthrough.mjs --check",
+    "web:install": "npm --prefix web install",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "web:typecheck": "npm --prefix web run typecheck"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

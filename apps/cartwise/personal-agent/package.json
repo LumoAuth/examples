@@ -1,0 +1,14 @@
+{
+  "name": "cartwise-personal-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js test personal agent for Cartwise implementing CIMD, Personal Agent Protocol 1.0 discovery, PKCE and Device Sign-In, DPoP proofs, and structured flow tracing.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/agent.mjs help",
+    "self-test": "node src/agent.mjs self-test"
+  }
+}

@@ -1,0 +1,4 @@
+lumoauth-fastmcp>=1.4.0
+lumoauth[dpop,verify]>=1.7.0
+fastmcp>=2.0.0
+uvicorn>=0.30

@@ -1,0 +1,70 @@
+{
+  "create": "composer require lumoauth/symfony-bundle",
+  "run": "cd starters/symfony && cp .env.example .env && composer install && php -S localhost:8000 -t public",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key for your organization (`lmk_...`) with the `authz:check` scope for permission checks."
+    },
+    {
+      "name": "LUMOAUTH_AUDIENCE",
+      "text": "Optional. The resource identifier of your API, for example `https://api.example.com`. When set, the handler verifies access tokens locally instead of calling userinfo on each request."
+    },
+    {
+      "name": "APP_SECRET",
+      "text": "Optional in development. The secret for Symfony. Set a random value in production."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "config/packages/lumoauth.yaml",
+      "description": "Configures `LumoAuthBundle` with your base URL, organization ID, API key, and optional audience."
+    },
+    {
+      "path": "config/packages/security.yaml",
+      "description": "Sets up the stateless `api` firewall with `LumoAuthAccessTokenHandler`, `LumoAuthEntryPoint`, and access rules."
+    },
+    {
+      "path": "src/Controller/DocumentController.php",
+      "description": "Exposes `/public`, `/me`, and `PUT /documents/{id}`, injecting `LumoAuth` to check the `documents.edit` permission."
+    },
+    {
+      "path": "src/Security/TokenUserProvider.php",
+      "description": "Builds an in-memory Symfony user from the identifier that `LumoAuthAccessTokenHandler` returns."
+    },
+    {
+      "path": "config/bundles.php",
+      "description": "Registers `FrameworkBundle`, `SecurityBundle`, and `LumoAuthBundle`."
+    },
+    {
+      "path": "config/routes.yaml",
+      "description": "Loads attribute routes from `src/Controller/`."
+    },
+    {
+      "path": "config/services.yaml",
+      "description": "Turns on autowiring and autoconfiguration for classes under `App\\`."
+    },
+    {
+      "path": "config/packages/framework.yaml",
+      "description": "Sets the secret for Symfony and options for handling errors."
+    },
+    {
+      "path": "src/Kernel.php",
+      "description": "Boots the Symfony application with `MicroKernelTrait`."
+    },
+    {
+      "path": "public/index.php",
+      "description": "Starts the Symfony kernel through `symfony/runtime`."
+    },
+    {
+      "path": "composer.json",
+      "description": "Lists `lumoauth/symfony-bundle`, `lumoauth/lumoauth`, and the Symfony 7 packages."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `composer validate --strict`, `composer install --no-interaction`, `php -l` on every PHP file, booting `App\\Kernel`, and an HTTP test covering `/public`, `/me`, and `PUT /documents/{id}` against a local mock server."
+}

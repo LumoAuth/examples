@@ -1,0 +1,91 @@
+services:
+  deploy-service:
+    build:
+      context: ./deploy-service
+      dockerfile: Dockerfile
+    ports:
+      - "${DEPLOY_SERVICE_PORT:-4103}:4103"
+    environment:
+      PORT: "4103"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY}"
+      DEPLOY_SERVICE_RESOURCE: "${DEPLOY_SERVICE_RESOURCE:-https://deploy.forgeline.example.com}"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:4103/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  artifact-service:
+    build:
+      context: ./artifact-service
+      dockerfile: Dockerfile
+    depends_on:
+      deploy-service:
+        condition: service_healthy
+    ports:
+      - "${ARTIFACT_SERVICE_PORT:-4102}:4102"
+    environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      ARTIFACT_SERVICE_CLIENT_ID: "${ARTIFACT_SERVICE_CLIENT_ID}"
+      ARTIFACT_SERVICE_CLIENT_SECRET: "${ARTIFACT_SERVICE_CLIENT_SECRET}"
+      ARTIFACT_SERVICE_RESOURCE: "${ARTIFACT_SERVICE_RESOURCE:-https://artifacts.forgeline.example.com}"
+      DEPLOY_SERVICE_RESOURCE: "${DEPLOY_SERVICE_RESOURCE:-https://deploy.forgeline.example.com}"
+      DEPLOY_SERVICE_URL: "http://deploy-service:4103"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4102/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  build-service:
+    build:
+      context: ./build-service
+      dockerfile: Dockerfile
+    depends_on:
+      artifact-service:
+        condition: service_healthy
+    ports:
+      - "${BUILD_SERVICE_PORT:-4101}:4101"
+    environment:
+      PORT: "4101"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      BUILD_SERVICE_CLIENT_ID: "${BUILD_SERVICE_CLIENT_ID}"
+      BUILD_SERVICE_CLIENT_SECRET: "${BUILD_SERVICE_CLIENT_SECRET}"
+      BUILD_SERVICE_RESOURCE: "${BUILD_SERVICE_RESOURCE:-https://build.forgeline.example.com}"
+      ARTIFACT_SERVICE_RESOURCE: "${ARTIFACT_SERVICE_RESOURCE:-https://artifacts.forgeline.example.com}"
+      ARTIFACT_SERVICE_URL: "http://artifact-service:4102"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4101/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    depends_on:
+      build-service:
+        condition: service_healthy
+    ports:
+      - "${GATEWAY_PORT:-4100}:4100"
+    environment:
+      PORT: "4100"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      FORGE_CLI_CLIENT_ID: "${FORGE_CLI_CLIENT_ID}"
+      GATEWAY_CLIENT_ID: "${GATEWAY_CLIENT_ID}"
+      GATEWAY_CLIENT_SECRET: "${GATEWAY_CLIENT_SECRET}"
+      CLEANUP_CLIENT_ID: "${CLEANUP_CLIENT_ID}"
+      GATEWAY_RESOURCE: "${GATEWAY_RESOURCE:-https://gateway.forgeline.example.com}"
+      BUILD_SERVICE_RESOURCE: "${BUILD_SERVICE_RESOURCE:-https://build.forgeline.example.com}"
+      BUILD_SERVICE_URL: "http://build-service:4101"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4100/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5

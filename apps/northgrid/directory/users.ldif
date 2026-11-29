@@ -1,0 +1,101 @@
+# Northgrid corporate directory seed (OpenLDAP)
+# Base DN: dc=northgrid,dc=example,dc=com (created by osixia/openldap from LDAP_DOMAIN)
+#
+# Loaded automatically on container startup via:
+#   /container/service/slapd/assets/config/bootstrap/ldif/custom/50-northgrid.ldif
+#
+# Local demo passwords only — never use these values in a real directory.
+
+dn: ou=people,dc=northgrid,dc=example,dc=com
+objectClass: organizationalUnit
+ou: people
+description: Northgrid employees
+
+dn: ou=groups,dc=northgrid,dc=example,dc=com
+objectClass: organizationalUnit
+ou: groups
+description: Northgrid departments and administrative groups
+
+dn: ou=service,dc=northgrid,dc=example,dc=com
+objectClass: organizationalUnit
+ou: service
+description: Service accounts for LDAP bind and search
+
+# Read-only bind account that LumoAuth uses to search for users before binding as them.
+dn: cn=readonly,ou=service,dc=northgrid,dc=example,dc=com
+objectClass: simpleSecurityObject
+objectClass: organizationalRole
+cn: readonly
+description: LumoAuth LDAP search bind account
+userPassword: northgrid-bind-password
+
+# Employee 1: Ada Lindholm (IT administrator & Engineering)
+dn: uid=ada,ou=people,dc=northgrid,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: ada
+cn: Ada Lindholm
+sn: Lindholm
+givenName: Ada
+displayName: Ada Lindholm
+mail: ada.lindholm@northgrid.example.com
+title: Staff Infrastructure Engineer
+departmentNumber: Engineering
+employeeNumber: NG-1001
+userPassword: Northgrid-Ada-2026!
+
+# Employee 2: Omar Hassan (Finance — used for the same-day leaver walkthrough)
+dn: uid=omar,ou=people,dc=northgrid,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: omar
+cn: Omar Hassan
+sn: Hassan
+givenName: Omar
+displayName: Omar Hassan
+mail: omar.hassan@northgrid.example.com
+title: Financial Controller
+departmentNumber: Finance
+employeeNumber: NG-1002
+userPassword: Northgrid-Omar-2026!
+
+# Employee 3: Tessa Brooks (Engineering — left out of LumoAuth seed to demonstrate LDAP JIT provisioning)
+dn: uid=tessa,ou=people,dc=northgrid,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: organizationalPerson
+objectClass: person
+objectClass: top
+uid: tessa
+cn: Tessa Brooks
+sn: Brooks
+givenName: Tessa
+displayName: Tessa Brooks
+mail: tessa.brooks@northgrid.example.com
+title: Product Engineer
+departmentNumber: Engineering
+employeeNumber: NG-1003
+userPassword: Northgrid-Tessa-2026!
+
+# Corporate directory groups
+dn: cn=engineering,ou=groups,dc=northgrid,dc=example,dc=com
+objectClass: groupOfNames
+cn: engineering
+description: Northgrid Engineering
+member: uid=ada,ou=people,dc=northgrid,dc=example,dc=com
+member: uid=tessa,ou=people,dc=northgrid,dc=example,dc=com
+
+dn: cn=finance,ou=groups,dc=northgrid,dc=example,dc=com
+objectClass: groupOfNames
+cn: finance
+description: Northgrid Finance
+member: uid=omar,ou=people,dc=northgrid,dc=example,dc=com
+
+dn: cn=it-admins,ou=groups,dc=northgrid,dc=example,dc=com
+objectClass: groupOfNames
+cn: it-admins
+description: Northgrid IT Administrators
+member: uid=ada,ou=people,dc=northgrid,dc=example,dc=com

@@ -1,0 +1,20 @@
+{
+  "name": "cartwise",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cartwise: an Express coffee shop API and test personal agent built on LumoAuth Personal Agent Protocol 1.0.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "install:all": "npm --prefix shop-api install && npm --prefix personal-agent install",
+    "seed": "node seed/seed.mjs",
+    "dev": "npm --prefix shop-api run dev",
+    "start": "npm --prefix shop-api run start",
+    "agent": "node personal-agent/src/agent.mjs",
+    "agent:self-test": "node personal-agent/src/agent.mjs self-test",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  }
+}

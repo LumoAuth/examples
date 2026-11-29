@@ -1,0 +1,29 @@
+{
+  "name": "concierge-agent",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Concierge personal assistant on the OpenAI Agents SDK and @lumoauth/agent (delegation, CIMD, push approvals, AI Gateway keys, budgets).",
+  "scripts": {
+    "dev": "tsx watch src/concierge.ts",
+    "build": "tsc",
+    "start": "node dist/concierge.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lumoauth/agent": "^1.8.0",
+    "@openai/agents": "^0.22.0",
+    "express": "^5.1.0",
+    "openai": "^7.45.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

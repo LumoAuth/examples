@@ -1,0 +1,124 @@
+// LumoAuth + chi starter.
+//
+// Mounts /auth/login, /auth/callback, and /auth/logout through lumo-auth-go's
+// net/http-compatible router, and adds /signout for RP-initiated sign-out.
+// Protects /api/me behind RequireAuth. signOutGuard (signout.go) keeps other
+// sites from signing the person out.
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"html"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/joho/godotenv"
+	lumoauth "github.com/lumoauth/lumo-auth-go"
+)
+
+func main() {
+	_ = godotenv.Load()
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+	// The app's own address. Sign-out returns to appURL + "/".
+	appURL := strings.TrimRight(os.Getenv("APP_URL"), "/")
+	if appURL == "" {
+		appURL = "http://localhost:" + port
+	}
+
+	// SIGNOUT_ALLOWED_ORIGINS: other trusted origins whose pages may send a
+	// POST sign-out request (comma-separated; empty by default).
+	extraOrigins := parseOrigins(os.Getenv("SIGNOUT_ALLOWED_ORIGINS"))
+	logoutOrigins := append([]string{}, extraOrigins...)
+	if u, err := url.Parse(appURL); err == nil && u.Scheme != "" && u.Host != "" {
+		logoutOrigins = append([]string{u.Scheme + "://" + u.Host}, logoutOrigins...)
+	}
+
+	auth, err := lumoauth.NewWebAuth(lumoauth.WebConfig{
+		BaseURL:              firstEnv("LUMO_BASE_URL", "LUMOAUTH_URL"),
+		Organization:         firstEnv("LUMO_ORG_ID", "LUMOAUTH_ORG_ID"),
+		ClientID:             firstEnv("LUMO_CLIENT_ID", "LUMOAUTH_CLIENT_ID"),
+		ClientSecret:         firstEnv("LUMO_CLIENT_SECRET", "LUMOAUTH_CLIENT_SECRET"),
+		SessionSecret:        os.Getenv("SESSION_SECRET"),
+		CallbackPath:         "/auth/callback",
+		PostLogoutRedirect:   appURL + "/",
+		LogoutAllowedOrigins: logoutOrigins,
+		// The session cookie is Secure by default. Plain-HTTP localhost needs
+		// it off; set APP_ENV=production or an https:// APP_URL when you deploy.
+		CookieSecure: lumoauth.Bool(os.Getenv("APP_ENV") == "production" || strings.HasPrefix(appURL, "https://")),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	r := chi.NewRouter()
+	r.Mount("/auth", auth.Router())
+
+	r.Group(func(r chi.Router) {
+		r.Use(auth.Middleware)
+
+		r.Get("/", func(w http.ResponseWriter, req *http.Request) {
+			user := lumoauth.UserFromContext(req.Context())
+			if user == nil {
+				http.Redirect(w, req, "/auth/login", http.StatusFound)
+				return
+			}
+			label := user.Email
+			if label == "" {
+				label = user.Sub
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintf(w, `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>LumoAuth Go Starter</title></head>
+<body>
+<h1>Hi %s</h1>
+<p><a href="/api/me">Profile JSON</a> &middot; <a href="/signout">Sign out</a></p>
+</body></html>`, html.EscapeString(label))
+		})
+
+		// Protected route: RequireAuth answers 401 when no session exists.
+		r.With(auth.RequireAuth).Get("/api/me", func(w http.ResponseWriter, req *http.Request) {
+			user := lumoauth.UserFromContext(req.Context())
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(user)
+		})
+
+		// GET for the page's link, POST for the confirmation page of signOutGuard.
+		// LogoutHandler revokes the refresh token, clears the session cookies,
+		// and ends the LumoAuth session before returning to appURL + "/".
+		r.Get("/signout", auth.LogoutHandler())
+		r.Post("/signout", auth.LogoutHandler())
+	})
+
+	handler := signOutGuard(appURL, extraOrigins, r)
+
+	log.Printf("listening on %s", appURL)
+	log.Fatal(http.ListenAndServe(":"+port, handler))
+}
+
+func firstEnv(keys ...string) string {
+	for _, key := range keys {
+		if value := os.Getenv(key); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func parseOrigins(raw string) []string {
+	var origins []string
+	for _, item := range strings.Split(raw, ",") {
+		if origin := strings.TrimRight(strings.TrimSpace(item), "/"); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}

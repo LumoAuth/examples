@@ -1,0 +1,20 @@
+{
+  "name": "lumoauth-example-sidekick",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sidekick: a personal OpenClaw or Hermes agent guarded by LumoAuth with Slack/Discord approvals, DPoP receipts, and a kill switch.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "dev": "node mock-chat/server.mjs",
+    "dev:openclaw": "docker compose up --build openclaw-host mock-chat",
+    "dev:hermes": "docker compose up --build hermes-host mock-chat",
+    "tasks:openclaw": "node openclaw-host/tasks/demo-tasks.mjs",
+    "tasks:hermes": "python3 hermes-host/tasks/run_tasks.py",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "invoice-copilot-agent-js",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node.js Invoice Copilot agent using @lumoauth/agent and @modelcontextprotocol/sdk.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/run.mjs",
+    "check": "node src/run.mjs --check"
+  },
+  "dependencies": {
+    "@lumoauth/agent": "^1.8.0",
+    "@modelcontextprotocol/sdk": "^1.20.0"
+  }
+}

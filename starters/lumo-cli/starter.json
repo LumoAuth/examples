@@ -1,0 +1,36 @@
+{
+  "create": "brew install lumoauth/tap/lumo",
+  "run": "cd starters/lumo-cli\n# Interactive workstation setup:\nLUMO_ORG=acme-corp sh quickstart.sh\n\n# Non-interactive CI check with an API key:\nLUMO_ORG=acme-corp LUMO_API_KEY=lmk_... sh ci-setup.sh",
+  "env": [
+    {
+      "name": "LUMO_ORG",
+      "text": "Your organization slug, for example `acme-corp`. Optional in `quickstart.sh`, where `lumo login` prompts if omitted; required in `ci-setup.sh`."
+    },
+    {
+      "name": "LUMO_BASE_URL",
+      "text": "Optional. The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "LUMO_API_KEY",
+      "text": "An API key of your organization (`lmk_...`) for `ci-setup.sh`, scripts, and CI. Not needed after `lumo login`. Grant `admin:settings:read`, `admin:clients:read`, `admin:users:read`, and `admin:agents:read`."
+    },
+    {
+      "name": "APP_DIR",
+      "text": "Optional. The target folder for `lumo init --framework next` in `quickstart.sh`. Default: `./my-next-app`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "quickstart.sh",
+      "description": "Interactive script that runs `lumo login`, `lumo whoami`, and `lumo doctor`, lists apps, users, and agents, and scaffolds a Next.js project."
+    },
+    {
+      "path": "ci-setup.sh",
+      "description": "Non-interactive script that authenticates with `LUMO_API_KEY`, runs `lumo doctor`, and lists apps, users, and agents as JSON."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified POSIX syntax with `sh -n quickstart.sh && sh -n ci-setup.sh`."
+}

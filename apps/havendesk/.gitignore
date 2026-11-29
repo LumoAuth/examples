@@ -1,0 +1,10 @@
+.env
+keys/
+node_modules/
+web/node_modules/
+web/.next/
+mcp-ticketing/.venv/
+mcp-billing/.venv/
+agent/.venv/
+**/__pycache__/
+*.pyc

@@ -1,0 +1,47 @@
+{
+  "create": "lumo init --framework go",
+  "run": "cd starters/go && cp .env.example .env && go mod tidy && go run .",
+  "env": [
+    "LUMO_BASE_URL",
+    "LUMO_ORG_ID",
+    "LUMO_CLIENT_ID",
+    {
+      "name": "LUMO_CLIENT_SECRET",
+      "text": "Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "The secret that `lumo-auth-go` uses to derive the encryption and signing keys for the session cookie. Use a random 32-byte hex value."
+    },
+    {
+      "name": "PORT",
+      "text": "Optional. The port that the server listens on. Default: `3000`."
+    },
+    {
+      "name": "APP_URL",
+      "text": "Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that sign-out returns here."
+    },
+    {
+      "name": "SIGNOUT_ALLOWED_ORIGINS",
+      "text": "Optional. Comma-separated origins whose pages may send a `POST` request to `/signout` or `/auth/logout`. Leave it empty to allow only this app."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "go.mod",
+      "description": "Declares the Go module and its dependencies: `github.com/lumoauth/lumo-auth-go`, `chi`, and `godotenv`."
+    },
+    {
+      "path": "main.go",
+      "description": "Configures `NewWebAuth()`, mounts `/auth` routes, adds the home route, protects `/api/me` with `RequireAuth`, and registers `/signout`."
+    },
+    {
+      "path": "signout.go",
+      "description": "Protects `/signout` and `/auth/logout` against cross-site sign-out requests (logout CSRF)."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `go mod tidy`, `go build ./...`, `go vet ./...`, and an HTTP boot smoke test covering `/`, `/api/me`, `/auth/login`, `/signout`, and `/auth/logout`."
+}

@@ -1,0 +1,135 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth for `@lumoauth/nextjs`, matching `LUMOAUTH_URL` (`https://app.lumoauth.dev` or `https://eu.app.lumoauth.dev`)."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "The slug of Organization A (the identity provider where employees sign in), for example `northwind-idp`."
+    },
+    {
+      "name": "LUMOAUTH_IDP_API_KEY",
+      "text": "An Admin API key (`lmk_…`) for Organization A, used by `npm run seed` only."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the confidential \"Deskmate Assistant\" application in Organization A. The seed script prints it."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of \"Deskmate Assistant\" in Organization A. The seed script prints it."
+    },
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "At least 32 characters used by `@lumoauth/nextjs` to encrypt the httpOnly session cookie. The seed script generates one."
+    },
+    {
+      "name": "WIKI_ORG_ID",
+      "text": "The slug of Organization B (the wiki resource authorization server), for example `northwind-wiki`."
+    },
+    {
+      "name": "WIKI_API_KEY",
+      "text": "An Admin API key (`lmk_…`) for Organization B, used by `npm run seed` only."
+    },
+    {
+      "name": "WIKI_ISSUER",
+      "text": "The issuer URL of Organization B as its discovery document publishes it. Leave blank to derive `${LUMOAUTH_URL}/orgs/${WIKI_ORG_ID}/api/v1`."
+    },
+    {
+      "name": "WIKI_CLIENT_ID",
+      "text": "The client ID of the confidential \"Northwind Wiki\" application in Organization B that redeems ID-JAGs. The seed script prints it."
+    },
+    {
+      "name": "WIKI_CLIENT_SECRET",
+      "text": "The client secret of \"Northwind Wiki\" in Organization B. The seed script prints it."
+    },
+    {
+      "name": "WIKI_RESOURCE_URI",
+      "text": "The canonical resource URI for the Wiki API (`http://localhost:8001`), enforced as the `aud` claim on Organization B access tokens."
+    },
+    {
+      "name": "WIKI_API_URL",
+      "text": "Where Deskmate sends HTTP requests to the Wiki API (`http://localhost:8001` locally, or `http://wiki-api:8001` in Docker Compose)."
+    },
+    {
+      "name": "TEST_USER_EMAIL",
+      "text": "The employee email seeded in both organizations with a verified address (default `alex.morgan@northwind-labs.example`)."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/deskmate",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm --prefix assistant install",
+    "python3 -m venv wiki-api/.venv && wiki-api/.venv/bin/pip install -r wiki-api/requirements.txt",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "assistant",
+      "label": "Assistant (Next.js)",
+      "dir": "assistant",
+      "checked": "compiled",
+      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/nextjs`.",
+      "files": [
+        {
+          "path": "assistant/app/api/auth/[...lumoauth]/route.ts",
+          "description": "Mounts `@lumoauth/nextjs/server` sign-in, callback, and CSRF-guarded logout routes for Organization A."
+        },
+        {
+          "path": "assistant/app/api/ask/route.ts",
+          "description": "Exchanges the employee's Organization A ID token for an ID-JAG, redeems it at Organization B with no consent screen, and queries the Wiki API."
+        },
+        {
+          "path": "assistant/app/page.tsx",
+          "description": "Checks first-run configuration, reads the server session, and renders the Deskmate chat workspace."
+        },
+        {
+          "path": "assistant/components/HowThisWorks.tsx",
+          "description": "Displays every HTTP exchange, status code, decoded JWT header and claims, and docs link."
+        },
+        {
+          "path": "assistant/components/ConfigCheck.tsx",
+          "description": "Lists missing environment variables and links directly to the portal page that creates each one."
+        }
+      ]
+    },
+    {
+      "id": "wiki-api",
+      "label": "Wiki API (FastAPI)",
+      "dir": "wiki-api",
+      "checked": "compiled",
+      "note": "Bytecode-compiled with `python3 -m py_compile`.",
+      "files": [
+        {
+          "path": "wiki-api/main.py",
+          "description": "Verifies Organization B access tokens locally with `lumoauth.fastapi.require_access_token` and serves protected policy endpoints."
+        },
+        {
+          "path": "wiki-api/articles.py",
+          "description": "Stores Northwind Labs internal policy articles and ranks search matches."
+        },
+        {
+          "path": "wiki-api/requirements.txt",
+          "description": "Lists published Python dependencies including `lumoauth[fastapi,verify]`."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Seed, launcher, and e2e scripts passed `node --check`; assistant passed `tsc --noEmit` and `next build`; Wiki API passed `python3 -m py_compile`; YAML and JSON manifests validated. Not yet run end to end against two live organizations."
+}

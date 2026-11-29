@@ -1,0 +1,10 @@
+.env
+node_modules/
+deploy-service/node_modules/
+artifact-service/__pycache__/
+artifact-service/.venv/
+cli/forge
+gateway/gateway
+build-service/build-service
+*.tokens.json
+lumoauth-secrets/

@@ -1,6 +1,6 @@
 ---
 title: "Express"
-description: "A Express service with sign-in routes and one protected route."
+description: "An Express service with sign-in routes and one protected route."
 catalog:
   type: "starter"
   status: "draft"
@@ -12,15 +12,18 @@ catalog:
   features: ["auth-code-pkce", "sessions", "scaffolding", "logout"]
   standards: ["rfc7636", "oidc-core"]
   docs: ["quickstarts/express", "cli/init"]
-  source: "cli/cmd/templates/init/express"
+  source: "examples/starters/express"
 ---
 
+import starter from '@site/src/generated/starters/express.json';
 
 ## What you get
 
-- `lumoAuthMiddleware()` with login, callback and logout routes.
-- A route behind `requireAuth()`.
-- A `.env` file with your organization and client.
+- `lumoAuthMiddleware()` with `/auth/login`, `/auth/callback`, and `/auth/logout` routes.
+- A CSRF guard in front of `/auth/logout` that blocks cross-site sign-out requests.
+- A home route that redirects signed-out visitors to `/auth/login`.
+- A protected `/api/me` route behind `requireAuth()`.
+- A `.env.example` template for your organization, client, and session settings.
 
 ## Create it
 
@@ -30,21 +33,22 @@ Install the [lumo CLI](/starters/lumo-cli), then run:
 lumo init --framework express
 ```
 
-The command asks for your organization and the client ID, and writes the project and its `.env` file.
+The command prompts you for your organization and client ID, and writes the project and its `.env` file.
+
+Register `http://localhost:3000/` as a post-logout redirect URI on the client in the portal. Without that entry, sign-out ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMOAUTH_URL` | `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
-| `LUMOAUTH_CLIENT_ID` | The client ID of a confidential application. |
-| `LUMOAUTH_CLIENT_SECRET` | Its secret. |
+`server.js` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
+- Add Express sign-in to an existing app: [Sign-in for an Express app](/recipes/sign-in/express).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
-
-## Where the code is today
-
-`lumo init --framework express` writes this project.
+- Every new organization includes a Starter App that allows `http://localhost:3000/auth/callback`, so sign-in works without portal setup.

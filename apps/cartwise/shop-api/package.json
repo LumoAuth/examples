@@ -1,0 +1,19 @@
+{
+  "name": "cartwise-shop-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cartwise Express shop API protected by @lumoauth/express poppySession() and @lumoauth/backend.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.mjs",
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@lumoauth/backend": "^1.8.0",
+    "@lumoauth/express": "^1.8.0",
+    "express": "^5.1.0"
+  }
+}

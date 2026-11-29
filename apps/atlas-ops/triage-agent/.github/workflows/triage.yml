@@ -1,0 +1,45 @@
+# GitHub Actions workflow for the Atlas Ops triage agent.
+# No LumoAuth secret is stored in GitHub: the job requests an OIDC token from
+# GitHub and exchanges it at LumoAuth's workload attestation endpoint.
+name: Atlas Ops Triage Agent
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      incident_id:
+        description: "Incident identifier from the monitoring alert"
+        required: false
+        default: "INC-0300"
+      service:
+        description: "Affected service name"
+        required: false
+        default: "checkout"
+
+permissions:
+  # Required so GitHub populates ACTIONS_ID_TOKEN_REQUEST_URL and TOKEN.
+  id-token: write
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: triage-agent
+    env:
+      LUMOAUTH_URL: https://app.lumoauth.dev
+      # Repository variables — none of these are secrets.
+      LUMOAUTH_ORG_ID: ${{ vars.LUMOAUTH_ORG_ID }}
+      TRIAGE_AGENT_ID: ${{ vars.ATLAS_TRIAGE_AGENT_ID }}
+      DEPLOY_AGENT_URL: ${{ vars.ATLAS_DEPLOY_AGENT_URL }}
+      REMEDIATION_SERVICE_URL: ${{ vars.ATLAS_REMEDIATION_SERVICE_URL }}
+      INCIDENT_ID: ${{ github.event.inputs.incident_id || 'INC-0300' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx tsx triage.ts

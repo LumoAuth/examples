@@ -3,69 +3,115 @@ title: "Coretable"
 description: "A project tool for business customers: each customer is an organization, signs in through its own identity provider, and provisions its people with SCIM."
 catalog:
   type: "app"
-  status: "planned"
+  status: "draft"
   group: "Product applications"
   order: 10
   stack: "Next.js app, Express API, a sample SAML identity provider"
-  packages: ["@lumoauth/nextjs", "@lumoauth/express", "@lumoauth/backend"]
+  packages: ["@lumoauth/nextjs", "@lumoauth/express", "@lumoauth/backend", "@lumoauth/agent"]
   sdks: ["js"]
   frameworks: ["nextjs", "express", "docker-compose"]
   features: ["customer-organizations", "b2b-portal", "invitations", "enterprise-sso-saml", "enterprise-sso-oidc", "scim-inbound", "rbac", "groups", "branding", "custom-domains", "admin-api", "webhooks", "sessions", "auth-code-pkce", "email-password", "user-management"]
   standards: ["saml2", "scim", "oidc-core", "rfc7636"]
   docs: ["tracks/b2b", "saml/sp", "scim/index", "user-guide/user-management/organizations", "user-guide/multi-tenancy/branding"]
+  source: "examples/apps/coretable"
 ---
 
+import app from '@site/src/generated/apps/coretable.json';
 
 ## Scenario
 
-Coretable sells to companies. "Acme" signs in through its own identity provider with SAML and provisions people with SCIM. "Globex" uses OpenID Connect. A five-person studio uses email and password. Each customer has its own members and roles, and its administrators invite colleagues without a support ticket.
+Coretable sells a project workspace to business customers. Acme signs in through its own identity provider with SAML and provisions people with SCIM. Globex uses OpenID Connect. Northwind Studio is a five-person team that signs in with email and password. Each customer has its own members and roles, and its administrators invite colleagues without a support request.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Customer administrator | Manages members of one customer. | A member with the administrator role in a customer organization. |
-| Member | Uses the product. | A user who belongs to one or more customer organizations. |
-| Customer IT | Connects SSO and SCIM. | Uses the settings that Coretable's staff prepare. |
-| Coretable API | Serves the data of each customer. | A resource that checks the organization and the role of each request. |
+| Customer administrator | Manages members and projects of one customer. | A member who holds the `admin` role in a customer organization. |
+| Member | Uses the project board. | A user who belongs to one or more customer organizations. |
+| Customer IT | Connects SSO and SCIM for a company. | Uses the settings that Coretable's staff prepare in the Portal. |
+| Coretable API | Serves the projects of each customer. | An Express service that checks the organization and role on every request. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Sign-up | A company signs up. | The API creates a customer organization and invites the first administrator. |
-| SSO | A person from acme.test types their email. | The sign-in page sends them to Acme's identity provider. |
-| Provisioning | Acme's identity provider adds a person and a group. | SCIM creates the user. The group maps to a role. |
-| Roles | A member opens a project. | The API checks the role inside that customer organization. |
-| Self-service | An administrator invites a colleague. | The customer admin portal sends the invitation. |
-| Offboarding | Acme removes a person. | SCIM deactivates the user, and the session ends at once. |
+| Sign-up | A new company registers in Coretable. | The API creates a customer organization and emails an invitation to the first administrator. |
+| SSO | A person from `acme.test` enters their email. | The hosted sign-in page sends the browser to Acme's SAML identity provider. |
+| Provisioning | Acme's identity provider adds a person and a group. | SCIM creates the user in LumoAuth and maps the group to a role. |
+| Roles | A member opens or changes a project. | The API checks `org_slug` and `org_role` inside the verified JWT access token. |
+| Self-service | An administrator opens the team settings and invites a colleague. | The Customer Admin Portal sends an invitation link that stays valid for seven days. |
+| Offboarding | Acme removes a person in its identity provider. | SCIM sets `active` to `false`, and LumoAuth ends active sessions and tokens at once. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser["Member browser"]
+  web["Coretable App (Next.js)"]
+  api["Coretable API (Express)"]
+  lumo["LumoAuth Organization"]
+  idp["Sample SAML IdP (SimpleSAMLphp)"]
+  scim["SCIM Pusher (mock-idp/scim-sync.mjs)"]
+
+  browser -->|"1. Sign in with PKCE and org hint"| web
+  web -->|"2. Redirect to hosted login"| lumo
+  lumo -->|"3. Route acme.test via SAML 2.0"| idp
+  web -->|"4. Call projects API with Bearer JWT"| api
+  api -.->|"Verify JWT via JWKS and introspect"| lumo
+  scim -->|"5. Push users, groups, and active=false"| lumo
+  lumo -->|"6. Signed organization.* and user.* webhooks"| api
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| App | Next.js, `@lumoauth/nextjs` | Projects, the organization switcher, settings. |
-| API | Express, `@lumoauth/express` and `@lumoauth/backend` | Data for each customer, permission checks, webhook receiver. |
-| Sample identity provider | A container | Plays Acme's SAML provider for local runs. |
+| App | Next.js, `@lumoauth/nextjs` | Runs PKCE sign-in, switches customer organizations, and renders isolated project boards. It also launches the Customer Admin Portal, checks missing settings on first run, and displays decoded JWT claims in **How this works**. |
+| API | Express, `@lumoauth/express`, `@lumoauth/backend`, `@lumoauth/agent` | Verifies JWT access tokens against JWKS, checks live token status, and enforces `org_slug` and `org_role`. It also creates new customer organizations on sign-up and verifies HMAC-SHA256 webhooks on `POST /webhooks`. |
+| Sample identity provider | SimpleSAMLphp container, Node.js SCIM script | Plays Acme's SAML 2.0 identity provider on `http://localhost:8080`. It also pushes Acme users, groups, and deactivations to LumoAuth's SCIM 2.0 endpoint. |
 
 ## What the seed script creates
 
-- Three customer organizations.
-- Roles: administrator, editor, viewer.
-- A SAML connection and a domain route for acme.test.
-- A SCIM client.
-- A webhook for `organization.*` and `user.*`.
-- Branding for the application.
+Running `npm run seed` configures your LumoAuth organization through the Admin API. Running it twice creates no duplicates.
+
+- One confidential OAuth application named **Coretable Web** with PKCE and JWT access tokens (`accessTokenFormat: "jwt"`).
+- Branding for Coretable on both the organization login page and the **Coretable Web** application.
+- The organization setting `b2b_org_admins_may_invite_new_accounts` set to `true` so customer administrators can invite new accounts.
+- Top-level roles `coretable-admin`, `editor`, and `viewer` for SCIM group mapping.
+- Three customer organizations (`acme`, `globex`, and `northwind-studio`), each with the built-in `owner`, `admin`, and `member` roles plus custom `editor` and `viewer` roles.
+- Demo accounts and memberships across the three companies, including Maya Chen as `admin` in `northwind-studio` and `editor` in `acme`.
+- Inbound SCIM 2.0 provisioning turned on with a generated bearer token.
+- A signed webhook for `organization.*`, `user.*`, `session.revoked`, and `token.revoked` when `WEBHOOK_PUBLIC_URL` holds a public `https://` address.
+
+Enterprise SAML and OpenID Connect connections are created in the LumoAuth Portal rather than through the Admin API. After running `npm run seed`, finish these two Portal steps:
+
+- **Acme SAML SSO (`acme.test`)**: start `docker compose up -d saml-idp`, then export `mock-idp/idp.crt` and its SHA-256 fingerprint. Add the provider at `/orgs/<org>/portal/saml-idps/new` with Entity ID `http://localhost:8080/simplesaml/saml2/idp/metadata.php` and SSO URL `http://localhost:8080/simplesaml/saml2/idp/SSOService.php`. Add `acme.test` as the allowed domain, and turn on just-in-time provisioning and domain routing.
+- **Globex OpenID Connect SSO (`globex.test`)**: add a provider with a public `https://` issuer at `/orgs/<org>/portal/oidc-idps/new`. Register `/orgs/<org>/oidc/rp/callback` as the callback address, and link existing Globex accounts before you turn on domain routing.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Sign in as a member of the studio, with a password.
-2. Sign in as a person of Acme, through the sample identity provider.
-3. Push a user and a group with SCIM.
-4. Invite a colleague from the customer admin portal.
-5. Deactivate the user, and watch the session end.
+1. Open `http://localhost:3000` and sign in as `maya.chen@northwind-studio.test` using the password that `npm run seed` printed.
+2. Inspect the decoded JWT in **How this works** to verify `org_slug: "northwind-studio"` and `org_role: "admin"`. Click **Test cross-org isolation** to confirm HTTP `403 not_your_organization`, then switch to **Acme** in the organization switcher.
+3. Sign out, enter `jordan.lee@acme.test`, and authenticate through the local SimpleSAMLphp identity provider at `http://localhost:8080` as `jordan` with password `password`.
+4. Run `npm run scim:provision` to push Jordan Lee and the `editor` group through SCIM 2.0 and confirm the role assignment.
+5. Sign in as an administrator, open the **Team & Self-Service** tab, launch the Customer Admin Portal, and invite a colleague without a support request.
+6. Run `npm run scim:deactivate` to set `active` to `false` through SCIM, then click **Refresh session** in Coretable and watch the API end the session with HTTP `401 session_ended`.
 
 ## Before you run it
 
-- A customer organization has no SSO connection or SCIM endpoint of its own. Connections belong to your organization and route by email domain.
-- Check that your plan includes customer self-service in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- A customer organization has no SSO connection or SCIM endpoint of its own. Connections belong to your top-level LumoAuth organization and route people by email domain.
+- Check that your plan includes customer self-service, enterprise SSO, SCIM, and the Admin API in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- LumoAuth requires a public `https://` address for persistent webhooks. For local webhook testing, set `ALLOW_UNSIGNED_WEBHOOKS=1` in `.env` and forward deliveries with `lumo tunnel --to http://localhost:4000/webhooks`.
+- An OpenID Connect identity provider must use a public `https://` issuer URL. The sample SimpleSAMLphp container uses a public demo key, so remove that test SAML connection after your walkthrough.

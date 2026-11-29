@@ -9,32 +9,55 @@ catalog:
   packages: ["lumo"]
   sdks: ["cli"]
   features: ["cli", "scaffolding", "device-flow"]
-  docs: ["cli/install", "cli/login", "cli/doctor", "cli/init", "cli/index"]
-  source: "cli"
+  standards: ["rfc8628"]
+  docs: ["cli/install", "cli/login", "cli/doctor", "cli/init", "cli/auth", "cli/index"]
+  source: "examples/starters/lumo-cli"
 ---
 
+import starter from '@site/src/generated/starters/lumo-cli.json';
 
 ## What you get
 
-- `lumo login`: sign-in in the browser, with a code.
-- `lumo whoami` and `lumo doctor`: who you are and what is wrong.
-- `lumo init`: a new project for Next.js, Express, FastAPI or Go.
-- Commands for users, roles, applications, agents, MCP servers, webhooks and logs.
+- `quickstart.sh`: an interactive script that signs in with `lumo login`, checks the session, lists resources, and scaffolds a Next.js app.
+- `ci-setup.sh`: a non-interactive script that uses `LUMO_API_KEY`, runs `lumo doctor`, and prints applications, users, and agents as JSON.
+- `lumo whoami` and `lumo doctor`: commands that show which credential is active and check connectivity and scopes.
+- `lumo init`: a command that creates a working project for Next.js, Express, FastAPI, or Go.
+- `.env.example`: the environment variables that both scripts read.
 
 ## Create it
 
+Install `lumo` with Homebrew on macOS or Linux, then sign in and check your setup:
+
 ```bash
 brew install lumoauth/tap/lumo
-lumo login
+lumo login --org acme-corp
 lumo doctor
 ```
 
-The install page of the docs lists the other ways to install.
+On Linux or macOS without Homebrew, run the install script instead:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
+```
+
+The [install guide](https://docs.lumoauth.dev/cli/install) lists Scoop, winget, release archives, and `go install`.
+
+On your first sign-in to an organization, LumoAuth creates a public `lumoauth-cli` application. An administrator must add `admin` under **Allowed scopes** in the portal before `lumo login` succeeds with its default scopes.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMO_API_KEY` | An API key, for scripts and CI. Not needed after `lumo login`. |
-| `LUMO_ORG` | Your organization. |
-| `LUMO_BASE_URL` | Set it for the EU region. |
+Interactive commands use the token that `lumo login` stores in `~/.lumoauth/credentials.yaml`. Scripts and CI pipelines use `LUMO_API_KEY`, `LUMO_ORG`, and `LUMO_BASE_URL` instead.
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
+
+## Next steps
+
+- Scaffold a [Next.js](/starters/nextjs) or [Express](/starters/express) starter with `lumo init`.
+- Create a short-lived [sandbox organization](/starters/sandbox) for pull requests with `lumo dev start`.
+- Apply roles, applications, and webhooks from CI: [Manage configuration from CI](/recipes/operations/configuration-from-ci).
+- Forward live webhook events to your laptop: [Receive webhooks](/recipes/operations/receive-webhooks).
+- Read the [authentication guide for the CLI](https://docs.lumoauth.dev/cli/auth) for scopes, profiles, and exit codes.

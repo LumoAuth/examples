@@ -1,0 +1,7 @@
+Northwind Labs — Staging Latency Report
+Service: checkout-api (v2.4-rc1)
+Measured: 2026-11-28T16:00:00Z
+p50: 42 ms
+p95: 124 ms
+p99: 208 ms
+Status: ready for release review

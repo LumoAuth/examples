@@ -1,0 +1,62 @@
+services:
+  directory:
+    image: osixia/openldap:1.5.0
+    command: --copy-service
+    environment:
+      LDAP_ORGANISATION: "Northgrid"
+      LDAP_DOMAIN: "${LDAP_DOMAIN:-northgrid.example.com}"
+      LDAP_ADMIN_PASSWORD: "${LDAP_ADMIN_PASSWORD:-northgrid-ldap-admin-change-me}"
+      LDAP_TLS: "true"
+      LDAP_TLS_VERIFY_CLIENT: "try"
+    ports:
+      - "389:389"
+      - "636:636"
+    volumes:
+      - ./directory/users.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-northgrid.ldif:ro
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost:389", "-b", "dc=northgrid,dc=example,dc=com", "(uid=ada)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  erp-sp:
+    build:
+      context: ./erp-sp
+    ports:
+      - "${ERP_PORT:-4100}:4100"
+    environment:
+      PORT: "4100"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-}"
+      ERP_SP_URL: "${ERP_SP_URL:-http://localhost:4100}"
+      ERP_PUBLIC_URL: "${ERP_PUBLIC_URL:-}"
+      ERP_ENTITY_ID: "${ERP_ENTITY_ID:-}"
+      WIKI_URL: "${WIKI_URL:-http://localhost:3000}"
+      SCIM_OUTBOUND_TOKEN: "${SCIM_OUTBOUND_TOKEN:-}"
+      ERP_SESSION_SECRET: "${ERP_SESSION_SECRET:-}"
+    volumes:
+      - ./erp-sp/certs:/app/certs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4100/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  wiki:
+    build:
+      context: ./wiki
+    ports:
+      - "${WIKI_PORT:-3000}:3000"
+    environment:
+      PORT: "3000"
+      NEXT_PUBLIC_LUMOAUTH_DOMAIN: "${NEXT_PUBLIC_LUMOAUTH_DOMAIN:-https://app.lumoauth.dev}"
+      NEXT_PUBLIC_LUMOAUTH_ORG_ID: "${NEXT_PUBLIC_LUMOAUTH_ORG_ID:-}"
+      NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: "${NEXT_PUBLIC_LUMOAUTH_CLIENT_ID:-}"
+      LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET:-}"
+      LUMOAUTH_SECRET: "${LUMOAUTH_SECRET:-}"
+      ERP_SP_URL: "http://erp-sp:4100"
+      ERP_PUBLIC_BROWSER_URL: "${ERP_PUBLIC_URL:-http://localhost:4100}"
+      WIKI_PUBLIC_URL: "${WIKI_PUBLIC_URL:-}"
+    depends_on:
+      erp-sp:
+        condition: service_healthy

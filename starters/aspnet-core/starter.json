@@ -1,0 +1,42 @@
+{
+  "create": "dotnet new web -n MyApp && cd MyApp && dotnet add package LumoAuth.AspNetCore",
+  "run": "cd starters/aspnet-core && cp .env.example .env && set -a && . ./.env && set +a && dotnet run",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a confidential web application (`LumoAuth:Login:ClientId` in `appsettings.json`)."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of that confidential application (`LumoAuth:Login:ClientSecret` in `appsettings.json`)."
+    },
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "Optional. An API key of your organization (`lmk_…`) for backend calls made with the app's own credential (`LumoAuth:ApiKey`)."
+    },
+    {
+      "name": "APP_URL",
+      "text": "Optional. The address that the app listens on. Default: `https://localhost:5001`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "MyApp.csproj",
+      "description": "Targets .NET 10 (`net10.0`) and references the published `LumoAuth.AspNetCore` `1.7.0` package."
+    },
+    {
+      "path": "appsettings.json",
+      "description": "Configures the `LumoAuth` section with `CredentialOptional` enabled and fields for the `Login` client."
+    },
+    {
+      "path": "Program.cs",
+      "description": "Registers the SDK, cookie and OpenID Connect sign-in, bearer authentication, the health check, `.RequirePermission(\"documents.edit\")`, and antiforgery-protected `/signout`."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passed `dotnet build --warnaserror` on .NET 10 with 0 warnings and 0 errors, and an HTTP boot smoke test covering `/`, `/api/me`, `/signout`, and `/health`."
+}

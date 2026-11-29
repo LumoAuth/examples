@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "1.0",
+  "customer": {
+    "name": "Acme Logistics",
+    "slug": "acme-logistics",
+    "domain": "acme-logistics.example.com"
+  },
+  "mcpServer": {
+    "us": "https://app.lumoauth.dev/mcp",
+    "eu": "https://eu.app.lumoauth.dev/mcp"
+  },
+  "mcpAccess": {
+    "areas": [
+      {
+        "area": "Applications",
+        "level": "Read and change",
+        "scope": "manage:clients:write",
+        "reason": "List and create the customer OAuth application."
+      },
+      {
+        "area": "Roles",
+        "level": "Read and change",
+        "scope": "manage:roles:write",
+        "reason": "List and create customer-admin, customer-editor and customer-viewer."
+      },
+      {
+        "area": "Webhooks",
+        "level": "Read and change",
+        "scope": "manage:webhooks:write",
+        "reason": "Create the customer lifecycle webhook and receive its one-time signing secret."
+      },
+      {
+        "area": "Users",
+        "level": "Read and change",
+        "scope": "manage:users:write",
+        "reason": "Create the first customer administrator, assign customer-admin and send a password reset email."
+      },
+      {
+        "area": "Audit logs",
+        "level": "Read",
+        "scope": "manage:audit:read",
+        "reason": "Inspect mcp.management.tool_call entries after onboarding."
+      },
+      {
+        "area": "Organization settings",
+        "level": "Read",
+        "scope": "manage:settings:read",
+        "reason": "Read sign-in and MFA settings; the MCP server offers no tool that changes them."
+      }
+    ],
+    "minimalExperimentAreas": [
+      {
+        "area": "Applications",
+        "level": "Read and change",
+        "scope": "manage:clients:write"
+      },
+      {
+        "area": "Roles",
+        "level": "Read and change",
+        "scope": "manage:roles:write"
+      },
+      {
+        "area": "Webhooks",
+        "level": "Read",
+        "scope": "manage:webhooks:read"
+      }
+    ]
+  },
+  "application": {
+    "name": "Acme Logistics Portal",
+    "isConfidential": true,
+    "redirectUris": [
+      "http://localhost:3000/auth/callback"
+    ],
+    "postLogoutRedirectUris": [
+      "http://localhost:3000/"
+    ]
+  },
+  "roles": [
+    {
+      "slug": "customer-admin",
+      "name": "Customer admin",
+      "description": "Manages users, settings and billing for the Acme Logistics workspace."
+    },
+    {
+      "slug": "customer-editor",
+      "name": "Customer editor",
+      "description": "Creates and edits shipments, schedules and runbooks in the Acme Logistics workspace."
+    },
+    {
+      "slug": "customer-viewer",
+      "name": "Customer viewer",
+      "description": "Reads workspace reports and shipment status without making changes."
+    }
+  ],
+  "webhook": {
+    "url": "https://hooks.acme-logistics.example.com/webhooks/lumoauth",
+    "events": [
+      "user.created",
+      "organization.member.added"
+    ],
+    "isActive": true
+  },
+  "firstAdministrator": {
+    "email": "dana.patel@acme-logistics.example.com",
+    "name": "Dana Patel",
+    "givenName": "Dana",
+    "familyName": "Patel",
+    "roleSlug": "customer-admin",
+    "sendPasswordReset": true
+  },
+  "envOutput": {
+    "targetFile": ".env",
+    "requiredKeys": [
+      "LUMOAUTH_URL",
+      "LUMOAUTH_ORG_ID",
+      "LUMOAUTH_CLIENT_ID",
+      "LUMOAUTH_CLIENT_SECRET",
+      "LUMOAUTH_WEBHOOK_SECRET"
+    ],
+    "optionalKeys": [
+      "LUMOAUTH_API_KEY",
+      "CUSTOMER_NAME",
+      "CUSTOMER_DOMAIN",
+      "PORT",
+      "APP_URL",
+      "SESSION_SECRET"
+    ],
+    "neverEchoKeys": [
+      "LUMOAUTH_CLIENT_SECRET",
+      "LUMOAUTH_WEBHOOK_SECRET",
+      "LUMOAUTH_API_KEY",
+      "SESSION_SECRET"
+    ]
+  }
+}

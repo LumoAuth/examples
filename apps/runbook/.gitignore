@@ -1,0 +1,8 @@
+.env
+.env.local
+.env.*.local
+sample-app/.env
+sample-app/.env.local
+node_modules/
+sample-app/node_modules/
+*.log

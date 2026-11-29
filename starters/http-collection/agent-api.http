@@ -1,0 +1,179 @@
+# LumoAuth — HTTP request collection for agents, MCP, approvals, and audit logs
+# -----------------------------------------------------------------------------
+# Works with the VS Code REST Client extension and JetBrains HTTP Client.
+#
+# Quick start:
+# - VS Code REST Client: set @baseUrl, @org, @adminToken, and @mcpUrl below,
+#   then run requests from top to bottom and copy each returned ID or token
+#   into the next @variable.
+# - JetBrains HTTP Client: comment out the four @variables below so values come
+#   from http-client.env.json (local, us, or eu), and put your real token in an
+#   untracked http-client.private.env.json file.
+#
+# Admin API routes live under /orgs/{{org}}/api/v1/admin/...
+# Using an API key of your organization (lmk_...) instead of a bearer token
+# from `lumo login`? Replace `Authorization: Bearer {{adminToken}}` with
+# `X-API-Key: {{adminToken}}` (or `Authorization: ApiKey {{adminToken}}`) on
+# steps 1, 2, 3a, 5a, 6a, and 6b. Required scopes: `admin:agents:write` and
+# `admin:audit:read`.
+
+@baseUrl = https://app.lumoauth.dev
+@org = acme-corp
+@adminToken = REPLACE_WITH_ADMIN_BEARER_TOKEN
+@mcpUrl = http://localhost:8081/mcp
+
+### 1. Register the MCP server (Admin API — RFC 9728 protected resource)
+POST {{baseUrl}}/orgs/{{org}}/api/v1/admin/mcp/servers
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Northwind Invoices MCP",
+  "description": "Internal invoices MCP server for Northwind Labs",
+  "resource_uri": "{{mcpUrl}}",
+  "endpoint_url": "{{mcpUrl}}",
+  "scopes_supported": ["invoices:read", "invoices:refund"],
+  "basic_scopes": ["invoices:read"],
+  "transport": "http_streamable",
+  "auth_mode": "oauth"
+}
+
+### 1b. Fetch the RFC 9728 protected resource metadata (public, no auth)
+# Copy data.server_id from step 1 into @serverId.
+@serverId = mcp_REPLACE_ME
+GET {{baseUrl}}/orgs/{{org}}/api/v1/.well-known/oauth-protected-resource/mcp/{{serverId}}
+Accept: application/json
+
+### 2. Register the agent (Admin API)
+# Save data.agentId (and any one-time client secret shown in the response).
+POST {{baseUrl}}/orgs/{{org}}/api/v1/admin/agents
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Northwind Invoice Analyzer",
+  "description": "Reads invoices for the Northwind Labs finance team",
+  "identityType": "client_secret",
+  "capabilities": ["invoices:read"]
+}
+
+### 3a. Mint a short-lived MCP-scoped bearer token for the agent (Path A)
+# Copy data.agentId from step 2 into @agentId.
+# Setting "resource" binds the token audience (aud) to the MCP server.
+# An audience-bound MCP token works at the MCP server and is refused by /jit/*.
+@agentId = agt_REPLACE_ME
+POST {{baseUrl}}/orgs/{{org}}/api/v1/admin/agents/{{agentId}}/token
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "expiresIn": 600,
+  "scopes": ["invoices:read"],
+  "resource": "{{mcpUrl}}"
+}
+
+### 4. Call an MCP server tool with the minted MCP bearer token
+# Copy data.accessToken from step 3a into @mcpToken.
+# Start a local MCP server on {{mcpUrl}} before running this request.
+@mcpToken = eyJ_REPLACE_ME
+POST {{mcpUrl}}
+Authorization: Bearer {{mcpToken}}
+Content-Type: application/json
+Accept: application/json, text/event-stream
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "list_invoices",
+    "arguments": {}
+  }
+}
+
+### 5a. Mint a short-lived agent token for the LumoAuth JIT API
+# Omit "resource" so the token is valid on /orgs/{{org}}/api/v1/jit/*.
+# Copy data.accessToken from the response into @agentToken below.
+POST {{baseUrl}}/orgs/{{org}}/api/v1/admin/agents/{{agentId}}/token
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "expiresIn": 600,
+  "scopes": ["invoices:read"]
+}
+
+### 5b. JIT — create a task (authenticated as the agent)
+# Copy data.accessToken from step 5a into @agentToken.
+@agentToken = eyJ_REPLACE_ME
+POST {{baseUrl}}/orgs/{{org}}/api/v1/jit/task
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "name": "Process refund for ticket #4429",
+  "type": "finance"
+}
+
+### 5c. JIT — request an elevated permission (RFC 9396 authorization_details)
+# Copy task_id from step 5b into @taskId.
+# When status is "pending", approve or deny the request in the LumoAuth portal
+# under AI Agents -> Approvals before running steps 5d and 5e.
+@taskId = task_REPLACE_ME
+POST {{baseUrl}}/orgs/{{org}}/api/v1/jit/request
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "task_id": "{{taskId}}",
+  "authorization_details": {
+    "type": "mcp_action",
+    "resource": "{{mcpUrl}}",
+    "actions": ["invoices:refund"],
+    "identifier": "invoice_88231"
+  },
+  "justification": "Northwind Labs customer requested a refund under ticket #4429",
+  "requested_ttl": 300
+}
+
+### 5d. JIT — poll approval status
+# Copy request_id from step 5c into @requestId.
+# Re-run until status changes from "pending" to "approved" or "denied".
+@requestId = req_REPLACE_ME
+GET {{baseUrl}}/orgs/{{org}}/api/v1/jit/request/{{requestId}}/status
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+### 5e. JIT — collect the elevated token once approved (RFC 8693)
+POST {{baseUrl}}/orgs/{{org}}/api/v1/jit/request/{{requestId}}/token
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 5f. JIT — complete the task and revoke task-bound tokens
+POST {{baseUrl}}/orgs/{{org}}/api/v1/jit/task/{{taskId}}/complete
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+Accept: application/json
+
+{}
+
+### 6a. Query the audit log for this agent (Admin API — requires admin:audit:read)
+GET {{baseUrl}}/orgs/{{org}}/api/v1/admin/audit-logs?actorId={{agentId}}&limit=25
+Authorization: Bearer {{adminToken}}
+Accept: application/json
+
+### 6b. Read one audit log entry with its full context (Admin API)
+# Copy a numeric id from data[0].id in step 6a into @logId.
+@logId = 1
+GET {{baseUrl}}/orgs/{{org}}/api/v1/admin/audit-logs/{{logId}}
+Authorization: Bearer {{adminToken}}
+Accept: application/json

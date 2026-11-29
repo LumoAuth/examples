@@ -11,15 +11,17 @@ catalog:
   frameworks: ["nextjs"]
   features: ["agent-registry", "push-approval", "authz-check", "scaffolding"]
   docs: ["quickstarts/create-lumo-agent"]
-  source: "sdk-js/packages/create-lumo-agent"
+  source: "examples/starters/nextjs-agent"
 ---
 
+import starter from '@site/src/generated/starters/nextjs-agent.json';
 
 ## What you get
 
-- Sign-in for the person who uses the agent.
-- An agent route that asks LumoAuth before it acts.
-- An approval route that sends a request to the phone of the person and waits.
+- Sign-in for the person who uses the agent, using `<SignIn>` and `<AuthCallback>` from `@lumoauth/react`.
+- An agent route at `/api/agent` that checks the `reports.send` permission with LumoAuth before it acts.
+- An approval route at `/api/approval` that sends a request to the person's phone and waits for the answer.
+- A server-side LumoAuth client in `lib/lumo.ts` that authenticates with the token of the agent.
 
 ## Create it
 
@@ -27,24 +29,17 @@ catalog:
 npx create-lumo-agent my-agent
 ```
 
-The command asks for the domain, your organization and the client ID.
+The command asks for your LumoAuth domain, your organization ID and the client ID of the application. It writes the files and runs `npm install`.
+
+Before you start the server, copy `.env.example` to `.env.local` and add `LUMOAUTH_AGENT_TOKEN`. You can mint an agent token with `lumo agents token <agentId>`. Open `app/api/approval/route.ts` and replace `user@example.com` with your email address. That account needs the LumoAuth app on a phone, and the agent needs **May act on behalf of users** turned on.
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `NEXT_PUBLIC_LUMOAUTH_DOMAIN` | `https://app.lumoauth.dev` |
-| `NEXT_PUBLIC_LUMOAUTH_ORG_ID` | Your organization. |
-| `NEXT_PUBLIC_LUMOAUTH_CLIENT_ID` | The client ID of the application. |
-| `LUMOAUTH_AGENT_TOKEN` | A token of the agent. |
+<StarterEnv starter={starter} />
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `app/api/agent/route.ts` | A permission check before the action. |
-| `app/api/approval/route.ts` | An approval request for a wire transfer. |
-| `lib/lumo.ts` | The client. |
+<StarterFiles starter={starter} />
 
 ## Next steps
 

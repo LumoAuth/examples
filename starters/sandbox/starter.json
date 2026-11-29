@@ -1,0 +1,38 @@
+{
+  "create": "lumo dev start --name pr-142 --ttl-hours 24",
+  "run": "sh starters/sandbox/sandbox.sh",
+  "env": [
+    "LUMO_BASE_URL",
+    "LUMO_ORG",
+    {
+      "name": "LUMO_API_KEY",
+      "text": "Optional after `lumo login`. Required in CI: an API key (`lmk_...`) of your organization with the `admin:settings:read` and `admin:settings:write` scopes."
+    },
+    {
+      "name": "SANDBOX_NAME",
+      "text": "Optional. Label that becomes part of the generated sandbox slug. Default: `pr-142`."
+    },
+    {
+      "name": "SANDBOX_TTL_HOURS",
+      "text": "Optional. Sandbox lifespan in hours, from `1` to `168`. Default: `24`."
+    },
+    {
+      "name": "KEEP_SANDBOX",
+      "text": "Optional. Set to `1` to skip `lumo dev stop` on exit so that you can inspect the sandbox. Default: `0`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "sandbox.sh",
+      "description": "Shell script (`#!/bin/sh`) that starts a sandbox organization, verifies it, creates a test user and application, and stops it on exit."
+    },
+    {
+      "path": "pr-preview.yml",
+      "description": "GitHub Actions workflow that starts a sandbox for a pull request, runs a seed script and tests, and stops it on close."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `sh -n sandbox.sh`, a mock `lumo` dry run of `sandbox.sh`, and Python `yaml.safe_load` on `pr-preview.yml`."
+}

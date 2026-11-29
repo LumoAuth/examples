@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "LumoAuth Starter",
+    "slug": "lumoauth-starter",
+    "scheme": "myapp",
+    "ios": {
+      "bundleIdentifier": "com.example.myapp"
+    },
+    "android": {
+      "package": "com.example.myapp"
+    }
+  }
+}

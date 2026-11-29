@@ -1,6 +1,6 @@
 ---
 title: "FastMCP server"
-description: "A FastMCP server with one tool, protected by LumoAuth."
+description: "A FastMCP server protected by LumoAuth with scope checks, a user-only tool and optional policy checks."
 catalog:
   type: "starter"
   status: "draft"
@@ -12,31 +12,47 @@ catalog:
   features: ["mcp-token-verification", "mcp-resource-metadata", "mcp-registration"]
   standards: ["rfc9728", "mcp-authorization"]
   docs: ["mcp/server-implementation", "mcp/registration"]
-  source: "mcp-fastmcp/examples/invoices_server.py"
+  source: "examples/starters/fastmcp-server"
 ---
 
+import starter from '@site/src/generated/starters/fastmcp-server.json';
 
 ## What you get
 
-- An "Invoices" server with `auth=LumoAuthProvider()`.
-- A scope check on the tools.
-- An optional policy for each tool.
+- An "Invoices" server on FastMCP with `auth=LumoAuthProvider()`, protected resource metadata and local token checks.
+- A server-wide `mcp:read` check through `AuthMiddleware(auth=require_scopes("mcp:read"))` that returns a `401` challenge to callers who lack that scope.
+- Four tools: `list_invoices`, `whoami` with `current_caller()`, `refund` with `require_scopes("invoices:refund")` and `change_bank_details` with `require_user()`.
+- Optional policy checks for each tool through `auth.tool_policy()` when you set `LUMOAUTH_MCP_CLIENT_ID` and `LUMOAUTH_MCP_CLIENT_SECRET`.
+- An HTTP server on `127.0.0.1` that reads `PORT` and defaults to `8000` for `http://localhost:8000/mcp`.
 
 ## Create it
 
+Copy the starter folder, then install its packages in a virtual environment with Python 3.10 or later:
+
 ```bash
-pip install lumoauth-fastmcp
-python invoices_server.py
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+```
+
+Register an MCP server in your LumoAuth organization with `http://localhost:8000/mcp` as its Resource URI. Set `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID` in `.env`, then start the server:
+
+```bash
+set -a && source .env && set +a
+.venv/bin/python invoices_server.py
 ```
 
 ## Settings
 
-| Variable | Value |
-|---|---|
-| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
-| `LUMOAUTH_MCP_SERVER_ID` | The ID of the registered server, `mcp_...`. |
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
 
 ## Next steps
 
-- [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
-- [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent).
+- [Register an MCP server](/recipes/mcp-servers/register) to configure the Resource URI, scopes and DPoP settings.
+- [Decide for each tool](/recipes/mcp-servers/per-tool-authorization) to turn on `auth.tool_policy()` with LumoAuth relationships.
+- [Ask for more scope when a tool needs it](/recipes/mcp-servers/scope-step-up) to request an extra scope when a caller runs a tool.
+- [Connect Claude Code, Cursor or VS Code](/recipes/mcp-clients/connect-a-coding-agent) to sign in and call these tools from a coding agent.

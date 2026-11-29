@@ -33,6 +33,51 @@ const LIST_FIELDS = ['packages', 'sdks', 'frameworks', 'features', 'standards', 
 
 // ---------------------------------------------------------------- recipes
 const RECIPES_DIR = path.resolve(SITE_DIR, '..', 'recipes');
+const STARTERS_DIR = path.resolve(SITE_DIR, '..', 'starters');
+const APPS_DIR = path.resolve(SITE_DIR, '..', 'apps');
+
+const EXT_PRISM = {
+  '.ts': 'ts',
+  '.tsx': 'tsx',
+  '.js': 'js',
+  '.jsx': 'jsx',
+  '.mjs': 'js',
+  '.cjs': 'js',
+  '.json': 'json',
+  '.vue': 'markup',
+  '.html': 'markup',
+  '.xml': 'markup',
+  '.csproj': 'markup',
+  '.css': 'css',
+  '.py': 'python',
+  '.go': 'go',
+  '.mod': 'go',
+  '.java': 'java',
+  '.cs': 'csharp',
+  '.php': 'php',
+  '.yml': 'yaml',
+  '.yaml': 'yaml',
+  '.toml': 'toml',
+  '.sh': 'bash',
+  '.http': 'http',
+  '.env': 'bash',
+  '.example': 'bash',
+  '.txt': 'text',
+  '.md': 'markdown',
+  '.mdx': 'markdown',
+  '.properties': 'ini',
+  '.conf': 'ini',
+  '.ldif': 'ini',
+};
+
+function prismLang(filePath) {
+  const base = path.basename(filePath);
+  if (base === 'Dockerfile' || base.startsWith('Dockerfile.')) return 'docker';
+  if (base.startsWith('.env')) return 'bash';
+  if (base === 'go.mod') return 'go';
+  const ext = path.extname(base).toLowerCase();
+  return EXT_PRISM[ext] ?? (ext ? ext.slice(1) : 'text');
+}
 
 /** The languages of a recipe: the tab label, and the highlighter for each file type. */
 const RECIPE_LANGUAGES = {
@@ -97,6 +142,111 @@ function readRecipe(id) {
   }
   if (recipe.setup?.file && !fs.existsSync(path.join(dir, recipe.setup.file))) problems.push(`${where}: setup names ${recipe.setup.file}, which does not exist`);
   return {recipe, dir, problems};
+}
+
+// ---------------------------------------------------------------- starters
+/** Every starter folder that holds a starter.json, as "<slug>". */
+function listStarterDirs() {
+  if (!fs.existsSync(STARTERS_DIR)) return [];
+  return fs
+    .readdirSync(STARTERS_DIR)
+    .sort()
+    .filter((name) => !name.startsWith('_') && !name.startsWith('.') && fs.existsSync(path.join(STARTERS_DIR, name, 'starter.json')));
+}
+
+/** Reads and checks one starter.json. `id` is "<slug>". */
+function readStarter(id) {
+  const dir = path.join(STARTERS_DIR, id);
+  const file = path.join(dir, 'starter.json');
+  const problems = [];
+  if (!fs.existsSync(file)) return {starter: null, dir, problems};
+  let starter;
+  try {
+    starter = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return {starter: null, dir, problems: [`starters/${id}/starter.json: ${error.message}`]};
+  }
+  const where = `starters/${id}/starter.json`;
+  if (!RECIPE_CHECKS[starter.checked]) {
+    problems.push(`${where}: checked "${starter.checked}" is not one of ${Object.keys(RECIPE_CHECKS).join(', ')}`);
+  }
+  if (!Array.isArray(starter.files) || starter.files.length === 0) {
+    problems.push(`${where}: no "files" list`);
+  }
+  for (const f of starter.files ?? []) {
+    const filePath = typeof f === 'string' ? f : f?.path;
+    if (!filePath) problems.push(`${where}: a file entry has no path`);
+    else if (!fs.existsSync(path.join(dir, filePath))) problems.push(`${where}: names ${filePath}, which does not exist`);
+  }
+  if (starter.envFile && !fs.existsSync(path.join(dir, starter.envFile))) {
+    problems.push(`${where}: envFile names ${starter.envFile}, which does not exist`);
+  }
+  return {starter, dir, problems};
+}
+
+// ---------------------------------------------------------------- apps
+/** Every app folder that holds an app.json, as "<slug>". */
+function listAppDirs() {
+  if (!fs.existsSync(APPS_DIR)) return [];
+  return fs
+    .readdirSync(APPS_DIR)
+    .sort()
+    .filter((name) => !name.startsWith('_') && !name.startsWith('.') && fs.existsSync(path.join(APPS_DIR, name, 'app.json')));
+}
+
+/** Reads and checks one app.json. `id` is "<slug>". */
+function readApp(id) {
+  const dir = path.join(APPS_DIR, id);
+  const file = path.join(dir, 'app.json');
+  const problems = [];
+  if (!fs.existsSync(file)) return {app: null, dir, problems};
+  let app;
+  try {
+    app = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    return {app: null, dir, problems: [`apps/${id}/app.json: ${error.message}`]};
+  }
+  const where = `apps/${id}/app.json`;
+  if (!RECIPE_CHECKS[app.checked]) {
+    problems.push(`${where}: checked "${app.checked}" is not one of ${Object.keys(RECIPE_CHECKS).join(', ')}`);
+  }
+  if (!Array.isArray(app.parts) || app.parts.length === 0) {
+    problems.push(`${where}: no "parts" list`);
+  }
+  const partIds = new Set();
+  for (const p of app.parts ?? []) {
+    if (!p.id || !p.label) problems.push(`${where}: every part needs "id" and "label"`);
+    if (p.id) {
+      if (partIds.has(p.id)) problems.push(`${where}: duplicate part id "${p.id}"`);
+      partIds.add(p.id);
+    }
+    if (p.checked && !RECIPE_CHECKS[p.checked]) {
+      problems.push(`${where}: part ${p.id}.checked "${p.checked}" is not one of ${Object.keys(RECIPE_CHECKS).join(', ')}`);
+    }
+    if (!Array.isArray(p.files) || p.files.length === 0) {
+      problems.push(`${where}: part "${p.id}" has no files`);
+    }
+    for (const f of p.files ?? []) {
+      const filePath = typeof f === 'string' ? f : f?.path;
+      if (!filePath) problems.push(`${where}: part "${p.id}" has a file entry with no path`);
+      else if (!fs.existsSync(path.join(dir, filePath))) problems.push(`${where}: part "${p.id}" names ${filePath}, which does not exist`);
+    }
+  }
+  for (const field of ['envFile', 'compose']) {
+    if (app[field] && !fs.existsSync(path.join(dir, app[field]))) {
+      problems.push(`${where}: ${field} names ${app[field]}, which does not exist`);
+    }
+  }
+  if (app.seed?.file && !fs.existsSync(path.join(dir, app.seed.file))) {
+    problems.push(`${where}: seed names ${app.seed.file}, which does not exist`);
+  }
+  if (app.e2e?.file && !fs.existsSync(path.join(dir, app.e2e.file))) {
+    problems.push(`${where}: e2e names ${app.e2e.file}, which does not exist`);
+  }
+  if (!fs.existsSync(path.join(dir, 'README.md'))) {
+    problems.push(`${where}: apps/${id}/README.md does not exist`);
+  }
+  return {app, dir, problems};
 }
 
 function readJson(name) {
@@ -235,6 +385,28 @@ function collect() {
         for (const k of sdks) if (!langs.has(k)) problems.push(`${where}: catalog.sdks lists "${k}", and the recipe has no code for it`);
       }
     }
+    if (c.type === 'starter' && sectionKey === 'starters') {
+      const starterId = id.replace(/^starters\//, '');
+      const {starter, problems: found} = readStarter(starterId);
+      problems.push(...found);
+      if (starter) {
+        entry.checked = starter.checked;
+        if (status === 'ready' && starter.checked !== 'run') {
+          problems.push(`${where}: status is ready, and starters/${starterId}/starter.json has checked "${starter.checked}" (must be "run")`);
+        }
+      }
+    }
+    if (c.type === 'app' && sectionKey === 'apps') {
+      const appId = id.replace(/^apps\//, '');
+      const {app, problems: found} = readApp(appId);
+      problems.push(...found);
+      if (app) {
+        entry.checked = app.checked;
+        if (status === 'ready' && app.checked !== 'run') {
+          problems.push(`${where}: status is ready, and apps/${appId}/app.json has checked "${app.checked}" (must be "run")`);
+        }
+      }
+    }
     entries.push(entry);
   }
 
@@ -300,10 +472,17 @@ function buildSidebars() {
 
 module.exports = {
   RECIPES_DIR,
+  STARTERS_DIR,
+  APPS_DIR,
+  prismLang,
   RECIPE_LANGUAGES,
   RECIPE_CHECKS,
   listRecipeDirs,
   readRecipe,
+  listStarterDirs,
+  readStarter,
+  listAppDirs,
+  readApp,
   SITE_DIR,
   CONTENT_DIR,
   TYPES,

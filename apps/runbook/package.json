@@ -1,0 +1,18 @@
+{
+  "name": "lumoauth-app-runbook",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Runbook: onboard a business customer through the LumoAuth MCP management server and verify the resulting application, roles, webhook and audit log.",
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "install:skill": "sh client-config/install-skill.sh",
+    "dev": "node sample-app/server.mjs",
+    "verify": "node sample-app/verify-env.mjs",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

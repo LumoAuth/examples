@@ -1,0 +1,20 @@
+{
+  "name": "watchfloor-receiver",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Watchfloor Express SOC dashboard, LumoAuth webhook verifier, OCSF/SIEM ingester, and bidirectional SSF/CAEP receiver.",
+  "scripts": {
+    "start": "node src/server.mjs"
+  },
+  "dependencies": {
+    "@lumoauth/backend": "^1.8.0",
+    "@lumoauth/express": "^1.8.0",
+    "express": "^5.1.0",
+    "express-session": "^1.18.1",
+    "jose": "^5.9.6"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

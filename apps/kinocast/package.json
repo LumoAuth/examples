@@ -1,0 +1,20 @@
+{
+  "name": "kinocast",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kinocast: a 10-foot TV streaming example application built with LumoAuth Device Authorization Grant, rotating refresh tokens, household ReBAC profiles, and OIDC Back-Channel Logout.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm --prefix api install && npm --prefix tv-app install",
+    "seed": "node seed/seed.mjs",
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "npm --prefix api run dev",
+    "dev:tv": "npm --prefix tv-app run dev",
+    "build": "npm --prefix tv-app run build",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "check": "node e2e/walkthrough.mjs --check"
+  }
+}

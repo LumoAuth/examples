@@ -1,0 +1,127 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization (`lmk_…`) with `admin:organization:read`, `admin:agents:read`, `admin:agents:write`, `admin:audit-logs:read`, `admin:webhooks:read`, and `admin:webhooks:write`."
+    },
+    {
+      "name": "SIDEKICK_PRESET",
+      "text": "The Guard preset sent during device-code enrollment: `observer`, `assistant` (default), or `builder`."
+    },
+    {
+      "name": "SIDEKICK_APPROVALS",
+      "text": "Where approval requests go: `auto` (default), `lumoauth`, `host`, or `off`."
+    },
+    {
+      "name": "SLACK_CHANNEL_ID",
+      "text": "Optional Slack channel ID hint for the local inspector. Connect the channel in the portal under Integrations -> Approval channels."
+    },
+    {
+      "name": "DISCORD_CHANNEL_ID",
+      "text": "Optional Discord channel ID hint for the local inspector. Connect the channel in the portal under Integrations -> Approval channels."
+    },
+    {
+      "name": "SIDEKICK_WEBHOOK_URL",
+      "text": "Optional public `https://` URL registered idempotently by `npm run seed` for agent lifecycle webhooks."
+    },
+    {
+      "name": "MOCK_CHAT_PORT",
+      "text": "Local port for the Slack/Discord approval inspector and How this works UI. Defaults to `4310`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/sidekick",
+    "cp .env.example .env",
+    "npm run seed",
+    "npm run dev"
+  ],
+  "parts": [
+    {
+      "id": "openclaw-host",
+      "label": "OpenClaw host (@lumoauth/openclaw)",
+      "dir": "openclaw-host",
+      "checked": "compiled",
+      "note": "Checked with `node --check` on `demo-tasks.mjs` and `mock-llm.mjs`, `bash -n setup.sh`, JSON validation on `openclaw.config.json`, and local `--demo` execution against `mock-chat`.",
+      "files": [
+        {
+          "path": "openclaw-host/Dockerfile",
+          "description": "Builds the Node 24 container with OpenClaw, the published `@lumoauth/openclaw` Guard plugin, and a local git workspace."
+        },
+        {
+          "path": "openclaw-host/openclaw.config.json",
+          "description": "Enables the `lumoauth` plugin with a 180-second `before_tool_call` hook timeout for Slack and Discord approvals."
+        },
+        {
+          "path": "openclaw-host/setup.sh",
+          "description": "Runs `openclaw lumoauth setup` with the Personal assistant preset and verifies that tool-call receipts are enabled."
+        },
+        {
+          "path": "openclaw-host/tasks/demo-tasks.mjs",
+          "description": "Runs the read, write, `git push` approval, credential-store block, and kill-switch tasks with a structured trace."
+        }
+      ]
+    },
+    {
+      "id": "hermes-host",
+      "label": "Hermes host (lumoauth-hermes)",
+      "dir": "hermes-host",
+      "checked": "compiled",
+      "note": "Checked with `python3 -m py_compile tasks/run_tasks.py`, `bash -n setup.sh`, YAML validation on `config.yaml`, and local `--demo` execution against `mock-chat`.",
+      "files": [
+        {
+          "path": "hermes-host/Dockerfile",
+          "description": "Builds the Python 3.12 container with `lumoauth-hermes` and the same Northwind Labs workspace as OpenClaw."
+        },
+        {
+          "path": "hermes-host/config.yaml",
+          "description": "Enables the `lumoauth` Hermes plugin with manual approvals and a 180-second hook timeout."
+        },
+        {
+          "path": "hermes-host/setup.sh",
+          "description": "Enrolls the Hermes agent with `--preset assistant`, `--approvals auto`, `--receipts`, and `--report-usage`."
+        },
+        {
+          "path": "hermes-host/tasks/run_tasks.py",
+          "description": "Python twin of the OpenClaw walkthrough demonstrating local capability checks, chat approvals, integrity rules, and lock."
+        }
+      ]
+    },
+    {
+      "id": "mock-chat",
+      "label": "Approval inspector (Node.js)",
+      "dir": "mock-chat",
+      "checked": "compiled",
+      "note": "Checked with `node --check server.mjs` and verified end to end by `node e2e/walkthrough.mjs --check`.",
+      "files": [
+        {
+          "path": "mock-chat/server.mjs",
+          "description": "Zero-dependency HTTP server simulating Slack/Discord approval cards, owner-only enforcement, SHA-256 receipts, and ES256 DPoP proofs."
+        },
+        {
+          "path": "mock-chat/public/index.html",
+          "description": "Browser UI showing the configuration checklist, interactive approval cards, receipts ledger, and collapsible How this works panel."
+        },
+        {
+          "path": "mock-chat/package.json",
+          "description": "Package manifest for the local approval inspector."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified all JS/MJS files with `node --check`, Python with `python3 -m py_compile`, shell scripts with `bash -n`, YAML/JSON parsing, and ran `node e2e/walkthrough.mjs --check` locally. Not run against a live LumoAuth organization or Slack workspace."
+}

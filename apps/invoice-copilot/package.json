@@ -1,0 +1,22 @@
+{
+  "name": "lumoauth-invoice-copilot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Invoice Copilot: a complete LumoAuth agent + MCP application with Ask API checks, just-in-time approvals, and audit logging.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "seed": "node seed/seed.mjs",
+    "install:all": "npm --prefix mcp install && npm --prefix agent-js install",
+    "dev": "npm --prefix mcp run dev",
+    "dev:mcp": "npm --prefix mcp run dev",
+    "agent": "npm --prefix agent-js start",
+    "agent:js": "npm --prefix agent-js start",
+    "agent:py": "python3 agent-py/run.py",
+    "typecheck": "npm --prefix mcp run typecheck",
+    "test:e2e": "node e2e/walkthrough.mjs",
+    "test:check": "node e2e/walkthrough.mjs --check"
+  }
+}

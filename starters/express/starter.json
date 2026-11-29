@@ -1,0 +1,43 @@
+{
+  "create": "lumo init --framework express",
+  "run": "cd starters/express && cp .env.example .env && npm install && npm start",
+  "env": [
+    "LUMO_BASE_URL",
+    "LUMO_ORG_ID",
+    "LUMO_CLIENT_ID",
+    {
+      "name": "LUMO_CLIENT_SECRET",
+      "text": "Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "The secret that `express-session` uses to sign its session cookie. Use a random 32-byte hex value."
+    },
+    {
+      "name": "PORT",
+      "text": "Optional. The port that the server listens on. Default: `3000`."
+    },
+    {
+      "name": "APP_URL",
+      "text": "Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that sign-out returns here."
+    },
+    {
+      "name": "SIGNOUT_ALLOWED_ORIGINS",
+      "text": "Optional. Comma-separated origins whose pages may send a `POST` request to `/auth/logout`. Leave it empty to allow only this app."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "package.json",
+      "description": "Lists the project dependencies, including `@lumoauth/express`, Express, `express-session`, and `dotenv`."
+    },
+    {
+      "path": "server.js",
+      "description": "Mounts `express-session`, the CSRF guard for sign-out, `lumoAuthMiddleware()`, the home route, and the protected `/api/me` route."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `npm install`, `node --check server.js`, and an HTTP boot smoke test covering `/`, `/api/me`, `/auth/login`, and `/auth/logout`."
+}

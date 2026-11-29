@@ -1,73 +1,99 @@
 ---
 title: "Invoice Copilot"
-description: "The smallest complete agent application: an agent with its own identity reads invoices through an MCP server, and asks a person before it refunds one."
+description: "An agent with its own identity reads invoices through an MCP server, and asks a person before it refunds one."
 catalog:
   type: "app"
   status: "draft"
   group: "Agents, end to end"
   order: 10
   tier: "flagship"
-  stack: "Node.js agent, Node.js MCP server, no framework"
+  stack: "Node.js or Python agent, TypeScript MCP server"
   packages: ["@lumoauth/agent", "@lumoauth/mcp", "lumoauth"]
   sdks: ["js", "python"]
-  frameworks: ["mcp-ts-sdk"]
+  frameworks: ["mcp-ts-sdk", "express"]
   features: ["agent-registry", "agent-credentials", "agent-capabilities", "mcp-registration", "mcp-resource-metadata", "mcp-authorization-flow", "mcp-token-verification", "ask-api", "jit", "approvals-inbox", "audit-logs", "resource-indicators"]
   standards: ["rfc9728", "mcp-authorization", "rfc8707", "rfc9396", "rfc9068"]
   docs: ["quickstarts/ai-agent-mcp-5min", "agents/architecture", "agents/live-demo"]
-  source: "server/examples"
+  source: "examples/apps/invoice-copilot"
 ---
 
+import app from '@site/src/generated/apps/invoice-copilot.json';
 
 ## Scenario
 
-Northwind Labs, a fictional company, gives its finance team an agent. The agent may read every invoice. A refund is different: it moves money, so a person must approve each one. This is the real version of the simulated demo at app.lumoauth.dev/demo/agents, and the application to read first.
+Northwind Labs, a fictional company, gives its finance team an AI agent. The agent may read every invoice that the company holds. A refund is different because it moves money, so a finance lead must approve each one. This application is the runnable version of the simulated demo at `app.lumoauth.dev/demo/agents`.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
 | Invoice Copilot | Reads invoices and proposes refunds. | A registered agent with the capability `invoices:read`. |
-| Finance lead | Approves or denies refunds. | A user with access to the approvals inbox. |
-| Invoices MCP server | Holds the invoices and the two tools. | A registered MCP server with the scopes `mcp:read` and `mcp:write`. |
+| Finance lead | Approves or denies refund requests. | A user with the `finance-approver` role (`jit.approve`) and access to the approvals inbox. |
+| Maya Chen | Fictional owner of the agent so that you can approve its requests. | A user account that the seed script creates for separation of duties. |
+| Invoices MCP server | Holds the invoices and exposes `list_invoices`, `get_invoice`, and `refund_invoice`. | A registered MCP server with the scopes `mcp:read`, `mcp:write`, `invoices:read`, and `invoices:refund`. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| First call | The agent calls the server with no token. | The server answers 401 and points at the protected resource metadata. |
-| Token | The agent asks for a token for this server. | Issues a token whose audience is the server. |
-| Read | The agent calls `list_invoices`. | The server verifies the token. The tool runs. |
-| Refund refused | The agent calls `refund_invoice`. | The Ask API says no: the capability is missing. |
-| Approval | The agent asks for the permission, with the invoice and the amount. | Puts the request in the inbox. After approval, issues a token for this refund only. |
-| Refund | The agent calls `refund_invoice` again. | The server accepts the approved token. The audit log links every step. |
+| First call | The agent calls the MCP server with no token. | The server answers 401 and points at the protected resource metadata. |
+| Token | The agent asks for a token for this server. | LumoAuth issues an `at+jwt` token whose audience is the server. |
+| Read | The agent calls `list_invoices` and `get_invoice`. | The server verifies the token against LumoAuth JWKS. The tools run. |
+| Refund denied | The agent checks `invoices:refund` through the Ask API and calls `refund_invoice`. | The Ask API denies the action, and the server returns an RFC 9396 hint. |
+| Approval | The agent opens a task and requests permission for one invoice. | LumoAuth puts the request in the approvals inbox and issues a JIT token after approval. |
+| Refund | The agent calls `refund_invoice` again with `X-LumoAuth-Jit-Token`. | The server accepts that invoice, rejects a different invoice, and LumoAuth links every step in the audit log. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  lead(["Finance lead"]) -->|"Approves request"| inbox["Approvals inbox"]
+  agent["Invoice Copilot (Node.js or Python)"] -->|"1. 401 / 3. Read / 6. Refund"| mcp["Invoices MCP server (Express)"]
+  agent -->|"2. Token / 4. Ask API / 5. JIT"| lumo[("LumoAuth")]
+  inbox --> lumo
+  mcp -->|"Verifies JWKS and JIT token"| lumo
+  lumo --> audit["Audit logs"]
+```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Agent | `@lumoauth/agent`, or the Python SDK | Runs the six flows and prints each request. |
-| MCP server | `@lumoauth/mcp` on the MCP TypeScript SDK | Two tools, and the token checks. |
-| Seed script | Admin API | Creates the agent and the server registration. |
+| Invoices MCP server | `@lumoauth/mcp`, MCP TypeScript SDK, and Express | Serves RFC 9728 metadata, verifies tokens, runs invoice tools, and serves `/how-this-works`. |
+| Node.js agent | `@lumoauth/agent` and MCP TypeScript SDK | Runs the six flows and prints each request, decoded JWT claim, and docs link. |
+| Python agent | `lumoauth` and `fastmcp` | Runs the same six flows and structured trace in Python. |
+| Seed script | Node.js 20 and the Admin API | Idempotently registers the MCP server, the agent, the owner account, and the approver role. |
 
 ## What the seed script creates
 
-- The agent "Invoice Copilot" with `invoices:read`.
-- The MCP server "Invoices" with its resource URI.
-- A role for the approver.
+- The registered MCP server "Invoices" at `http://localhost:3101/mcp` with the scopes `mcp:read`, `mcp:write`, `invoices:read`, and `invoices:refund`.
+- The registered agent "Invoice Copilot" with `invoices:read` as its only standing capability.
+- A fictional owner account (`maya.chen@example.com`) assigned to the agent so that your account can approve its requests.
+- The role `finance-approver` with the permission `jit.approve` for the approvals inbox.
+
+## Settings
+
+<AppEnv app={app} />
+
+## Code
+
+<AppCode app={app} />
+
+## Run it
+
+<AppRun app={app} />
 
 ## Walkthrough
 
-1. Run the seed script and copy its output into `.env`.
-2. Start the MCP server.
-3. Start the agent, and read the 401 and the token.
-4. Watch the refund wait.
-5. Approve it in the portal, and watch the agent continue.
-6. Open the audit log and filter by the agent.
+1. Run `npm run seed` and copy the printed variables into `.env`.
+2. Start the Invoices MCP server with `npm run dev` in one terminal.
+3. Start the Node.js agent with `npm run agent` (or run `python3 agent-py/run.py`) in a second terminal.
+4. Read the `401` challenge, the discovered metadata, the decoded `at+jwt` claims, and the Ask API denial.
+5. Open **AI Agents → Approvals** in the portal, approve the refund for `INV-88231`, and watch the agent finish.
+6. Open `http://localhost:3101/how-this-works` and **Security → Audit logs** in the portal, then filter by your agent ID.
 
 ## Before you run it
 
 - Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-
-## Where the code is today
-
-`mcp-server.mjs`, `agent.mjs` and `agent.py` in the examples folder of the server repository run this scenario with the standard library only. The catalog version replaces the hand-written token code with the SDKs.
+- Create an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, and `admin:users:write` before running `npm run seed`. Add `admin:audit:read` if you want the agent to print audit entries in Flow 6.
+- LumoAuth stops an agent's owner from approving its requests, so the seed script assigns the agent to `maya.chen@example.com`. That separation lets your signed-in account approve refunds in the portal.

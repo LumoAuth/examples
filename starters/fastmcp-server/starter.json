@@ -1,0 +1,42 @@
+{
+  "create": null,
+  "run": "cd starters/fastmcp-server\npython3 -m venv .venv\n.venv/bin/pip install -r requirements.txt\ncp .env.example .env\n# Set LUMOAUTH_ORG_ID and LUMOAUTH_MCP_SERVER_ID in .env\nset -a && source .env && set +a\n.venv/bin/python invoices_server.py",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_MCP_SERVER_ID",
+      "text": "The ID of the registered MCP server (`mcp_...`). Register `http://localhost:8000/mcp` as its Resource URI."
+    },
+    {
+      "name": "LUMOAUTH_MCP_CLIENT_ID",
+      "text": "Optional. The client ID of the server's machine-to-machine application with scope `mcp:authorize`, used by `auth.tool_policy()`."
+    },
+    {
+      "name": "LUMOAUTH_MCP_CLIENT_SECRET",
+      "text": "Optional. The client secret of the server's machine-to-machine application, required when `LUMOAUTH_MCP_CLIENT_ID` is set."
+    },
+    {
+      "name": "PORT",
+      "text": "Optional. The local port for the HTTP transport. Defaults to `8000`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "invoices_server.py",
+      "description": "Runs the Invoices server on FastMCP with `LumoAuthProvider`, scope checks, a user-only tool and optional `tool_policy()`."
+    },
+    {
+      "path": "requirements.txt",
+      "description": "Lists the published Python packages for `lumoauth-fastmcp` and FastMCP."
+    },
+    {
+      "path": ".env.example",
+      "description": "Template of the environment variables for your organization, registered server ID and optional policy credentials."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passed `python -m py_compile invoices_server.py` and verified `lumoauth_fastmcp` imports (`LumoAuthProvider`, `current_caller`, `require_scopes`, `require_user`) and FastMCP server setup."
+}

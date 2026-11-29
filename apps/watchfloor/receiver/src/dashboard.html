@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watchfloor — Northwind Labs Security Operations</title>
+    <style>
+      :root {
+        --bg: #0b1120;
+        --panel: #111827;
+        --panel-2: #162033;
+        --border: #243247;
+        --text: #e5edf8;
+        --muted: #93a4bc;
+        --accent: #38bdf8;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --danger: #f87171;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      code, pre { font-family: var(--mono); font-size: 0.84rem; }
+      header.topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 22px;
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .brand h1 { margin: 0; font-size: 1.1rem; font-weight: 650; letter-spacing: 0.01em; }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--muted);
+      }
+      .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.08); }
+      .pill.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.08); }
+      .pill.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); background: rgba(248, 113, 113, 0.08); }
+      .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      button, .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        color: var(--text);
+        font-size: 0.84rem;
+        font-weight: 550;
+        cursor: pointer;
+      }
+      button:hover, .btn:hover { border-color: var(--accent); text-decoration: none; }
+      button.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+      button.primary:hover { background: #0369a1; }
+      button.danger { background: rgba(220, 38, 38, 0.16); border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
+      button.danger:hover { background: rgba(220, 38, 38, 0.3); }
+      button:disabled { opacity: 0.5; cursor: not-allowed; }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 410px;
+        gap: 18px;
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 18px 22px 40px;
+      }
+      .layout.drawer-closed { grid-template-columns: minmax(0, 1fr); }
+      @media (max-width: 1080px) {
+        .layout { grid-template-columns: minmax(0, 1fr); }
+      }
+      .main-col { display: grid; gap: 18px; align-content: start; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+      @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--border);
+        background: rgba(22, 32, 51, 0.55);
+      }
+      .card-head h2 { margin: 0; font-size: 0.96rem; font-weight: 650; }
+      .card-body { padding: 14px 16px; }
+      .config-banner {
+        border-color: rgba(251, 191, 36, 0.45);
+        background: linear-gradient(180deg, rgba(251, 191, 36, 0.08), var(--panel));
+      }
+      .config-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+      .config-item {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        font-size: 0.84rem;
+      }
+      .muted { color: var(--muted); font-size: 0.83rem; }
+      .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 320px; overflow-y: auto; }
+      .feed-item {
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        font-size: 0.84rem;
+      }
+      .feed-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 4px; }
+      .form-row { display: grid; gap: 8px; margin-bottom: 10px; }
+      .form-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      input[type="text"], input[type="email"], select {
+        background: #0b1222;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-size: 0.85rem;
+        min-width: 210px;
+        flex: 1;
+      }
+      pre.json {
+        margin: 8px 0 0;
+        padding: 10px;
+        border-radius: 8px;
+        background: #070c17;
+        border: 1px solid var(--border);
+        overflow-x: auto;
+        font-size: 0.76rem;
+        color: #cbd5e1;
+      }
+      /* "How this works" drawer modeled on examples/registry/how-this-works/how-this-works.tsx */
+      aside.htw {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        align-self: start;
+        position: sticky;
+        top: 68px;
+        max-height: calc(100vh - 88px);
+        display: flex;
+        flex-direction: column;
+      }
+      aside.htw.hidden { display: none; }
+      .htw-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        overflow-y: auto;
+      }
+      .htw-step {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--border);
+        font-size: 0.84rem;
+      }
+      .htw-step:last-child { border-bottom: none; }
+      .htw-step.pending { opacity: 0.72; }
+      .htw-title { font-weight: 600; display: flex; align-items: baseline; gap: 7px; }
+      .htw-dot { font-family: var(--mono); font-weight: 700; }
+      .htw-dot.done { color: var(--ok); }
+      .htw-dot.failed { color: var(--danger); }
+      .htw-dot.pending { color: var(--muted); }
+      .htw-req {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 5px;
+        font-family: var(--mono);
+        font-size: 0.76rem;
+      }
+      .method {
+        padding: 1px 6px;
+        border-radius: 5px;
+        background: var(--panel-2);
+        border: 1px solid var(--border);
+        color: var(--text);
+      }
+      .status-ok { color: var(--ok); }
+      .status-err { color: var(--danger); }
+      .htw-links { display: flex; gap: 12px; margin-top: 6px; font-size: 0.78rem; }
+      .link-btn {
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--accent);
+        font-size: 0.78rem;
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      .status-banner {
+        padding: 8px 12px;
+        border-radius: 8px;
+        font-size: 0.83rem;
+        margin-top: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Watchfloor SOC</h1>
+        <span class="pill" id="org-pill">Northwind Labs</span>
+        <span class="pill" id="config-pill">Checking configuration…</span>
+      </div>
+      <div class="actions">
+        <span class="muted" id="operator-label"></span>
+        <a class="btn" id="auth-btn" href="/auth/login" style="display:none">Sign in with LumoAuth</a>
+        <button id="btn-selftest" class="primary" type="button">Run local self-test</button>
+        <button id="btn-refresh" type="button">Refresh</button>
+        <button id="btn-toggle-htw" type="button">Hide "How this works"</button>
+      </div>
+    </header>
+
+    <div class="layout" id="layout">
+      <main class="main-col">
+        <!-- First-run configuration guard -->
+        <section class="card" id="config-card">
+          <div class="card-head">
+            <h2>First-run configuration check</h2>
+            <span class="muted" id="config-summary"></span>
+          </div>
+          <div class="card-body">
+            <ul class="config-list" id="env-check-list"></ul>
+            <div style="margin-top:14px">
+              <strong style="font-size:0.86rem">Portal-managed security integrations</strong>
+              <ul class="config-list" id="portal-checklist"></ul>
+            </div>
+          </div>
+        </section>
+
+        <div class="grid-2">
+          <!-- 1. Threat incidents & verified webhooks -->
+          <section class="card">
+            <div class="card-head">
+              <h2>Threat incidents &amp; webhooks</h2>
+              <code>POST /webhooks/lumoauth</code>
+            </div>
+            <div class="card-body">
+              <p class="muted" style="margin-top:0">
+                Verifies <code>X-LumoAuth-Signature</code> (HMAC-SHA256) and <code>X-LumoAuth-Signature-Previous</code>,
+                deduplicates deliveries, and records <code>threat.incident.opened</code>, <code>threat.incident.resolved</code>, and agent events.
+              </p>
+              <ul class="feed" id="webhook-feed"></ul>
+            </div>
+          </section>
+
+          <!-- 2. Agent kill switch & local session cache -->
+          <section class="card">
+            <div class="card-head">
+              <h2>Agent kill switch &amp; sessions</h2>
+              <span class="pill" id="agent-status-pill">active</span>
+            </div>
+            <div class="card-body">
+              <p class="muted" style="margin-top:0">
+                Suspending <strong>Watchfloor Triage Agent</strong> revokes its tokens immediately and emits an outbound CAEP
+                <code>session-revoked</code> SET to <code>POST /ssf/receive</code>.
+              </p>
+              <div class="form-inline" style="margin-bottom:10px">
+                <input type="text" id="agent-id-input" placeholder="Agent ID (seeded by npm run seed)" />
+                <button type="button" class="danger" id="btn-suspend-agent">Suspend agent</button>
+                <button type="button" id="btn-enable-agent">Reactivate</button>
+                <button type="button" id="btn-posture-check">Check device posture</button>
+              </div>
+              <div id="agent-feedback" class="status-banner" style="display:none"></div>
+              <strong style="display:block; margin:10px 0 6px; font-size:0.84rem">Local session cache (evicted on CAEP session-revoked)</strong>
+              <ul class="feed" id="session-feed"></ul>
+            </div>
+          </section>
+        </div>
+
+        <div class="grid-2">
+          <!-- 3. Bidirectional Shared Signals (SSF / CAEP 1.0) -->
+          <section class="card">
+            <div class="card-head">
+              <h2>Shared Signals (SSF / CAEP 1.0)</h2>
+              <a href="/ssf/jwks.json" target="_blank" rel="noreferrer"><code>GET /ssf/jwks.json</code></a>
+            </div>
+            <div class="card-body">
+              <p class="muted" style="margin-top:0">
+                <strong>Signal in:</strong> sign an RFC 8417 ES256 SET (<code>typ=secevent+jwt</code>) and push CAEP
+                <code>session-revoked</code> to LumoAuth so LumoAuth ends every session for that user or agent.
+              </p>
+              <div class="form-row">
+                <div class="form-inline">
+                  <input type="email" id="caep-email-input" placeholder="maya.chen@northwind-labs.example" />
+                  <button type="button" class="primary" id="btn-send-caep">Send CAEP signal in</button>
+                  <button type="button" id="btn-preview-caep">Sign &amp; preview (dry-run)</button>
+                </div>
+              </div>
+              <div id="caep-feedback" class="status-banner" style="display:none"></div>
+              <strong style="display:block; margin:12px 0 6px; font-size:0.84rem">Outbound SETs received at <code>POST /ssf/receive</code></strong>
+              <ul class="feed" id="outbound-ssf-feed"></ul>
+            </div>
+          </section>
+
+          <!-- 4. SIEM (OCSF 1.3 + OTel Collector) & Audit Logs -->
+          <section class="card">
+            <div class="card-head">
+              <h2>SIEM stream &amp; Audit logs</h2>
+              <button type="button" id="btn-load-audit">Query Audit API</button>
+            </div>
+            <div class="card-body">
+              <p class="muted" style="margin-top:0">
+                Displays OCSF 1.3 records received at <code>POST /siem/ocsf</code> alongside OTLP records written by the local
+                OpenTelemetry Collector (<code>collector/data/siem-events.jsonl</code>).
+              </p>
+              <ul class="feed" id="siem-feed"></ul>
+              <strong style="display:block; margin:12px 0 6px; font-size:0.84rem">Recent LumoAuth Audit Logs (<code>GET /admin/audit-logs</code>)</strong>
+              <ul class="feed" id="audit-feed"></ul>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- Interactive "How this works" drawer -->
+      <aside class="htw" id="htw-drawer" aria-label="How this works">
+        <div class="card-head">
+          <h2>How this works</h2>
+          <span class="muted" id="htw-count">0 steps</span>
+        </div>
+        <ol class="htw-list" id="htw-list"></ol>
+      </aside>
+    </div>
+
+    <script>
+      const state = {
+        drawerOpen: true,
+        expandedTokens: new Set(),
+        config: null,
+        events: null,
+      };
+
+      function esc(v) {
+        return String(v ?? '').replace(/[&<>"']/g, (c) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+      }
+
+      async function fetchJson(url, opts) {
+        const resp = await fetch(url, opts);
+        const text = await resp.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
+        return { ok: resp.ok, status: resp.status, data };
+      }
+
+      function renderConfig(cfg) {
+        state.config = cfg;
+        document.getElementById('org-pill').textContent = cfg.orgId ? `org: ${cfg.orgId}` : 'org: not set';
+        const cfgPill = document.getElementById('config-pill');
+        const cfgCard = document.getElementById('config-card');
+        if (cfg.fullyConfigured) {
+          cfgPill.textContent = 'Ready';
+          cfgPill.className = 'pill ok';
+          cfgCard.classList.remove('config-banner');
+          document.getElementById('config-summary').textContent = 'Core settings present.';
+        } else {
+          const missing = cfg.envChecks.filter((e) => e.required && !e.present).length;
+          cfgPill.textContent = `${missing} required setting(s) missing`;
+          cfgPill.className = 'pill warn';
+          cfgCard.classList.add('config-banner');
+          document.getElementById('config-summary').textContent = 'Copy .env.example to .env and run npm run seed.';
+        }
+
+        const authBtn = document.getElementById('auth-btn');
+        const opLabel = document.getElementById('operator-label');
+        if (cfg.user) {
+          opLabel.textContent = `Signed in: ${cfg.user.email || cfg.user.sub}`;
+          authBtn.style.display = 'inline-flex';
+          authBtn.href = '/auth/logout';
+          authBtn.textContent = 'Sign out';
+        } else if (cfg.authReady) {
+          opLabel.textContent = '';
+          authBtn.style.display = 'inline-flex';
+          authBtn.href = '/auth/login';
+          authBtn.textContent = 'Sign in with LumoAuth';
+        } else {
+          opLabel.textContent = '';
+          authBtn.style.display = 'none';
+        }
+
+        const emailInput = document.getElementById('caep-email-input');
+        if (!emailInput.value && cfg.defaultTargetEmail) emailInput.value = cfg.defaultTargetEmail;
+        const agentInput = document.getElementById('agent-id-input');
+        if (!agentInput.value && cfg.agentId) agentInput.value = cfg.agentId;
+
+        document.getElementById('env-check-list').innerHTML = cfg.envChecks.map((item) => {
+          const badgeClass = item.present ? 'ok' : (item.required ? 'danger' : 'warn');
+          const badgeText = item.present ? 'set' : (item.required ? 'missing' : 'optional');
+          return `
+            <li class="config-item">
+              <div>
+                <code>${esc(item.name)}</code>
+                <span class="pill ${badgeClass}" style="margin-left:6px">${badgeText}</span>
+                <div class="muted">${esc(item.preview || item.hint)}</div>
+              </div>
+              <a href="${esc(item.portalUrl)}" target="_blank" rel="noreferrer">${esc(item.portalLabel)} &rarr;</a>
+            </li>
+          `;
+        }).join('');
+
+        document.getElementById('portal-checklist').innerHTML = cfg.portalChecklist.map((item) => `
+          <li class="config-item">
+            <div>
+              <strong>${esc(item.title)}</strong>
+              <div class="muted">${esc(item.note)}</div>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center">
+              <a href="${esc(item.portalUrl)}" target="_blank" rel="noreferrer">Open portal &rarr;</a>
+              <a href="${esc(item.docsHref)}" target="_blank" rel="noreferrer">Docs</a>
+            </div>
+          </li>
+        `).join('');
+      }
+
+      function renderEvents(data) {
+        state.events = data;
+
+        const agentPill = document.getElementById('agent-status-pill');
+        agentPill.textContent = data.agent?.status || 'active';
+        agentPill.className = `pill ${data.agent?.status === 'active' ? 'ok' : 'danger'}`;
+
+        // Webhooks
+        const whList = document.getElementById('webhook-feed');
+        whList.innerHTML = data.webhooks.length
+          ? data.webhooks.map((w) => `
+              <li class="feed-item">
+                <div class="feed-top">
+                  <strong><code>${esc(w.event)}</code></strong>
+                  <span class="pill ${w.severity === 'critical' || w.severity === 'high' ? 'danger' : 'ok'}">${esc(w.verificationMode)}</span>
+                </div>
+                <div class="muted">
+                  ${esc(w.targetName || w.targetId || 'event')} &middot; delivery <code>${esc(w.deliveryId)}</code> &middot; ${esc(w.receivedAt)}
+                </div>
+              </li>
+            `).join('')
+          : '<li class="muted">No webhooks received yet. Run <code>lumo tunnel</code> or click "Run local self-test".</li>';
+
+        // Local sessions
+        const sessList = document.getElementById('session-feed');
+        sessList.innerHTML = data.activeSessions.map((s) => `
+          <li class="feed-item">
+            <div class="feed-top">
+              <span><strong>${esc(s.label)}</strong> (<code>${esc(s.subject)}</code>)</span>
+              <span class="pill ${s.status === 'active' ? 'ok' : 'danger'}">${esc(s.status)}</span>
+            </div>
+            <div class="muted">${esc(s.reason || `Kind: ${s.kind}`)} &middot; ${esc(s.updatedAt)}</div>
+          </li>
+        `).join('');
+
+        // Outbound SSF / CAEP SETs
+        const ssfList = document.getElementById('outbound-ssf-feed');
+        ssfList.innerHTML = data.outboundSets.length
+          ? data.outboundSets.map((s) => `
+              <li class="feed-item">
+                <div class="feed-top">
+                  <strong>${esc(s.eventTypes.map((t) => t.split('/').pop()).join(', '))}</strong>
+                  <span class="pill ok">typ=secevent+jwt</span>
+                </div>
+                <div class="muted">Subject: <code>${esc(s.subject)}</code> &middot; jti: <code>${esc(s.jti)}</code></div>
+              </li>
+            `).join('')
+          : '<li class="muted">No outbound CAEP SETs received yet. Suspend the agent or click "Run local self-test".</li>';
+
+        // SIEM feed
+        const siemList = document.getElementById('siem-feed');
+        siemList.innerHTML = data.siemEvents.length
+          ? data.siemEvents.map((e) => `
+              <li class="feed-item">
+                <div class="feed-top">
+                  <span><strong>${esc(e.eventType)}</strong> <span class="muted">(${esc(e.className)})</span></span>
+                  <span class="pill ${e.status === 'failure' ? 'warn' : 'ok'}">${esc(e.source)}</span>
+                </div>
+                <div class="muted">${esc(e.message)}${e.sourceIp ? ` &middot; src ${esc(e.sourceIp)}` : ''}</div>
+              </li>
+            `).join('')
+          : '<li class="muted">No SIEM records yet. Start the OpenTelemetry Collector or post to <code>/siem/ocsf</code>.</li>';
+
+        renderHowThisWorks(data.steps || []);
+      }
+
+      function renderHowThisWorks(steps) {
+        document.getElementById('htw-count').textContent = `${steps.length} step(s)`;
+        const list = document.getElementById('htw-list');
+        list.innerHTML = steps.map((step, idx) => {
+          const dot = step.state === 'done' ? '✓' : step.state === 'failed' ? '✗' : '○';
+          const expanded = state.expandedTokens.has(step.id);
+          const statusClass = step.status >= 400 ? 'status-err' : 'status-ok';
+          return `
+            <li class="htw-step ${esc(step.state)}">
+              <div class="htw-title">
+                <span class="htw-dot ${esc(step.state)}">${dot}</span>
+                <span>${idx + 1}. ${esc(step.title)}</span>
+              </div>
+              ${step.request ? `
+                <div class="htw-req">
+                  <span class="method">${esc(step.request.method)}</span>
+                  <span class="muted" style="word-break:break-all">${esc(step.request.url)}</span>
+                  ${step.status !== undefined ? `<span class="${statusClass}">${esc(step.status)}</span>` : ''}
+                </div>
+              ` : ''}
+              ${step.note ? `<div class="muted" style="margin-top:4px">${esc(step.note)}</div>` : ''}
+              ${step.error ? `<div style="color:var(--danger); margin-top:4px">${esc(step.error)}</div>` : ''}
+              <div class="htw-links">
+                ${step.decodedToken ? `<button type="button" class="link-btn" data-toggle-token="${esc(step.id)}">${expanded ? 'Hide decoded token' : 'Show decoded token'}</button>` : ''}
+                ${step.docsHref ? `<a href="${esc(step.docsHref)}" target="_blank" rel="noreferrer">Docs</a>` : ''}
+              </div>
+              ${expanded && step.decodedToken ? `
+                <pre class="json">${esc(JSON.stringify(step.decodedToken, null, 2))}</pre>
+              ` : ''}
+            </li>
+          `;
+        }).join('');
+
+        list.querySelectorAll('[data-toggle-token]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-toggle-token');
+            if (state.expandedTokens.has(id)) state.expandedTokens.delete(id);
+            else state.expandedTokens.add(id);
+            renderHowThisWorks(state.events?.steps || []);
+          });
+        });
+      }
+
+      async function refreshAll() {
+        const [cfg, ev] = await Promise.all([fetchJson('/api/config'), fetchJson('/api/events')]);
+        if (cfg.ok) renderConfig(cfg.data);
+        if (ev.ok) renderEvents(ev.data);
+      }
+
+      document.getElementById('btn-toggle-htw').addEventListener('click', () => {
+        state.drawerOpen = !state.drawerOpen;
+        document.getElementById('htw-drawer').classList.toggle('hidden', !state.drawerOpen);
+        document.getElementById('layout').classList.toggle('drawer-closed', !state.drawerOpen);
+        document.getElementById('btn-toggle-htw').textContent = state.drawerOpen
+          ? 'Hide "How this works"'
+          : 'Show "How this works"';
+      });
+
+      document.getElementById('btn-refresh').addEventListener('click', refreshAll);
+
+      document.getElementById('btn-selftest').addEventListener('click', async () => {
+        await fetchJson('/api/self-test', { method: 'POST' });
+        await refreshAll();
+      });
+
+      async function triggerKillSwitch(action) {
+        const id = document.getElementById('agent-id-input').value.trim();
+        const box = document.getElementById('agent-feedback');
+        box.style.display = 'block';
+        if (!id) {
+          box.textContent = 'Enter an agent ID (printed by `npm run seed`) first.';
+          return;
+        }
+        box.textContent = `${action === 'suspend' ? 'Suspending' : 'Reactivating'} agent ${id}…`;
+        const res = await fetchJson(`/api/agents/${encodeURIComponent(id)}/kill-switch`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action }),
+        });
+        box.textContent = res.ok
+          ? `Agent ${id} is now ${res.data.status}.`
+          : `Error (${res.status}): ${res.data?.message || res.data?.error}`;
+        await refreshAll();
+      }
+
+      document.getElementById('btn-suspend-agent').addEventListener('click', () => triggerKillSwitch('suspend'));
+      document.getElementById('btn-enable-agent').addEventListener('click', () => triggerKillSwitch('reactivate'));
+
+      document.getElementById('btn-posture-check').addEventListener('click', async () => {
+        const id = document.getElementById('agent-id-input').value.trim();
+        const box = document.getElementById('agent-feedback');
+        box.style.display = 'block';
+        const res = await fetchJson('/api/device-posture/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ agentId: id }),
+        });
+        box.textContent = res.ok
+          ? `Device posture decision: allowed=${res.data.decision.allowed} (${res.data.decision.reason || 'evaluated'})`
+          : `Device posture check (${res.status}): ${res.data?.message || res.data?.error}`;
+        await refreshAll();
+      });
+
+      async function sendCaep(dryRun) {
+        const email = document.getElementById('caep-email-input').value.trim();
+        const box = document.getElementById('caep-feedback');
+        box.style.display = 'block';
+        box.textContent = dryRun ? 'Signing preview SET…' : `Sending CAEP session-revoked for ${email}…`;
+        const res = await fetchJson('/api/send-signal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, dryRun }),
+        });
+        box.textContent = res.ok
+          ? (dryRun ? `Signed preview SET (jti=${res.data.jti}). Inspect decoded claims in "How this works".` : `Accepted (HTTP ${res.status}): LumoAuth revoked sessions for ${email}.`)
+          : `HTTP ${res.status}: ${res.data?.message || res.data?.responseBody?.description || res.data?.error}`;
+        await refreshAll();
+      }
+
+      document.getElementById('btn-send-caep').addEventListener('click', () => sendCaep(false));
+      document.getElementById('btn-preview-caep').addEventListener('click', () => sendCaep(true));
+
+      document.getElementById('btn-load-audit').addEventListener('click', async () => {
+        const list = document.getElementById('audit-feed');
+        list.innerHTML = '<li class="muted">Loading audit logs…</li>';
+        const res = await fetchJson('/api/audit-logs?limit=12');
+        if (!res.ok) {
+          list.innerHTML = `<li style="color:var(--danger)">HTTP ${res.status}: ${esc(res.data?.message || res.data?.error)}</li>`;
+        } else if (!res.data.entries.length) {
+          list.innerHTML = '<li class="muted">No audit entries returned yet.</li>';
+        } else {
+          list.innerHTML = res.data.entries.map((entry) => `
+            <li class="feed-item">
+              <div class="feed-top">
+                <code>${esc(entry.eventType)}</code>
+                <span class="pill ${entry.status === 'failure' ? 'warn' : 'ok'}">${esc(entry.status || 'ok')}</span>
+              </div>
+              <div class="muted">${esc(entry.message || entry.targetName || '')} &middot; ${esc(entry.createdAt || '')}</div>
+            </li>
+          `).join('');
+        }
+        await refreshAll();
+      });
+
+      refreshAll();
+      setInterval(refreshAll, 5000);
+    </script>
+  </body>
+</html>

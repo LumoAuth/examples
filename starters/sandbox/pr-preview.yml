@@ -1,0 +1,141 @@
+# Spawn a LumoAuth sandbox organization for each pull request, seed it, run
+# tests against it, and stop the sandbox when the pull request closes.
+#
+# Copy this file to .github/workflows/pr-preview.yml in your repository.
+#
+# Repository settings (Settings -> Secrets and variables -> Actions):
+#   Secret:    LUMOAUTH_API_KEY  (organization API key with admin:settings:read
+#                                 and admin:settings:write)
+#   Variables: LUMOAUTH_ORG_ID   (parent organization slug, e.g. acme-corp)
+#              LUMOAUTH_URL      (optional; defaults to https://app.lumoauth.dev)
+#
+# Note: pull requests from forks do not receive repository secrets.
+name: Sandbox preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+# Serialize runs for the same pull request so updates never race with teardown.
+concurrency:
+  group: sandbox-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the lumo CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Stop earlier sandboxes for this pull request
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PREFIX="sandbox-pr-${PR_NUMBER}-"
+          LIST_JSON=$(lumo dev list -o json)
+          SLUGS=$(printf '%s\n' "$LIST_JSON" | jq -r --arg prefix "$PREFIX" '.data[] | select(.slug | startswith($prefix)) | .slug')
+          printf '%s\n' "$SLUGS" | while IFS= read -r slug; do
+            [ -n "$slug" ] || continue
+            echo "Stopping earlier sandbox $slug..."
+            lumo dev stop "$slug"
+          done
+
+      - name: Start a sandbox organization
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          START_JSON=$(lumo dev start --name "pr-${PR_NUMBER}" --ttl-hours 24 -o json)
+          SLUG=$(printf '%s\n' "$START_JSON" | jq -r '.data.slug // empty')
+          SANDBOX_KEY=$(printf '%s\n' "$START_JSON" | jq -r '.data.api_key // empty')
+          if [ -z "$SLUG" ] || [ -z "$SANDBOX_KEY" ]; then
+            echo "lumo dev start did not return a sandbox slug and API key." >&2
+            exit 1
+          fi
+          echo "::add-mask::$SANDBOX_KEY"
+          echo "SANDBOX_SLUG=$SLUG" >> "$GITHUB_ENV"
+          echo "SANDBOX_API_KEY=$SANDBOX_KEY" >> "$GITHUB_ENV"
+          echo "Sandbox started: $SLUG"
+
+      - name: Seed the sandbox
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMO_ORG: ${{ env.SANDBOX_SLUG }}
+          LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMOAUTH_ORG_ID: ${{ env.SANDBOX_SLUG }}
+          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY }}
+        run: |
+          if [ -f scripts/seed.sh ]; then
+            sh scripts/seed.sh
+          else
+            # Replace this fallback with your application's seed script.
+            lumo users create \
+              --email preview@northwind-labs.example \
+              --name "Northwind Preview User" \
+              --verified \
+              -o json >/dev/null
+            lumo apps create \
+              --name "Northwind Preview App" \
+              --redirect-uris "http://localhost:3000/auth/callback" \
+              -o json >/dev/null
+          fi
+
+      - name: Run tests against the sandbox
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMO_ORG: ${{ env.SANDBOX_SLUG }}
+          LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMOAUTH_ORG_ID: ${{ env.SANDBOX_SLUG }}
+          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY }}
+        run: |
+          APPS_JSON=$(lumo apps list -o json)
+          LUMOAUTH_CLIENT_ID=$(printf '%s\n' "$APPS_JSON" | jq -r '.data[] | select(.name == "Starter App") | .clientId // empty')
+          export LUMOAUTH_CLIENT_ID
+
+          # Replace the check below with your test suite (for example `npm test`).
+          USERS_JSON=$(lumo users list -o json)
+          printf '%s\n' "$USERS_JSON" | jq -e '(.data | length) > 0' >/dev/null
+          echo "Sandbox $LUMOAUTH_ORG_ID verified (Starter App client ID: $LUMOAUTH_CLIENT_ID)."
+
+  teardown:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install the lumo CLI
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Stop sandboxes for this pull request
+        env:
+          LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL || 'https://app.lumoauth.dev' }}
+          LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
+          LUMO_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          PREFIX="sandbox-pr-${PR_NUMBER}-"
+          LIST_JSON=$(lumo dev list -o json)
+          SLUGS=$(printf '%s\n' "$LIST_JSON" | jq -r --arg prefix "$PREFIX" '.data[] | select(.slug | startswith($prefix)) | .slug')
+          if [ -z "$SLUGS" ]; then
+            echo "No active sandbox found for pull request #$PR_NUMBER."
+            exit 0
+          fi
+          printf '%s\n' "$SLUGS" | while IFS= read -r slug; do
+            [ -n "$slug" ] || continue
+            echo "Stopping sandbox $slug..."
+            lumo dev stop "$slug"
+          done

@@ -1,0 +1,11 @@
+lumoauth[aauth,dpop,verify,api,fastapi]>=1.7.0
+fastmcp>=2.0.0
+fastapi>=0.115
+uvicorn>=0.30
+langgraph>=0.4.0
+langchain-core>=0.3.0
+langchain-openai>=0.3.0
+opentelemetry-api>=1.28
+opentelemetry-sdk>=1.28
+opentelemetry-instrumentation-requests>=0.49b0
+PyJWT[crypto]>=2.9

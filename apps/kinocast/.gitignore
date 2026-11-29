@@ -1,0 +1,7 @@
+.env
+node_modules/
+tv-app/node_modules/
+tv-app/dist/
+api/node_modules/
+seed/zanzibar-blueprint.json
+.DS_Store

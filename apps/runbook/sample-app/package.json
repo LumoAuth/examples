@@ -1,0 +1,21 @@
+{
+  "name": "lumoauth-runbook-sample-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Target Express customer application for the Runbook example: verifies .env settings written by a coding agent, tests LumoAuth sign-in, receives signed webhooks and inspects MCP audit events.",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "verify": "node verify-env.mjs"
+  },
+  "dependencies": {
+    "@lumoauth/express": "^1.8.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "express-session": "^1.18.1"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

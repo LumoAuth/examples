@@ -1,0 +1,5 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+lumoauth[verify,fastapi]>=1.7.0
+httpx>=0.28
+pydantic>=2.9

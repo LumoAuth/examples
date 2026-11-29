@@ -1,0 +1,5 @@
+lumoauth[dpop,verify,fastapi]>=1.7.0
+google-adk>=2.15
+fastapi>=0.115
+uvicorn>=0.30
+requests>=2.32

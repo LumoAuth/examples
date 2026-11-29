@@ -1,0 +1,155 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    {
+      "name": "LUMOAUTH_ORG_ID",
+      "text": "Slug of a sandbox organization (recommended prefix `sandbox-`). The password-spray script refuses non-sandbox organizations unless `ALLOW_NON_SANDBOX_TEST=1`."
+    },
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key (`lmk_…`) for `npm run seed`, the agent kill switch, and audit log queries with scopes `admin:users:read`, `admin:users:write`, `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:webhooks:read`, `admin:webhooks:write`, `admin:abac:write`, `admin:audit:read`, and `admin:sessions:read`."
+    },
+    "LUMOAUTH_CLIENT_ID",
+    "LUMOAUTH_CLIENT_SECRET",
+    {
+      "name": "WATCHFLOOR_AGENT_ID",
+      "text": "ID of **Watchfloor Triage Agent**, printed by `npm run seed`, used for kill-switch and outbound CAEP tests."
+    },
+    {
+      "name": "RECEIVER_PUBLIC_URL",
+      "text": "Public `https://` address pointing to the Watchfloor receiver (for deployed webhooks, outbound SSF streams, Generic HTTP OCSF sinks, and inbound SSF JWKS discovery)."
+    },
+    {
+      "name": "LUMOAUTH_WEBHOOK_SECRET",
+      "text": "One-time HMAC-SHA256 signing secret returned when creating the webhook subscription, used to verify `X-LumoAuth-Signature`."
+    },
+    {
+      "name": "ALLOW_UNSIGNED_TUNNEL",
+      "text": "Set to `1` only during local laptop development with `lumo tunnel` (which forwards unsigned events). Never set to `1` in production."
+    },
+    {
+      "name": "SSF_AUDIENCE",
+      "text": "Expected `aud` claim verified on outbound CAEP SETs pushed by LumoAuth to `POST /ssf/receive`."
+    },
+    {
+      "name": "SSF_BEARER_TOKEN",
+      "text": "Shared bearer token verified in constant time on outbound SSF deliveries to `POST /ssf/receive`."
+    },
+    {
+      "name": "SSF_INBOUND_STREAM_ID",
+      "text": "Inbound SSF receiver stream ID (`ssfr_…`) copied from **Portal -> Security signals -> Receivers (inbound)**."
+    },
+    {
+      "name": "SSF_INBOUND_BEARER",
+      "text": "One-time push bearer (`ssfb_…`) for pushing signed CAEP SETs to `POST /orgs/{org}/hooks/ssf/{streamId}`."
+    },
+    {
+      "name": "SLACK_WEBHOOK_URL",
+      "text": "Optional Slack incoming webhook URL (`https://hooks.slack.com/services/…`) for Slack notifications."
+    },
+    {
+      "name": "COLLECTOR_URL",
+      "text": "Local OpenTelemetry Collector OTLP/HTTP base URL. Default: `http://localhost:4318`."
+    }
+  ],
+  "envFile": ".env.example",
+  "compose": "compose.yaml",
+  "seed": {
+    "file": "seed/seed.mjs",
+    "run": "npm run seed"
+  },
+  "e2e": {
+    "file": "e2e/walkthrough.mjs",
+    "run": "npm run test:e2e"
+  },
+  "run": [
+    "git clone https://github.com/LumoAuth/examples",
+    "cd examples/apps/watchfloor",
+    "cp .env.example .env",
+    "npm run seed",
+    "cd receiver && npm install && cd ..",
+    "docker compose up -d collector",
+    "npm run dev",
+    "# In a second terminal (local webhook forwarding):",
+    "lumo tunnel --to http://localhost:3000/webhooks/lumoauth",
+    "# In a third terminal (sandbox password-spray drill):",
+    "npm run attack"
+  ],
+  "parts": [
+    {
+      "id": "receiver",
+      "label": "SOC receiver (Express)",
+      "dir": "receiver",
+      "checked": "compiled",
+      "note": "Verified with `node --check`, `npm install`, runtime HTTP self-tests, and `e2e/walkthrough.mjs --check`.",
+      "files": [
+        {
+          "path": "receiver/src/server.mjs",
+          "description": "Express 5 SOC console mounting `@lumoauth/express`, `@lumoauth/backend` device-posture checks, HMAC webhook verification, outbound CAEP SET verification, inbound CAEP push, OCSF ingestion, and agent kill switch."
+        },
+        {
+          "path": "receiver/src/verify.mjs",
+          "description": "Constant-time HMAC-SHA256 webhook verifier (with key rotation), `jose` JWKS outbound SET verifier, JWT/SET claim decoder, and OCSF 1.3 to OTLP mapper."
+        },
+        {
+          "path": "receiver/src/ssf.mjs",
+          "description": "ES256 transmitter keypair store publishing `GET /ssf/jwks.json` and signing RFC 8417 / CAEP 1.0 `session-revoked` SETs for LumoAuth's inbound push endpoint."
+        },
+        {
+          "path": "receiver/src/dashboard.html",
+          "description": "Watchfloor SOC web console with first-run configuration checks, portal deep links, kill-switch and CAEP controls, and an interactive \"How this works\" decoded-token drawer."
+        }
+      ]
+    },
+    {
+      "id": "collector",
+      "label": "SIEM collector (OpenTelemetry)",
+      "dir": "collector",
+      "checked": "compiled",
+      "note": "Validated YAML syntax with Python PyYAML.",
+      "files": [
+        {
+          "path": "collector/otel-collector-config.yaml",
+          "description": "OpenTelemetry Collector pipeline receiving OTLP/HTTP audit logs on port 4318 and exporting to stdout (`debug`) and JSONL (`file`) for local SIEM inspection."
+        }
+      ]
+    },
+    {
+      "id": "scripts",
+      "label": "Sandbox & signal scripts (Node.js)",
+      "dir": "scripts",
+      "checked": "compiled",
+      "note": "Verified with `node --check`, sandbox-org refusal tests, and `--dry-run` execution.",
+      "files": [
+        {
+          "path": "scripts/attack-sandbox.mjs",
+          "description": "Sandbox-only password-spray simulator that refuses non-sandbox organizations and traces each login failure and HTTP 429 block with docs links."
+        },
+        {
+          "path": "scripts/send-caep-signal.mjs",
+          "description": "Zero-dependency CLI sender that signs an ES256 CAEP `session-revoked` SET and pushes it to LumoAuth's inbound SSF receiver with a structured \"How this works\" trace."
+        }
+      ]
+    },
+    {
+      "id": "seed",
+      "label": "Seed script (Admin API)",
+      "dir": "seed",
+      "checked": "compiled",
+      "note": "Verified with `node --check`.",
+      "files": [
+        {
+          "path": "seed/seed.mjs",
+          "description": "Idempotently creates the spray-test accounts, Watchfloor Triage Agent, SOC OAuth client, device-posture policy, webhook subscription, and outbound SSF stream, plus portal setup checklists."
+        },
+        {
+          "path": "seed/admin.mjs",
+          "description": "Zero-dependency Admin API client with automatic `.env` loading, HTTP 429 `Retry-After` backoff, and first-run configuration checks."
+        }
+      ]
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Receiver dependencies installed and verified with `node --check` and live local HTTP self-tests (HMAC webhook verification, ES256 CAEP SET verification against `/ssf/jwks.json`, OCSF ingestion); `scripts/attack-sandbox.mjs` non-sandbox refusal and `--dry-run` verified; `compose.yaml`, `otel-collector-config.yaml`, `package.json`, and `app.json` validated."
+}

@@ -1,0 +1,68 @@
+{
+  "create": "npx create-lumo-agent my-agent",
+  "run": "cd starters/nextjs-agent && cp .env.example .env.local && npm install && npm run dev",
+  "env": [
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The root address of LumoAuth, such as `https://app.lumoauth.dev`, without `/orgs/...`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "Your organization ID, for example `acme-corp`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the application."
+    },
+    {
+      "name": "LUMOAUTH_AGENT_TOKEN",
+      "text": "Server-only access token of the agent. Mint one with `lumo agents token <agentId>`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "lib/lumo.ts",
+      "description": "Creates the server-side LumoAuth client that authenticates with the agent token."
+    },
+    {
+      "path": "app/api/agent/route.ts",
+      "description": "Checks the `reports.send` permission with LumoAuth before the agent runs a task."
+    },
+    {
+      "path": "app/api/approval/route.ts",
+      "description": "Sends an approval request to the person's phone and waits for the answer."
+    },
+    {
+      "path": "app/providers.tsx",
+      "description": "Wraps the application in `<LumoAuthProvider>` with the callback URL of the current origin."
+    },
+    {
+      "path": "app/layout.tsx",
+      "description": "Defines the root layout and mounts the LumoAuth provider."
+    },
+    {
+      "path": "app/page.tsx",
+      "description": "Renders `<SignIn>` when signed out and calls the agent and approval routes when signed in."
+    },
+    {
+      "path": "app/callback/page.tsx",
+      "description": "Completes the OAuth redirect with PKCE using `<AuthCallback>`."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists the published `@lumoauth/client`, `@lumoauth/react`, Next.js, React and TypeScript packages."
+    },
+    {
+      "path": "next.config.mjs",
+      "description": "Enables React strict mode and sets the Turbopack root directory."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "Enables strict TypeScript checking and the `@/*` path alias."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Passed `npm install`, `npx tsc --noEmit` (TypeScript 5.9.3), and `npm run build` (Next.js 16.4.6)."
+}

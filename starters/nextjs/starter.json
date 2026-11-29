@@ -1,0 +1,48 @@
+{
+  "create": "lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID",
+  "run": "cd starters/nextjs && npm install && npm run dev",
+  "env": [
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
+      "text": "Your organization, for example `acme-corp`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of a public application that allows `http://localhost:3000/auth/callback`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "app/layout.tsx",
+      "description": "Wraps the application in `<LumoAuthProvider>` using the three environment variables."
+    },
+    {
+      "path": "app/page.tsx",
+      "description": "Shows `<SignIn />` for a signed-out visitor and `<UserButton />` with the user's name after sign-in."
+    },
+    {
+      "path": "app/auth/callback/page.tsx",
+      "description": "Mounts `<AuthCallback />` to complete the OAuth callback and redirect to `/`."
+    },
+    {
+      "path": "package.json",
+      "description": "Declares `@lumoauth/nextjs`, Next.js, React and the scripts that run and build the app."
+    },
+    {
+      "path": "next.config.mjs",
+      "description": "Sets the Turbopack root to this folder so that Next.js resolves local packages."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "Configures TypeScript with strict checks for the Next.js App Router."
+    }
+  ],
+  "checked": "compiled",
+  "checkedOn": "2026-11-29",
+  "checkNote": "Verified with `npm install`, `npx tsc --noEmit` and `npm run build` using placeholder `NEXT_PUBLIC_LUMOAUTH_*` values."
+}

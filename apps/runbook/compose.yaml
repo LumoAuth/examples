@@ -1,0 +1,60 @@
+# Runbook — local Docker Compose setup
+#
+# Starts the target sample customer application (Express 5 + @lumoauth/express)
+# that the coding agent writes .env settings into, plus optional one-shot
+# profiles for the preflight check (`seed`) and onboarding verifier (`verify`).
+#
+# Usage:
+#   cp .env.example .env
+#   docker compose --profile preflight run --rm preflight
+#   docker compose up --build
+#   docker compose --profile verify run --rm verify
+
+services:
+  sample-app:
+    image: node:20-alpine
+    working_dir: /workspace/sample-app
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: ${PORT:-3000}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      NODE_ENV: development
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      - ./:/workspace
+      - sample_app_node_modules:/workspace/sample-app/node_modules
+    command: sh -c "npm install --no-audit --no-fund && node server.mjs"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  preflight:
+    image: node:20-alpine
+    profiles: ["preflight"]
+    working_dir: /workspace
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./:/workspace:ro
+    command: node seed/seed.mjs
+
+  verify:
+    image: node:20-alpine
+    profiles: ["verify"]
+    working_dir: /workspace
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./:/workspace:ro
+    command: node sample-app/verify-env.mjs
+
+volumes:
+  sample_app_node_modules:

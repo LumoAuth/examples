@@ -1,2 +1,2 @@
-lumoauth-fastmcp>=1.4.0
-fastmcp>=2.0.0
+lumoauth-fastmcp>=1.5.0
+fastmcp>=4.1

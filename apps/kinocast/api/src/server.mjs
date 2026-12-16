@@ -1,17 +1,16 @@
-// Kinocast Streaming, Household ReBAC, and Back-Channel Logout API (Express 5 + @lumoauth/express).
+// Kinocast streaming, household, and back-channel logout API (Express 5 + @lumoauth/express).
 //
 // Responsibilities:
-//   1. Verify TV Bearer access tokens against the LumoAuth organization's JWKS
-//      (with @lumoauth/express UserInfo fallback for opaque tokens) and enforce
-//      immediate revocation after back-channel logout.
-//   2. Check household & profile Zanzibar relationships (`household:northwind-home`,
-//      `profile:living-room`, `profile:kids-corner`, `profile:maya-personal`) using
-//      `@lumoauth/express` (`LumoAuthBackend.zanzibar`).
-//   3. Receive OIDC Back-Channel Logout 1.0 tokens on `POST /auth/backchannel-logout`,
-//      invalidate matching TV sessions immediately, and push live `event: logout`
-//      frames over Server-Sent Events (SSE).
-//   4. Let household owners list connected TVs and remove a TV from the sofa,
-//      calling LumoAuth's session revocation Admin API and broadcasting SSE logout.
+//   1. Verify the access token of a TV (JWT) against the LumoAuth organization's JWKS.
+//   2. Check household and profile relationships (`household:northwind-home`,
+//      `profile:living-room`, `profile:kids-corner`, `profile:maya-personal`) with
+//      `LumoAuthBackend.zanzibar`.
+//   3. Ask LumoAuth every few seconds whether the token of each connected TV still
+//      works, and push `event: logout` over Server-Sent Events (SSE) when it does not.
+//   4. Let the household owner list TVs and remove one, on the TV or on the phone page
+//      (`household.mjs`).
+//   5. Receive OIDC Back-Channel Logout 1.0 tokens for the phone page on
+//      `POST /auth/backchannel-logout`, and check the person's TVs at once.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -21,8 +20,8 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import {
   LumoAuthBackend,
   LumoAuthApiError,
-  LumoAuthRateLimitError,
 } from '@lumoauth/express';
+import { createHouseholdPage } from './household.mjs';
 import { createBackchannelLogoutHandler, createDeviceSessionStore } from './logout.mjs';
 
 // ── Load ../.env automatically when run locally ──────────────────────────────
@@ -56,6 +55,12 @@ const LUMOAUTH_CLIENT_ID = (process.env.LUMOAUTH_CLIENT_ID || '').trim();
 const TV_APP_URL = (process.env.TV_APP_URL || 'http://localhost:5174').replace(/\/+$/, '');
 const HOUSEHOLD_ID = (process.env.HOUSEHOLD_ID || 'northwind-home').trim();
 const BACKCHANNEL_LOGOUT_URI = (process.env.BACKCHANNEL_LOGOUT_URI || '').trim();
+const API_URL = (process.env.API_URL || `http://localhost:${PORT}`).replace(/\/+$/, '');
+const HOUSEHOLD_CLIENT_ID = (process.env.HOUSEHOLD_CLIENT_ID || '').trim();
+const HOUSEHOLD_CLIENT_SECRET = (process.env.HOUSEHOLD_CLIENT_SECRET || '').trim();
+const SESSION_SECRET = (process.env.SESSION_SECRET || '').trim();
+/** How often the API asks LumoAuth whether the token of a connected TV still works. */
+const TV_CHECK_SECONDS = Math.max(2, Number(process.env.TV_CHECK_SECONDS || 10) || 10);
 
 const API_BASE = LUMOAUTH_ORG_ID ? `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID}/api/v1` : '';
 const DISCOVERY_URL = API_BASE ? `${API_BASE}/.well-known/openid-configuration` : '';
@@ -245,152 +250,92 @@ for (const [profileId, list] of Object.entries(CATALOG_BY_PROFILE)) {
 
 const sessionStore = createDeviceSessionStore();
 
-function looksLikeJwt(token) {
-  return typeof token === 'string' && token.split('.').length === 3;
+let traceCounter = 0;
+const traceId = (kind) => `${kind}-${Date.now()}-${(traceCounter += 1)}`;
+
+/**
+ * Asks LumoAuth (OIDC UserInfo) whether an access token still works.
+ * A JWT passes the local JWKS check until it expires, also after the person removed
+ * the application's access or signed out everywhere. UserInfo refuses it at once.
+ *
+ * Answers 'active', 'ended', or 'unknown' when LumoAuth could not be reached.
+ */
+async function askTokenStatus(accessToken) {
+  try {
+    const res = await fetch(`${API_BASE}/oauth/userinfo`, {
+      headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) return 'active';
+    return res.status === 401 ? 'ended' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }
 
 /**
- * Verifies the TV's Bearer access token:
- *   - JWT access token (`accessTokenFormat: "jwt"`): verified locally via organization JWKS.
- *   - Opaque access token fallback: verified via `@lumoauth/express` `lumo.auth.getUserInfo()`.
- * Also enforces immediate local revocation after OIDC Back-Channel Logout.
+ * Checks one connected TV, and signs it out when LumoAuth no longer accepts its token.
+ * A token that merely expired is no sign-out: the TV is asked to refresh it.
  */
-async function verifyTvAccessToken(authHeader, deviceIdHeader) {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { ok: false, status: 401, error: 'missing_bearer_token' };
+async function checkDevice(device) {
+  const token = sessionStore.tokenOf(device.deviceId);
+  if (!token) return;
+  if (device.tokenExp && device.tokenExp - 30 <= Date.now() / 1000) {
+    sessionStore.sendSse(device.deviceId, 'refresh', { reason: 'token_expiring' });
+    return;
   }
-  const token = authHeader.slice(7).trim();
+  if ((await askTokenStatus(token)) !== 'ended') return;
+  // The TV may have registered a newer token while LumoAuth answered.
+  if (sessionStore.tokenOf(device.deviceId) !== token) return;
+
+  const { pushedStreams } = sessionStore.signOutDevice(device.deviceId, {
+    reason: 'access_ended',
+    message: 'LumoAuth no longer accepts the token of this TV. Sign in again to watch.',
+    docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
+  });
+  logFlowStep('device.access_ended', { deviceId: device.deviceId, sub: device.sub, pushedStreams });
+}
+
+async function checkDevices(filter = () => true) {
+  await Promise.all(
+    sessionStore
+      .listDevices()
+      .filter((d) => d.status === 'active' && d.liveSseConnections > 0 && filter(d))
+      .map(checkDevice),
+  );
+}
+
+/**
+ * Verifies the Bearer access token of a TV: signature against the organization's JWKS,
+ * issuer, audience, type (`at+jwt`, so an ID token is refused), and the client ID of the
+ * TV application. With `live`, LumoAuth confirms as well that the token was not revoked.
+ */
+async function verifyTvAccessToken(authHeader, { live = false } = {}) {
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
     return { ok: false, status: 401, error: 'missing_bearer_token' };
   }
-  if (!LUMOAUTH_ORG_ID) {
+  if (!LUMOAUTH_ORG_ID || !LUMOAUTH_CLIENT_ID) {
     return { ok: false, status: 503, error: 'lumoauth_not_configured' };
   }
 
   const started = Date.now();
+  let oidc;
   try {
-    let sub = null;
-    let email = null;
-    let name = null;
-    let sid = null;
-    let clientId = null;
-    let iat = null;
-    let exp = null;
-    let scope = '';
-    let verificationMethod = 'jwks';
+    oidc = await getOidcContext();
+  } catch {
+    return { ok: false, status: 503, error: 'lumoauth_unreachable' };
+  }
 
-    if (looksLikeJwt(token)) {
-      const oidc = await getOidcContext();
-      const { payload } = await jwtVerify(token, oidc.jwks, {
-        issuer: oidc.issuer,
-      });
-      sub = typeof payload.sub === 'string' ? payload.sub : null;
-      email = typeof payload.email === 'string' ? payload.email : null;
-      name = typeof payload.name === 'string' ? payload.name : null;
-      sid = typeof payload.sid === 'string' ? payload.sid : null;
-      clientId =
-        typeof payload.client_id === 'string'
-          ? payload.client_id
-          : typeof payload.azp === 'string'
-            ? payload.azp
-            : null;
-      iat = typeof payload.iat === 'number' ? payload.iat : null;
-      exp = typeof payload.exp === 'number' ? payload.exp : null;
-      scope = typeof payload.scope === 'string' ? payload.scope : '';
-      if (LUMOAUTH_CLIENT_ID && clientId && clientId !== LUMOAUTH_CLIENT_ID) {
-        return { ok: false, status: 401, error: 'client_mismatch' };
-      }
-    } else {
-      verificationMethod = 'userinfo';
-      const lumo = getLumoBackend();
-      const userInfo = lumo
-        ? await lumo.auth.getUserInfo(token)
-        : await fetch(`${API_BASE}/oauth/userinfo`, {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-          }).then(async (r) => {
-            if (!r.ok) throw new Error(`userinfo HTTP ${r.status}`);
-            return r.json();
-          });
-      sub = userInfo.sub ? String(userInfo.sub) : null;
-      email = userInfo.email ? String(userInfo.email) : null;
-      name = userInfo.name ? String(userInfo.name) : null;
-    }
-
-    if (!sub) {
-      return { ok: false, status: 401, error: 'invalid_token' };
-    }
-
-    // Immediate revocation check (triggered by OIDC Back-Channel Logout or owner removal).
-    const revoked = sessionStore.isSessionRevoked({
-      deviceId: deviceIdHeader || null,
-      sub,
-      sid,
-      iat,
-    });
-    if (revoked.revoked) {
-      logFlowStep('token.rejected_revoked', {
-        sub,
-        deviceId: deviceIdHeader || null,
-        reason: revoked.reason,
-        elapsedMs: Date.now() - started,
-      });
-      return { ok: false, status: 401, error: 'session_revoked', reason: revoked.reason };
-    }
-
-    // Enrich email/name from UserInfo once if the JWT access token omits them.
-    if (!email || !name) {
-      const lumo = getLumoBackend();
-      if (lumo) {
-        try {
-          const userInfo = await lumo.auth.getUserInfo(token);
-          email = email || (userInfo.email ? String(userInfo.email) : null);
-          name = name || (userInfo.name ? String(userInfo.name) : null);
-        } catch {
-          // Non-fatal: JWT sub is already verified.
-        }
-      }
-    }
-
-    return {
-      ok: true,
-      viewer: {
-        sub,
-        email,
-        name: name || email || sub,
-        sid,
-        clientId,
-        iat,
-        exp,
-        scope,
-        verificationMethod,
-      },
-      trace: {
-        id: `verify-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        title:
-          verificationMethod === 'jwks'
-            ? 'Verified TV JWT access token against organization JWKS'
-            : 'Verified TV access token via OIDC UserInfo',
-        state: 'done',
-        request: {
-          method: 'GET',
-          url:
-            verificationMethod === 'jwks'
-              ? `${API_BASE}/.well-known/jwks.json`
-              : `${API_BASE}/oauth/userinfo`,
-        },
-        status: 200,
-        elapsedMs: Date.now() - started,
-        note: `Confirmed active subject ${sub}${clientId ? ` for client ${clientId}` : ''}.`,
-        docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
-      },
-    };
+  let payload;
+  try {
+    ({ payload } = await jwtVerify(token, oidc.jwks, {
+      issuer: oidc.issuer,
+      audience: LUMOAUTH_CLIENT_ID,
+      typ: 'at+jwt',
+      requiredClaims: ['sub', 'exp', 'iat'],
+    }));
   } catch (err) {
-    if (err instanceof LumoAuthRateLimitError) {
-      return { ok: false, status: 429, error: 'rate_limited', retryAfter: err.retryAfter };
-    }
-    if (err instanceof LumoAuthApiError) {
-      return { ok: false, status: 401, error: err.code || 'invalid_token' };
-    }
     return {
       ok: false,
       status: 401,
@@ -398,23 +343,117 @@ async function verifyTvAccessToken(authHeader, deviceIdHeader) {
       detail: err instanceof Error ? err.message : 'Verification failed',
     };
   }
+  if (payload.client_id !== LUMOAUTH_CLIENT_ID) {
+    return { ok: false, status: 401, error: 'client_mismatch' };
+  }
+
+  if (sessionStore.isTokenRevoked({ sub: payload.sub, iat: payload.iat })) {
+    logFlowStep('token.rejected_revoked', { sub: payload.sub, elapsedMs: Date.now() - started });
+    return { ok: false, status: 401, error: 'session_revoked' };
+  }
+  if (live) {
+    const status = await askTokenStatus(token);
+    if (status === 'ended') return { ok: false, status: 401, error: 'session_revoked' };
+    if (status === 'unknown') return { ok: false, status: 503, error: 'lumoauth_unreachable' };
+  }
+
+  return {
+    ok: true,
+    token,
+    viewer: {
+      sub: payload.sub,
+      email: typeof payload.email === 'string' ? payload.email : null,
+      name: payload.name || payload.email || payload.sub,
+      clientId: payload.client_id,
+      iat: payload.iat,
+      exp: payload.exp,
+      scope: typeof payload.scope === 'string' ? payload.scope : '',
+    },
+    trace: {
+      id: traceId('verify'),
+      title: live
+        ? 'Verified the TV access token against the JWKS and asked UserInfo whether it still works'
+        : 'Verified the TV access token against the organization JWKS',
+      state: 'done',
+      request: {
+        method: 'GET',
+        url: live ? `${API_BASE}/oauth/userinfo` : `${API_BASE}/.well-known/jwks.json`,
+      },
+      status: 200,
+      elapsedMs: Date.now() - started,
+      note: `Subject ${payload.sub}, client ${payload.client_id}.`,
+      docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
+    },
+  };
 }
 
-async function requireTvToken(req, res, next) {
-  const deviceId = req.get('X-Kinocast-Device-Id') || '';
-  const result = await verifyTvAccessToken(req.get('Authorization'), deviceId);
-  if (!result.ok) {
-    if (result.retryAfter) res.set('Retry-After', String(result.retryAfter));
-    res.status(result.status).json({
-      error: result.error,
-      reason: result.reason,
-      detail: result.detail,
+function requireTvToken(options) {
+  return async (req, res, next) => {
+    const result = await verifyTvAccessToken(req.get('Authorization'), options);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error, detail: result.detail });
+      return;
+    }
+    req.viewer = result.viewer;
+    req.tvToken = result.token;
+    req.verifyTrace = result.trace;
+    next();
+  };
+}
+
+/**
+ * Ends every LumoAuth session and token of the account that a TV uses, then signs out
+ * the TVs of that account. LumoAuth has no smaller unit for this: a TV is one of the
+ * token holders of its person, not a session that can be ended by itself.
+ */
+async function removeDevice({ device, actorSub, actorLabel }) {
+  const started = Date.now();
+  const url = `${API_BASE}/admin/users/${encodeURIComponent(device.sub)}/sessions/revoke`;
+  let status = null;
+  let error = null;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'X-API-Key': LUMOAUTH_API_KEY, Accept: 'application/json' },
     });
-    return;
+    status = res.status;
+    if (!res.ok) error = 'LumoAuth refused to end the sessions. The API key needs admin:sessions:write.';
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
   }
-  req.viewer = result.viewer;
-  req.verifyTrace = result.trace;
-  next();
+
+  // The API refuses the tokens of this account from now on, whatever LumoAuth answered.
+  sessionStore.revokeTokensOf(device.sub);
+  let pushedStreams = 0;
+  for (const tv of sessionStore.listDevices()) {
+    if (tv.sub !== device.sub || tv.status !== 'active') continue;
+    pushedStreams += sessionStore.signOutDevice(tv.deviceId, {
+      reason: 'owner_removed_device',
+      message:
+        tv.deviceId === device.deviceId
+          ? `Removed by ${actorLabel}. This TV is signed out.`
+          : `${actorLabel} removed another TV of this account. Sign in again to watch.`,
+      docsHref: 'https://docs.lumoauth.dev/user-guide/user-management/sessions',
+    }).pushedStreams;
+  }
+  logFlowStep('device.removed', { deviceId: device.deviceId, actorSub, lumoRevokeStatus: status, pushedStreams });
+
+  return {
+    lumoRevokeStatus: status,
+    pushedStreams,
+    error,
+    trace: {
+      id: traceId('revoke-sessions'),
+      title: 'Ended the LumoAuth sessions and tokens of the account on that TV',
+      state: error ? 'failed' : 'done',
+      request: { method: 'POST', url },
+      status: status ?? undefined,
+      elapsedMs: Date.now() - started,
+      note: error ? undefined : 'Every browser session, access token and refresh token of the account ended.',
+      error: error ?? undefined,
+      docsHref: 'https://docs.lumoauth.dev/api-reference/sessions',
+    },
+  };
 }
 
 /**
@@ -429,7 +468,7 @@ async function checkRelationship({ object, relation, subject, label }) {
       allowed: false,
       error: 'LUMOAUTH_API_KEY is not configured on the streaming API.',
       trace: {
-        id: `zanzibar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: traceId('zanzibar'),
         title: label || `Check ${object}#${relation}`,
         state: 'failed',
         request: { method: 'POST', url: `${LUMOAUTH_URL}/api/v1/authz/zanzibar/check` },
@@ -455,7 +494,7 @@ async function checkRelationship({ object, relation, subject, label }) {
       allowed,
       error: null,
       trace: {
-        id: `zanzibar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: traceId('zanzibar'),
         title: label || `Zanzibar check: ${object}#${relation}`,
         state: 'done',
         request: { method: 'POST', url: `${LUMOAUTH_URL}/api/v1/authz/zanzibar/check` },
@@ -473,7 +512,7 @@ async function checkRelationship({ object, relation, subject, label }) {
       allowed: false,
       error: message,
       trace: {
-        id: `zanzibar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        id: traceId('zanzibar'),
         title: label || `Zanzibar check: ${object}#${relation}`,
         state: 'failed',
         request: { method: 'POST', url: `${LUMOAUTH_URL}/api/v1/authz/zanzibar/check` },
@@ -494,6 +533,68 @@ function collectTreeSubjects(node) {
   return [...new Set([...direct, ...nested])];
 }
 
+function visibleDevices(sub, isOwner) {
+  const active = sessionStore.listDevices().filter((d) => d.status === 'active');
+  return isOwner ? active : active.filter((d) => d.sub === sub);
+}
+
+/** The household owner may remove every TV, and everyone may remove their own. */
+async function authorizeRemoval(sub, deviceId) {
+  const ownerCheck = await checkRelationship({
+    object: `household:${HOUSEHOLD_ID}`,
+    relation: 'owner',
+    subject: `user:${sub}`,
+    label: `Authorize TV removal (household:${HOUSEHOLD_ID}#owner)`,
+  });
+  const device = sessionStore.getDevice(deviceId);
+  const base = { trace: ownerCheck.trace };
+  // The same answer for an unknown TV and a TV of someone else.
+  if (!ownerCheck.allowed && device?.sub !== sub) {
+    return {
+      ...base,
+      status: 403,
+      error: 'owner_required',
+      message: 'Only the household owner may remove the TV of another family member.',
+    };
+  }
+  if (!device || device.status !== 'active') {
+    return { ...base, status: 404, error: 'device_not_found', message: 'That TV is not signed in.' };
+  }
+  return { ...base, device };
+}
+
+const household = createHouseholdPage({
+  baseUrl: LUMOAUTH_URL,
+  orgId: LUMOAUTH_ORG_ID,
+  clientId: HOUSEHOLD_CLIENT_ID,
+  clientSecret: HOUSEHOLD_CLIENT_SECRET,
+  sessionSecret: SESSION_SECRET,
+  publicUrl: API_URL,
+  householdId: HOUSEHOLD_ID,
+  listDevicesFor: async (sub) => {
+    const owner = await checkRelationship({
+      object: `household:${HOUSEHOLD_ID}`,
+      relation: 'owner',
+      subject: `user:${sub}`,
+      label: 'Phone page: household owner',
+    });
+    return { isOwner: owner.allowed, devices: visibleDevices(sub, owner.allowed) };
+  },
+  removeDeviceAs: async (user, deviceId) => {
+    const decision = await authorizeRemoval(user.sub, deviceId);
+    if (!decision.device) return { ok: false, status: decision.status, message: decision.message };
+    const removed = await removeDevice({
+      device: decision.device,
+      actorSub: user.sub,
+      actorLabel: user.email || user.name || user.sub,
+    });
+    household.endSessionsOf(decision.device.sub);
+    return removed.error
+      ? { ok: false, status: 502, message: removed.error }
+      : { ok: true, ownAccount: decision.device.sub === user.sub };
+  },
+});
+
 // ── Express Application ──────────────────────────────────────────────────────
 export function createApp() {
   const app = express();
@@ -501,7 +602,7 @@ export function createApp() {
   // CORS for the 10-foot React + Vite TV app
   app.use((req, res, next) => {
     const origin = req.get('Origin');
-    if (origin && (origin === TV_APP_URL || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))) {
+    if (origin === TV_APP_URL) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
@@ -514,7 +615,7 @@ export function createApp() {
     next();
   });
 
-  app.use(express.json());
+  app.use(express.json({ limit: '16kb' }));
 
   // ── Health & first-run configuration status ────────────────────────────────
   app.get('/health', (_req, res) => {
@@ -522,6 +623,9 @@ export function createApp() {
     if (!LUMOAUTH_ORG_ID) missing.push('LUMOAUTH_ORG_ID');
     if (!LUMOAUTH_API_KEY) missing.push('LUMOAUTH_API_KEY');
     if (!LUMOAUTH_CLIENT_ID) missing.push('LUMOAUTH_CLIENT_ID');
+    if (!HOUSEHOLD_CLIENT_ID) missing.push('HOUSEHOLD_CLIENT_ID');
+    if (!HOUSEHOLD_CLIENT_SECRET) missing.push('HOUSEHOLD_CLIENT_SECRET');
+    if (!SESSION_SECRET) missing.push('SESSION_SECRET');
 
     res.json({
       status: 'ok',
@@ -537,37 +641,53 @@ export function createApp() {
   });
 
   // ── OIDC Back-Channel Logout 1.0 receiver ──────────────────────────────────
-  // LumoAuth POSTs `application/x-www-form-urlencoded` with `logout_token=<JWT>`
-  // when a user signs out, revokes a session, or signs out everywhere.
+  // LumoAuth POSTs `logout_token=<JWT>` when a browser sign-in that reached the phone
+  // page ends: a sign-out, a revoked session, or "sign out everywhere".
   app.post(
     '/auth/backchannel-logout',
-    express.urlencoded({ extended: false }),
+    express.urlencoded({ extended: false, limit: '16kb' }),
     createBackchannelLogoutHandler({
       getOidcContext,
-      clientId: LUMOAUTH_CLIENT_ID,
-      sessionStore,
+      clientId: HOUSEHOLD_CLIENT_ID,
+      seenJtis: sessionStore.seenJtis,
       onLog: logFlowStep,
+      onVerified: ({ sub }) => {
+        const endedPages = household.endSessionsOf(sub);
+        // A plain sign-out on the phone leaves the TV signed in. "Sign out everywhere"
+        // ends its tokens too, and then LumoAuth refuses them already.
+        void checkDevices((d) => !sub || d.sub === sub);
+        return { endedPages };
+      },
     }),
   );
 
   // ── Register TV device and mint a single-use SSE ticket ────────────────────
-  app.post('/api/devices/register', requireTvToken, (req, res) => {
-    const deviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId : undefined;
+  app.post('/api/devices/register', requireTvToken({ live: true }), (req, res) => {
+    const deviceId =
+      typeof req.body?.deviceId === 'string' && /^[\w-]{8,64}$/.test(req.body.deviceId)
+        ? req.body.deviceId
+        : undefined;
     const deviceName =
       typeof req.body?.deviceName === 'string' && req.body.deviceName.trim()
         ? req.body.deviceName.trim().slice(0, 60)
         : 'Living Room TV';
 
-    const { device, streamTicket } = sessionStore.registerDevice({
+    const registered = sessionStore.registerDevice({
       deviceId,
       deviceName,
       sub: req.viewer.sub,
       email: req.viewer.email,
       name: req.viewer.name,
-      sid: req.viewer.sid,
-      clientId: req.viewer.clientId || LUMOAUTH_CLIENT_ID,
+      clientId: req.viewer.clientId,
       tokenIat: req.viewer.iat,
+      tokenExp: req.viewer.exp,
+      accessToken: req.tvToken,
     });
+    if (!registered) {
+      res.status(409).json({ error: 'device_in_use', message: 'Another account is watching on this TV.' });
+      return;
+    }
+    const { device, streamTicket } = registered;
 
     logFlowStep('device.registered', {
       deviceId: device.deviceId,
@@ -582,6 +702,13 @@ export function createApp() {
     });
   });
 
+  // ── The viewer signed out on the TV itself ─────────────────────────────────
+  app.post('/api/devices/sign-out', requireTvToken(), (req, res) => {
+    const device = sessionStore.getDevice(req.get('X-Kinocast-Device-Id') || '');
+    if (device?.sub === req.viewer.sub) sessionStore.forgetDevice(device.deviceId);
+    res.sendStatus(204);
+  });
+
   // ── Live Server-Sent Events stream for instant remote sign-out ─────────────
   app.get('/api/devices/:deviceId/events', (req, res) => {
     const deviceId = req.params.deviceId;
@@ -593,7 +720,7 @@ export function createApp() {
   });
 
   // ── Household profiles filtered & annotated with Zanzibar ReBAC ────────────
-  app.get('/api/profiles', requireTvToken, async (req, res) => {
+  app.get('/api/profiles', requireTvToken(), async (req, res) => {
     const subject = `user:${req.viewer.sub}`;
     const householdObject = `household:${HOUSEHOLD_ID}`;
     const traces = [req.verifyTrace];
@@ -662,7 +789,7 @@ export function createApp() {
   });
 
   // ── Profile catalogue guarded by Zanzibar profile#viewer ───────────────────
-  app.get('/api/profiles/:profileId/catalog', requireTvToken, async (req, res) => {
+  app.get('/api/profiles/:profileId/catalog', requireTvToken(), async (req, res) => {
     const profileId = req.params.profileId;
     const profile = HOUSEHOLD_PROFILES.find((p) => p.id === profileId);
     if (!profile) {
@@ -690,7 +817,7 @@ export function createApp() {
       return;
     }
 
-    if (deviceId) sessionStore.updateDeviceProfile(deviceId, profileId);
+    if (deviceId) sessionStore.updateDeviceProfile(deviceId, req.viewer.sub, profileId);
 
     res.json({
       profile,
@@ -699,8 +826,8 @@ export function createApp() {
     });
   });
 
-  // ── Start playback (re-verifies JWT + session revocation + Zanzibar) ───────
-  app.post('/api/streams/:titleId/play', requireTvToken, async (req, res) => {
+  // ── Start playback (JWT, revocation at LumoAuth, and the relationship) ─────
+  app.post('/api/streams/:titleId/play', requireTvToken({ live: true }), async (req, res) => {
     const entry = ALL_TITLES.get(req.params.titleId);
     if (!entry) {
       res.status(404).json({ error: 'title_not_found' });
@@ -742,150 +869,48 @@ export function createApp() {
     });
   });
 
-  // ── Household devices & LumoAuth active sessions (sofa management) ─────────
-  app.get('/api/household/devices', requireTvToken, async (req, res) => {
-    const subject = `user:${req.viewer.sub}`;
+  // ── Connected TVs, for the panel on the TV ─────────────────────────────────
+  app.get('/api/household/devices', requireTvToken(), async (req, res) => {
     const ownerCheck = await checkRelationship({
       object: `household:${HOUSEHOLD_ID}`,
       relation: 'owner',
-      subject,
-      label: `Check device-management privilege (household:${HOUSEHOLD_ID}#owner)`,
+      subject: `user:${req.viewer.sub}`,
+      label: `Check who may manage TVs (household:${HOUSEHOLD_ID}#owner)`,
     });
-    const traces = [req.verifyTrace, ownerCheck.trace];
-
-    let lumoSessions = [];
-    if (API_BASE && LUMOAUTH_API_KEY) {
-      const started = Date.now();
-      try {
-        const sessRes = await fetch(`${API_BASE}/admin/users/${encodeURIComponent(req.viewer.sub)}/sessions`, {
-          headers: { 'X-API-Key': LUMOAUTH_API_KEY, Accept: 'application/json' },
-        });
-        if (sessRes.ok) {
-          const payload = await sessRes.json();
-          lumoSessions = Array.isArray(payload?.data) ? payload.data : [];
-          traces.push({
-            id: `sessions-${Date.now()}`,
-            title: 'Listed active LumoAuth sessions for this account',
-            state: 'done',
-            request: {
-              method: 'GET',
-              url: `/orgs/${LUMOAUTH_ORG_ID}/api/v1/admin/users/${req.viewer.sub}/sessions`,
-            },
-            status: sessRes.status,
-            elapsedMs: Date.now() - started,
-            note: `Found ${lumoSessions.length} active session(s) in LumoAuth.`,
-            docsHref: 'https://docs.lumoauth.dev/user-guide/user-management/sessions',
-          });
-        }
-      } catch {
-        // Optional enrichment when API key has admin:sessions:read.
-      }
-    }
-
-    const allDevices = sessionStore.listDevices();
-    const visibleDevices = ownerCheck.allowed
-      ? allDevices
-      : allDevices.filter((d) => d.sub === req.viewer.sub);
-
     res.json({
       isOwner: ownerCheck.allowed,
-      devices: visibleDevices,
-      lumoSessions,
-      recentLogoutEvents: sessionStore.getLogoutEvents().slice(0, 10),
-      accountSessionsUrl: `${LUMOAUTH_URL}/account/sessions`,
-      traces,
+      devices: visibleDevices(req.viewer.sub, ownerCheck.allowed),
+      householdUrl: `${API_URL}/household`,
+      accountAppsUrl: `${LUMOAUTH_URL}/account/consents`,
+      traces: [req.verifyTrace, ownerCheck.trace],
     });
   });
 
-  // ── Remove a TV from the sofa (revokes LumoAuth sessions + SSE logout) ─────
-  app.post('/api/household/devices/:deviceId/revoke', requireTvToken, async (req, res) => {
-    const targetId = req.params.deviceId;
-    const targetDevice = sessionStore.getDevice(targetId);
-    const subject = `user:${req.viewer.sub}`;
-    const ownerCheck = await checkRelationship({
-      object: `household:${HOUSEHOLD_ID}`,
-      relation: 'owner',
-      subject,
-      label: `Authorize TV removal (household:${HOUSEHOLD_ID}#owner)`,
-    });
-    const traces = [req.verifyTrace, ownerCheck.trace];
-
-    const isOwnDevice = targetDevice && targetDevice.sub === req.viewer.sub;
-    if (!ownerCheck.allowed && !isOwnDevice) {
-      res.status(403).json({
-        error: 'owner_required',
-        message: 'Only the household owner may remove another household member TV.',
-        traces,
-      });
+  // ── Remove a TV ────────────────────────────────────────────────────────────
+  app.post('/api/household/devices/:deviceId/revoke', requireTvToken({ live: true }), async (req, res) => {
+    const decision = await authorizeRemoval(req.viewer.sub, req.params.deviceId);
+    const traces = [req.verifyTrace, decision.trace];
+    if (!decision.device) {
+      res.status(decision.status).json({ error: decision.error, message: decision.message, traces });
       return;
     }
-
-    const targetSub = targetDevice?.sub || req.viewer.sub;
-    let lumoRevokeStatus = null;
-
-    // Ask LumoAuth to end every session and revoke every access/refresh token of the device's user.
-    if (API_BASE && LUMOAUTH_API_KEY && targetSub) {
-      const started = Date.now();
-      try {
-        const revokeRes = await fetch(
-          `${API_BASE}/admin/users/${encodeURIComponent(targetSub)}/sessions/revoke`,
-          {
-            method: 'POST',
-            headers: { 'X-API-Key': LUMOAUTH_API_KEY, Accept: 'application/json' },
-          },
-        );
-        lumoRevokeStatus = revokeRes.status;
-        traces.push({
-          id: `revoke-sessions-${Date.now()}`,
-          title: 'Revoked LumoAuth sessions and tokens for device account',
-          state: revokeRes.ok ? 'done' : 'failed',
-          request: {
-            method: 'POST',
-            url: `/orgs/${LUMOAUTH_ORG_ID}/api/v1/admin/users/${targetSub}/sessions/revoke`,
-          },
-          status: revokeRes.status,
-          elapsedMs: Date.now() - started,
-          note: revokeRes.ok
-            ? 'Ended sessions and revoked access/refresh tokens in LumoAuth.'
-            : 'Grant admin:sessions:write on LUMOAUTH_API_KEY to revoke sessions in LumoAuth too.',
-          docsHref: 'https://docs.lumoauth.dev/api-reference/sessions',
-        });
-      } catch (err) {
-        traces.push({
-          id: `revoke-sessions-${Date.now()}`,
-          title: 'Revoke LumoAuth sessions',
-          state: 'failed',
-          request: {
-            method: 'POST',
-            url: `/orgs/${LUMOAUTH_ORG_ID}/api/v1/admin/users/${targetSub}/sessions/revoke`,
-          },
-          error: err instanceof Error ? err.message : String(err),
-          docsHref: 'https://docs.lumoauth.dev/api-reference/sessions',
-        });
-      }
-    }
-
-    const { event } = sessionStore.invalidateDevice({
-      deviceId: targetId,
-      reason: 'owner_removed_device',
-      actorEmail: req.viewer.email || req.viewer.name,
-    });
-
-    logFlowStep('device.removed', {
-      deviceId: targetId,
+    const removed = await removeDevice({
+      device: decision.device,
       actorSub: req.viewer.sub,
-      lumoRevokeStatus,
-      pushedStreams: event.pushedStreams,
+      actorLabel: req.viewer.email || req.viewer.name,
     });
-
-    res.json({
+    res.status(removed.error ? 502 : 200).json({
       revoked: true,
-      deviceId: targetId,
-      lumoRevokeStatus,
-      pushedStreams: event.pushedStreams,
-      traces,
+      deviceId: decision.device.deviceId,
+      lumoRevokeStatus: removed.lumoRevokeStatus,
+      pushedStreams: removed.pushedStreams,
+      message: removed.error ?? undefined,
+      traces: [...traces, removed.trace],
     });
   });
+
+  // ── The phone page: sign in, see the TVs, remove one ───────────────────────
+  app.use(household.router);
 
   return app;
 }
@@ -893,9 +918,11 @@ export function createApp() {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const app = createApp();
+  setInterval(() => void checkDevices(), TV_CHECK_SECONDS * 1000).unref();
   app.listen(PORT, () => {
     console.log(`Kinocast streaming API listening on http://localhost:${PORT}`);
     console.log(`  Organization: ${LUMOAUTH_ORG_ID || '(not set — see .env.example)'}`);
-    console.log(`  Back-channel logout endpoint: POST http://localhost:${PORT}/auth/backchannel-logout`);
+    console.log(`  Phone page for the household: ${API_URL}/household`);
+    console.log(`  Back-channel logout endpoint: POST ${API_URL}/auth/backchannel-logout`);
   });
 }

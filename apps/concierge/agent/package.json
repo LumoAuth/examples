@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Concierge personal assistant on the OpenAI Agents SDK and @lumoauth/agent (delegation, CIMD, push approvals, AI Gateway keys, budgets).",
+  "description": "Concierge, a travel assistant on the OpenAI Agents SDK and @lumoauth/agent.",
   "scripts": {
     "dev": "tsx watch src/concierge.ts",
     "build": "tsc",
@@ -24,6 +24,6 @@
     "typescript": "^5.8.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.9.0"
   }
 }

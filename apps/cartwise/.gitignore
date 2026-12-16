@@ -1,0 +1,4 @@
+.env
+node_modules/
+# The test agent's private keys, tokens and session state.
+.cartwise-agent/

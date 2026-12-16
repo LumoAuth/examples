@@ -3,10 +3,19 @@
 import { useState } from 'react';
 import { SignIn, useAuth } from '@lumoauth/react';
 
+// The sign-up page of the organization, hosted by LumoAuth.
+const signUpUrl = `${process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN}/orgs/${process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID}/register`;
+
 export default function Home() {
-  const { user, isSignedIn, signOut } = useAuth();
+  const { user, isSignedIn, signOut, getToken } = useAuth();
   const [result, setResult] = useState<string>('');
   const [loading, setLoading] = useState(false);
+
+  // The routes accept only a person who signed in to this app, so each call
+  // carries the person's access token.
+  async function jsonHeaders() {
+    return { 'Content-Type': 'application/json', Authorization: `Bearer ${await getToken()}` };
+  }
 
   async function callAgent() {
     setLoading(true);
@@ -14,7 +23,7 @@ export default function Home() {
     try {
       const res = await fetch('/api/agent', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await jsonHeaders(),
         body: JSON.stringify({ task: 'send-monthly-report' }),
       });
       const json = await res.json();
@@ -32,7 +41,7 @@ export default function Home() {
     try {
       const res = await fetch('/api/approval', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await jsonHeaders(),
         body: JSON.stringify({ action: 'wire-transfer', amount: 4500, vendor: 'INV-7741' }),
       });
       const json = await res.json();
@@ -54,7 +63,7 @@ export default function Home() {
       </p>
 
       {!isSignedIn ? (
-        <SignIn />
+        <SignIn signUpUrl={signUpUrl} />
       ) : (
         <div>
           <div

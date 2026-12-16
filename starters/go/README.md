@@ -1,6 +1,6 @@
 # LumoAuth Go Starter
 
-A Go service on `chi` with sign-in routes, a CSRF guard for sign-out, and one protected API route. You can also generate this project with `lumo init --framework go`.
+A Go service on `chi` with sign-in routes, a CSRF guard for sign-out, and one protected API route.
 
 ## Setup
 
@@ -18,11 +18,17 @@ Or run from the root of the examples repository:
 cd starters/go && cp .env.example .env && go mod tidy && go run .
 ```
 
+Fill in `.env` before you start the server. The client ID of the **Starter App** is in the portal under **Applications**.
+
 Visit `http://localhost:3000`. `/auth/login` redirects to LumoAuth. After sign-in, the SDK sets an encrypted session cookie, and `lumoauth.UserFromContext(ctx)` returns the signed-in user.
+
+## The version from the CLI
+
+`lumo init --framework go` writes a smaller project without `signout.go`. It pins an older release of `lumo-auth-go`, whose session cookie is too small for the tokens, so the sign-in fails with status 500. Run `go get github.com/lumoauth/lumo-auth-go@latest && go mod tidy` in that project before the first start.
 
 ## Environment variables
 
-`main.go` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
+`main.go` reads the `LUMO_*` variables. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
 
 | Variable | Description |
 |---|---|
@@ -45,9 +51,9 @@ When you deploy behind HTTPS, set `APP_URL` to your `https://` address (or set `
 - `GET /auth/callback`: exchanges the code for tokens, stores the encrypted session cookie, and redirects back to `/`.
 - `GET` / `POST /signout` and `/auth/logout`: revokes the refresh token, clears the session cookies, and ends the LumoAuth session.
 
-The **Starter App** client already allows `http://localhost:3000/auth/callback` as a redirect URI. To use a client of your own, create it in the portal under **Applications -> New application** with that redirect URI and the grant types `authorization_code,refresh_token`. Then set `LUMO_CLIENT_ID` (and `LUMO_CLIENT_SECRET` for a confidential client) in `.env`.
+The **Starter App** client already allows `http://localhost:3000/auth/callback` as a redirect URI. To use a client of your own, create it in the portal under **Applications**, **New application** with that redirect URI. Then set `LUMO_CLIENT_ID` (and `LUMO_CLIENT_SECRET` for a confidential client) in `.env`.
 
-`lumo-auth-go` v1.8 encrypts and signs session cookies with keys derived from `SESSION_SECRET`, and splits sessions that exceed 3,800 bytes across multiple cookies (`lumo_session`, `lumo_session.1`, and so on). Sign-in works with default JWT access tokens without extra portal settings.
+`lumo-auth-go` encrypts and signs session cookies with keys derived from `SESSION_SECRET`, and splits sessions that exceed 3,800 bytes across multiple cookies (`lumo_session`, `lumo_session.1`, and so on). Sign-in works with default JWT access tokens without extra portal settings.
 
 ## Sign out
 

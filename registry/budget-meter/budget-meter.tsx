@@ -63,12 +63,12 @@ export function BudgetMeter({ budget, agentName, warnAt = 0.8, className }: Budg
         </CardTitle>
         {stopped && (
           <CardDescription className="flex items-center gap-1.5 font-medium text-red-700 dark:text-red-400">
-            <OctagonX className="size-4" aria-hidden="true" />
+            <OctagonX className="size-4 shrink-0" aria-hidden="true" />
             The agent is stopped until a period starts again.
           </CardDescription>
         )}
       </CardHeader>
-      <CardContent className="grid gap-4 text-sm">
+      <CardContent className="grid grid-cols-1 gap-4 text-sm">
         {rows.length === 0 ? (
           <p className="text-muted-foreground">No budget is set. This agent has no limit on calls, tokens or cost.</p>
         ) : (
@@ -79,7 +79,7 @@ export function BudgetMeter({ budget, agentName, warnAt = 0.8, className }: Budg
               <div key={row.label} className="grid gap-1.5">
                 <div className="flex items-baseline justify-between gap-2">
                   <span>{row.label}</span>
-                  <span className={cn('text-muted-foreground tabular-nums', near && 'text-amber-700 dark:text-amber-400', full && 'font-medium text-red-700 dark:text-red-400')}>
+                  <span className={cn('text-muted-foreground tabular-nums', near && 'text-amber-800 dark:text-amber-400', full && 'font-medium text-red-700 dark:text-red-400')}>
                     {format(row.kind, row.used)} of {format(row.kind, row.max)}
                   </span>
                 </div>

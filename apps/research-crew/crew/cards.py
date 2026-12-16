@@ -177,9 +177,9 @@ def verify_specialist_cards(
 ) -> list[dict[str, Any]]:
     """Verify every specialist agent's signed A2A card before handing over work.
 
-    Cards are published per agent in the LumoAuth portal. If a card is not yet
-    published (HTTP 404), this helper records the portal link instead of
-    aborting the delegation demo.
+    You publish the card of each agent in the LumoAuth portal. For a card that is
+    not published (HTTP 404), this helper records the portal link, and the run
+    goes on. A card with a wrong signature ends the run.
     """
     base_url = coordinator.base_url.rstrip("/")
     org_id = coordinator.org_id
@@ -216,7 +216,7 @@ def verify_specialist_cards(
                 status=fetch_status,
                 note=(
                     f"Card is not published yet (HTTP {fetch_status}). "
-                    f"Publish it under AI Agents -> Agents in {portal_url}."
+                    f"Open the agent in {portal_url} and publish the card in the section A2A agent card."
                 ),
                 docs_path="agents/registry",
             )

@@ -3,7 +3,7 @@
 // LumoAuth verifies the Poppy-Session header of each request before the
 // action runs.
 //
-//   cd personal-agents/verify-a-session/php/symfony && composer install && php -S localhost:3000 -t public
+//   cd personal-agents/verify-a-session/php/symfony && composer install && php -S 127.0.0.1:3000 -t public
 //
 // PUBLIC_ORIGIN is the address that agents call, for example
 // https://shop.example.com. The bundle reads LUMOAUTH_URL, LUMOAUTH_ORG_ID,

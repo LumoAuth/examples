@@ -1,35 +1,20 @@
-// Publishes an accepted copilot draft to the Ticketing MCP server through
-// Haven using the representative's delegated token.
+// Posts the reply that the representative reviewed. Haven sends it for that person.
 import { NextResponse } from 'next/server';
-import { auth } from '@lumoauth/nextjs/server';
-import { havenAgentUrl } from '@/lib/lumo';
+import { callHaven } from '@/lib/haven';
+import { requireStaff } from '@/lib/staff';
 
 export async function POST(request: Request) {
-  const session = await auth();
-  const token = session.getToken();
-  if (!session.isSignedIn || !token) {
-    return NextResponse.json({ error: 'Sign in first to post a reply.' }, { status: 401 });
-  }
+  const staff = await requireStaff(request, 'tickets.reply', 'Only support staff can reply to customers.');
+  if (staff instanceof NextResponse) return staff;
 
-  const body = (await request.json().catch(() => ({}))) as {
-    ticketId?: string;
-    replyBody?: string;
-  };
-  if (!body.ticketId || !body.replyBody?.trim()) {
+  const body = (await request.json().catch(() => ({}))) as { ticketId?: unknown; replyBody?: unknown };
+  if (typeof body.ticketId !== 'string' || typeof body.replyBody !== 'string' || !body.replyBody.trim()) {
     return NextResponse.json({ error: 'ticketId and replyBody are required.' }, { status: 400 });
   }
-
-  const upstream = await fetch(`${havenAgentUrl()}/runs/reply`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ticket_id: body.ticketId,
-      body: body.replyBody,
-      user_access_token: token,
-      session_id: session.userId ?? 'rep-session',
-    }),
+  return callHaven('/runs/reply', {
+    ticket_id: body.ticketId,
+    body: body.replyBody,
+    user_access_token: staff.token,
+    session_id: staff.userId,
   });
-
-  const data = await upstream.json().catch(() => ({ detail: 'Agent service returned invalid JSON.' }));
-  return NextResponse.json(data, { status: upstream.status });
 }

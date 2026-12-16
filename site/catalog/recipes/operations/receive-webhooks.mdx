@@ -28,7 +28,7 @@ The receiver is the same in Express, FastAPI and Go. It uses the framework and t
 
 ## Before you start
 
-- The [lumo CLI](https://docs.lumoauth.dev/cli/index) and `jq`, for the scripts of the CLI tab.
+- The [lumo CLI](https://docs.lumoauth.dev/cli) and `jq`, for the scripts of the CLI tab.
 - An API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`. Create it in the portal under **Developer tools**, **API keys**.
 - For the last step, a receiver at a public HTTPS address. LumoAuth refuses a webhook that points at `localhost` or at a private network. On your laptop, use the tunnel.
 
@@ -36,7 +36,7 @@ The receiver is the same in Express, FastAPI and Go. It uses the framework and t
 
 ## Code
 
-Start the tunnel in one terminal first, copy the signing secret that it prints into `LUMOAUTH_WEBHOOK_SECRET`, and start a receiver in a second terminal. Then do something in your organization, for example create a user: the signed event arrives at the receiver.
+Start the tunnel in one terminal, and a receiver with `ALLOW_UNSIGNED=1` in a second terminal. Then do something in your organization, for example create a user: the event arrives at the receiver. The tunnel of CLI 1.2.0 and earlier does not sign events. If your tunnel prints a signing secret, start the receiver with that secret in `LUMOAUTH_WEBHOOK_SECRET` instead.
 
 <RecipeCode recipe={recipe} />
 
@@ -53,7 +53,7 @@ When the receiver is deployed, run `webhook.sh` once with its public address. Th
 
 ## Limits
 
-- Each `lumo tunnel` session creates a new signing secret and forwards the signed `{event, timestamp, tenant, data}` envelope byte for byte. Older CLI versions forward unsigned inner `data` objects only (`ALLOW_UNSIGNED=1` supports that fallback locally).
+- `lumo tunnel` of CLI 1.2.0 and earlier forwards only the `data` object of an event, without a signature. Start the receiver on your laptop with `ALLOW_UNSIGNED=1` for it. A CLI that signs the events prints a signing secret when the tunnel opens: set it as `LUMOAUTH_WEBHOOK_SECRET` and leave `ALLOW_UNSIGNED` out.
 - A retry of a delivery repeats the delivery ID. A replay from the deliveries list is a new delivery with a new ID, so the receiver handles it again.
 - The receiver keeps the delivery IDs in memory. An app with more than one instance needs a shared store for them.
 - LumoAuth does not follow a redirect. An answer with a 3xx status counts as a failed delivery.

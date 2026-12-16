@@ -3,13 +3,13 @@ title: "Manage your organization from a coding agent"
 description: "Connect a coding agent to the LumoAuth MCP server, and create an application, a role or an agent by asking for it."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: draft
   group: "MCP clients"
   order: 40
   sdks: ["js"]
   frameworks: ["mcp-client"]
   features: ["mcp-management-server", "agent-skills"]
-  docs: ["mcp-server/index", "mcp-server/tools", "mcp-server/access"]
+  docs: ["mcp-server", "mcp-server/tools", "mcp-server/access"]
   source: "examples/recipes/mcp-clients/manage-lumoauth-from-an-agent"
 ---
 
@@ -26,7 +26,7 @@ import recipe from '@site/src/generated/recipes/mcp-clients/manage-lumoauth-from
 ## Before you start
 
 - An account that can open the portal of your organization. A connection can never do more than your account can do in the portal.
-- A coding agent, or Node.js 20 or later for the check script.
+- A coding agent, or Node.js 20 or later for the two programs below.
 
 Add the server to your agent. The commands come from the [setup page](https://docs.lumoauth.dev/mcp-server):
 
@@ -37,11 +37,15 @@ Add the server to your agent. The commands come from the [setup page](https://do
 | Cursor | In `.cursor/mcp.json`: `{"mcpServers": {"lumoauth": {"url": "https://app.lumoauth.dev/mcp"}}}` |
 | VS Code | In `.vscode/mcp.json`: `{"servers": {"lumoauth": {"type": "http", "url": "https://app.lumoauth.dev/mcp"}}}` |
 
+The connection was tested with Claude Code. The other three commands follow the setup page and were not tested here.
+
 Your browser then shows three pages:
 
 1. Enter the short name of your organization, from the address of your portal: `acme-corp` in `/orgs/acme-corp/`. Click **Continue**.
 2. Sign in on the sign-in page of your organization.
-3. On the page **Choose what this application may do**, keep **Read** for the areas that the agent may look at. Choose **Read and change** for **Applications**. Click **Authorize**.
+3. Under **Choose what this application may do**, check each area. Claude Code asks for everything, so the page preselects **Read and change** everywhere. Choose **Read** for the areas that the agent may only look at, and leave **Read and change** for **Applications**. Click **Authorize**.
+
+If nothing happens after **Authorize** in Chrome or Edge, open the same address in Firefox.
 
 Then ask the agent, for example: "Which organization are you connected to?", and then "Create a public application named Northwind storefront with the redirect URI `http://localhost:3000/auth/callback`, and put its client ID into `.env.local` as `LUMOAUTH_CLIENT_ID`."
 
@@ -53,6 +57,8 @@ Optional: the agent skill `lumoauth-mcp-management` holds these steps for a codi
 
 The check script does what a coding agent does, without a model. Use it to check a connection. It registers itself, signs you in with PKCE, and calls the tools `whoami`, `list_applications`, `create_application` and `create_role`.
 
+The small agent lets a model choose the tools. It asks you in the terminal before each change, and it hides a new client secret from the model. Any server with the OpenAI Responses API works, a local one too. You can give it your own task as an argument.
+
 <RecipeCode recipe={recipe} />
 
 ## Check the result
@@ -63,6 +69,8 @@ The check script does what a coding agent does, without a model. Use it to check
 - `tools:` counts only the tools that your access and your permissions allow.
 - `create_role` is refused with `403`, because **Roles** has read access only.
 - The new application is in the portal under **Applications**. A second run finds it and creates no copy.
+- The small agent prints each tool call as `tool:`, and then the answer of the model with the client ID. If you answer `n`, nothing changes.
+- LumoAuth decides, not the model. A model that insists on `create_role` gets the same `403`.
 - In the portal, **Applications**, **MCP connections** lists the connection, the person who made it and the access.
 - **Audit logs** lists each call as `mcp.management.tool_call`, with your account as the actor and the tool as the target. The refused call has the status `failure`.
 
@@ -72,4 +80,4 @@ The check script does what a coding agent does, without a model. Use it to check
 - Billing, signing keys, custom domains and GDPR requests stay in the portal.
 - A connection belongs to one organization. For a second organization, add the server again under another name.
 - To change the access, connect again and choose again. The new choice replaces the old one.
-- Each run of the check script registers a new client, and the portal keeps each one in **MCP connections**. A connection cannot be deleted: **Disconnect** the ones that you no longer use.
+- Each run of a program registers a new client, and the portal keeps each one in **MCP connections**. A connection cannot be deleted: **Disconnect** the ones that you no longer use.

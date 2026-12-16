@@ -21,9 +21,23 @@ export function ConfigCheck({ config, apiHealth, apiError }: ConfigCheckProps) {
         combinedMissing.push({
           name: 'LUMOAUTH_API_KEY',
           reason:
-            'Organization API key (lmk_...) with authz:check (admin holding policies.view) plus admin:sessions:read and admin:sessions:write.',
+            'Organization API key (lmk_...) with authz:check (admin holding policies.view) plus admin:sessions:write.',
           portalHref: `${config.portalBase}/settings/api-keys`,
           portalLabel: 'Create API key in portal',
+        });
+      } else if (key.startsWith('HOUSEHOLD_CLIENT_')) {
+        combinedMissing.push({
+          name: key,
+          reason: 'Credentials of the "Kinocast Household" application, which signs people in to the phone page.',
+          command: 'npm run seed',
+          portalHref: `${config.portalBase}/applications`,
+          portalLabel: 'Open applications in portal',
+        });
+      } else if (key === 'SESSION_SECRET') {
+        combinedMissing.push({
+          name: key,
+          reason: 'A random value that signs the session cookie of the phone page. The seed script prints one.',
+          command: 'npm run seed',
         });
       } else if (key === 'LUMOAUTH_CLIENT_ID') {
         combinedMissing.push({

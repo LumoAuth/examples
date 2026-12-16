@@ -56,7 +56,7 @@ When nobody is signed in, the component renders nothing. Pair it with [`SignedOu
 ## Props
 
 <PropsTable rows={[
-  {name: 'showName', type: 'boolean', description: 'Show the name of the person next to the avatar.'},
+  {name: 'showName', type: 'boolean', default: 'false', description: 'Show the name of the person next to the avatar.'},
   {name: 'afterSignOutUrl', type: 'string', description: 'Where to go after sign-out. Defaults to the afterSignOutUrl of the provider.'},
   {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this component. See Theming.'},
 ]} />

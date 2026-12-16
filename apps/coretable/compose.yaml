@@ -5,6 +5,7 @@
 #
 # Run `cp .env.example .env`, fill LUMOAUTH_ORG_ID & LUMOAUTH_API_KEY, run
 # `npm run seed`, update `.env`, and start everything with `docker compose up --build`.
+# Each container gets only the settings that it uses: the web container holds no API key.
 # To run only the sample SAML IdP alongside `npm run dev`:
 #   docker compose up -d saml-idp
 
@@ -26,8 +27,6 @@ services:
       context: ./api
     ports:
       - "${API_PORT:-4000}:4000"
-    env_file:
-      - .env
     environment:
       PORT: "4000"
       LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
@@ -36,7 +35,6 @@ services:
       LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID:-${NEXT_PUBLIC_LUMOAUTH_CLIENT_ID}}"
       LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET}"
       LUMOAUTH_WEBHOOK_SECRET: "${LUMOAUTH_WEBHOOK_SECRET:-}"
-      ALLOW_UNSIGNED_WEBHOOKS: "${ALLOW_UNSIGNED_WEBHOOKS:-0}"
       LIVE_INTROSPECTION: "${LIVE_INTROSPECTION:-1}"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
@@ -54,17 +52,15 @@ services:
         NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN: "${NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN:-}"
     ports:
       - "${WEB_PORT:-3000}:3000"
-    env_file:
-      - .env
     environment:
       PORT: "3000"
       CORETABLE_API_URL: "http://api:4000"
       LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
       LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
-      LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY}"
       NEXT_PUBLIC_LUMOAUTH_DOMAIN: "${NEXT_PUBLIC_LUMOAUTH_DOMAIN:-${LUMOAUTH_URL:-https://app.lumoauth.dev}}"
       NEXT_PUBLIC_LUMOAUTH_ORG_ID: "${NEXT_PUBLIC_LUMOAUTH_ORG_ID:-${LUMOAUTH_ORG_ID}}"
       NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: "${NEXT_PUBLIC_LUMOAUTH_CLIENT_ID:-${LUMOAUTH_CLIENT_ID}}"
+      NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN: "${NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN:-}"
       LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET}"
       LUMOAUTH_SECRET: "${LUMOAUTH_SECRET}"
       SAML_IDP_URL: "${SAML_IDP_URL:-http://localhost:8080}"

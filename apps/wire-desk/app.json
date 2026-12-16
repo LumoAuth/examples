@@ -22,7 +22,7 @@
     },
     {
       "name": "PAYMENTS_API_CLIENT_ID",
-      "text": "Confidential OAuth client ID used by the Payments API for live `/oauth/introspect` revocation checks. The seed script prints it."
+      "text": "Client ID of the application \"Payments API\". Before a wire, the API asks LumoAuth with it whether the approval is still live. The seed script prints it."
     },
     {
       "name": "PAYMENTS_API_CLIENT_SECRET",
@@ -33,8 +33,20 @@
       "text": "OpenAI API key used by the LangGraph `plan` node. Optional when running the agent with `--demo-plan`."
     },
     {
+      "name": "OPENAI_MODEL",
+      "text": "Model name, `gpt-6-luna` by default. The model must support tools."
+    },
+    {
+      "name": "OPENAI_BASE_URL",
+      "text": "Optional. The address of another server with the OpenAI Responses API, for example a local one."
+    },
+    {
       "name": "APPROVAL_TIMEOUT_S",
       "text": "Seconds to wait for the treasurer's decision on their phone. Default: `120`."
+    },
+    {
+      "name": "APPROVAL_MODE",
+      "text": "`push+jit` (default) asks on the phone, then requests the JIT permission. `jit` skips the phone prompt, so that you can answer in the portal."
     }
   ],
   "envFile": ".env.example",
@@ -63,8 +75,7 @@
       "id": "agent",
       "label": "Wire agent (LangGraph, Python)",
       "dir": "agent",
-      "checked": "compiled",
-      "note": "Verified with `python3 -m py_compile`.",
+      "checked": "run",
       "files": [
         {
           "path": "agent/wire_agent.py",
@@ -78,18 +89,18 @@
           "path": "agent/requirements.txt",
           "description": "Published Python packages required by the LangGraph treasury agent."
         }
-      ]
+      ],
+      "note": "Ran with a local open model (Qwen 3.5 9B through Ollama, Responses API), not with gpt-6-luna, and with `--demo-plan`."
     },
     {
       "id": "payments-api",
       "label": "Payments API (FastAPI, Python)",
       "dir": "payments-api",
-      "checked": "compiled",
-      "note": "Verified with `python3 -m py_compile`.",
+      "checked": "run",
       "files": [
         {
           "path": "payments-api/main.py",
-          "description": "FastAPI service enforcing `require_access_token(..., require_dpop=True)`, exact RFC 9396 amount and recipient verification, W3C `traceparent` propagation, idempotent wire ledger, and `GET /how-this-works`."
+          "description": "FastAPI service: `require_access_token(..., require_dpop=True)`, exact RFC 9396 match on amount, supplier and invoice, introspection of the JIT token, W3C `traceparent`, one wire for each invoice, and `GET /how-this-works`."
         },
         {
           "path": "payments-api/requirements.txt",
@@ -105,8 +116,7 @@
       "id": "seed",
       "label": "Seed script (Admin API)",
       "dir": "seed",
-      "checked": "compiled",
-      "note": "Verified with `node --check`.",
+      "checked": "run",
       "files": [
         {
           "path": "seed/seed.mjs",
@@ -119,7 +129,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Python agent and Payments API passed `python3 -m py_compile`; Node.js seed and walkthrough scripts passed `node --check` and `e2e/walkthrough.mjs --check`; `compose.yaml`, `package.json`, and `app.json` validated."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran the README from a clean copy on a new organization: approved, repeated, denied, and expired wires, and an approval used for another wire. The agent ran with a local open model (Qwen 3.5 9B through Ollama, Responses API), not with gpt-6-luna, also with a request that told it to skip the approval. A stand-in for the treasurer's phone answered through the device API of the LumoAuth app. A real phone was not used. The mode without a phone prompt (`APPROVAL_MODE=jit`) ran with answers in the portal, also with Docker Compose."
 }

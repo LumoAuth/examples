@@ -1,7 +1,12 @@
-# The service account of the agent, and a pod that runs as it. The pod gets a
-# second service account token, made for the audience of the agent.
+# The namespace and the service account of the agent, and a pod that runs as it.
+# The pod gets a second service account token, made for the audience of the agent.
 #
-#   kubectl apply -f manifest.yaml
+#   kubectl apply -f agents/kubernetes-and-cloud-workloads/manifest.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agents
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:

@@ -3,7 +3,7 @@ title: "FastAPI"
 description: "A FastAPI service with sign-in routes and one protected route."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 20
   packages: ["lumoauth"]
@@ -19,28 +19,53 @@ import starter from '@site/src/generated/starters/fastapi.json';
 
 ## What you get
 
-- `lumo_auth_router()` with `/auth/login`, `/auth/callback`, and `/auth/logout` routes.
-- A `/signout` route that clears the app session and ends the LumoAuth session.
-- A CSRF guard in front of `/signout` and `/auth/logout` that blocks cross-site sign-out requests.
-- A home route that uses `get_current_user` and redirects signed-out visitors to `/auth/login`.
-- A protected `/api/me` route behind `require_auth()`.
-- A `.env.example` template for your organization, client, and session settings.
+- `lumo_auth_router()` with the routes `/auth/login`, `/auth/callback` and `/auth/logout`.
+- A home route that sends a signed-out visitor to `/auth/login` and greets a signed-in person.
+- A protected route `/api/me` behind `require_auth()`. It answers `401` without a session.
+- Sign-out that ends the session of the app and the LumoAuth session.
 
 ## Create it
 
-Install the [lumo CLI](/starters/lumo-cli), then run:
+Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback`. Copy its client ID from **Applications** in the portal. It has no client secret.
+
+The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Install the [lumo CLI](/starters/lumo-cli), sign in to your organization, and create the project:
 
 ```bash
-lumo init --framework fastapi
+lumo login --org acme-corp --scope openid,profile,email
+lumo init --framework fastapi --dir my-app --client-id YOUR_CLIENT_ID
 ```
 
-The command prompts you for your organization and client ID, and writes the project and its `.env` file.
+`lumo init` takes the organization from your `lumo login` session. It writes the project and an `.env` file with your values and a new `SESSION_SECRET`.
 
-Register `http://localhost:3000/` as a post-logout redirect URI on the client in the portal. Without that entry, `/signout` still ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page.
+You can also copy `starters/fastapi` from the examples repository and fill in `.env` yourself. Start the app:
+
+```bash
+cd my-app
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload --port 3000
+```
+
+Open `http://localhost:3000`. The app sends you to the sign-in page of your organization. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The app then shows your email address, and `http://localhost:3000/api/me` returns your profile.
+
+### Differences from `lumo init`
+
+The files below are the files that `lumo init` creates, with these changes:
+
+- `main.py` escapes the email address before it goes into the page. An email address can contain `<` and `>`.
+- `main.py` reads `SESSION_HTTPS_ONLY`, so that the session cookie can be limited to HTTPS.
+- `requirements.txt` asks for a newer `lumoauth`, and `.env.example` lists the settings.
+
+## Sign out
+
+Sign-out clears the session of the app, revokes the refresh token and ends the LumoAuth session. The person must sign in again afterwards.
+
+Another site cannot sign the person out. A link on another site leads to a page that asks first, and a form on another site gets `403`.
 
 ## Settings
-
-`main.py` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
 
 <StarterEnv starter={starter} />
 
@@ -48,8 +73,21 @@ Register `http://localhost:3000/` as a post-logout redirect URI on the client in
 
 <StarterFiles starter={starter} />
 
+## In production
+
+Set `SESSION_HTTPS_ONLY=true`, and tell Uvicorn the address of the proxy that ends HTTPS. Uvicorn then reads the public address from the headers of the proxy:
+
+```bash
+uvicorn main:app --port 3000 --forwarded-allow-ips 10.0.0.5
+```
+
+Register `https://app.example.com/auth/callback` as a redirect URI and `https://app.example.com/` as a post-logout redirect URI, with your own address.
+
+The session cookie holds the profile and the tokens. `SESSION_SECRET` signs the cookie and does not encrypt it, so a person who has the cookie can read the tokens. The cookie has about 3,200 characters with the default scopes, and browsers refuse a cookie above 4,096 bytes. Ask only for the scopes that you need.
+
+The session lasts as long as its cookie, which is 14 days. The app does not ask LumoAuth again in that time, so a person that you block in LumoAuth keeps the session. Set `max_age` of `SessionMiddleware` to a shorter time if that is too long.
+
 ## Next steps
 
-- Add FastAPI sign-in to an existing app: [Sign-in for a FastAPI app](/recipes/sign-in/fastapi).
+- Add sign-in to an app that you already have: [Sign-in for a FastAPI app](/recipes/sign-in/fastapi).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
-- Every new organization includes a Starter App that allows `http://localhost:3000/auth/callback`, so sign-in works without portal setup.

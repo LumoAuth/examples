@@ -3,7 +3,7 @@ title: "Symfony"
 description: "A Symfony API that accepts LumoAuth access tokens on a firewall and checks permissions in a controller."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 70
   packages: ["lumoauth/symfony-bundle", "lumoauth/lumoauth"]
@@ -25,32 +25,48 @@ import starter from '@site/src/generated/starters/symfony.json';
 
 ## Create it
 
-Add the bundle to an existing Symfony project:
+Copy the folder `starters/symfony` from the examples repository. It needs PHP 8.2 or later and Composer:
 
 ```bash
-composer require lumoauth/symfony-bundle
-```
-
-Then register `LumoAuth\Symfony\LumoAuthBundle::class => ['all' => true]` in `config/bundles.php`.
-
-Or run the complete starter directly from `examples/starters/symfony` with PHP 8.2 or later:
-
-```bash
-cd starters/symfony
 cp .env.example .env
 composer install
 php -S localhost:8000 -t public
 ```
 
-## Settings
+Fill in `.env` before you start the server. Create the API key in the portal under **Developer tools**, **API keys**, with the scope `authz:check`.
 
-Copy `.env.example` to `.env` and fill in your values before starting the server. Create an API key with the `authz:check` scope in the LumoAuth portal so that permission checks succeed.
+To add LumoAuth to a Symfony project that you have, run `composer require lumoauth/symfony-bundle`. Then register `LumoAuth\Symfony\LumoAuthBundle::class => ['all' => true]` in `config/bundles.php`, and copy `config/packages/lumoauth.yaml` and the firewall from this starter.
+
+### Try it
+
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
+```bash
+export ACCESS_TOKEN="eyJ..."
+curl -i http://localhost:8000/me
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8000/me
+curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8000/documents/doc-1
+```
+
+The last call answers `200` for the user with the role, and `403` for the other one.
+
+## Settings
 
 <StarterEnv starter={starter} />
 
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Limits
+
+- Without `LUMOAUTH_AUDIENCE`, the API accepts every valid token of your organization, also one that names another API. Set it in production, and request tokens with that address as `resource`.
+- With `LUMOAUTH_AUDIENCE`, a token from **Test login** gets `401`, because it names no API.
 
 ## Next steps
 

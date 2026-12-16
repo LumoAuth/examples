@@ -1,6 +1,6 @@
 #!/bin/sh
 # Make the changes that LumoAuth pushes to the target, with curl and jq: a new
-# person, a group with that person, and a block when the person leaves.
+# person, and a group with that person.
 #
 #   sh b2b/scim-to-other-apps/http/changes.sh
 set -eu
@@ -20,7 +20,8 @@ USER_ID=$(admin GET "/users?search=$EMAIL" | jq -r --arg email "$EMAIL" '.data[]
 if [ -z "$USER_ID" ]; then
   USER_ID=$(admin POST /users --data "{\"email\": \"$EMAIL\", \"name\": \"Jordan Lee\", \"emailVerified\": true}" | jq -r .data.id)
 else
-  # A blocked account is not on the target. Unblocking sends it again.
+  # leave.sh of an earlier run blocked the account. Unblocking sends the
+  # person to the target with active true.
   admin POST "/users/$USER_ID/unblock" > /dev/null
 fi
 echo "person: $EMAIL ($USER_ID)"
@@ -31,6 +32,3 @@ if [ "$(admin GET /groups/support --output /dev/null --write-out '%{http_code}')
 fi
 admin PUT "/users/$USER_ID/groups" --data '{"groups": ["support"]}' > /dev/null
 admin GET /groups/support/members | jq -r '"group: support, members: \([.data[].email] | join(", "))"'
-
-# The person leaves. A block sends the person to the target with active false.
-admin POST "/users/$USER_ID/block" | jq -r '"\(.data.email // "person"): blocked \(.data.blocked // .data.isBlocked)"'

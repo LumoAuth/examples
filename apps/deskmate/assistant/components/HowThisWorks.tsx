@@ -100,11 +100,11 @@ const CLAIM_META: Array<{
 function TokenView({
   decoded,
   title,
-  verified,
+  verifiedBy,
 }: {
   decoded: DecodedJwt;
   title: string;
-  verified?: boolean;
+  verifiedBy?: string;
 }) {
   const [showRaw, setShowRaw] = React.useState(false);
   const [now, setNow] = React.useState<number | null>(null);
@@ -128,8 +128,8 @@ function TokenView({
           {typeof header.typ === 'string' && <span className="pill mono">{header.typ}</span>}
           {typeof header.alg === 'string' && <span className="pill mono">{header.alg}</span>}
           {Boolean(payload.act) && <span className="pill accent">Delegated</span>}
-          <span className={`pill ${verified ? 'ok' : ''}`}>
-            {verified ? 'Verified on server' : 'Decoded claims'}
+          <span className={`pill ${verifiedBy ? 'ok' : ''}`}>
+            {verifiedBy ? `Verified by ${verifiedBy}` : 'Decoded, not verified yet'}
           </span>
         </div>
       </header>
@@ -281,7 +281,7 @@ export function HowThisWorks({
                 <TokenView
                   decoded={step.decodedToken}
                   title={step.tokenTitle || 'Decoded JWT'}
-                  verified={step.tokenVerified}
+                  verifiedBy={step.tokenVerifiedBy}
                 />
               )}
             </li>

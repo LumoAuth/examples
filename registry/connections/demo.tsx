@@ -4,8 +4,8 @@ import { Connections, fromAgentConnection, type ConnectionData } from '@/compone
 
 // Two rows of `GET /agents/me/connections`, as the server sends them.
 const rows = [
-  { connection_id: 'conn_github_prod', name: 'GitHub (northwind-labs org)', provider: 'github', provider_label: 'GitHub', grant_mode: 'user', scopes: ['repo', 'read:user'] },
-  { connection_id: 'conn_gdrive', name: 'Northwind Google Drive', provider: 'google', provider_label: 'Google', grant_mode: 'user', scopes: ['drive.readonly'] },
+  { connection_id: 'conn_a1da02e769dbe458cd351533', name: 'GitHub (northwind-labs org)', provider: 'github', provider_label: 'GitHub', grant_mode: 'authorization_code', user_delegated: true, scopes: ['repo', 'read:user'] },
+  { connection_id: 'conn_5c19b7f02e4d8a63c0f2719b', name: 'Northwind Google Drive', provider: 'google', provider_label: 'Google', grant_mode: 'authorization_code', user_delegated: true, scopes: ['drive.readonly'] },
 ];
 
 const initial: ConnectionData[] = [
@@ -24,7 +24,7 @@ export default function Demo() {
 
 export function States() {
   return (
-    <div className="grid w-full max-w-lg gap-4">
+    <div className="grid w-full grid-cols-1 max-w-lg gap-4">
       <Connections connections={[{ id: 'conn_slack', name: 'Northwind Slack', provider: 'slack', providerLabel: 'Slack', linked: true, account: '@maya', needsConsent: true, scopes: ['chat:write'] }]} />
       <Connections connections={[]} />
     </div>

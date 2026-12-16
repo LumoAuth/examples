@@ -22,9 +22,9 @@ const baseUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace
 const orgId = (process.env.LUMOAUTH_ORG_ID || '').trim();
 const clientId = (process.env.LUMOAUTH_CLIENT_ID || '').trim();
 const clientSecret = (process.env.LUMOAUTH_CLIENT_SECRET || '').trim();
+const webhookUrl = (process.env.WEBHOOK_URL || '').trim();
 const webhookSecret = (process.env.LUMOAUTH_WEBHOOK_SECRET || '').trim();
 const apiKey = (process.env.LUMOAUTH_API_KEY || '').trim();
-const sessionSecret = (process.env.SESSION_SECRET || '').trim();
 
 const portalBase = orgId
   ? `${baseUrl}/orgs/${encodeURIComponent(orgId)}/portal`
@@ -69,15 +69,16 @@ const envChecks = [
     portalPath: '/applications',
     hint: 'Returned once by create_application for a confidential client (or rotate in the portal).',
   }),
-  checkEnvKey('LUMOAUTH_WEBHOOK_SECRET', webhookSecret, {
-    secret: true,
-    portalPath: '/integrations/webhooks',
-    hint: 'Returned once by create_webhook and used to verify X-LumoAuth-Signature.',
-  }),
-  checkEnvKey('SESSION_SECRET', sessionSecret, {
-    secret: true,
-    hint: 'Set to a random 32+ character string for express-session cookies.',
-  }),
+  // Without a public address there is no webhook, and no signing secret to check.
+  ...(webhookUrl
+    ? [
+        checkEnvKey('LUMOAUTH_WEBHOOK_SECRET', webhookSecret, {
+          secret: true,
+          portalPath: '/integrations?section=webhooks',
+          hint: 'Returned once by create_webhook and used to verify X-LumoAuth-Signature.',
+        }),
+      ]
+    : []),
 ];
 
 const missingRequired = envChecks.filter((ok) => !ok).length;
@@ -159,7 +160,7 @@ if (!offline && orgId) {
   }
 
   // 2. Verify organization OIDC Discovery.
-  const oidcUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/.well-known/openid-configuration`;
+  const oidcUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/api/v1/.well-known/openid-configuration`;
   try {
     const oidc = await fetchJson(oidcUrl);
     if (!oidc.ok) throw new Error(`HTTP ${oidc.status}`);
@@ -191,7 +192,7 @@ if (!offline && orgId) {
     // 3a. Application check
     try {
       const clients = await admin.list('/admin/clients');
-      const matched = clients.find((c) => c.clientId === clientId || c.name === spec.application.name);
+      const matched = clients.find((c) => clientId ? c.clientId === clientId : c.name === spec.application.name);
       if (!matched) {
         failures++;
         tracer.record({
@@ -265,12 +266,10 @@ if (!offline && orgId) {
     }
 
     // 3c. Webhook check (user.created, organization.member.added)
-    try {
+    if (webhookUrl) try {
       const webhooks = await admin.list('/admin/webhooks');
       const matchedHook = webhooks.find(
-        (w) =>
-          w.url === spec.webhook.url ||
-          spec.webhook.events.every((ev) => (w.events ?? []).includes(ev)),
+        (w) => w.url === webhookUrl,
       );
       if (!matchedHook) {
         failures++;
@@ -280,7 +279,7 @@ if (!offline && orgId) {
           url: `${admin.api}/admin/webhooks`,
           status: 200,
           state: 'failed',
-          error: `No webhook subscribed to ${spec.webhook.events.join(', ')} was found.`,
+          error: `No webhook for ${webhookUrl} was found.`,
           docsHref: 'https://docs.lumoauth.dev/user-guide/integrations/webhooks',
         });
       } else {
@@ -310,7 +309,38 @@ if (!offline && orgId) {
       });
     }
 
-    // 3d. MCP audit log check (`mcp.management.tool_call`)
+    // 3d. First administrator check
+    const person = spec.firstAdministrator;
+    const usersPath = `/admin/users?search=${encodeURIComponent(person.email)}`;
+    try {
+      const user = (await admin.list(usersPath)).find((u) => u.email === person.email);
+      const roles = user ? ((await admin.call('GET', `/admin/users/${encodeURIComponent(user.id)}/roles`))?.data ?? []) : [];
+      const ok = roles.some((r) => r.slug === person.roleSlug);
+      if (!ok) failures++;
+      tracer.record({
+        title: `Verify first administrator ${person.name}`,
+        method: 'GET',
+        url: `${admin.api}${usersPath}`,
+        status: 200,
+        state: ok ? 'done' : 'failed',
+        note: ok ? `${person.email} holds the role ${person.roleSlug}.` : undefined,
+        error: ok ? undefined : user ? `${person.email} does not hold the role ${person.roleSlug}.` : `No user ${person.email} was found.`,
+        docsHref: 'https://docs.lumoauth.dev/mcp-server/tools',
+      });
+    } catch (err) {
+      failures++;
+      tracer.record({
+        title: `Verify first administrator ${person.name}`,
+        method: 'GET',
+        url: `${admin.api}${usersPath}`,
+        status: err.status,
+        state: 'failed',
+        error: err.message,
+        docsHref: 'https://docs.lumoauth.dev/user-guide/applications/api-keys',
+      });
+    }
+
+    // 3e. MCP audit log check (`mcp.management.tool_call`)
     try {
       const audit = await admin.call('GET', '/admin/audit-logs?eventType=mcp.management.tool_call&limit=10');
       const count = audit?.meta?.total ?? audit?.data?.length ?? 0;

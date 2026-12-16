@@ -19,7 +19,7 @@ interface PlayerProps {
   rotationCount: number;
   rotating: boolean;
   rotationNote: string | null;
-  accountSessionsUrl: string;
+  accountAppsUrl: string;
   onPlayTitle: (title: CatalogTitle) => void;
   onRotateRefreshToken: () => void;
   onBackToProfiles: () => void;
@@ -27,11 +27,10 @@ interface PlayerProps {
 }
 
 /**
- * 10-foot TV streaming player and profile catalog.
- * Demonstrates:
- *   - Protected playback backed by JWKS verification + Zanzibar profile checks
- *   - Live refresh-token rotation via `@lumoauth/client` `LumoAuthSession.refresh()`
- *   - Real-time SSE listener status ready for instant Back-Channel Logout sign-out
+ * 10-foot TV player and profile catalog.
+ *   - Every film start is checked by the API: token, revocation at LumoAuth, relationship.
+ *   - "Rotate refresh token" exchanges the refresh token on demand.
+ *   - The sign-out stream ends playback when the TV is removed.
  */
 export function Player({
   profile,
@@ -41,7 +40,7 @@ export function Player({
   rotationCount,
   rotating,
   rotationNote,
-  accountSessionsUrl,
+  accountAppsUrl,
   onPlayTitle,
   onRotateRefreshToken,
   onBackToProfiles,
@@ -80,7 +79,7 @@ export function Player({
           </span>
           <span className={`badge ${sseConnected ? 'badge-ok' : 'badge-warn'}`}>
             <Radio size={12} aria-hidden="true" />
-            {sseConnected ? 'Back-channel logout stream live' : 'Connecting logout stream...'}
+            {sseConnected ? 'Sign-out stream live' : 'Reconnecting...'}
           </span>
         </div>
 
@@ -98,9 +97,9 @@ export function Player({
             <Tv size={14} aria-hidden="true" />
             Devices
           </button>
-          <a href={accountSessionsUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+          <a href={accountAppsUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
             <ExternalLink size={14} aria-hidden="true" />
-            Account sessions
+            Authorized apps
           </a>
         </div>
       </div>
@@ -175,8 +174,8 @@ export function Player({
           <div className="card-body">
             <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.3rem' }}>Pick a film below to start streaming</h2>
             <p className="muted" style={{ margin: 0 }}>
-              Every playback request verifies the TV&apos;s JWT access token against LumoAuth&apos;s
-              JWKS, confirms the session has not been revoked, and re-checks{' '}
+              For every film, the API verifies the access token of the TV, asks LumoAuth whether the
+              token still works, and checks{' '}
               <code>{profile.object}#viewer</code>.
             </p>
           </div>

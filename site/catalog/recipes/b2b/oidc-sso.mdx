@@ -3,7 +3,7 @@ title: "Enterprise SSO with OpenID Connect"
 description: "Connect an OpenID Connect identity provider, such as Entra ID, Okta or Google Workspace."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "B2B and enterprise"
   order: 40
   packages: ["lumo"]
@@ -25,7 +25,7 @@ import recipe from '@site/src/generated/recipes/b2b/oidc-sso.json';
 
 ## Before you start
 
-- An OpenID Connect identity provider on a public `https` address. LumoAuth refuses any other issuer with "The issuer must be a public HTTPS URL."
+- An OpenID Connect identity provider on a public `https` address. LumoAuth refuses any other issuer with "The issuer must be a public HTTPS URL." Without an account at a provider, you can run [Keycloak](https://www.keycloak.org/) yourself, behind a public `https` address.
 - Check that your plan includes enterprise SSO in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - The [lumo CLI](https://docs.lumoauth.dev/cli) and `jq`, and an API key with the scopes `admin:users:read` and `admin:users:write`.
 - An account for the person. The setup script of [One organization for each customer](/recipes/b2b/customer-organizations) creates `sam.rivera@northwind.example.com`.
@@ -51,6 +51,7 @@ The portal does the same: open the user under **Users**, go to **Federated ident
 
 <RecipeOutput recipe={recipe} />
 
+- The sign-in page has no button for the connection at first. To get one, edit the connection and turn on **Show a button on the login page**.
 - When every account of the domain is linked, edit the connection and turn on **Send people with these email domains here**. A person who types an address of the domain on the sign-in page then goes to the identity provider.
 - A person whose account is not linked sees "Your account is not linked to this identity provider yet." after the identity provider sent them back.
 - To remove a link, call `lumo api DELETE /users/{id}/identities/oidc`.

@@ -1,276 +1,204 @@
-// Atlas Ops Triage Agent — runs in GitHub Actions without any stored secret.
+// Atlas Triage Agent: one run for one alert, in GitHub Actions or as a Kubernetes Job.
 //
-// 1. Requests a short-lived GitHub Actions OIDC token whose audience is this agent.
-// 2. Exchanges it at LumoAuth's workload attestation endpoint with a fresh in-memory
-//    DPoP key (RFC 9449), receiving a 15-minute DPoP-bound access token.
-// 3. Evaluates the checkout error-rate alert through a structured triage graph.
-// 4. Reports LLM token and USD usage to LumoAuth's agent budget endpoint and stops
-//    if the daily limit is reached.
-// 5. Sends the rollback recommendation to the Kubernetes deploy agent.
+// 1. Proves where it runs with the OIDC token of the platform, and receives a
+//    LumoAuth access token that is bound to a key in memory (DPoP).
+// 2. Reads the alert and the deployments from the remediation service.
+// 3. Reports the model usage of this run, and stops when the daily budget is used up.
+// 4. Hands the incident to the deploy agent and waits for the result.
 
 import fs from 'node:fs';
-import {
-  attestWorkload,
-  DpopProofSigner,
-  fetchWithDpop,
-  LumoAuthBudgetExceededError,
-  LumoAuthRateLimitError,
-} from '@lumoauth/agent';
-import { FlowTracer, inspectSafeJwtClaims } from './tracer.js';
+import { attestWorkload, DpopProofSigner, fetchWithDpop } from '@lumoauth/agent';
+import { trace } from './tracer.js';
 
-interface TriageState {
-  incidentId: string;
+interface Deployment {
   service: string;
-  errorRatePct: number;
-  suspectRevision: string;
+  current_revision: string;
+  previous_revision: string;
+  error_rate_pct: number;
+}
+
+interface Alert {
+  id: string;
+  summary: string;
+  status: string;
+}
+
+interface Finding {
   targetRevision: string;
   rootCause: string;
-  modelTokensUsed: number;
-  modelCostUsd: number;
-  shouldRollback: boolean;
 }
 
-const lumoUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
-const orgId = process.env.LUMOAUTH_ORG_ID || '';
-const agentId = process.env.TRIAGE_AGENT_ID || '';
-const deployAgentUrl = (process.env.DEPLOY_AGENT_URL || 'http://localhost:8081').replace(/\/+$/, '');
-const remediationUrl = (process.env.REMEDIATION_SERVICE_URL || 'http://localhost:8080').replace(/\/+$/, '');
-
-if (!orgId || !agentId) {
-  console.error('Missing LUMOAUTH_ORG_ID or TRIAGE_AGENT_ID.');
-  console.error(`Run "npm run seed" at the app root or check ${lumoUrl}/orgs/${orgId || '<org>'}/portal/agents`);
-  process.exit(1);
-}
-
+const setting = (name: string, fallback = ''): string => (process.env[name] ?? '').trim() || fallback;
+const lumoUrl = setting('LUMOAUTH_URL', 'https://app.lumoauth.dev').replace(/\/+$/, '');
+const orgId = setting('LUMOAUTH_ORG_ID');
+const agentId = setting('TRIAGE_AGENT_ID');
+const remediationUrl = setting('REMEDIATION_SERVICE_URL', 'http://localhost:8080').replace(/\/+$/, '');
+const remediationResource = setting('REMEDIATION_RESOURCE_URI', 'https://remediation.northwind-labs.example.com');
+const deployAgentUrl = setting('DEPLOY_AGENT_URL', 'http://localhost:8081').replace(/\/+$/, '');
+const deployAgentResource = setting('DEPLOY_AGENT_RESOURCE_URI', 'https://deploy-agent.northwind-labs.example.com');
 const apiBase = `${lumoUrl}/orgs/${orgId}/api/v1`;
-const agentAudience = `${apiBase}/agents/${agentId}`;
-const tracer = new FlowTracer();
 
-/** Fetches a fresh platform OIDC JWT from GitHub Actions, or from a local projected token file. */
-async function acquirePlatformOidcToken(): Promise<string> {
-  const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
-  const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
-
-  if (requestUrl && requestToken) {
-    const oidcUrl = new URL(requestUrl);
-    oidcUrl.searchParams.set('audience', agentAudience);
-    const res = await fetch(oidcUrl, {
-      headers: { Authorization: `Bearer ${requestToken}`, Accept: 'application/json' },
-    });
-    if (!res.ok) {
-      throw new Error(`GitHub OIDC token request failed with HTTP ${res.status}`);
-    }
-    const data = (await res.json()) as { value?: string };
-    if (!data.value) throw new Error('GitHub OIDC response did not contain a token value');
-    return data.value;
-  }
-
-  const tokenFile = process.env.WORKLOAD_TOKEN_FILE;
-  if (tokenFile && fs.existsSync(tokenFile)) {
-    return fs.readFileSync(tokenFile, 'utf8').trim();
-  }
-
-  throw new Error(
-    'No workload OIDC token source found. Run inside GitHub Actions with "permissions: id-token: write" ' +
-      'or set WORKLOAD_TOKEN_FILE for local testing.',
-  );
-}
-
-/** Deterministic triage graph (mirrors LangGraph node transitions: alert -> logs -> deploy diff). */
-async function runTriageGraph(): Promise<TriageState> {
-  const incidentId = process.env.INCIDENT_ID || 'INC-0300';
-  let currentRevision = 'v2.14.3';
-  let previousRevision = 'v2.14.2';
-  let errorRatePct = 8.4;
-
-  try {
-    const res = await fetch(`${remediationUrl}/api/deployments`);
-    if (res.ok) {
-      const data = (await res.json()) as {
-        deployments?: Array<{ service: string; current_revision: string; previous_revision: string; error_rate_pct: number }>;
-        alerts?: Array<{ id: string; suspect_revision: string; target_revision: string }>;
-      };
-      const staging = data.deployments?.find((d) => d.service === 'checkout-staging');
-      if (staging) {
-        currentRevision = staging.current_revision;
-        previousRevision = staging.previous_revision;
-        errorRatePct = staging.error_rate_pct || errorRatePct;
-      }
-    }
-  } catch {
-    // Continue with default alert snapshot when remediation-service is unreachable from CI.
-  }
-
-  // Node 1: inspect alert & log burst -> Node 2: correlate release -> Node 3: decide rollback.
-  return {
-    incidentId,
-    service: 'checkout',
-    errorRatePct,
-    suspectRevision: currentRevision,
-    targetRevision: previousRevision,
-    rootCause: `Null pointer spike in payment intent serializer introduced in ${currentRevision}`,
-    modelTokensUsed: 2400,
-    modelCostUsd: 0.018,
-    shouldRollback: currentRevision !== previousRevision,
-  };
-}
+// The key exists only in the memory of this run.
+const dpop = DpopProofSigner.generate('ES256');
 
 async function main(): Promise<void> {
-  // 1. Generate an in-memory DPoP keypair for this workflow run (never written to disk).
-  const dpop = DpopProofSigner.generate('ES256');
+  if (!orgId || !agentId) throw new Error('Set LUMOAUTH_ORG_ID and TRIAGE_AGENT_ID. `npm run seed` prints the agent ID.');
 
-  // 2. Exchange the GitHub Actions OIDC token for a 15-minute DPoP-bound LumoAuth token.
-  // Passing a function lets attestWorkload fetch a fresh OIDC token if LumoAuth sends use_dpop_nonce.
-  let attested;
-  try {
-    attested = await attestWorkload({
-      baseUrl: lumoUrl,
-      orgId,
-      agentId,
-      attestationToken: acquirePlatformOidcToken,
-      dpop,
-    });
-  } catch (err) {
-    if (err instanceof LumoAuthBudgetExceededError) {
-      tracer.record({
-        title: 'Workload attestation blocked by daily budget',
-        method: 'POST',
-        url: `${apiBase}/agents/${agentId}/attest`,
-        status: 429,
-        note: `Budget is exhausted. Retry after ${err.retryAfter ?? 60} seconds.`,
-        docsHref: 'https://docs.lumoauth.dev/agents/registry',
-      });
-      process.exit(1);
-    }
-    throw err;
-  }
-
-  tracer.record({
-    title: 'Exchange GitHub Actions OIDC token for a DPoP-bound LumoAuth token',
+  // 1. No secret: the platform vouches for this run.
+  const attested = await attestWorkload({ baseUrl: lumoUrl, orgId, agentId, attestationToken: platformToken, dpop });
+  const agentToken = attested.accessToken;
+  trace({
+    title: 'Exchange the platform token for a LumoAuth token',
     method: 'POST',
     url: `${apiBase}/agents/${agentId}/attest`,
     status: 200,
-    note: `Verified workload ${String(attested.identity.subject ?? 'github')} without any stored secret. Issued ${attested.tokenType} token valid for ${attested.expiresIn ?? 900}s (cnf.jkt=${dpop.thumbprint}).`,
-    claims: inspectSafeJwtClaims(attested.accessToken),
-    docsHref: 'https://docs.lumoauth.dev/agents/workload-federation',
+    note: `LumoAuth verified the workload ${String(attested.identity.subject)}. No secret was sent.`,
+    token: agentToken,
+    docs: 'https://docs.lumoauth.dev/agents/workload-federation',
   });
 
-  // 3. Confirm active agent status and capabilities with the DPoP-bound token.
-  const meUrl = `${apiBase}/agents/me`;
-  const meRes = await fetchWithDpop(
-    fetch,
-    meUrl,
-    { method: 'GET', headers: { Accept: 'application/json' } },
-    dpop,
-    { accessToken: attested.accessToken },
-  );
-  const meBody = (await meRes.json()) as { identity?: { agent_id?: string; status?: string }; capabilities?: string[] };
-  tracer.record({
-    title: 'Verify agent identity and capabilities',
+  // 2. Read the alert with a token that only the remediation service accepts.
+  const readToken = await tokenFor(agentToken, remediationResource, 'deployments:read');
+  const state = await send<{ deployments: Deployment[]; alerts: Alert[] }>('GET', `${remediationUrl}/api/deployments`, readToken);
+  const alert = state.body.alerts?.find((a) => a.status === 'open');
+  trace({
+    title: 'Read the alert and the deployments',
     method: 'GET',
-    url: meUrl,
-    status: meRes.status,
-    note: `Confirmed active agent ${meBody.identity?.agent_id ?? agentId} (${meBody.identity?.status ?? 'unknown'}) with capabilities: ${(meBody.capabilities ?? []).join(', ')}.`,
-    docsHref: 'https://docs.lumoauth.dev/agents/attestation',
+    url: `${remediationUrl}/api/deployments`,
+    status: state.status,
+    note: alert ? `${alert.id}: ${alert.summary}` : 'There is no open alert.',
+    token: readToken,
+    docs: 'https://docs.lumoauth.dev/oauth/resource-indicators',
   });
-  if (!meRes.ok) {
-    throw new Error(`GET /agents/me failed with HTTP ${meRes.status}`);
-  }
+  expectOk(state, 'The remediation service');
+  if (!alert) return;
 
-  // 4. Run the triage graph on the 03:00 checkout incident.
-  const triage = await runTriageGraph();
-  console.log(`\nTriage conclusion for ${triage.incidentId}: ${triage.rootCause}`);
-
-  // 5. Report language model token and USD usage to LumoAuth's agent budget tracker.
-  const usageUrl = `${apiBase}/agents/me/usage`;
-  const usageRes = await fetchWithDpop(
-    fetch,
-    usageUrl,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ tokens: triage.modelTokensUsed, cost_usd: triage.modelCostUsd }),
-    },
-    dpop,
-    { accessToken: attested.accessToken },
-  );
-  const usageBody = (await usageRes.json()) as {
-    budget?: { tokens_used_today?: number; max_tokens_per_day?: number; cost_today_usd?: number; max_cost_per_day_usd?: number; exhausted?: boolean };
-  };
-  const budget = usageBody.budget ?? {};
-
-  tracer.record({
-    title: 'Report model tokens and cost against daily agent budget',
-    method: 'POST',
-    url: usageUrl,
-    status: usageRes.status,
-    note: `Reported ${triage.modelTokensUsed} tokens ($${triage.modelCostUsd.toFixed(3)}). Today's usage: ${budget.tokens_used_today ?? triage.modelTokensUsed}/${budget.max_tokens_per_day ?? 25000} tokens, exhausted=${String(Boolean(budget.exhausted))}.`,
-    docsHref: 'https://docs.lumoauth.dev/agents/registry',
-  });
-
-  if (budget.exhausted) {
-    console.log('Daily budget reached. Stopping before dispatching rollback so runaway runs cannot continue.');
+  const finding = analyze(state.body.deployments);
+  if (!finding) {
+    console.log('\nNo release explains the alert. Nothing to roll back.');
     return;
   }
+  console.log(`\nTriage of ${alert.id}: ${finding.rootCause}`);
 
-  // 6. Ask LumoAuth preflight Ask API before handing off to the deploy agent.
-  const askUrl = `${apiBase}/agents/ask`;
-  const askRes = await fetchWithDpop(
+  // 3. Sample numbers: this example has rules in place of a model. Report what your model call used.
+  const usage = { tokens: Number(setting('TRIAGE_MODEL_TOKENS', '2400')), cost_usd: Number(setting('TRIAGE_MODEL_COST_USD', '0.018')) };
+  const reported = await send<{ budget?: { tokens_used_today?: number; max_tokens_per_day?: number; exhausted?: boolean } }>(
+    'POST',
+    `${apiBase}/agents/me/usage`,
+    agentToken,
+    usage,
+  );
+  const budget = reported.body.budget;
+  trace({
+    title: 'Report the model usage',
+    method: 'POST',
+    url: `${apiBase}/agents/me/usage`,
+    status: reported.status,
+    note: `${budget?.tokens_used_today} of ${budget?.max_tokens_per_day} tokens used today.`,
+    docs: 'https://docs.lumoauth.dev/agents/registry',
+  });
+  expectOk(reported, 'LumoAuth');
+  if (budget?.exhausted) throw new Error('The daily budget is used up. LumoAuth refuses this agent with HTTP 429 until the limit resets.');
+
+  // 4. A token for the deploy agent, which accepts this agent and no other.
+  const dispatchToken = await tokenFor(agentToken, deployAgentResource, 'incidents:triage');
+  const dispatched = await send('POST', `${deployAgentUrl}/incidents`, dispatchToken, {
+    incident_id: alert.id,
+    target_revision: finding.targetRevision,
+    root_cause: finding.rootCause,
+  });
+  trace({
+    title: 'Hand the incident to the deploy agent',
+    method: 'POST',
+    url: `${deployAgentUrl}/incidents`,
+    status: dispatched.status,
+    note: 'The deploy agent works on it now. Production waits for the engineer on call.',
+    token: dispatchToken,
+    docs: 'https://docs.lumoauth.dev/oauth/resource-indicators',
+  });
+  expectOk(dispatched, 'The deploy agent');
+
+  const deadline = Date.now() + 14 * 60_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    const result = await send<{ status: string }>('GET', `${deployAgentUrl}/incidents/${alert.id}`, dispatchToken);
+    expectOk(result, 'The deploy agent');
+    if (result.body.status === 'running') continue;
+    console.log(`\nResult of ${alert.id}: ${JSON.stringify(result.body)}`);
+    if (result.body.status !== 'finished') process.exitCode = 1;
+    return;
+  }
+  throw new Error('The deploy agent did not finish within 14 minutes.');
+}
+
+/** Rules in place of a model: which release explains the errors? */
+function analyze(deployments: Deployment[]): Finding | undefined {
+  const broken = deployments.filter((d) => d.error_rate_pct > 2 && d.current_revision !== d.previous_revision);
+  if (broken.length === 0) return undefined;
+  return {
+    targetRevision: broken[0].previous_revision,
+    rootCause: `Errors rose on ${broken.map((d) => d.service).join(' and ')} with release ${broken[0].current_revision}.`,
+  };
+}
+
+/** The OIDC token of the platform: from GitHub Actions, or from the file that Kubernetes mounts. */
+async function platformToken(): Promise<string> {
+  const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+  if (requestUrl) {
+    const url = new URL(requestUrl);
+    url.searchParams.set('audience', `${apiBase}/agents/${agentId}`);
+    const answer = await fetch(url, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
+    if (!answer.ok) throw new Error(`GitHub answered ${answer.status} to the request for an OIDC token.`);
+    return ((await answer.json()) as { value: string }).value;
+  }
+  const file = setting('WORKLOAD_TOKEN_FILE');
+  if (file && fs.existsSync(file)) return fs.readFileSync(file, 'utf8').trim();
+  throw new Error('No platform token. Run this in GitHub Actions with `id-token: write`, or set WORKLOAD_TOKEN_FILE.');
+}
+
+/** Exchange the agent's token for one with a single audience and a single scope. */
+async function tokenFor(subjectToken: string, resource: string, scope: string): Promise<string> {
+  const answer = await fetchWithDpop(
     fetch,
-    askUrl,
+    `${apiBase}/oauth/token`,
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({
-        action: 'incidents:triage',
-        context: { incident_id: triage.incidentId, service: triage.service },
+      body: new URLSearchParams({
+        grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+        subject_token: subjectToken,
+        subject_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+        resource,
+        scope,
       }),
     },
     dpop,
-    { accessToken: attested.accessToken },
   );
-  if (askRes.status === 429) {
-    const retryAfter = askRes.headers.get('Retry-After') ?? '60';
-    throw new LumoAuthRateLimitError('Daily agent budget exceeded', Number(retryAfter));
-  }
-  const askBody = (await askRes.json()) as { allowed?: boolean; reason?: string };
-  tracer.record({
-    title: 'Check Ask API policy before dispatching incident',
-    method: 'POST',
-    url: askUrl,
-    status: askRes.status,
-    note: `Ask API decision for incidents:triage -> allowed=${String(askBody.allowed)} (${askBody.reason ?? 'ok'}).`,
-    docsHref: 'https://docs.lumoauth.dev/agents/ask-api',
-  });
-  if (!askBody.allowed) {
-    throw new Error(`Ask API refused incidents:triage: ${askBody.reason ?? 'denied'}`);
-  }
-
-  // 7. Hand off the triaged incident to the Kubernetes deploy agent.
-  const dispatchUrl = `${deployAgentUrl}/incidents`;
-  const dispatchRes = await fetch(dispatchUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      incident_id: triage.incidentId,
-      service: triage.service,
-      suspect_revision: triage.suspectRevision,
-      target_revision: triage.targetRevision,
-      root_cause: triage.rootCause,
-      triaged_by: agentId,
-    }),
-  });
-  tracer.record({
-    title: 'Dispatch rollback plan to Kubernetes deploy agent',
-    method: 'POST',
-    url: dispatchUrl,
-    status: dispatchRes.status,
-    note: `Handed off ${triage.incidentId} (${triage.suspectRevision} -> ${triage.targetRevision}) to Atlas Deploy Agent.`,
-    docsHref: 'https://docs.lumoauth.dev/agents/workload-federation',
-  });
+  const body = (await answer.json()) as { access_token?: string; error?: string; error_description?: string };
+  if (!answer.ok || !body.access_token) throw new Error(`No token for ${resource}: ${body.error} ${body.error_description ?? ''}`);
+  return body.access_token;
 }
 
-main().catch((err) => {
-  console.error(`Triage agent failed: ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
+/** Call an API with a DPoP-bound token. */
+async function send<T = unknown>(method: string, url: string, accessToken: string, json?: unknown): Promise<{ status: number; body: T }> {
+  const answer = await fetchWithDpop(
+    fetch,
+    url,
+    {
+      method,
+      headers: { Accept: 'application/json', ...(json ? { 'Content-Type': 'application/json' } : {}) },
+      body: json ? JSON.stringify(json) : undefined,
+    },
+    dpop,
+    { accessToken },
+  );
+  return { status: answer.status, body: (await answer.json().catch(() => ({}))) as T };
+}
+
+function expectOk(answer: { status: number; body: unknown }, who: string): void {
+  if (answer.status >= 400) throw new Error(`${who} answered ${answer.status}: ${JSON.stringify(answer.body)}`);
+}
+
+main().catch((error) => {
+  console.error(`\nThe triage agent stopped: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
 });

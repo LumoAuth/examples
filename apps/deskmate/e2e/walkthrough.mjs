@@ -7,17 +7,21 @@
  *     Validates project wiring, environment schema, and local health/auth gates.
  *
  *   node e2e/walkthrough.mjs
- *     Checks Organization A and Organization B discovery documents, verifies
- *     that the Wiki API rejects unauthenticated calls, and — when USER_ID_TOKEN
- *     is provided — runs both token exchanges (RFC 8693 ID-JAG -> RFC 7523
- *     jwt-bearer) and reads the Travel Policy from the Wiki API.
+ *     The whole walkthrough against both organizations, with both parts running
+ *     (`npm run dev`) and the portal trust links in place. Signs the employee in
+ *     with a browser, asks for the travel policy, checks the panel, and then runs
+ *     the two token requests directly to test what each side refuses.
  *
  *   node e2e/walkthrough.mjs --expect-refused
- *     Verifies Walkthrough step 3: after removing or pausing the Org A policy,
- *     the ID-JAG request fails with `invalid_target`.
+ *     Walkthrough step 3: after you pause or delete the policy in Organization A,
+ *     the same question ends with `invalid_target`.
+ *
+ * The live modes need `npm install` and `npx playwright install chromium`.
  */
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile, ROOT_DIR } from '../seed/admin.mjs';
@@ -237,153 +241,184 @@ async function runLiveWalkthrough() {
     docs: DOCS.resourceRole,
   });
 
-  // Verify the Wiki API enforces authentication when running.
+  // The Wiki API refuses callers without a token of Organization B.
   const unauthRes = await tryFetch(`${wikiApiUrl}/articles?q=travel+policy`);
-  if (!('networkError' in unauthRes)) {
-    assert.equal(unauthRes.status, 401, `Wiki API must refuse unauthenticated callers with 401 (got ${unauthRes.status})`);
-    console.log(`\n[ok] Wiki API at ${wikiApiUrl} refused unauthenticated request with HTTP 401.`);
-  } else {
-    console.log(`\n[warn] Wiki API is not reachable at ${wikiApiUrl} (${unauthRes.networkError}).`);
+  assert.ok(!('networkError' in unauthRes), `The Wiki API is not running at ${wikiApiUrl}. Start both parts with \`npm run dev\`.`);
+  assert.equal(unauthRes.status, 401, `Wiki API must refuse unauthenticated callers with 401 (got ${unauthRes.status})`);
+  console.log(`\n[ok] The Wiki API refused a request without a token with HTTP 401.`);
+
+  if (process.env.LUMOAUTH_IDP_API_KEY && process.env.WIKI_API_KEY) {
+    const seed = spawnSync(process.execPath, [path.join(ROOT_DIR, 'seed/seed.mjs')], { encoding: 'utf8' });
+    assert.equal(seed.status, 0, `The seed script failed: ${seed.stderr}`);
+    assert.ok(!seed.stdout.includes('[created]'), `Another seed run created something:\n${seed.stdout}`);
+    console.log('[ok] Another seed run created nothing.');
   }
 
-  const userIdToken = process.env.USER_ID_TOKEN?.trim();
-  if (!userIdToken) {
-    console.log(
-      '\nDiscovery and auth checks passed.\n' +
-        'To execute the full two-exchange Cross App Access walkthrough from the CLI,\n' +
-        'export USER_ID_TOKEN=<Organization A ID token> and re-run `npm run test:e2e`,\n' +
-        'or sign in at http://localhost:3000 and ask Deskmate in the browser.',
-    );
-    return;
-  }
-
-  // Step 1: Decode employee's Organization A ID token (never prints raw token).
-  const decodedIdToken = decodeJwtClaims(userIdToken);
-  assert.ok(decodedIdToken, 'USER_ID_TOKEN is not a valid JWT.');
-  traceStep({
-    step: '1',
-    title: 'Employee ID token issued by Organization A',
-    claims: decodedIdToken,
-    note: 'Signed by Organization A for Deskmate Assistant.',
-    docs: DOCS.xaa,
+  // Walkthrough steps 1 and 2, in a browser.
+  const assistantUrl = `http://localhost:${process.env.ASSISTANT_PORT || 3000}`;
+  const password = process.env.TEST_USER_PASSWORD;
+  assert.ok(password, 'TEST_USER_PASSWORD is empty. The seed script prints it once, when it creates the employee.');
+  const { chromium } = await import('playwright').catch(() => {
+    throw new Error('Run `npm install` and `npx playwright install chromium` first.');
   });
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const refusedAsk = await fetch(`${assistantUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: 'travel' }),
+    });
+    assert.equal(refusedAsk.status, 401, `POST /api/ask without a session must answer 401 (got ${refusedAsk.status})`);
 
-  // Step 2: RFC 8693 token exchange at Organization A -> ID-JAG.
-  const idpTokenUrl = `${idpIssuer}/oauth/token`;
-  const idJagRes = await fetch(idpTokenUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: basicAuth(idpClientId, idpClientSecret),
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: new URLSearchParams({
+    await page.goto(assistantUrl);
+    await page.getByRole('link', { name: 'Sign in with Organization A' }).click();
+    await signInAsEmployee(page, process.env.TEST_USER_EMAIL || 'alex.morgan@northwind-labs.example', password);
+    // Organization A asks once whether Deskmate may sign the employee in. The wiki never asks.
+    const authorize = page.getByRole('button', { name: 'Authorize', exact: true });
+    const askBox = page.getByPlaceholder('Ask about Northwind Labs wiki policies…');
+    await authorize.or(askBox).first().waitFor();
+    if (await authorize.isVisible()) await authorize.click();
+    await askBox.waitFor();
+    console.log('[ok] The employee signed in to Deskmate through Organization A.');
+
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/ask')),
+      page.getByRole('button', { name: 'What did the wiki say about the travel policy?' }).click(),
+    ]);
+    const answer = await response.json();
+
+    if (expectRefused) {
+      assert.equal(answer.ok, false, 'Organization A still issues an assertion. Pause or delete the policy first.');
+      await page.getByText('invalid_target').first().waitFor();
+      console.log(`[ok] Organization A refused step 2: ${answer.steps[1].error}`);
+      console.log('\nWalkthrough passed (policy refused).');
+      return;
+    }
+
+    assert.ok(answer.ok, `Deskmate did not answer: ${answer.error}\n${answer.hint ?? ''}`);
+    await page.getByText('Corporate Travel Policy').first().waitFor();
+    assert.equal(answer.articles[0].slug, 'travel-policy');
+    const jag = answer.steps[1].decodedToken;
+    assert.equal(jag.header.typ, 'oauth-id-jag+jwt');
+    assert.equal(jag.payload.aud, wikiIssuer);
+    assert.equal(jag.payload.client_id, wikiClientId);
+    assert.equal(jag.payload.email_verified, true);
+    assert.equal(jag.payload.scope, 'wiki:read');
+    const wikiToken = answer.steps[2].decodedToken;
+    assert.equal(wikiToken.header.typ, 'at+jwt');
+    assert.equal(wikiToken.payload.iss, wikiIssuer);
+    assert.equal(wikiToken.payload.act?.iss, idpIssuer);
+    assert.deepEqual([wikiToken.payload.aud].flat(), [wikiResourceUri]);
+    assert.equal(answer.caller.iss, wikiIssuer);
+    console.log('[ok] Deskmate answered with the travel policy, and the panel shows the ID-JAG and the wiki token.');
+
+    const rawToken = /eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/;
+    assert.ok(!rawToken.test(JSON.stringify(answer)) && !rawToken.test(await page.content()), 'A raw token reached the browser.');
+    const cookie = (await context.cookies(assistantUrl)).find((c) => c.name === 'lumo_session');
+    assert.ok(cookie?.httpOnly, 'The session cookie must be httpOnly.');
+    console.log('[ok] No raw token reached the browser, and the session cookie is httpOnly.');
+
+    await checkRefusals({
+      idToken: readIdToken(cookie.value, process.env.LUMOAUTH_SECRET),
+      idpTokenUrl: `${idpIssuer}/oauth/token`,
+      wikiTokenUrl: `${wikiIssuer}/oauth/token`,
+      idpAuth: basicAuth(idpClientId, idpClientSecret),
+      wikiAuth: basicAuth(wikiClientId, wikiClientSecret),
+      wikiIssuer,
+      wikiResourceUri,
+      wikiApiUrl,
+    });
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('link', { name: 'Sign in with Organization A' }).waitFor();
+    console.log('[ok] Sign-out ended the session.');
+  } finally {
+    await browser.close();
+  }
+
+  console.log(
+    '\nWalkthrough passed. For step 3, pause the policy in Organization A and run\n' +
+      '`npm run test:e2e -- --expect-refused`.',
+  );
+}
+
+/** Fills in the hosted sign-in page of Organization A. */
+async function signInAsEmployee(page, email, password) {
+  const cookieBanner = page.getByRole('button', { name: 'Necessary only' });
+  await page.locator('input[name=email]').first().waitFor();
+  if (await cookieBanner.isVisible()) await cookieBanner.click();
+  await page.locator('input[name=email]').first().fill(email);
+  await page.getByRole('button', { name: 'Continue', exact: true }).first().click();
+  const passwordField = page.locator('input[name=_password]');
+  const usePassword = page.getByRole('button', { name: 'Use password' });
+  await passwordField.or(usePassword).filter({ visible: true }).first().waitFor();
+  if (!(await passwordField.isVisible())) await usePassword.click();
+  await passwordField.fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+}
+
+/** Opens the session cookie with LUMOAUTH_SECRET, as the server does in assistant/lib/session.ts. */
+function readIdToken(cookieValue, secret) {
+  const [iv, sealed] = cookieValue.split('.').map((part) => Buffer.from(part, 'base64url'));
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(sealed.subarray(-16));
+  const text = Buffer.concat([decipher.update(sealed.subarray(0, -16)), decipher.final()]).toString('utf8');
+  return JSON.parse(text).idToken;
+}
+
+/** What each side must refuse, tested with the two token requests that Deskmate makes. */
+async function checkRefusals(t) {
+  const post = async (url, authorization, form) => {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { Authorization: authorization, 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams(form).toString(),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  const askForGrant = (change = {}) =>
+    post(t.idpTokenUrl, t.idpAuth, {
       grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
       requested_token_type: 'urn:ietf:params:oauth:token-type:id-jag',
-      subject_token: userIdToken,
+      subject_token: t.idToken,
       subject_token_type: 'urn:ietf:params:oauth:token-type:id_token',
-      audience: wikiIssuer,
-      resource: wikiResourceUri,
+      audience: t.wikiIssuer,
+      resource: t.wikiResourceUri,
       scope: 'wiki:read',
-    }).toString(),
-  });
-  const idJagBody = await idJagRes.json();
-
-  if (expectRefused) {
-    assert.ok(!idJagRes.ok, 'Expected Organization A to refuse the grant after removing the policy.');
-    assert.equal(idJagBody.error, 'invalid_target', `Expected invalid_target, got ${idJagBody.error}`);
-    traceStep({
-      step: '2',
-      title: 'Policy removal confirmed: Organization A refused the ID-JAG',
-      method: 'POST',
-      url: idpTokenUrl,
-      status: idJagRes.status,
-      note: `${idJagBody.error}: ${idJagBody.error_description}`,
-      docs: DOCS.idpRole,
+      ...change,
     });
-    return;
+  const redeem = (assertion) =>
+    post(t.wikiTokenUrl, t.wikiAuth, { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion });
+
+  const otherTarget = await askForGrant({ audience: 'https://other-wiki.example.com' });
+  assert.equal(otherTarget.body.error, 'invalid_target', `A target without a policy: ${JSON.stringify(otherTarget)}`);
+  console.log('[ok] Organization A refused a target that has no policy with invalid_target.');
+
+  const otherScope = await askForGrant({ scope: 'wiki:write' });
+  assert.equal(otherScope.body.error, 'invalid_scope', `A scope outside the policy: ${JSON.stringify(otherScope)}`);
+  console.log('[ok] Organization A refused a scope outside the policy with invalid_scope.');
+
+  const grant = await askForGrant();
+  assert.equal(grant.status, 200, JSON.stringify(grant.body));
+  const first = await redeem(grant.body.access_token);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.refresh_token, undefined, 'The redemption must return no refresh token.');
+  const second = await redeem(grant.body.access_token);
+  assert.equal(second.body.error, 'invalid_grant', `A second use of one assertion: ${JSON.stringify(second)}`);
+  console.log('[ok] Organization B returned no refresh token and refused a second use of the assertion.');
+
+  for (const [name, token] of [
+    ['an ID token of Organization A', t.idToken],
+    ['the assertion itself', grant.body.access_token],
+    ['a changed wiki token', `${first.body.access_token.slice(0, -6)}AAAAAA`],
+  ]) {
+    const res = await fetch(`${t.wikiApiUrl}/articles`, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(res.status, 401, `The Wiki API must refuse ${name} (got ${res.status})`);
   }
-
-  assert.equal(idJagRes.status, 200, `Organization A refused ID-JAG: ${JSON.stringify(idJagBody)}`);
-  assert.equal(idJagBody.issued_token_type, 'urn:ietf:params:oauth:token-type:id-jag');
-  assert.equal(idJagBody.token_type, 'N_A');
-
-  const decodedIdJag = decodeJwtClaims(idJagBody.access_token);
-  assert.equal(decodedIdJag?.header?.typ, 'oauth-id-jag+jwt');
-  assert.equal(decodedIdJag?.payload?.aud, wikiIssuer);
-  assert.equal(decodedIdJag?.payload?.client_id, wikiClientId);
-  assert.equal(decodedIdJag?.payload?.email_verified, true);
-
-  traceStep({
-    step: '2',
-    title: 'Organization A issued an identity assertion grant (ID-JAG)',
-    method: 'POST',
-    url: idpTokenUrl,
-    status: idJagRes.status,
-    claims: decodedIdJag,
-    note: `Single-use assertion valid for ${idJagBody.expires_in}s.`,
-    docs: DOCS.idpRole,
-  });
-
-  // Step 3: RFC 7523 jwt-bearer redemption at Organization B -> Wiki access token.
-  const wikiTokenUrl = `${wikiIssuer}/oauth/token`;
-  const wikiTokenRes = await fetch(wikiTokenUrl, {
-    method: 'POST',
-    headers: {
-      Authorization: basicAuth(wikiClientId, wikiClientSecret),
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Accept: 'application/json',
-    },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: idJagBody.access_token,
-    }).toString(),
-  });
-  const wikiTokenBody = await wikiTokenRes.json();
-  assert.equal(wikiTokenRes.status, 200, `Organization B refused ID-JAG: ${JSON.stringify(wikiTokenBody)}`);
-  assert.equal(wikiTokenBody.refresh_token, undefined, 'ID-JAG redemption must not return a refresh token.');
-
-  const decodedWikiToken = decodeJwtClaims(wikiTokenBody.access_token);
-  assert.equal(decodedWikiToken?.payload?.iss, wikiIssuer);
-  assert.equal(decodedWikiToken?.payload?.act?.iss, idpIssuer);
-
-  traceStep({
-    step: '3',
-    title: 'Organization B redeemed the ID-JAG for a Wiki access token (no consent screen)',
-    method: 'POST',
-    url: wikiTokenUrl,
-    status: wikiTokenRes.status,
-    claims: decodedWikiToken,
-    note: `Scope "${wikiTokenBody.scope}", expires in ${wikiTokenBody.expires_in}s, no refresh token.`,
-    docs: DOCS.resourceRole,
-  });
-
-  // Step 4: Read matching policy articles from the FastAPI Wiki API.
-  const articlesUrl = `${wikiApiUrl}/articles?q=${encodeURIComponent('travel policy')}`;
-  const wikiApiRes = await fetch(articlesUrl, {
-    headers: {
-      Authorization: `Bearer ${wikiTokenBody.access_token}`,
-      Accept: 'application/json',
-    },
-  });
-  assert.equal(wikiApiRes.status, 200, `Wiki API rejected token (${wikiApiRes.status})`);
-  const wikiData = await wikiApiRes.json();
-  assert.ok(Array.isArray(wikiData.articles) && wikiData.articles.length > 0, 'Expected at least one matching article.');
-  assert.equal(wikiData.articles[0].slug, 'travel-policy');
-  assert.equal(wikiData.caller?.iss, wikiIssuer);
-  assert.equal(wikiData.caller?.act?.iss, idpIssuer);
-
-  traceStep({
-    step: '4',
-    title: 'FastAPI Wiki API verified the Organization B token and returned the Travel Policy',
-    method: 'GET',
-    url: articlesUrl,
-    status: wikiApiRes.status,
-    note: `Matched "${wikiData.articles[0].title}" for Org B subject ${wikiData.caller.sub} (act.iss=${wikiData.caller.act.iss}).`,
-    docs: DOCS.python,
-  });
-
-  console.log('\nWalkthrough passed.');
+  console.log('[ok] The Wiki API refused an ID token, the assertion and a changed token.');
 }
 
 (checkOnly ? runCheckMode() : runLiveWalkthrough()).catch((err) => {

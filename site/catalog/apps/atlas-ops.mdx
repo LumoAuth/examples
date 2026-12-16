@@ -1,19 +1,19 @@
 ---
 title: "Atlas Ops"
-description: "A fleet of unattended agents that triage alerts and roll back deployments. No agent holds a secret: each proves where it runs."
+description: "Agents that handle an incident at night. No agent stores a secret, a person decides about production, and one switch stops the fleet."
 catalog:
   type: "app"
   status: "draft"
   group: "Agents, end to end"
   order: 30
   tier: "flagship"
-  stack: "GitHub Actions, Go service on Kubernetes, Google ADK agent, and React console"
+  stack: "Go service, Google ADK agent and TypeScript agent on Kubernetes, React console"
   packages: ["github.com/lumoauth/lumo-auth-go", "lumoauth", "@lumoauth/agent", "@lumoauth/react"]
   sdks: ["go", "python", "js"]
-  frameworks: ["github-actions", "kubernetes", "langgraph", "google-adk", "react", "go-http", "docker-compose"]
-  features: ["workload-identity", "agent-registry", "client-credentials", "token-exchange", "resource-indicators", "introspection-revocation", "agent-fga", "rebac", "authz-check", "jit", "async-authorization", "push-approval", "kill-switch", "governance", "shared-signals", "budgets", "dpop", "audit-logs", "alerting"]
-  standards: ["rfc8693", "rfc8707", "rfc7662", "rfc9449", "ssf-caep", "rfc8417", "rfc8935", "ciba", "rfc9396", "spiffe"]
-  docs: ["agents/workload-federation", "agents/attestation", "agents/shared-signals", "agents/async-authorization", "agents/governance"]
+  frameworks: ["github-actions", "kubernetes", "google-adk", "react", "go-http", "fastapi", "docker-compose"]
+  features: ["workload-identity", "agent-registry", "token-exchange", "resource-indicators", "token-verification", "dpop", "rebac", "authz-check", "rbac", "jit", "kill-switch", "governance", "shared-signals", "budgets", "auth-code-pkce", "alerting"]
+  standards: ["rfc8693", "rfc8707", "rfc9068", "rfc9449", "rfc9396", "rfc7636", "ssf-caep", "rfc8417", "rfc8935"]
+  docs: ["agents/workload-federation", "agents/attestation", "agents/jit", "agents/shared-signals", "agents/governance"]
   source: "examples/apps/atlas-ops"
 ---
 
@@ -21,62 +21,69 @@ import app from '@site/src/generated/apps/atlas-ops.json';
 
 ## Scenario
 
-At three in the morning an alert fires for Northwind Labs because release `v2.14.3` of the checkout service raises error rates. A triage agent reads the alert and attributes the outage to that release. A second agent may roll back staging by itself. For production the deploy agent prompts the engineer on call, who approves the rollback on their phone. When an agent misbehaves, one switch stops the whole fleet, and every service receives the revocation within seconds.
+At three in the morning, release `v2.14.3` breaks the checkout service of Northwind Labs. A triage agent reads the alert and finds the release that caused it. A deploy agent rolls back staging by itself. For production it asks the engineer on call, who allows or refuses exactly that rollback. When an agent misbehaves, one switch stops the fleet. The remediation service then refuses the tokens that it accepted a moment ago.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Triage agent | Reads alerts and logs, then reports model usage. | A workload agent bound to one GitHub Actions workflow. |
-| Deploy agent | Rolls back staging and requests approval for production. | A workload agent bound to a Kubernetes service account or SPIFFE identity. |
-| Engineer on call | Approves production rollbacks and operates the fleet console. | A user with the LumoAuth mobile app enrolled. |
-| Remediation service | Executes rollbacks and enforces revocation signals. | A Go service that verifies DPoP-bound tokens and relationship tuples. |
+| Triage agent | Reads the alert and reports its model usage. | A workload agent, bound to a Kubernetes service account or to a GitHub Actions workflow. |
+| Deploy agent | Rolls back staging, and asks before production. | A workload agent, bound to a Kubernetes service account. |
+| Marcus Okafor | The engineer on call. Approves rollbacks and operates the Fleet Console. | A user with the role Fleet operator. |
+| Elena Vance | Owns the deploy agent. The owner of an agent cannot approve its requests. | A user without that role. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Identity | Each agent sends the OIDC token that its platform issued. | Exchanges the token for a LumoAuth token that expires after 15 minutes, with no stored secret. |
-| Who may deploy what | The deploy agent requests a rollback of the checkout service. | A Zanzibar relationship specifies which agent may deploy each service. |
-| Staging | The deploy agent sends a rollback request for staging. | The token is bound to the agent's key, and the service verifies the DPoP proof. |
-| Production | The deploy agent prompts the engineer on call before rolling back production. | Sends a backchannel request with the exact action, then mints a signed approval token when the engineer approves. |
-| Budget | The triage agent reports the tokens and cost that its model calls consumed. | Stops the agent with HTTP 429 when it reaches its daily limit. |
-| Kill switch | An administrator suspends one agent or the whole fleet. | Revokes every token and pushes a signed `session-revoked` event to the remediation service. |
+| Identity | Each agent sends the OIDC token that its platform issued. | Verifies the workload, and issues an access token that is valid for 15 minutes and bound to a key of the agent. |
+| One token for each service | An agent exchanges its token before it calls a service. | Issues a token with one audience and one scope. |
+| Staging | The deploy agent asks the remediation service for a rollback. | Answers whether this agent is a `deployer` of this service. |
+| Production | The deploy agent asks the engineer on call, and waits. | Asks the person, then issues an approval token for that one rollback. |
+| Budget | The triage agent reports the tokens and the cost of its model calls. | Refuses the agent with HTTP 429 when it reaches a limit. |
+| Kill switch | The engineer suspends one agent or the fleet. | Revokes the tokens, and sends a signed `session-revoked` event to the remediation service. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  gha["Triage Agent (GitHub Actions OIDC)"] -->|"POST /agents/id/attest (DPoP)"| lumo[("LumoAuth")]
-  gha -->|"POST /agents/me/usage"| lumo
-  gha -->|"POST /incidents"| deploy["Deploy Agent (Google ADK on Kubernetes)"]
-  deploy -->|"POST /agents/id/attest + /oauth/token"| lumo
-  deploy -->|"POST /oauth/bc-authorize or /agents/me/approvals"| lumo
-  lumo -->|"Push approval prompt"| phone(["Engineer on Call (Phone)"])
-  deploy -->|"POST /api/rollbacks (DPoP + approval JWT)"| rem["Remediation Service (Go)"]
-  rem -->|"POST /zanzibar/check"| lumo
-  lumo -->|"POST /ssf/events (CAEP session-revoked)"| rem
-  console["Fleet Console (React)"] -->|"Bearer token (PKCE)"| rem
-  console -->|"Sign-in (PKCE)"| lumo
+  triage["Triage agent"] -->|"service account token"| lumo[("LumoAuth")]
+  deploy["Deploy agent"] -->|"service account token, approval request"| lumo
+  triage -->|"reads the alert"| rem["Remediation service"]
+  triage -->|"incident"| deploy
+  deploy -->|"rollback with DPoP and approval"| rem
+  rem -->|"may this agent deploy?"| lumo
+  lumo -->|"session-revoked"| rem
+  lumo -->|"allow or refuse?"| marcus(["Engineer on call"])
+  marcus --> console["Fleet Console"]
+  console -->|"alert, kill switch"| rem
 ```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Triage agent | GitHub Actions, TypeScript, `@lumoauth/agent` | Exchanges the GitHub OIDC token, reports LLM budget usage, and dispatches rollbacks. |
-| Deploy agent | Python, Google ADK, `lumoauth`, Kubernetes | Exchanges the projected token of its Kubernetes service account, rolls back staging, and requests phone approval for production. |
-| Remediation service | Go, `github.com/lumoauth/lumo-auth-go` | Verifies DPoP proofs, checks Zanzibar tuples, verifies approval tokens, and receives CAEP events. |
-| Fleet Console | React, Vite, TypeScript, `@lumoauth/react` | Displays agent status, daily budgets, a kill switch for the fleet, live CAEP events, and a "How this works" panel. |
+| Triage agent | TypeScript, `@lumoauth/agent` | Reads the alert, reports its model usage, and hands the incident to the deploy agent. |
+| Deploy agent | Python, Google ADK, `lumoauth` | Rolls back staging, and asks the engineer on call before production. |
+| Remediation service | Go, `github.com/lumoauth/lumo-auth-go` | Verifies tokens, proofs and approvals, and receives the security events. |
+| Fleet Console | React, `@lumoauth/react` | Shows the alert, the rollbacks, the agents and the security events. It has the kill switch. |
+
+## What the remediation service checks
+
+1. The access token is from this organization and for this service, and its DPoP proof fits the request.
+2. LumoAuth has not revoked the agent since the token was issued.
+3. The agent is a `deployer` of the service. This is a relationship in LumoAuth, so you change it without a new release.
+4. For production, the approval token belongs to this agent, covers a rollback of this service, and names a person with the permission `fleet.operate`.
 
 ## What the seed script creates
 
-- Two fictional Northwind Labs users: an agent owner and the engineer on call.
-- Two workload agents with DPoP enforcement, daily budgets for tokens and USD spend, and platform bindings for GitHub Actions and Kubernetes or SPIFFE.
-- A public OAuth SPA client for the React Fleet Console, plus an optional confidential client for CIBA polling.
-- An SSF and CAEP push stream to `/ssf/events` on the remediation service when `REMEDIATION_PUBLIC_URL` uses HTTPS.
-- An alert webhook for agent revocation, exhausted budgets, rejected attestations, and threat incidents when `ALERT_WEBHOOK_URL` uses HTTPS.
-- A verification check against Zanzibar for the `service:checkout-staging` and `service:checkout-prod` tuples, with portal instructions when they do not yet exist.
+- The permission `fleet.operate` and the role Fleet operator.
+- Two people: the engineer on call, who has the role, and the owner of the deploy agent.
+- Two workload agents with DPoP-bound tokens and budgets. None of them has a secret.
+- A public client for the Fleet Console.
+- A webhook for alerts, when you set `ALERT_WEBHOOK_URL`.
+
+It prints the exact values for two steps in the portal: the relationships of the deploy agent, and the stream for security events.
 
 ## Settings
 
@@ -90,17 +97,23 @@ flowchart LR
 
 <AppRun app={app} />
 
+Set the values in `.env` before the seed, and copy the three values that it prints. The README explains each step, the two steps in the portal, and the run in your cluster.
+
 ## Walkthrough
 
-1. Push to your repository or trigger `.github/workflows/triage.yml`, and watch the triage agent exchange its GitHub OIDC token without a secret.
-2. Open the Fleet Console at `http://localhost:5173`, sign in, and select **Trigger 03:00 alert**.
-3. Run the deploy agent against `checkout-staging`, and verify the DPoP proof and Zanzibar `deployer` check in the remediation service logs.
-4. Approve the `checkout-prod` prompt on the engineer's phone, and watch the production rollback run with the signed approval token.
-5. Select **Suspend entire fleet** in the Fleet Console, inspect the CAEP `session-revoked` entry in the event log, and verify that the next call fails with `401 token_revoked`.
+1. Open `http://localhost:5173`, sign in as Marcus Okafor, and select **Trigger 03:00 alert**. Both deployments turn to **Degraded**.
+2. Run `npm run triage`. The output shows each request with the decoded claims of its token. `checkout-staging` is healthy a few seconds later.
+3. Open `https://app.lumoauth.dev/account/my-agents` in the same browser and select **Allow**. The same request is in an email and in the LumoAuth app. `checkout-prod` is healthy again, and the console names who approved it.
+4. Repeat steps 1 and 2, and select **Refuse**. Production stays as it is.
+5. Suspend **Atlas Deploy Agent** in the console, then repeat steps 1 and 2. A `session-revoked` event appears, and the remediation service answers `401 token_revoked`.
+6. Select **Suspend entire fleet** and run `npm run triage`. The triage agent gets no token. Resume both agents at the end.
 
 ## Before you run it
 
-- Check that your plan includes workload identity for Kubernetes, shared signals, backchannel authorization, and fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- LumoAuth has no REST API for creating Zanzibar namespaces or tuples. Create the `service` namespace and the two `deployer` tuples in the organization portal before running rollbacks.
-- LumoAuth delivers SSF and CAEP push events only to public HTTPS addresses. Expose the remediation service through an HTTPS tunnel or ingress, set `REMEDIATION_PUBLIC_URL`, and run `npm run seed` again to register the stream.
-- The code compiles and passes type and syntax checks across all four parts. Run it against a sandbox organization before using it in production.
+- Check that your plan includes workload identity for Kubernetes, shared signals, just-in-time permissions and relationships in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- LumoAuth reads the public keys of your cluster from its issuer. A cluster on your own machine usually has an issuer that is not public.
+- LumoAuth accepts each platform token once. `npm run triage` writes new ones first, and Kubernetes does the same for its pods.
+- LumoAuth sends security events to public HTTPS addresses only. Use a tunnel or an ingress for `REMEDIATION_PUBLIC_URL`.
+- An approval request ends after five minutes without an answer.
+- The triage agent has rules in place of a model, so its usage numbers are samples. The deploy agent runs its two steps in a fixed order until you set up a model. Set `GOOGLE_API_KEY` for Gemini. Any OpenAI-compatible server with the Responses API works too, a local one included: set `OPENAI_API_KEY`, `OPENAI_BASE_URL`, and `OPENAI_MODEL`.
+- The GitHub Actions workflow and the run with a Gemini model are not tested yet. The model run used an open model.

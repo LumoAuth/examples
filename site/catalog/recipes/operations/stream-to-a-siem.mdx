@@ -3,7 +3,7 @@ title: "Stream events to your SIEM"
 description: "Send every audit event to Splunk, Microsoft Sentinel, Datadog, Amazon S3 or another destination, as it happens."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Operations"
   order: 30
   sdks: ["http"]
@@ -46,8 +46,9 @@ Then add the sink:
 3. Enter a **Display name**, for example `Collector`.
 4. In **Collector endpoint**, enter the public address of your collector, for example `https://otel.example.com`. LumoAuth adds `/v1/logs`.
 5. If your proxy asks for a credential, enter it in **Authorization header**. LumoAuth stores it encrypted and does not show it again.
-6. Select **Create sink**. The page of the sink opens.
-7. Select **Send test event**. The page shows the result, and the collector prints a record with the event `integration.test`.
+6. Turn on **Enable this sink**. A new sink is off, and then it sends no events.
+7. Select **Create sink**. The page of the sink opens.
+8. Select **Send test event**. The page shows the result, and the collector prints a record with the event `integration.test`.
 
 ## Check the result
 
@@ -55,8 +56,8 @@ Then add the sink:
 
 - Sign in to your organization, or make a failed sign-in. The collector prints one record for each audit event. The name of the event is in `event.name`, and the result is in `event.outcome`.
 - To match a record with an entry of the audit log, compare `lumoauth.request_id` with the `requestId` of the entry. `lumo logs get <id>` prints it.
-- The list under **SIEM & log export** has one row for each sink, with the columns **Status**, **Delivered**, **Failed** and **Last success**.
-- Stop the collector and sign in again. **Failed** grows by four for each event: the first attempt and three retries. After five failed attempts in a row the sink shows **Paused**.
+- Select **SIEM & log export** in the breadcrumb of the sink page. The list has one row for each sink, with the columns **Status**, **Delivered**, **Failed** and **Last success**.
+- Stop the collector and sign in again. LumoAuth tries each event up to four times, and **Failed** counts each attempt. One sign-in writes several events, so the sink soon shows **Paused**: after five failed attempts in a row. The first pause is one minute. Each further failure doubles it, up to one hour.
 
 ## Limits
 

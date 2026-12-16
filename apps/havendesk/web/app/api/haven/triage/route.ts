@@ -1,35 +1,20 @@
-// Starts a delegated Haven triage run for one ticket. Passes the signed-in
-// representative's access token from the server session so Haven can exchange
-// it via RFC 8693 (subject = rep, actor = Haven).
+// Haven reads one ticket for the signed-in representative and drafts a reply.
+// Haven exchanges the person's access token for delegated ones (RFC 8693).
 import { NextResponse } from 'next/server';
-import { auth } from '@lumoauth/nextjs/server';
-import { havenAgentUrl } from '@/lib/lumo';
+import { callHaven } from '@/lib/haven';
+import { requireStaff } from '@/lib/staff';
 
 export async function POST(request: Request) {
-  const session = await auth();
-  const token = session.getToken();
-  if (!session.isSignedIn || !token) {
-    return NextResponse.json({ error: 'Sign in first to run Haven.' }, { status: 401 });
-  }
+  const staff = await requireStaff(request, 'tickets.read', 'Only support staff can work tickets with Haven.');
+  if (staff instanceof NextResponse) return staff;
 
-  const body = (await request.json().catch(() => ({}))) as {
-    ticketId?: string;
-    delegated?: boolean;
-  };
-  if (!body.ticketId) {
+  const body = (await request.json().catch(() => ({}))) as { ticketId?: unknown };
+  if (typeof body.ticketId !== 'string' || !body.ticketId) {
     return NextResponse.json({ error: 'ticketId is required.' }, { status: 400 });
   }
-
-  const upstream = await fetch(`${havenAgentUrl()}/runs/triage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      ticket_id: body.ticketId,
-      user_access_token: body.delegated === false ? null : token,
-      session_id: session.userId ?? 'rep-session',
-    }),
+  return callHaven('/runs/triage', {
+    ticket_id: body.ticketId,
+    user_access_token: staff.token,
+    session_id: staff.userId,
   });
-
-  const data = await upstream.json().catch(() => ({ detail: 'Agent service returned invalid JSON.' }));
-  return NextResponse.json(data, { status: upstream.status });
 }

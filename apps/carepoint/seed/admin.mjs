@@ -90,28 +90,6 @@ export async function call(method, reqPath, body) {
   return parsed;
 }
 
-/** Sends one user-token API call authenticated with Authorization: Bearer. */
-export async function callWithBearer(method, reqPath, bearerToken, body) {
-  const response = await fetch(api + reqPath, {
-    method,
-    headers: {
-      Authorization: `Bearer ${bearerToken}`,
-      Accept: 'application/json',
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  let parsed = text;
-  try {
-    parsed = text ? JSON.parse(text) : null;
-  } catch {
-    // Keep raw text when response is not JSON.
-  }
-  if (!response.ok) throw new ApiError(method, reqPath, response.status, parsed);
-  return parsed;
-}
-
 /** Reads every page of a paginated Admin API list endpoint. */
 export async function list(reqPath) {
   const items = [];

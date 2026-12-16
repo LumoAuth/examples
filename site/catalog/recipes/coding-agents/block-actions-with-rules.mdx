@@ -1,0 +1,69 @@
+---
+title: "Block actions of coding agents with rules"
+description: "Keep rules for Claude Code, Codex, Cursor and other coding agents in your repository: no force push, no files with secrets, no tools that delete."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Coding agents"
+  order: 20
+  packages: ["lumo-tether"]
+  sdks: ["js", "python", "http"]
+  features: ["coding-agent-rules", "admin-api"]
+  docs: ["agents/lumo-tether", "api-reference/lumo-tether"]
+  source: "examples/recipes/coding-agents/block-actions-with-rules"
+---
+
+import recipe from '@site/src/generated/recipes/coding-agents/block-actions-with-rules.json';
+
+## What it shows
+
+1. The file `rules.json` holds three rules. They match a command, a path, and a kind of tool.
+2. A program puts these rules at the top of the list of your organization. Rules that your colleagues made in the portal stay below them.
+3. The program sends the version of the list that it read. When somebody changed the rules in the meantime, it reads them again and tries again.
+4. An enrolled computer loads the rules. The coding agent asks Lumo Tether before each action, and gets the message of the rule when the action is blocked.
+
+Run the program from your pipeline, so that a change of the rules gets a code review first.
+
+## Before you start
+
+- Check that your plan includes the **Lumo Tether** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing).
+- An API key with the scopes `admin:tether:read` and `admin:tether:write`.
+- An enrolled computer. The recipe [Enroll developer computers](/recipes/coding-agents/enroll-computers) starts one, with the name `ada-laptop`.
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+LumoAuth uses the first rule in the list that matches, and skips the rules after it. With `"effect": "allow"`, a rule higher in the list makes an exception from a rule below it. Keep such an exception narrow: an agent that can match it gets around every rule below.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+Now try the rules on the computer. The script asks Lumo Tether about five actions, as Claude Code does before it runs a tool:
+
+```bash
+docker exec ada-laptop sh /recipes/block-actions-with-rules/computer/try-rules.sh
+```
+
+```text
+Sent 0 events (0 refused, 0 waiting); policy version 2.
+git push origin feature -> not blocked
+git push --force-with-lease -> not blocked
+git push origin main --force -> Force pushes are not allowed. Use --force-with-lease, or open a pull request.
+read .env -> This file holds secrets. Ask the developer for the value that you need.
+delete a repository -> Tools that delete something need a person. Ask the developer to do it.
+Sent 3 events (0 refused, 0 waiting); policy version 2.
+```
+
+- Run the program again. The list does not grow, because the program finds its rules by name.
+- Open **Rules** under **Coding agents** in the portal. The three rules are at the top of the list.
+- Open **Audit logs** under **Security**. The change is `tether.rules.updated`, and each blocked action is `tether.action.denied`.
+
+## Limits
+
+- A rule compares the text of a command. These rules find `git push --force` after `cd shop &&`, but not inside `bash -c "…"` or after `git -C shop`. Protect the branch at your Git host too, and use rules as one more layer.
+- "Not blocked" is not a permission. The coding tool then asks the developer as usual.
+- A computer loads new rules with its next sync, every 5 minutes with the scheduled job of the portal's install script.
+- A rule that is not in the request is deleted. Always send the whole list, as the programs do.
+- Lumo Tether works only while its hooks are installed. The **Devices** tab shows a computer with a coding tool that is not connected.

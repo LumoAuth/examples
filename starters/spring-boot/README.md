@@ -7,7 +7,7 @@ A minimal Spring Boot 4 application with LumoAuth sign-in configured in `applica
 - Java 17 or later and Maven 3.6.3 or later.
 - A LumoAuth organization and an OAuth application in the LumoAuth portal.
   - Register `http://localhost:8080/login/oauth2/code/lumoauth` as a redirect URI.
-  - Register `http://localhost:8080/` under **Configuration -> Logout -> Post-logout redirect URIs** so that sign-out returns to the home page.
+  - Register `http://localhost:8080/` in the tab **Configuration**, under **Logout**, **Post-logout redirect URIs**, so that sign-out returns to the home page.
 - Optional for `@RequirePermission` in browser sessions: an organization API key with the `authz:check` scope.
 
 ## Setup
@@ -51,7 +51,19 @@ mvn spring-boot:run
 
 ## Calling the API with a bearer token
 
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
 ```bash
 curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/me
 curl -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/documents/doc-1
 ```
+
+## Limits
+
+- Request the tokens for this API without the `resource` parameter. A token that names an API as its audience passes `/api/me`, and `PUT /api/documents/{id}` answers `403` for it.
+- A browser session needs `LUMOAUTH_API_KEY` for the permission check, and the CSRF token of Spring Security for the `PUT` request. A bearer token needs neither.

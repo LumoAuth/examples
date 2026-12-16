@@ -1,16 +1,16 @@
 ---
 title: "Sidekick"
-description: "A personal agent on a laptop, guarded by LumoAuth: it reads freely, asks in Slack before it writes or runs a command, and locks with one switch."
+description: "A personal agent in OpenClaw or Hermes, guarded by LumoAuth: it reads freely, asks its owner before it runs a command, and stops with one switch."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 80
-  stack: "OpenClaw or Hermes with the LumoAuth Guard plugin, Slack, local inspector"
+  stack: "OpenClaw or Hermes with the LumoAuth Guard plugin, Docker Compose, scripted stand-in for a model"
   packages: ["@lumoauth/openclaw", "lumoauth-hermes"]
   sdks: ["js", "python"]
-  frameworks: ["openclaw", "hermes", "slack", "discord", "docker-compose"]
-  features: ["guard", "agent-enrollment", "tool-call-receipts", "agent-capabilities", "approval-channels", "push-approval", "kill-switch", "dpop", "audit-logs", "budgets"]
+  frameworks: ["openclaw", "hermes", "docker-compose"]
+  features: ["guard", "agent-enrollment", "tool-call-receipts", "agent-capabilities", "kill-switch", "dpop", "audit-logs"]
   standards: ["rfc9449", "rfc7523", "rfc8628"]
   docs: ["agents/personal-agents", "integrations/approval-channels"]
   source: "examples/apps/sidekick"
@@ -20,59 +20,63 @@ import app from '@site/src/generated/apps/sidekick.json';
 
 ## Scenario
 
-Maya Chen runs an open-source agent on her laptop at Northwind Labs. The agent reads project files, updates notes, and runs shell commands. With LumoAuth Guard inside the host process, each call is checked against a preset before the tool runs. A read passes locally. A `git push` pauses and sends an approval card to Maya in Slack or Discord. Maya can lock the agent from her phone or terminal, and she can inspect every receipt afterwards.
+Maya Chen runs an open-source agent for her project at Northwind Labs. The agent reads project files, updates a report, and runs shell commands. LumoAuth Guard is a plugin inside the agent host, and it checks every tool call before the tool runs. Reading a file is allowed. A `git push` waits until Maya answers. Maya can lock the agent in her terminal, or suspend it in the portal, and the audit log shows what it did.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Maya Chen (the developer) | Owns the agent, approves enrollment, and answers approval cards. | A user in the organization. |
-| Sidekick (the agent) | Runs in OpenClaw or Hermes against the local workspace. | An agent that enrolled itself with a code and holds its own EC P-256 key. |
+| Maya Chen (the developer) | Owns the agent, approves its registration, and answers its questions. | A user who may manage the agents of the organization. |
+| Sidekick (the agent) | Runs in OpenClaw or Hermes and works on the project folder. | An agent that registered itself with a code and holds its own private key. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Enroll | Setup prints a link, a code, and a key fingerprint. Maya approves the code in the portal. | Creates the agent with the capabilities that Maya ticked and binds its tokens to its key with DPoP. |
-| Check locally | The agent calls a tool to read `notes.md`. | The plugin checks the call locally against the capabilities that it refreshes every 60 seconds. |
-| Ask in chat | The agent calls a shell tool to run `git push`. | Sends an approval card to Maya in Slack, Discord, or the LumoAuth app. Only Maya can answer. |
-| Record | A tool call ends, whether allowed, approved, denied, or blocked. | Stores a receipt in the audit log with a SHA-256 hash of the arguments. The argument values stay local. |
-| Lock | Maya runs `lumoauth lock` or clicks **Suspend** in the portal. | Blocks every tool call at once locally, or within 60 seconds after a remote suspend. |
+| Register | The setup prints a link, a code, and a key fingerprint. Maya compares them and approves in the portal. | Creates the agent with the capabilities that Maya ticked, and binds its tokens to its key with DPoP. |
+| Allow | The agent reads `notes.md` or writes `report.txt`. | Gives the agent's capabilities to the plugin every 60 seconds. The plugin decides on the machine. |
+| Ask | The agent wants to run `git push`. | Sends the question to Maya's phone or chat. When it reaches neither, the host asks her, and LumoAuth tells her by email. |
+| Block | The agent wants to read `~/.ssh/id_rsa`. | Nothing: the plugin blocks credential stores with a rule that nobody can switch off. |
+| Record | The plugin decides on a call. | Stores a receipt in the audit log, with a SHA-256 hash of the arguments. The arguments stay on the machine. |
+| Stop | Maya runs `lumoauth lock`, or selects **Suspend** in the portal. | Refuses the suspended agent. The plugin blocks every call within 60 seconds, and at once after a lock. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Dev["Maya Chen (Developer)"]
-  Host["Agent Host (OpenClaw or Hermes + Guard)"]
-  Work["Local Workspace (notes.md, report.txt)"]
-  Lumo["LumoAuth (Enroll, DPoP Tokens, Policies, Audit)"]
-  Chat["Approval Channel (Slack, Discord, or Mock Chat)"]
+  Maya["Maya Chen (developer)"]
+  Host["Agent host (OpenClaw or Hermes with LumoAuth Guard)"]
+  Model["Model (scripted stand-in, or your own)"]
+  Work["Project folder and git remote"]
+  Lumo["LumoAuth (agent, capabilities, audit log)"]
+  Chat["Phone, Slack, or Discord (optional)"]
 
-  Dev -->|"Approves code and suspends agent"| Lumo
-  Host -->|"1. Enroll by code and refresh capabilities"| Lumo
-  Host -->|"2. Allowed read or write"| Work
-  Host -->|"3. POST /agents/me/approvals"| Lumo
-  Lumo -->|"4. Posts approval card"| Chat
-  Dev -->|"5. Approves or denies card"| Chat
-  Chat -->|"6. Signed decision callback"| Lumo
-  Host -->|"7. POST /agents/me/tool-calls (SHA-256 hash)"| Lumo
+  Maya -->|"1. Approves the code, or suspends the agent"| Lumo
+  Host -->|"2. Asks what to do next"| Model
+  Host -->|"3. Refreshes the capabilities"| Lumo
+  Host -->|"4. Runs allowed calls"| Work
+  Host -->|"5. Asks before a command"| Maya
+  Lumo -.->|"Asks there when connected"| Chat
+  Host -->|"6. Sends receipts with a hash"| Lumo
 ```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| OpenClaw host | OpenClaw with `@lumoauth/openclaw` in Docker | Runs the guarded agent with the Personal assistant preset, a scripted mock model, and workspace tasks. |
-| Hermes host | Hermes with `lumoauth-hermes` in Docker | Twin container that runs the same preset, opt-in receipts, integrity checks, and kill switch in Python. |
-| Approval inspector | Node.js HTTP server (`mock-chat`) | Simulates Slack and Discord cards, enforces owner-only clicks, shows receipts, and renders the **How this works** panel. |
+| OpenClaw host | The published OpenClaw and the `@lumoauth/openclaw` plugin, in a container | Runs the guarded agent. Maya talks to it and answers its questions in OpenClaw's Control UI. |
+| Hermes host | The published Hermes image and the `lumoauth/hermes` plugin, in a container | Runs the same agent in the terminal, with receipts and the usage report turned on. |
+| Scripted model | Node.js | Stands in for a model: it answers four requests with fixed tool calls. |
 
 ## What the seed script creates
 
-- Verifies your organization through `GET /admin/organization` and lists enrolled agents through `GET /admin/agents`.
-- Creates no agent: OpenClaw and Hermes enroll themselves with a code and a local private key.
-- Creates an optional webhook through `POST /admin/webhooks` when `SIDEKICK_WEBHOOK_URL` is a public `https://` address.
-- Prints the portal links to add a Slack or Discord approval channel, because those channels store third-party credentials after step-up sign-in.
+The seed creates nothing in LumoAuth, so you can run it as often as you like.
+
+- It reads your organization and lists its Sidekick agents.
+- It prints a secret for OpenClaw's Control UI while `.env` has none.
+- It prints the portal links to connect Slack or Discord.
+
+Each host registers its own agent with a code, and you approve that code in the portal.
 
 ## Settings
 
@@ -88,17 +92,21 @@ flowchart LR
 
 ## Walkthrough
 
-1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`, and run `npm run seed`.
-2. Start the local inspector with `npm run dev` and open `http://localhost:4310` to check your settings and test the interactive walkthrough.
-3. Start either host container with `docker compose up --build openclaw-host mock-chat` or `docker compose up --build hermes-host mock-chat`.
-4. Run `docker compose exec openclaw-host /app/setup.sh` (or `hermes-host /app/setup.sh`) to enroll the agent with the **Personal assistant** preset.
-5. Open the link that setup prints and confirm that the code and key fingerprint match your terminal. Keep **May act on your behalf** on, then approve.
-6. Run `demo-tasks.mjs` or `run_tasks.py` against the local workspace. Reading `notes.md` passes locally, reading `~/.ssh/id_rsa` is blocked, and `git push` posts an approval card.
-7. Approve the card as Maya Chen in Slack, Discord, or `mock-chat`, then inspect the receipt and the decoded claims of the DPoP token.
-8. Lock the agent with `lumoauth lock` or **Suspend** in the portal, and confirm that further tool calls are blocked.
+1. Copy `.env.example` to `.env` and set `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`. Run `npm run seed` and add the `OPENCLAW_GATEWAY_TOKEN` line that it prints to `.env`.
+2. Start a host with `docker compose up --build -d openclaw`. For Hermes, write `hermes` in this command and in the next ones.
+3. Run `docker compose exec openclaw /app/setup.sh`. Open the link that it prints, and compare the code and the fingerprint with your terminal.
+4. The page ticks only capabilities that read. Tick **files:write** too, leave **shell:exec** empty, and select **Approve**. Then run `docker compose restart openclaw`.
+5. Open `http://localhost:28789` and enter `OPENCLAW_GATEWAY_TOKEN` as the gateway secret. For Hermes, run `docker compose exec hermes hermes`.
+6. Send "Read the notes" and "Update the report". Both calls run. Send "Read the SSH key", and the plugin blocks it.
+7. Send "Push the branch" and choose **Deny**: nothing is pushed. Send it again and choose **Allow once**: the branch arrives in the repository that stands in for the server.
+8. Run `docker compose exec openclaw openclaw lumoauth lock` and send "Read the notes". The call is blocked until you run the same command with `unlock`.
+9. Open the agent in the portal and select **Audit log**. Each decision is an `agent.tool_call.reported` entry with a hash of the arguments.
+10. Select **Suspend** on the agent's page. After 60 seconds at most, every tool call is blocked.
 
 ## Before you run it
 
-- LumoAuth Guard is not a sandbox. The agent runs under the developer's OS account, so pair it with a container or host sandbox (`doctor` reports the exact setting).
-- Check that your plan includes approval channels and agent governance in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- See the standalone setup guides for [Guard an OpenClaw agent](/recipes/personal-agents/openclaw), [Guard a Hermes agent](/recipes/personal-agents/hermes), and [Approve a personal agent from Slack or Discord](/recipes/personal-agents/approvals-in-chat).
+- LumoAuth Guard is not a sandbox. Here, the container is the boundary of the agent. On a laptop, turn on the sandbox of the host too.
+- Set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` to use a model. Any server with the OpenAI Chat Completions API works, a local one too. Both hosts send long instructions, so choose a model with a context of 64,000 tokens or more.
+- The plugin decides outside the model, so a model that insists gets the same refusal.
+- Questions on a phone, in Slack, or in Discord need agent governance. Check that your plan includes it in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- See the guides for each piece: [Guard an OpenClaw agent](/recipes/personal-agents/openclaw), [Guard a Hermes agent](/recipes/personal-agents/hermes), and [Approve a personal agent from Slack or Discord](/recipes/personal-agents/approvals-in-chat).

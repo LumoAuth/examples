@@ -27,7 +27,7 @@ import recipe from '@site/src/generated/recipes/sign-in/adaptive-mfa.json';
 
 Turn on the risk engine. It has no Admin API.
 
-1. In the portal, open **Adaptive security**.
+1. In the portal, open **Security**, **Adaptive security**.
 2. Turn on **Enable the adaptive security engine**.
 3. Keep the thresholds and the **High-risk action**, **Challenge with MFA**, for a first test.
 4. Click **Save changes**.
@@ -42,7 +42,7 @@ The signals of every plan are **Login velocity** and **Failed login detection**.
 
 ## Check the result
 
-Sign in once through the hosted page of an application: the first sign-in is permitted. Then type a wrong password three times, and sign in with the right one. LumoAuth asks for a code by email before it lets the person in. Run the script again:
+Sign in once through the hosted page of an application: the first sign-in is permitted. Then type a wrong password three times, and sign in with the right one. LumoAuth shows the page **Verify your email**. **Send verification code** sends the code, and the code lets the person in. Run the script again:
 
 <RecipeOutput recipe={recipe} />
 
@@ -52,7 +52,7 @@ Sign in once through the hosted page of an application: the first sign-in is per
 
 ## Add a CAPTCHA
 
-1. In the portal, open **Integrations**. Under **Risk & bot protection**, click **Configure** on the card of your provider: Cloudflare Turnstile, hCaptcha or reCAPTCHA Enterprise.
+1. In the portal, open **Settings**, **Integrations**, and select the tab **Risk & bot protection**. If your provider is not shown, open the **Browse** button below the cards. Click **Configure** on the card of your provider: Cloudflare Turnstile, hCaptcha or reCAPTCHA Enterprise.
 2. Turn on **Enable CAPTCHA**, choose the **Provider**, and enter the **Site key** and the **Secret key** of your account at the provider.
 3. Under **Placements**, keep **Sign-up** and turn on **Magic link**. **Sign-in** and **Forgot password** are on as well, by default.
 4. Click **Save configuration**. **Live preview & verify test** then shows the widget with your site key.
@@ -63,5 +63,6 @@ A sign-in card of your own that sends magic links with `@lumoauth/react` passes 
 
 - The thresholds, the high-risk action and the signals are set in the portal only. A threshold can be changed only with the add-on.
 - A sign-in at 95 or more is always refused.
+- Ten failed sign-ins from one network address within 30 minutes pause every sign-in from that address. A refused risky sign-in counts as one. Keep this in mind when you repeat the test.
 - A trusted device does not skip the second factor at medium or high risk.
 - Passkey sign-in is never asked for a CAPTCHA.

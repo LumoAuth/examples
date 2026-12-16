@@ -7,17 +7,17 @@
  *   2. RFC 9396 authorization details type `billing_refund`
  *   3. Confidential OAuth application for the Next.js dashboard
  *   4. Two tool-authorizer OAuth clients and two MCP server registrations
- *   5. Agent "Haven" with delegation enabled, separate owner, and Ed25519 AAuth keypair
- *   6. Per-tool MCP grants for Haven on both servers
- *   7. Roles `support-rep` and `support-lead` with their permissions
- *   8. Approval and agent-lifecycle webhook (when WEBHOOK_URL is a public https URL)
+ *   5. Agent "Haven" with its own owner, its signing key and its tool grants
+ *   6. Roles `support-rep` and `support-lead` with their permissions
+ *   7. One user for each role, with a password that is printed once
+ *   8. Webhook for approvals and agent changes (when WEBHOOK_URL is a public https address)
  *
  * Running this script a second time creates no duplicates and keeps existing secrets
  * unless `--rotate` is passed.
  *
  * Usage:
  *   npm run seed
- *   node seed/seed.mjs --rotate
+ *   npm run seed -- --rotate
  */
 import { createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,6 @@ const rotate = process.argv.includes('--rotate');
 const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const ticketingResource = process.env.TICKETING_MCP_URL || 'http://localhost:8001/mcp';
 const billingResource = process.env.BILLING_MCP_URL || 'http://localhost:8002/mcp';
-const aauthAgentUrl = process.env.HAVEN_AAUTH_AGENT_URL || 'https://haven.northwind-labs.example';
 const aauthKeyRel = process.env.HAVEN_AAUTH_PRIVATE_KEY_FILE || './keys/haven-aauth.pem';
 const aauthKeyPath = resolve(APP_ROOT, aauthKeyRel);
 
@@ -55,7 +54,7 @@ const { created: rarCreated } = await ensure(
   {
     type: 'billing_refund',
     name: 'Billing refund',
-    description: 'Customer invoice refund requested by Haven (write for under $100, transfer for $100+).',
+    description: 'Refund of a customer invoice: `write` under $100, `transfer` from $100.',
     allowedFields: ['actions', 'identifier', 'locations'],
     allowedActions: ['write', 'transfer'],
   },
@@ -114,6 +113,11 @@ const ticketingClient = await ensureMcpAuthorizerClient('Havendesk Ticketing MCP
 const billingClient = await ensureMcpAuthorizerClient('Havendesk Billing MCP', 'BILLING_MCP_CLIENT_SECRET');
 
 // 5. Two registered MCP servers: ticketing and billing.
+// The representative grants the scopes of BOTH servers in one sign-in, and Haven then
+// exchanges that token for one token per server. A sign-in can name only one `resource`,
+// so the servers must not require it there. Each server still accepts only tokens that
+// name its own address as the audience.
+const delegatedServerPolicy = { require_resource_param: false, require_dpop: false };
 const { item: ticketingServer, created: ticketingCreated } = await ensure(
   '/admin/mcp/servers',
   (s) => s.resource_uri === ticketingResource,
@@ -125,9 +129,10 @@ const { item: ticketingServer, created: ticketingCreated } = await ensure(
     scopes_supported: ['tickets:read', 'tickets:write'],
     basic_scopes: ['tickets:read'],
     tool_authorizer_client_ids: [ticketingClient.client.clientId],
-    require_dpop: false,
+    ...delegatedServerPolicy,
   },
 );
+if (!ticketingCreated) await call('PUT', `/admin/mcp/servers/${ticketingServer.server_id}`, delegatedServerPolicy);
 console.log(`  [mcp] Havendesk Ticketing (${ticketingServer.server_id}): ${ticketingCreated ? 'created' : 'already exists'}`);
 
 const { item: billingServer, created: billingCreated } = await ensure(
@@ -141,13 +146,16 @@ const { item: billingServer, created: billingCreated } = await ensure(
     scopes_supported: ['billing:read', 'billing:refund'],
     basic_scopes: ['billing:read'],
     tool_authorizer_client_ids: [billingClient.client.clientId],
-    require_dpop: false,
+    ...delegatedServerPolicy,
   },
 );
+if (!billingCreated) await call('PUT', `/admin/mcp/servers/${billingServer.server_id}`, delegatedServerPolicy);
 console.log(`  [mcp] Havendesk Billing (${billingServer.server_id}): ${billingCreated ? 'created' : 'already exists'}`);
 
-// 6. Agent "Haven" with delegation enabled, separate owner, and Ed25519 AAuth keypair.
-const havenCapabilities = ['tickets:read', 'tickets:write', 'billing:read', 'billing:refund'];
+// 6. Agent "Haven": may act for people, has its own owner and its own signing key.
+// `billing_refund:write` is the just-in-time request for a small refund. An
+// auto-approve rule only matches a request inside the agent's capabilities.
+const havenCapabilities = ['tickets:read', 'tickets:write', 'billing:read', 'billing:refund', 'billing_refund:write'];
 const { item: haven, created: havenCreated } = await ensure('/admin/agents', (a) => a.name === 'Haven', {
   name: 'Haven',
   description: 'Havendesk AI copilot that works tickets next to support representatives and asks before large refunds.',
@@ -167,13 +175,13 @@ if (!havenCreated) {
 }
 console.log(`  [agent] Haven (${haven.agentId}): ${havenCreated ? 'created' : 'already exists'}`);
 
-// Assign a dedicated service-owner user so the representative signing in can
-// review Haven's JIT requests and create auto-approve rules (separation of duties).
+// The owner of an agent may not approve its requests or write auto-approve rules for it.
+// The agent would belong to you, the owner of the API key. Give it an owner of its own.
 const { item: owner, created: ownerCreated } = await ensure(
   '/admin/users',
-  (u) => u.email === 'maya.chen@northwind-labs.example',
+  (u) => u.email === 'maya.chen@havendesk.example',
   {
-    email: 'maya.chen@northwind-labs.example',
+    email: 'maya.chen@havendesk.example',
     name: 'Maya Chen',
     password: `${randomBytes(18).toString('base64url')}#Aa1`,
     emailVerified: true,
@@ -182,7 +190,8 @@ const { item: owner, created: ownerCreated } = await ensure(
 await call('PATCH', `/admin/agents/${haven.agentId}`, { ownerId: owner.id });
 console.log(`  [owner] ${owner.email}: ${ownerCreated ? 'created and assigned' : 'assigned as Haven owner'}`);
 
-// Generate or reuse Haven's Ed25519 AAuth signing keypair (kept outside git in keys/).
+// Haven signs its calls to the billing server with this Ed25519 key (kept outside git in
+// keys/). The billing server gets the public half only.
 mkdirSync(resolve(APP_ROOT, 'keys'), { recursive: true });
 let keyCreated = false;
 if (!existsSync(aauthKeyPath)) {
@@ -192,7 +201,10 @@ if (!existsSync(aauthKeyPath)) {
   keyCreated = true;
 }
 const { kty, crv, x } = createPublicKey(readFileSync(aauthKeyPath, 'utf8')).export({ format: 'jwk' });
-const havenJwks = { keys: [{ kty, crv, x, use: 'sig', kid: 'haven-key-1' }] };
+writeFileSync(
+  resolve(APP_ROOT, 'keys/haven-aauth.pub.json'),
+  `${JSON.stringify({ keys: [{ kty, crv, x, use: 'sig', kid: 'haven-key-1' }] }, null, 2)}\n`,
+);
 console.log(`  [aauth-key] ${aauthKeyRel}: ${keyCreated ? 'generated Ed25519 keypair' : 'reused existing keypair'}`);
 
 // 7. Per-tool MCP grants for Haven on both servers.
@@ -208,7 +220,7 @@ console.log('  [mcp-grants] Granted ticketing and billing tools to Haven');
 const customPermissions = [
   ['tickets.read', 'Read support tickets', 'View customer support tickets in Havendesk.'],
   ['tickets.reply', 'Reply to tickets', 'Accept copilot drafts and post replies to customers.'],
-  ['billing.read', 'Read customer billing', 'View customer invoices and refund status.'],
+  ['tickets.refund', 'Request refunds', 'Ask Haven to issue a refund on a customer invoice.'],
 ];
 for (const [slug, name, description] of customPermissions) {
   await ensure('/admin/permissions', (p) => p.slug === slug, { slug, name, description });
@@ -217,10 +229,10 @@ for (const [slug, name, description] of customPermissions) {
 const { item: repRole, created: repCreated } = await ensure('/admin/roles', (r) => r.slug === 'support-rep', {
   name: 'Support Representative',
   slug: 'support-rep',
-  description: 'Works tickets with Haven and approves refund requests.',
+  description: 'Works tickets with Haven and asks for refunds.',
 });
 await call('PUT', `/admin/roles/${repRole.id}/permissions`, {
-  permissions: ['jit.approve', 'tickets.read', 'tickets.reply', 'billing.read'],
+  permissions: ['tickets.read', 'tickets.reply', 'tickets.refund'],
 });
 console.log(`  [role] support-rep (${repRole.id}): ${repCreated ? 'created' : 'already exists'}`);
 
@@ -230,28 +242,35 @@ const { item: leadRole, created: leadCreated } = await ensure('/admin/roles', (r
   description: 'Reviews every approval, inspects the audit timeline, and can suspend Haven.',
 });
 await call('PUT', `/admin/roles/${leadRole.id}/permissions`, {
-  permissions: ['jit.approve', 'agents.view', 'agents.edit', 'audit.view', 'tickets.read', 'tickets.reply', 'billing.read'],
+  permissions: ['jit.approve', 'agents.view', 'agents.edit', 'audit.view', 'tickets.read', 'tickets.reply', 'tickets.refund'],
 });
 console.log(`  [role] support-lead (${leadRole.id}): ${leadCreated ? 'created' : 'already exists'}`);
 
-// Optionally assign roles to existing organization users named in .env.
-const allUsers = await list('/admin/users');
-for (const [envVar, role] of [
-  ['APPROVER_EMAIL', repRole],
-  ['LEAD_EMAIL', leadRole],
-]) {
-  const email = process.env[envVar];
-  if (!email) continue;
-  const user = allUsers.find((u) => u.email?.toLowerCase() === email.toLowerCase());
-  if (!user) {
-    console.log(`  [role-assign] Skipped ${envVar}=${email} (user not found yet in org "${org}")`);
-    continue;
-  }
-  await call('POST', `/admin/roles/${role.id}/users`, { userId: user.id }).catch(() => {});
-  console.log(`  [role-assign] Assigned ${role.slug} to ${user.email}`);
+// 9. Two people who can sign in: a representative and a support lead.
+const demoPassword = process.env.DEMO_USER_PASSWORD || `${randomBytes(15).toString('base64url')}#Aa1`;
+let demoUserCreated = false;
+const people = [
+  ['SUPPORT_REP_EMAIL', 'sam.rivera@havendesk.example', 'Sam Rivera', repRole],
+  ['SUPPORT_LEAD_EMAIL', 'lena.ortiz@havendesk.example', 'Lena Ortiz', leadRole],
+];
+for (const [envVar, fallback, name, role] of people) {
+  const email = (process.env[envVar] || fallback).toLowerCase();
+  const { item: user, created } = await ensure('/admin/users', (u) => u.email?.toLowerCase() === email, {
+    email,
+    name,
+    password: demoPassword,
+    emailVerified: true,
+  });
+  demoUserCreated ||= created;
+  const members = await list(`/admin/roles/${role.id}/users`);
+  const alreadyMember = members.some((m) => m.id === user.id);
+  if (!alreadyMember) await call('POST', `/admin/roles/${role.id}/users`, { userId: user.id });
+  console.log(
+    `  [user] ${email}: ${created ? 'created' : 'already exists'}, ${role.slug} ${alreadyMember ? 'already assigned' : 'assigned'}`,
+  );
 }
 
-// 9. Approval & agent-lifecycle webhook (requires a public https:// URL).
+// 10. Approval and agent webhook. LumoAuth delivers only to a public https:// address.
 const webhookUrl = process.env.WEBHOOK_URL || '';
 const webhookEvents = [
   'jit.approval_required',
@@ -274,37 +293,36 @@ if (webhookUrl.startsWith('https://')) {
   if (hook.secret) webhookSecret = hook.secret;
   console.log(`  [webhook] ${webhookUrl} (${hook.id}): ${hookCreated ? 'created' : 'already exists'}`);
 } else {
-  console.log('  [webhook] Skipped API creation (WEBHOOK_URL is not a public https:// URL).');
-  console.log('            For local delivery, run: lumo tunnel http://localhost:3000/api/webhooks/lumoauth');
+  console.log('  [webhook] skipped: WEBHOOK_URL is not a public https:// address (optional)');
 }
 
-// 10. Print .env values and the two portal-only finishing steps.
 const sessionSecret = process.env.LUMOAUTH_SECRET || randomBytes(32).toString('hex');
-
-printEnv({
+const values = {
   NEXT_PUBLIC_LUMOAUTH_DOMAIN: url,
   NEXT_PUBLIC_LUMOAUTH_ORG_ID: org,
   NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: dashboardApp.clientId,
-  LUMOAUTH_CLIENT_SECRET: dashboardSecret || '<already set — run with --rotate to replace>',
+  LUMOAUTH_CLIENT_SECRET: dashboardSecret,
   LUMOAUTH_SECRET: sessionSecret,
   AGENT_CLIENT_ID: haven.agentId,
-  AGENT_CLIENT_SECRET: havenSecret || '<already set — run with --rotate to replace>',
-  HAVEN_AAUTH_AGENT_URL: aauthAgentUrl,
-  HAVEN_AAUTH_PRIVATE_KEY_FILE: aauthKeyRel,
+  AGENT_CLIENT_SECRET: havenSecret,
   TICKETING_MCP_SERVER_ID: ticketingServer.server_id,
   TICKETING_MCP_CLIENT_ID: ticketingClient.client.clientId,
-  TICKETING_MCP_CLIENT_SECRET: ticketingClient.secret || '<already set — run with --rotate to replace>',
+  TICKETING_MCP_CLIENT_SECRET: ticketingClient.secret,
   BILLING_MCP_SERVER_ID: billingServer.server_id,
   BILLING_MCP_CLIENT_ID: billingClient.client.clientId,
-  BILLING_MCP_CLIENT_SECRET: billingClient.secret || '<already set — run with --rotate to replace>',
+  BILLING_MCP_CLIENT_SECRET: billingClient.secret,
+  ...(demoUserCreated ? { DEMO_USER_PASSWORD: demoPassword } : {}),
   ...(webhookSecret ? { LUMOAUTH_WEBHOOK_SECRET: webhookSecret } : {}),
-});
+};
+printEnv(values);
 
-console.log('\nPortal steps that have no Admin API endpoint:');
-console.log(`  1. Auto-approve rule for refunds under $100:`);
-console.log(`     Open ${portalUrl}/agents/rules/auto-approve`);
-console.log('     Create a rule for Agent "Haven", Authorization type "billing_refund", Action "write".');
-console.log(`  2. Optional AAuth inline JWKS (for RFC 9421 signed AAuth tokens):`);
-console.log(`     Open ${portalUrl}/agents and paste this JWKS for "${aauthAgentUrl}":`);
-console.log(`     ${JSON.stringify(havenJwks)}`);
+const unknown = Object.keys(values).filter((name) => !values[name]);
+if (unknown.length > 0) {
+  console.log(`\nLumoAuth shows a secret only once, and these are not in .env: ${unknown.join(', ')}.`);
+  console.log('Run `npm run seed -- --rotate` to get new ones.');
+}
+
+console.log('\nOne step is left in the portal, because only a person can write an auto-approve rule:');
+console.log(`  1. Open ${portalUrl}/agents/rules/auto-approve and select "Create rule".`);
+console.log('  2. Agent: Haven. Authorization type: billing_refund. Actions the rule may approve: write.');
 console.log('\nSeed complete.');

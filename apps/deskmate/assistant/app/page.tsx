@@ -115,7 +115,6 @@ export default async function HomePage() {
       note: 'Organization A issued an OIDC ID token. Deskmate keeps it inside an encrypted httpOnly cookie.',
       decodedToken: decodedIdToken,
       tokenTitle: 'Organization A ID token',
-      tokenVerified: true,
       docsHref: 'https://docs.lumoauth.dev/quickstarts/nextjs',
     },
     ...idleSteps.slice(1),

@@ -1,5 +1,6 @@
 import { auth } from '@lumoauth/nextjs/server';
 import { ordersApiUrl } from '@/lib/lumo';
+import { readTokenClaims } from '@/lib/token-claims';
 
 export async function GET() {
   const session = await auth();
@@ -17,7 +18,7 @@ export async function GET() {
       cache: 'no-store',
     });
     const data = await res.json().catch(() => ({ orders: [] }));
-    return Response.json({ ...data, token }, { status: res.status });
+    return Response.json({ ...data, tokenClaims: readTokenClaims(token) }, { status: res.status });
   } catch (error) {
     return Response.json(
       {

@@ -38,7 +38,7 @@ const RUNBOOKS = [
     category: 'Compliance',
     title: 'Same-day HRIS leaver offboarding via Outbound SCIM',
     summary:
-      'When HR marks an employee terminated, LumoAuth blocks the account, revokes active sessions and OIDC tokens, and pushes SCIM active=false to Northgrid ERP within seconds.',
+      'When HR marks an employee terminated, LumoAuth blocks the account, revokes active sessions and OIDC tokens, and pushes SCIM active=false to Northgrid ERP.',
     owner: 'Tessa Brooks (Operations)',
   },
 ];
@@ -90,7 +90,7 @@ export function WikiApp({ initialStatus }: WikiAppProps) {
           {status.isSignedIn ? (
             <form action="/api/auth/logout" method="post" style={{ display: 'inline' }}>
               <button type="submit" className="btn btn-danger">
-                Sign out everywhere (SLO)
+                Sign out of LumoAuth
               </button>
             </form>
           ) : (
@@ -144,9 +144,11 @@ export function WikiApp({ initialStatus }: WikiAppProps) {
                     </span>
                   </div>
                   <div className="stat-tile">
-                    <span className="stat-label">Session ID (sid)</span>
-                    <strong className="mono">{status.user.sid || 'n/a'}</strong>
-                    <span className="muted">Shared with Single Logout</span>
+                    <span className="stat-label">Signed in at (auth_time)</span>
+                    <strong className="mono">
+                      {status.user.signedInAt?.slice(0, 19).replace('T', ' ') ?? 'n/a'}
+                    </strong>
+                    <span className="muted">A later logout token ends this session</span>
                   </div>
                 </div>
 
@@ -156,8 +158,8 @@ export function WikiApp({ initialStatus }: WikiAppProps) {
                     Northgrid ERP ({status.erp.url}) →
                   </a>{' '}
                   and click <strong>Sign in via LumoAuth (SAML 2.0)</strong>. LumoAuth reuses this
-                  session without asking for your password again. Then click{' '}
-                  <strong>Sign out everywhere (SLO)</strong> to end both sessions.
+                  session without asking for your password again. Then sign out in the ERP: LumoAuth
+                  ends its session and sends this Wiki a logout token.
                 </div>
               </>
             ) : (
@@ -309,6 +311,8 @@ export function WikiApp({ initialStatus }: WikiAppProps) {
                   ))}
                 </tbody>
               </table>
+            ) : !status.isSignedIn ? (
+              <p className="muted">Sign in to see the provisioned employees and the logout tokens.</p>
             ) : (
               <p className="muted">
                 No Outbound SCIM deliveries logged in Northgrid ERP yet. Run{' '}

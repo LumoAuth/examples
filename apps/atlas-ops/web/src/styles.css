@@ -203,40 +203,6 @@ a {
   font-size: 0.8rem;
 }
 
-.meter-row {
-  display: grid;
-  gap: 0.3rem;
-  margin-top: 0.65rem;
-}
-
-.meter-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.8rem;
-}
-
-.meter-track {
-  height: 8px;
-  border-radius: 999px;
-  background: #e5e7eb;
-  overflow: hidden;
-}
-
-.meter-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--accent);
-  transition: width 150ms ease;
-}
-
-.meter-fill.warn {
-  background: var(--warn);
-}
-
-.meter-fill.danger {
-  background: var(--danger);
-}
-
 .danger-box {
   margin-top: 0.75rem;
   padding: 0.85rem;

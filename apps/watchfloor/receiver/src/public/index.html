@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Watchfloor</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <header class="top">
+      <strong>Watchfloor</strong>
+      <span id="org" class="muted"></span>
+      <span class="spacer"></span>
+      <span id="who" class="muted"></span>
+      <a id="sign-out" class="button" href="/auth/logout" hidden>Sign out</a>
+    </header>
+
+    <main id="gate" class="gate" hidden>
+      <h1 id="gate-title"></h1>
+      <p id="gate-text"></p>
+      <ul id="gate-list"></ul>
+      <a id="gate-link" class="button primary" href="/auth/login" hidden>Sign in with LumoAuth</a>
+    </main>
+
+    <div id="console" class="layout" hidden>
+      <main>
+        <p id="setup" class="notice" hidden></p>
+
+        <section aria-labelledby="h-webhooks">
+          <h2 id="h-webhooks">Incidents and webhooks</h2>
+          <ul id="webhooks" class="rows"></ul>
+        </section>
+
+        <section aria-labelledby="h-agent">
+          <h2 id="h-agent">Agent</h2>
+          <p><strong id="agent-name"></strong> <span id="agent-status" class="tag"></span></p>
+          <p class="muted">When you suspend the agent, LumoAuth revokes its tokens and sends Watchfloor a signed signal.</p>
+          <div class="actions">
+            <button id="suspend" class="danger" type="button">Suspend agent</button>
+            <button id="enable" type="button">Reactivate agent</button>
+          </div>
+          <p id="agent-answer" class="answer" role="status"></p>
+        </section>
+
+        <section aria-labelledby="h-in">
+          <h2 id="h-in">Report a stolen session</h2>
+          <p class="muted">Watchfloor signs a <code>session-revoked</code> event and sends it to LumoAuth, as an identity provider does.</p>
+          <form id="signal" class="actions">
+            <label for="email">Email address</label>
+            <input id="email" name="email" type="email" required />
+            <button class="primary">Send signal</button>
+          </form>
+          <p id="signal-answer" class="answer" role="status"></p>
+          <ul id="signals-in" class="rows"></ul>
+        </section>
+
+        <section aria-labelledby="h-out">
+          <h2 id="h-out">Signals from LumoAuth</h2>
+          <ul id="signals-out" class="rows"></ul>
+        </section>
+
+        <section aria-labelledby="h-siem">
+          <h2 id="h-siem">Audit stream</h2>
+          <ul id="siem" class="rows"></ul>
+        </section>
+
+        <section aria-labelledby="h-audit">
+          <h2 id="h-audit">Audit log</h2>
+          <button id="load-audit" type="button">Read the newest entries</button>
+          <ul id="audit" class="rows"></ul>
+        </section>
+      </main>
+
+      <aside aria-labelledby="h-steps">
+        <h2 id="h-steps">How this works</h2>
+        <ol id="steps" class="rows"></ol>
+      </aside>
+    </div>
+  </body>
+</html>

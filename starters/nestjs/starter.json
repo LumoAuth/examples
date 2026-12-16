@@ -1,0 +1,74 @@
+{
+  "create": null,
+  "run": "cd starters/nestjs && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization with the permission `authz:check`."
+    },
+    {
+      "name": "API_AUDIENCE",
+      "text": "The address of this API. A token is accepted only when its audience is this value."
+    },
+    {
+      "name": "PORT",
+      "text": "The port that the server listens on."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "Only for `npm run token`: the client ID of a public application with the device flow, such as the Starter App."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/auth/access-token.guard.ts",
+      "description": "The guard for the access token, and the decorator `@Public()`."
+    },
+    {
+      "path": "src/auth/permission.guard.ts",
+      "description": "The guard for permissions, and the decorator `@RequirePermission()`."
+    },
+    {
+      "path": "src/auth/lumoauth.service.ts",
+      "description": "The SDK calls: check a token, and ask for a permission."
+    },
+    {
+      "path": "src/auth/auth.module.ts",
+      "description": "Registers both guards for the whole app."
+    },
+    {
+      "path": "src/app.controller.ts",
+      "description": "One public route, one protected route and one route with a permission."
+    },
+    {
+      "path": "src/app.module.ts",
+      "description": "The root module."
+    },
+    {
+      "path": "src/main.ts",
+      "description": "Starts the server."
+    },
+    {
+      "path": "scripts/token.mjs",
+      "description": "Gets an access token for you with the device authorization grant. The API does not need it."
+    },
+    {
+      "path": "nest-cli.json",
+      "description": "The settings of the Nest CLI."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "The TypeScript settings, with decorator metadata."
+    },
+    {
+      "path": "package.json",
+      "description": "The packages and the scripts."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: `npm install`, `npm run dev`, `npm run token` and the `curl` requests of the page, then `npm run build` and `npm start`. `PUT /documents/7` answered 403 for a person without the permission and 200 for a person who holds it. Answered 401: no token, changed claims, `alg` `none`, a token for another audience, and a token of another organization."
+}

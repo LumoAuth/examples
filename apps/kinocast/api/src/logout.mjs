@@ -1,5 +1,11 @@
-// OIDC Back-Channel Logout 1.0 verifier, device session registry, and live SSE
-// broadcaster for Kinocast's Express streaming API.
+// OIDC Back-Channel Logout 1.0 verifier, TV registry, and live SSE broadcaster
+// for Kinocast's Express streaming API.
+//
+// LumoAuth sends a logout token to the applications that took part in a browser
+// sign-in. The phone page (household.mjs) is such an application. A TV is not:
+// the device grant has no browser session of the TV behind it. So a logout
+// token ends the phone page at once, and makes the API ask LumoAuth whether the
+// tokens of that person's TVs still work.
 //
 // Specification: https://openid.net/specs/openid-connect-backchannel-1_0.html
 // LumoAuth docs: https://docs.lumoauth.dev/oauth/logout
@@ -10,7 +16,7 @@ import { jwtVerify } from 'jose';
 export const BACKCHANNEL_LOGOUT_EVENT = 'http://schemas.openid.net/event/backchannel-logout';
 
 const MAX_REPLAY_CACHE = 500;
-const TICKET_TTL_MS = 10 * 60 * 1000;
+const TICKET_TTL_MS = 60 * 1000;
 
 /**
  * Verifies an OIDC Back-Channel Logout 1.0 JWT against the organization's JWKS.
@@ -23,6 +29,7 @@ const TICKET_TTL_MS = 10 * 60 * 1000;
  *   - `events` contains `http://schemas.openid.net/event/backchannel-logout`
  *   - `nonce` claim MUST NOT be present
  *   - At least one of `sid` or `sub` is present
+ *   - `jti` is present and was not seen before
  */
 export async function verifyLogoutToken(logoutToken, { jwks, issuer, audience, seenJtis }) {
   if (typeof logoutToken !== 'string' || logoutToken.trim() === '') {
@@ -33,6 +40,7 @@ export async function verifyLogoutToken(logoutToken, { jwks, issuer, audience, s
     issuer,
     audience,
     typ: 'logout+jwt',
+    requiredClaims: ['iat', 'exp'],
   });
 
   const events = payload.events;
@@ -57,7 +65,10 @@ export async function verifyLogoutToken(logoutToken, { jwks, issuer, audience, s
   }
 
   const jti = typeof payload.jti === 'string' && payload.jti.length > 0 ? payload.jti : null;
-  if (jti && seenJtis) {
+  if (!jti) {
+    throw new Error('Logout token must contain a jti claim.');
+  }
+  if (seenJtis) {
     if (seenJtis.has(jti)) {
       throw new Error('Replayed logout token jti.');
     }
@@ -88,33 +99,23 @@ export async function verifyLogoutToken(logoutToken, { jwks, issuer, audience, s
 }
 
 /**
- * In-memory TV device session registry + SSE fan-out hub.
- * Tracks connected TVs, revoked sessions, short-lived SSE tickets, and recent
- * back-channel logout events so TVs sign out immediately without waiting for
- * access token expiry.
+ * In-memory registry of signed-in TVs, with one live SSE stream for each TV.
+ * Restarting the API empties it; every TV registers again when its stream
+ * reconnects. Use a shared store when you run more than one API process.
  */
 export function createDeviceSessionStore() {
-  /** @type {Map<string, any>} */
+  /** @type {Map<string, any>} deviceId -> TV */
   const devices = new Map();
+  /** @type {Map<string, string>} deviceId -> access token of the TV; never leaves this module's callers */
+  const deviceTokens = new Map();
   /** @type {Map<string, Set<import('express').Response>>} */
   const sseStreams = new Map();
-  /** @type {Map<string, { deviceId: string, sub: string, expiresAt: number }>} */
+  /** @type {Map<string, { deviceId: string, expiresAt: number }>} */
   const sseTickets = new Map();
-  /** @type {Set<string>} */
-  const revokedDeviceIds = new Set();
-  /** @type {Set<string>} */
-  const revokedSids = new Set();
-  /** @type {Map<string, number>} userId -> unix seconds before which tokens are rejected */
+  /** @type {Map<string, number>} user ID -> tokens issued at or before this second are refused */
   const revokedUsersBefore = new Map();
   /** @type {Set<string>} */
   const seenJtis = new Set();
-  /** @type {Array<any>} */
-  const logoutLog = [];
-
-  function recordEvent(entry) {
-    logoutLog.unshift(entry);
-    if (logoutLog.length > 30) logoutLog.length = 30;
-  }
 
   function pruneTickets() {
     const now = Date.now();
@@ -123,66 +124,58 @@ export function createDeviceSessionStore() {
     }
   }
 
-  /** Registers or refreshes a signed-in TV and issues an opaque SSE ticket. */
-  function registerDevice({ deviceId, deviceName, sub, email, name, sid, clientId, tokenIat }) {
-    const id = (deviceId || `tv-${crypto.randomBytes(4).toString('hex')}`).trim();
-    const nowIso = new Date().toISOString();
-    revokedDeviceIds.delete(id);
+  function liveStreams(deviceId) {
+    return sseStreams.get(deviceId)?.size ?? 0;
+  }
 
+  /**
+   * Registers or refreshes a signed-in TV and issues a single-use SSE ticket.
+   * Returns null when the device ID belongs to a connected TV of someone else.
+   */
+  function registerDevice({ deviceId, deviceName, sub, email, name, clientId, tokenIat, tokenExp, accessToken }) {
+    const id = (deviceId || `tv-${crypto.randomUUID()}`).trim();
+    const nowIso = new Date().toISOString();
     const existing = devices.get(id);
+    if (existing && existing.sub !== sub && existing.status === 'active' && liveStreams(id) > 0) {
+      return null;
+    }
+    const same = existing?.sub === sub && existing.status === 'active' ? existing : null;
+
     const device = {
       deviceId: id,
-      deviceName: deviceName || existing?.deviceName || 'Living Room TV',
+      deviceName: deviceName || 'Living Room TV',
       sub,
-      email: email || existing?.email || null,
-      name: name || existing?.name || null,
-      sid: sid || null,
-      clientId: clientId || existing?.clientId || null,
-      connectedAt: existing?.connectedAt || nowIso,
+      email: email || null,
+      name: name || null,
+      clientId: clientId || null,
+      connectedAt: same?.connectedAt || nowIso,
       lastSeenAt: nowIso,
-      tokenIat: tokenIat ?? existing?.tokenIat ?? Math.floor(Date.now() / 1000),
-      activeProfileId: existing?.activeProfileId || null,
+      tokenIat: tokenIat ?? Math.floor(Date.now() / 1000),
+      tokenExp: tokenExp ?? null,
+      activeProfileId: same?.activeProfileId || null,
       status: 'active',
     };
     devices.set(id, device);
+    if (accessToken) deviceTokens.set(id, accessToken);
 
     pruneTickets();
     const streamTicket = crypto.randomBytes(24).toString('base64url');
-    sseTickets.set(streamTicket, {
-      deviceId: id,
-      sub,
-      expiresAt: Date.now() + TICKET_TTL_MS,
-    });
+    sseTickets.set(streamTicket, { deviceId: id, expiresAt: Date.now() + TICKET_TTL_MS });
 
     return { device, streamTicket };
   }
 
-  function updateDeviceProfile(deviceId, profileId) {
+  function updateDeviceProfile(deviceId, sub, profileId) {
     const dev = devices.get(deviceId);
-    if (!dev) return;
+    if (!dev || dev.sub !== sub) return;
     dev.activeProfileId = profileId;
     dev.lastSeenAt = new Date().toISOString();
   }
 
-  /**
-   * Returns whether a viewer's token or device has been invalidated by a
-   * back-channel logout or remote device removal.
-   */
-  function isSessionRevoked({ deviceId, sub, sid, iat }) {
-    if (deviceId && revokedDeviceIds.has(deviceId)) {
-      return { revoked: true, reason: 'device_removed' };
-    }
-    if (sid && revokedSids.has(sid)) {
-      return { revoked: true, reason: 'session_ended' };
-    }
-    if (sub && revokedUsersBefore.has(sub)) {
-      const cutoff = revokedUsersBefore.get(sub);
-      // Reject any token minted at or before the logout timestamp (or without iat).
-      if (!iat || iat <= cutoff) {
-        return { revoked: true, reason: 'backchannel_logout' };
-      }
-    }
-    return { revoked: false, reason: null };
+  /** True when the token was issued before the person's TVs were signed out. */
+  function isTokenRevoked({ sub, iat }) {
+    const cutoff = revokedUsersBefore.get(sub);
+    return cutoff !== undefined && (!iat || iat <= cutoff);
   }
 
   /** Sends a formatted Server-Sent Event to every active stream for `deviceId`. */
@@ -209,7 +202,7 @@ export function createDeviceSessionStore() {
     if (!record || record.deviceId !== deviceId) {
       return { ok: false, error: 'invalid_or_expired_stream_ticket' };
     }
-    // Tickets are single-use on connect to keep replay windows narrow.
+    // Single use: a ticket that leaks from an address bar or a log opens nothing.
     sseTickets.delete(ticket);
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -250,102 +243,33 @@ export function createDeviceSessionStore() {
     return { ok: true };
   }
 
-  /**
-   * Ends matching TV sessions after a verified OIDC Back-Channel Logout token
-   * arrives, then broadcasts `event: logout` over SSE to sign the TV out live.
-   */
-  function invalidateByLogoutToken({ sub, sid, jti, iss, aud, reason = 'backchannel_logout' }) {
-    const cutoffSeconds = Math.floor(Date.now() / 1000);
-    if (sid) revokedSids.add(sid);
-    // Device-flow tokens carry `sub` without a browser `sid`, so recording the
-    // cutoff for `sub` guarantees immediate rejection of pre-logout TV tokens.
-    if (sub) revokedUsersBefore.set(sub, cutoffSeconds);
-
-    const affectedDevices = [];
-    let pushedStreams = 0;
-
-    for (const [deviceId, dev] of devices.entries()) {
-      const matchesSid = Boolean(sid && dev.sid && dev.sid === sid);
-      const matchesSub = Boolean(sub && dev.sub === sub && (!sid || !dev.sid));
-      if (!matchesSid && !matchesSub) continue;
-
-      dev.status = 'revoked';
-      dev.revokedAt = new Date().toISOString();
-      dev.revokedReason = reason;
-      revokedDeviceIds.add(deviceId);
-      affectedDevices.push(deviceId);
-
-      pushedStreams += sendSse(deviceId, 'logout', {
-        reason,
-        deviceId,
-        sub,
-        sid,
-        jti,
-        receivedAt: dev.revokedAt,
-        message: 'Your session ended via OIDC Back-Channel Logout. Sign in again to watch.',
-        docsHref: 'https://docs.lumoauth.dev/oauth/logout',
-      });
-    }
-
-    const event = {
-      id: jti || crypto.randomUUID(),
-      type: 'backchannel_logout',
-      sub,
-      sid,
-      iss,
-      aud,
-      affectedDevices,
-      pushedStreams,
-      receivedAt: new Date().toISOString(),
-    };
-    recordEvent(event);
-    return event;
-  }
-
-  /** Invalidates a single connected TV initiated by the household owner. */
-  function invalidateDevice({ deviceId, reason = 'owner_removed_device', actorEmail = null }) {
+  /** Marks one TV as signed out and tells it over SSE. */
+  function signOutDevice(deviceId, { reason, message, docsHref }) {
     const dev = devices.get(deviceId);
-    const revokedAt = new Date().toISOString();
-    revokedDeviceIds.add(deviceId);
-
-    if (dev) {
-      dev.status = 'revoked';
-      dev.revokedAt = revokedAt;
-      dev.revokedReason = reason;
-      if (dev.sub) {
-        revokedUsersBefore.set(dev.sub, Math.floor(Date.now() / 1000));
-      }
-    }
-
+    if (!dev || dev.status !== 'active') return { pushedStreams: 0 };
+    dev.status = 'revoked';
+    dev.revokedAt = new Date().toISOString();
+    dev.revokedReason = reason;
+    deviceTokens.delete(deviceId);
     const pushedStreams = sendSse(deviceId, 'logout', {
       reason,
       deviceId,
-      sub: dev?.sub || null,
-      receivedAt: revokedAt,
-      message: actorEmail
-        ? `Removed by ${actorEmail}. This TV has been signed out.`
-        : 'This TV was removed from the household and signed out.',
-      docsHref: 'https://docs.lumoauth.dev/user-guide/user-management/sessions',
+      receivedAt: dev.revokedAt,
+      message,
+      docsHref,
     });
+    return { pushedStreams };
+  }
 
-    const event = {
-      id: crypto.randomUUID(),
-      type: 'device_removed',
-      deviceId,
-      sub: dev?.sub || null,
-      actorEmail,
-      affectedDevices: [deviceId],
-      pushedStreams,
-      receivedAt: revokedAt,
-    };
-    recordEvent(event);
-    return { device: dev || null, event };
+  /** Refuses every token that the person's TVs hold now. */
+  function revokeTokensOf(sub) {
+    revokedUsersBefore.set(sub, Math.floor(Date.now() / 1000));
   }
 
   function listDevices() {
     return Array.from(devices.values()).map((d) => ({
       ...d,
-      liveSseConnections: sseStreams.get(d.deviceId)?.size ?? 0,
+      liveSseConnections: liveStreams(d.deviceId),
     }));
   }
 
@@ -353,28 +277,29 @@ export function createDeviceSessionStore() {
     seenJtis,
     registerDevice,
     updateDeviceProfile,
-    isSessionRevoked,
+    isTokenRevoked,
     attachSseClient,
-    invalidateByLogoutToken,
-    invalidateDevice,
+    signOutDevice,
+    revokeTokensOf,
+    sendSse,
+    liveStreams,
     listDevices,
     getDevice: (deviceId) => devices.get(deviceId) || null,
-    getLogoutEvents: () => [...logoutLog],
+    forgetDevice: (deviceId) => {
+      devices.delete(deviceId);
+      deviceTokens.delete(deviceId);
+    },
+    tokenOf: (deviceId) => deviceTokens.get(deviceId) || null,
   };
 }
 
 /**
  * Express handler for `POST /auth/backchannel-logout`.
  * Accepts `application/x-www-form-urlencoded` with `logout_token`, verifies the
- * signed JWT against LumoAuth's organization JWKS, invalidates matching TV
- * sessions, pushes SSE logout events, and answers 200 with `Cache-Control: no-store`.
+ * signed JWT against the organization's JWKS, hands the verified claims to
+ * `onVerified`, and answers 200 with `Cache-Control: no-store`.
  */
-export function createBackchannelLogoutHandler({
-  getOidcContext,
-  clientId,
-  sessionStore,
-  onLog,
-}) {
+export function createBackchannelLogoutHandler({ getOidcContext, clientId, seenJtis, onVerified, onLog }) {
   return async function handleBackchannelLogout(req, res) {
     res.set('Cache-Control', 'no-store');
     const started = Date.now();
@@ -383,7 +308,7 @@ export function createBackchannelLogoutHandler({
     if (!clientId) {
       res.status(503).json({
         error: 'server_not_configured',
-        error_description: 'LUMOAUTH_CLIENT_ID is required to verify logout token audience.',
+        error_description: 'HOUSEHOLD_CLIENT_ID is required to verify the audience of a logout token.',
       });
       return;
     }
@@ -406,7 +331,7 @@ export function createBackchannelLogoutHandler({
         jwks: oidc.jwks,
         issuer: oidc.issuer,
         audience: clientId,
-        seenJtis: sessionStore.seenJtis,
+        seenJtis,
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'invalid logout token';
@@ -422,16 +347,9 @@ export function createBackchannelLogoutHandler({
       return;
     }
 
-    const event = sessionStore.invalidateByLogoutToken({
-      sub: verified.claims.sub,
-      sid: verified.claims.sid,
-      jti: verified.claims.jti,
-      iss: verified.claims.iss,
-      aud: verified.claims.aud,
-      reason: 'backchannel_logout',
-    });
+    const result = await onVerified(verified.claims);
 
-    // Log decoded claims only — never log the raw JWT string.
+    // Log decoded claims only, never the raw JWT.
     onLog?.('backchannel_logout.accepted', {
       method: 'POST',
       url: '/auth/backchannel-logout',
@@ -441,15 +359,10 @@ export function createBackchannelLogoutHandler({
       sub: verified.claims.sub,
       sid: verified.claims.sid,
       jti: verified.claims.jti,
-      affectedDevices: event.affectedDevices,
-      pushedStreams: event.pushedStreams,
+      ...result,
       docs: 'https://docs.lumoauth.dev/oauth/logout',
     });
 
-    res.status(200).json({
-      status: 'ok',
-      affectedDevices: event.affectedDevices.length,
-      pushedStreams: event.pushedStreams,
-    });
+    res.status(200).json({ status: 'ok' });
   };
 }

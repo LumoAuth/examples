@@ -1,0 +1,19 @@
+{
+  "name": "lumoauth-nuxt-starter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "start": "node --env-file=.env .output/server/index.mjs",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@lumoauth/backend": "^1.8.1",
+    "jose": "^6.3.1",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3"
+  }
+}

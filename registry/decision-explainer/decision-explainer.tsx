@@ -54,6 +54,10 @@ const SOURCE: Record<string, { name: string; refused: string }> = {
     name: 'A policy',
     refused: 'A policy of your organization says no for this subject and this resource. An administrator can change the policy.',
   },
+  agent_status: {
+    name: 'The status of the agent',
+    refused: 'The agent is not active. An administrator can activate it again.',
+  },
   deny_override: {
     name: 'A deny rule',
     refused: 'A deny rule blocks this action. A deny rule wins over every grant, so an approval cannot lift it.',
@@ -90,7 +94,7 @@ export function DecisionExplainer({ decision, nextSteps = [], className }: Decis
         <div className="grid gap-1">
           <p className="font-medium">{decision.allowed ? 'Allowed' : 'Refused'}</p>
           <p className="text-muted-foreground">
-            <span className="font-medium text-foreground">{decision.subject}</span> asked to{' '}
+            <span className="font-medium text-foreground">{decision.subject}</span> asked for{' '}
             <code className="font-mono text-[0.8125rem] text-foreground">{decision.action}</code>
             {decision.resource && (
               <>

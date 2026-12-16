@@ -47,7 +47,7 @@ function OrgAvatar({ org, className }: { org: CustomerOrganization; className?: 
   return (
     <Avatar className={cn('size-6 rounded-md', className)}>
       {org.logoUrl && <AvatarImage src={org.logoUrl} alt="" />}
-      <AvatarFallback className="rounded-md text-[0.625rem] font-semibold">{initials}</AvatarFallback>
+      <AvatarFallback className="rounded-md text-foreground text-[0.625rem] font-semibold">{initials}</AvatarFallback>
     </Avatar>
   );
 }
@@ -82,7 +82,11 @@ export function OrganizationSwitcher({
         <span className="inline-flex h-9 w-56 items-center gap-2 rounded-md border bg-background px-2 text-sm shadow-xs hover:bg-accent">
           <OrgAvatar org={active} />
           <span className="min-w-0 flex-1 truncate text-left font-medium">{active.name}</span>
-          {pendingInvitations > 0 && <span className="size-2 rounded-full bg-amber-500" aria-label={`${pendingInvitations} invitations`} />}
+          {pendingInvitations > 0 && (
+            <span className="size-2 shrink-0 rounded-full bg-amber-500">
+              <span className="sr-only">{pendingInvitations === 1 ? '1 invitation' : `${pendingInvitations} invitations`}</span>
+            </span>
+          )}
           <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         </span>
       </DropdownMenuTrigger>

@@ -1,9 +1,9 @@
 ---
 title: "Use a person's outside accounts"
-description: "An agent calls Google, GitHub or Slack for a person and never holds their credentials. LumoAuth keeps the connection and hands out short-lived tokens."
+description: "An agent calls Gitea, Google or Slack for a person and never holds their credentials. LumoAuth keeps the connection and hands out short-lived tokens."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: draft
   group: "Delegation and connections"
   order: 50
   packages: ["@lumoauth/agent", "lumoauth", "lumoauth-fastmcp"]
@@ -17,35 +17,44 @@ import recipe from '@site/src/generated/recipes/delegation/connected-accounts.js
 
 ## What it shows
 
-1. An administrator adds a connection from the template "Google Calendar". The connection holds the OAuth app of your organization at Google.
-2. A person links their Google account in their LumoAuth account, and picks the agent "Calendar assistant" as the one agent that may use it.
+1. An administrator adds a connection to a Gitea server. The connection holds the OAuth app of your organization at that server.
+2. A person links their Gitea account in their LumoAuth account, and picks the agent "Repository assistant" as the one agent that may use it.
 3. The agent asks LumoAuth for a token of that connection, for that person.
-4. The agent calls the Google Calendar API with the token.
+4. The agent calls the Gitea API with the token, and counts the repositories of the person.
 
-The agent never sees the Google password or the refresh token of the person. LumoAuth keeps the refresh token, and hands out access tokens that expire soon.
+The agent never sees the password or the refresh token of the person. LumoAuth keeps the refresh token, and hands out access tokens that expire soon.
+
+The recipe was run with Gitea, which you can run yourself. It was not run with a Google account or another hosted service. [Use Google or another service](#use-google-or-another-service) shows what changes for them.
 
 ## Before you start
 
-- An OAuth app at Google with the Google Calendar API, and its client ID and secret.
-- The agent "Calendar assistant" with the switch **May act on behalf of users**. The setup script below registers it.
+- A Gitea server at a public HTTPS address, and an account there with a few repositories. LumoAuth calls the server, so an address on your own computer does not work. The steps use `https://git.example.com`.
+- The agent "Repository assistant" with the switch **May act on behalf of users**. The setup script below registers it.
 - Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
 <RecipeSetup recipe={recipe} />
 
+Create the OAuth app in Gitea:
+
+1. Open **Settings**, **Applications**, and then **Create a new OAuth2 Application**.
+2. Enter a name, and `https://app.lumoauth.dev/account/connections` as the redirect URI for now. Keep **Confidential Client** on.
+3. Copy the **Client ID** and the **Client Secret**. Gitea shows the secret once.
+
 Add the connection in the portal:
 
-1. Open **AI Agents**, **Agents**, the tab **Connections**, and click **Add connection**.
-2. Enter a **Connection name**, for example "Google Calendar (Calendar assistant)", and select the **Provider template** "Google Calendar".
-3. Under **Whose account is used**, select **User-delegated**.
-4. Paste the **Client ID** and the **Client secret** of your Google app. Leave **Scopes** empty: the template asks for `calendar.readonly`.
-5. Under **Agent access**, keep **Only selected agents**, and select "Calendar assistant" in **Permitted agents**. Click **Add Connection**.
-6. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Add the callback URL to the redirect URIs of your Google app.
+4. Open **AI Agents**, **Agents**, the tab **Connections**, and click **Add connection**.
+5. Enter "Gitea" as the **Connection name**, and select the **Provider template** "Custom OAuth 2.0 provider".
+6. Under **Whose account is used**, keep **User-delegated**.
+7. Paste the **Client ID** and the **Client secret**, and enter `read:user read:repository` in **Scopes**.
+8. Open **Endpoints**. Enter `https://git.example.com/login/oauth/authorize` as the **Authorization endpoint** and `https://git.example.com/login/oauth/access_token` as the **Token endpoint**. Keep **Use PKCE** on.
+9. Under **Agent access**, keep **Only selected agents**, and select "Repository assistant" in **Permitted agents**. Click **Add Connection**.
+10. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Put the ID in `CONNECTION_ID`, and replace the redirect URI of the Gitea app with the callback URL.
 
 The person links their account:
 
-7. As the person, open `https://app.lumoauth.dev/account/connections` and sign in. The page is **Accounts agents can use**.
-8. On the card of the connection, tick "Calendar assistant" under **Agents that may use this account once linked**, and click **Link account**.
-9. Google shows its consent screen. After the consent, Google sends the person back to LumoAuth, which stores the link.
+11. As the person, open `https://app.lumoauth.dev/account/connections` and sign in. The page is **Accounts agents can use**.
+12. On the card of the connection, tick "Repository assistant" under **Agents that may use this account once linked**, and click **Link account**. If nothing happens in Chrome or Edge, use Firefox for this step.
+13. Gitea asks the person to authorize the application. Then it sends the person back to LumoAuth, which stores the link.
 
 ## Code
 
@@ -59,11 +68,18 @@ JavaScript and the curl script call the two endpoints of the agent directly: no 
 
 - Before the person links the account, the token request fails with `grant_not_found`.
 - An agent that the connection does not name gets `agent_not_allowed`, and the connection is not in its list.
-- After **Unlink** on the card, or after the person takes the agent off the account, LumoAuth refuses the next token request.
+- After **Unlink** on the card, the next token request fails with `grant_revoked`.
 - The page of the connection in the portal lists the grant of the person, with the agents that may use it.
+
+## Use Google or another service
+
+LumoAuth has templates for Google Calendar, GitHub, Slack and more. A template fills in the endpoints and the scopes, so you enter only the client ID and the secret of your own app.
+
+For Google Calendar, select the template "Google Calendar", and add the callback URL to the redirect URIs of your Google app. Set `OUTSIDE_API_URL` to `https://www.googleapis.com/calendar/v3/users/me/calendarList`. The programs then count the calendars of the person.
 
 ## Limits
 
+- Gitea keeps the scopes that a person approved first for an OAuth app. If you change the scopes later, or add a second connection, create a new OAuth app in Gitea.
 - The person decides, agent by agent, who may use the account. A link with no agent ticked is usable by nobody.
 - A token is issued only to an agent with **May act on behalf of users**, and only for a person who is active and not blocked.
 - The token request needs the full token of the agent. A token that was narrowed with `scope` gets `insufficient_scope`.

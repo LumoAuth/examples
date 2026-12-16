@@ -11,6 +11,6 @@
     { "key": "http", "files": ["http/request.sh"], "run": "sh approvals/slack-and-other-channels/http/request.sh", "checked": "compiled", "note": "The script ran against an organization, and the request was approved in the portal. No Slack, Discord or Teams workspace was connected, so no message in a channel was seen." }
   ],
   "output": "request: pending, risk high, decide before 2026-11-27T16:35:47+00:00\nrequest: approved\ntoken: eyJ0eXAiOiJK… valid for 600 seconds\ntask: completed",
-  "checkedOn": "2026-11-27",
+  "checkedOn": "2026-12-15",
   "checkNote": "The steps for the channel follow the form of the portal and the product documentation. They were not carried out with a real workspace."
 }

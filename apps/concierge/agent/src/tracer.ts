@@ -1,88 +1,64 @@
 /**
- * Structured "How this works" flow tracer for the Concierge agent.
- *
- * Records every LumoAuth, MCP, and Token Vault step so both the mobile web UI's
- * HowThisWorks panel and terminal logs show requests, HTTP statuses, decoded
- * JWT claims, and verified docs.lumoauth.dev links — never raw secrets or
- * third-party credentials.
+ * Collects the steps that the panel "How this works" shows. A step holds the
+ * claims of a token, never the token itself.
  */
-import { decodeJwt } from '@lumoauth/agent';
+import { LumoAuthApiError, decodeJwt } from '@lumoauth/agent';
+
+export interface TokenClaims {
+  header: Record<string, unknown>;
+  payload: Record<string, unknown>;
+}
 
 export interface FlowStep {
   id: string;
   title: string;
-  state: 'pending' | 'active' | 'done' | 'failed';
+  state: 'pending' | 'done' | 'failed';
   request?: { method: string; url: string };
   status?: number;
   note?: string;
   error?: string;
-  /** Optional LumoAuth JWT for the browser TokenInspector (never third-party vault tokens or secrets). */
-  token?: string;
+  claims?: TokenClaims;
   docsHref?: string;
 }
 
+const docs = (path: string) => `https://docs.lumoauth.dev/${path}`;
 export const DOCS = {
-  delegation: 'https://docs.lumoauth.dev/agents/delegation',
-  tokenVault: 'https://docs.lumoauth.dev/agents/token-vault',
-  pushApproval: 'https://docs.lumoauth.dev/agents/push-approval',
-  budgets: 'https://docs.lumoauth.dev/agents/registry',
-  aiGateways: 'https://docs.lumoauth.dev/agents/ai-gateways',
-  cimd: 'https://docs.lumoauth.dev/mcp/client-id-metadata-documents',
-  dcr: 'https://docs.lumoauth.dev/oauth/register',
-  mcpServer: 'https://docs.lumoauth.dev/mcp/server-implementation',
-  passkeys: 'https://docs.lumoauth.dev/user-guide/authentication/passkeys',
+  delegation: docs('agents/delegation'),
+  tokenVault: docs('agents/token-vault'),
+  jit: docs('agents/jit'),
+  budgets: docs('agents/registry'),
+  mcpServer: docs('mcp/server-implementation'),
 } as const;
 
-export function summarizeJwtClaims(jwt: string): Record<string, unknown> | null {
-  try {
-    const { header, claims } = decodeJwt(jwt);
-    return {
-      alg: header.alg,
-      typ: header.typ,
-      iss: claims.iss,
-      sub: claims.sub,
-      act: claims.act,
-      aud: claims.aud,
-      scope: claims.scope,
-      exp: claims.exp,
-    };
-  } catch {
-    return null;
-  }
+const SHOWN = ['iss', 'sub', 'act', 'aud', 'scope', 'client_id', 'iat', 'exp'];
+
+/** The claims to show. An approval token keeps its details in `permissions`. */
+export function claimsOf(jwt: string): TokenClaims {
+  const { header, claims } = decodeJwt(jwt);
+  const payload = claims as Record<string, unknown>;
+  const permissions = payload.permissions as Record<string, unknown> | undefined;
+  return {
+    header: { alg: header.alg, typ: header.typ },
+    payload: {
+      ...Object.fromEntries(SHOWN.filter((name) => name in payload).map((name) => [name, payload[name]])),
+      ...(permissions?.authorization_details ? { authorization_details: permissions.authorization_details } : {}),
+      ...(permissions?.act ? { act: permissions.act } : {}),
+    },
+  };
+}
+
+/** The HTTP status that LumoAuth answered, when the error has one. */
+export function statusOf(error: unknown): number | undefined {
+  return error instanceof LumoAuthApiError ? error.statusCode : undefined;
 }
 
 export class FlowTracer {
   private readonly steps: FlowStep[] = [];
-  private seq = 0;
 
-  record(step: Omit<FlowStep, 'id'> & { id?: string }): FlowStep {
-    this.seq += 1;
-    const entry: FlowStep = {
-      id: step.id ?? `step-${Date.now()}-${this.seq}`,
-      title: step.title,
-      state: step.state,
-      ...(step.request ? { request: step.request } : {}),
-      ...(step.status !== undefined ? { status: step.status } : {}),
-      ...(step.note ? { note: step.note } : {}),
-      ...(step.error ? { error: step.error } : {}),
-      ...(step.token ? { token: step.token } : {}),
-      ...(step.docsHref ? { docsHref: step.docsHref } : {}),
-    };
-    this.steps.push(entry);
-
-    // Emit a structured single-line log with decoded claims only (never raw tokens or secrets).
-    const claims = entry.token ? summarizeJwtClaims(entry.token) : null;
-    const reqPart = entry.request ? `${entry.request.method} ${entry.request.url}` : '';
-    const statusPart = entry.status !== undefined ? ` -> ${entry.status}` : '';
-    console.log(
-      `[concierge:trace] [${entry.state}] ${entry.title}${reqPart ? ` | ${reqPart}${statusPart}` : ''}${
-        entry.docsHref ? ` | ${entry.docsHref}` : ''
-      }`,
-    );
-    if (claims) {
-      console.log(`[concierge:claims] ${JSON.stringify(claims)}`);
-    }
-    return entry;
+  record(step: Omit<FlowStep, 'id'>): void {
+    this.steps.push({ id: crypto.randomUUID(), ...step });
+    const request = step.request ? ` ${step.request.method} ${step.request.url}` : '';
+    console.log(`[agent] ${step.state}: ${step.title}${request}${step.status ? ` -> ${step.status}` : ''}`);
   }
 
   all(): FlowStep[] {

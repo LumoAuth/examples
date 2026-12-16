@@ -16,6 +16,11 @@ import {
   X,
 } from 'lucide-react';
 
+export interface TokenClaims {
+  header: Record<string, unknown>;
+  payload: Record<string, unknown>;
+}
+
 export interface FlowStep {
   id: string;
   /** Plain-language summary: "Check which sign-in methods the shop offers". */
@@ -29,8 +34,8 @@ export interface FlowStep {
   note?: string;
   /** Refusal message when state is `failed`. */
   error?: string;
-  /** Optional JWT returned or used in the step; decoded locally for inspection. */
-  token?: string;
+  /** Header and claims of the access token of the step. The server reads them; the token stays there. */
+  tokenClaims?: TokenClaims | null;
   /** Link to the LumoAuth documentation page for this step. */
   docsHref?: string;
 }
@@ -40,28 +45,6 @@ export interface HowThisWorksProps {
   title?: string;
   defaultOpen?: boolean;
   onClear?: () => void;
-}
-
-type JsonMap = Record<string, unknown>;
-
-function decodeBase64Url(segment: string): JsonMap | null {
-  try {
-    const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as JsonMap;
-  } catch {
-    return null;
-  }
-}
-
-function decodeJwt(token: string): { header: JsonMap; payload: JsonMap } | null {
-  const parts = token.trim().split('.');
-  if (parts.length !== 3) return null;
-  const header = decodeBase64Url(parts[0]);
-  const payload = decodeBase64Url(parts[1]);
-  return header && payload ? { header, payload } : null;
 }
 
 const formatEpoch = (value: unknown) =>
@@ -94,8 +77,7 @@ const CLAIM_META: Array<{
   { key: 'iat', label: 'Issued', hint: 'When LumoAuth minted the token.', format: formatEpoch },
 ];
 
-function TokenInspector({ token }: { token: string }) {
-  const decoded = React.useMemo(() => decodeJwt(token), [token]);
+function TokenInspector({ claims }: { claims: TokenClaims }) {
   const [showRaw, setShowRaw] = React.useState(false);
   const [now, setNow] = React.useState<number | null>(null);
 
@@ -105,16 +87,7 @@ function TokenInspector({ token }: { token: string }) {
     return () => clearInterval(timer);
   }, []);
 
-  if (!decoded) {
-    return (
-      <div className="sn-token-empty">
-        <CircleAlert size={14} aria-hidden="true" />
-        <span>Opaque access token — verified via LumoAuth introspection or /userinfo.</span>
-      </div>
-    );
-  }
-
-  const { header, payload } = decoded;
+  const { header, payload } = claims;
   const exp = typeof payload.exp === 'number' ? payload.exp : null;
   const remaining = exp !== null && now !== null ? exp - now : null;
   const expired = remaining !== null && remaining <= 0;
@@ -128,7 +101,7 @@ function TokenInspector({ token }: { token: string }) {
           {Boolean(header.typ) && <span className="sn-pill sn-mono">{String(header.typ)}</span>}
           <span className="sn-pill">
             <ShieldQuestion size={11} aria-hidden="true" />
-            Decoded locally
+            Decoded on the server
           </span>
         </div>
       </header>
@@ -278,14 +251,14 @@ export function HowThisWorks({
                     {step.note && <p className="sn-muted sn-small">{step.note}</p>}
                     {step.error && <p className="sn-text-danger sn-small">{step.error}</p>}
                     <div className="sn-htw-links">
-                      {step.token && (
+                      {step.tokenClaims && (
                         <button
                           type="button"
                           className="sn-link-inline"
                           aria-expanded={expanded}
                           onClick={() => setShownTokenStepId(expanded ? null : step.id)}
                         >
-                          {expanded ? 'Hide the token' : 'Show the token'}
+                          {expanded ? 'Hide the claims' : 'Show the claims'}
                         </button>
                       )}
                       {step.docsHref && (
@@ -302,7 +275,7 @@ export function HowThisWorks({
                     </div>
                   </div>
                 </div>
-                {expanded && step.token && <TokenInspector token={step.token} />}
+                {expanded && step.tokenClaims && <TokenInspector claims={step.tokenClaims} />}
               </li>
             );
           })}

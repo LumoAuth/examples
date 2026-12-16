@@ -3,7 +3,7 @@ title: "Deskmate"
 description: "An enterprise assistant that reaches a second company app for the signed-in employee, through the identity provider that both organizations use, with no consent screen."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 100
   stack: "Next.js assistant, FastAPI wiki API, two organizations"
@@ -20,7 +20,7 @@ import app from '@site/src/generated/apps/deskmate.json';
 
 ## Scenario
 
-An employee at Northwind Labs asks the assistant of the internal chat tool: "What did the wiki say about the travel policy?" The internal wiki is a separate application with its own authorization server. The company's identity provider already holds a policy that allows the chat tool to read the wiki for employees. Deskmate obtains an access token for the wiki without sending the employee through a consent screen.
+An employee at Northwind Labs asks the assistant of the internal chat tool: "What did the wiki say about the travel policy?" The internal wiki is a separate application with its own authorization server. The company's identity provider already holds a policy that allows the chat tool to read the wiki for employees. Deskmate obtains an access token for the wiki, and the wiki shows the employee no sign-in page and no consent screen.
 
 ## People and agents
 
@@ -70,13 +70,13 @@ flowchart LR
 Running `npm run seed` configures both organizations through the LumoAuth Admin API. Running it twice creates no duplicates.
 
 - In organization A: enables the Cross App Access identity-provider role (`xaa_idp_enabled`) and creates the confidential client **Deskmate Assistant**.
-- In organization B: enables the resource role (`xaa_resource_enabled` and `xaa_resource_require_scope`), registers the custom scope `wiki:read`, and creates the confidential client **Northwind Wiki** with JWT access tokens.
-- In both organizations: creates `alex.morgan@northwind-labs.example` with a verified email address, or marks the existing account verified.
+- In organization B: enables the resource role (`xaa_resource_enabled` and `xaa_resource_require_scope`), registers the custom scope `wiki:read`, and creates the confidential client **Northwind Wiki** with JWT access tokens. This client can only redeem assertions.
+- In both organizations: creates `alex.morgan@northwind-labs.example` with a verified email address, or marks the existing account verified. The script prints the password for organization A once.
 
 After `npm run seed` prints the client IDs and issuer URLs, complete the two trust links on the Cross-app access page (`/portal/delegation`) of each organization:
 
-- In organization A: turn on **Can obtain assertions** for **Deskmate Assistant**, and add a grant policy for organization B's issuer with **Northwind Wiki**'s client ID and allowed scope `wiki:read`.
-- In organization B: turn on **Can redeem assertions** for **Northwind Wiki**, and register organization A's issuer as a **Trusted identity provider**.
+- In organization A: turn on **Can obtain assertions** for **Deskmate Assistant**. Then click **Add your first policy** and enter organization B's issuer, the client ID of **Northwind Wiki** and the scope `wiki:read`.
+- In organization B: turn on **Can redeem assertions** for **Northwind Wiki**. Then click **Register your first provider**, enter organization A's issuer, and select **Northwind Wiki** under **Who may redeem these assertions**.
 
 ## Settings
 
@@ -92,13 +92,14 @@ After `npm run seed` prints the client IDs and issuer URLs, complete the two tru
 
 ## Walkthrough
 
-1. Open `http://localhost:3000` and sign in as `alex.morgan@northwind-labs.example` through organization A.
+1. Open `http://localhost:3000` and sign in as `alex.morgan@northwind-labs.example` through organization A, with the password that the seed script printed. Organization A asks once whether Deskmate may use the account: click **Authorize**.
 2. Ask **"What did the wiki say about the travel policy?"** and inspect the four steps in the **How this works** panel.
    - Step 2 displays the decoded `oauth-id-jag+jwt` assertion that organization A signed, including `aud`, `client_id` at the target, `email_verified: true`, and `scope: wiki:read`.
    - Step 3 displays the decoded `at+jwt` access token that organization B issued, including the `act` claim pointing back to organization A, with no consent screen.
    - Step 4 displays the matching Travel Policy article and the verified caller identity that the Wiki API returned.
-3. Open **Cross-app access** in organization A's portal, pause or delete the policy for **Deskmate Assistant**, and ask the same question again. Organization A rejects step 2 with `invalid_target`.
+3. Open **Cross-app access** in organization A's portal. In the actions menu of the policy, click **Edit…** and clear **Active**, or click **Delete**. Ask the same question again. Organization A rejects step 2 with `invalid_target`.
 4. Open **Audit logs** in both portals. Organization A records `xaa.id_jag_issued` and `xaa.id_jag_rejected`, and organization B records `xaa.id_jag_redeemed`.
+5. Run `npm install`, `npx playwright install chromium` and `npm run test:e2e` to repeat the walkthrough as a test. Make the policy active again first.
 
 ## Before you run it
 

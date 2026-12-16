@@ -62,7 +62,6 @@ export interface DocumentSummary {
   id: string;
   folder_id: string;
   title: string;
-  owner_id: string;
   updated_at: string;
   access: { viewer: boolean; editor: boolean };
 }
@@ -89,17 +88,16 @@ export interface CommentItem {
 export interface WorkspaceResponse {
   caller: Record<string, unknown>;
   canComment: boolean;
+  canCreateFolders: boolean;
   folders: FolderItem[];
   documents: DocumentSummary[];
   people: PersonDirectoryEntry[];
   designGroupSlug: string;
-  portalBase: string;
   trace: FlowStep[];
 }
 
 export interface DocumentDetailResponse {
   document: DocumentFull;
-  folder: FolderItem | null;
   access: { viewer: boolean; editor: boolean; owner: boolean };
   comments: CommentItem[];
   shares: ShareRecord[];
@@ -152,13 +150,6 @@ export interface HealthResponse {
   service: string;
   configured: boolean;
   missing: string[];
-  lumoauthUrl: string;
-  orgId: string | null;
-  issuer: string | null;
-  apiAudience: string;
-  portal: Record<string, string | null>;
-  designGroupSlug: string;
-  people: PersonDirectoryEntry[];
 }
 
 export class ApiRequestError extends Error {

@@ -13,8 +13,13 @@ export default function Demo() {
 
 export function States() {
   return (
-    <div className="grid w-full max-w-3xl items-start gap-4 md:grid-cols-2">
-      <KillSwitch agent={{ id: 'a', name: 'Triage agent', status: 'suspended', suspendedBy: 'dana.whitfield@example.com', suspendedAt: '2026-11-27T03:14:00Z' }} />
+    <div className="grid w-full grid-cols-1 max-w-3xl items-start gap-4 md:grid-cols-2">
+      <KillSwitch
+        agent={{ id: 'a', name: 'Triage agent', status: 'suspended', suspendedBy: 'dana.whitfield@example.com', suspendedAt: '2026-11-27T03:14:00Z' }}
+        onResume={() => {
+          throw new Error('Your session ended. Sign in again to resume this agent.');
+        }}
+      />
       <KillSwitch agent={{ id: 'b', name: 'Nightly cleanup', status: 'revoked' }} />
       <KillSwitch agent={{ id: 'c', name: 'Invoice Copilot', status: 'active' }} canManage={false} />
     </div>

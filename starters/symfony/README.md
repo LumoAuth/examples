@@ -41,6 +41,13 @@ cd starters/symfony && cp .env.example .env && composer install && php -S localh
 
 ## Try it with curl
 
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
 ```bash
 # Public route (200)
 curl http://localhost:8000/public
@@ -54,6 +61,11 @@ curl -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8000/me
 # Permission check (200 when the user holds documents.edit, else 403)
 curl -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8000/documents/doc-1
 ```
+
+## Limits
+
+- Without `LUMOAUTH_AUDIENCE`, the API accepts every valid token of your organization, also one that names another API. Set it in production, and request tokens with that address as `resource`.
+- With `LUMOAUTH_AUDIENCE`, a token from **Test login** gets `401`, because it names no API.
 
 ## Adding the bundle to an existing Symfony app
 

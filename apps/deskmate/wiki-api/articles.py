@@ -218,6 +218,12 @@ ARTICLES: tuple[Article, ...] = (
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+# Words of a question that say nothing about its subject.
+_STOP_WORDS = frozenset(
+    "about an and are at did do does for from how in is it me my need of on or our say "
+    "tell that the there they to was we what when which who why wiki with you your".split()
+)
+
 
 def get_article(slug: str) -> Optional[Article]:
     for article in ARTICLES:
@@ -232,7 +238,7 @@ def search_articles(query: str) -> List[Article]:
     if not cleaned:
         return list(ARTICLES)
 
-    terms = [t for t in _TOKEN_RE.findall(cleaned) if len(t) >= 2]
+    terms = [t for t in _TOKEN_RE.findall(cleaned) if len(t) >= 2 and t not in _STOP_WORDS]
     if not terms:
         return list(ARTICLES)
 

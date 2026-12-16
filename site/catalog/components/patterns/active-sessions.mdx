@@ -1,0 +1,165 @@
+---
+title: "Sessions and devices"
+description: "Where a person is signed in and which browsers skip the second step, with a button to end each one."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 220
+  packages: ["@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["sessions", "account-self-service"]
+  docs: ["user-guide/user-management/sessions", "api-reference/sessions"]
+  source: "examples/registry/active-sessions"
+---
+
+<PatternPreview name="active-sessions" minHeight={520} />
+
+The list that a person opens after a lost laptop: each browser that is signed in, and each browser that skips the second step. Every row has a button that ends it.
+
+## Installation
+
+<PatternInstall name="active-sessions" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+LumoAuth has a page of its own for this, `/account/sessions`. Use the pattern when the list belongs inside your app. The session list comes from the Admin API, so your server asks for it with its API key and takes the user ID from its own session.
+
+```tsx title="app/account/sessions.tsx"
+'use client';
+
+import { useRouter } from 'next/navigation';
+
+import { ActiveSessions, fromTrustedDevice, fromUserSession } from '@/components/active-sessions';
+import { send } from '@/lib/send';
+
+type Rows = Array<Record<string, unknown>>;
+
+export function Sessions({ sessions, devices }: { sessions: Rows; devices: Rows }) {
+  const router = useRouter();
+  const remove = (path: string) => async (id: string) => {
+    await send(`${path}/${id}`, 'DELETE');
+    router.refresh();
+  };
+  return (
+    <ActiveSessions
+      sessions={sessions.map(fromUserSession)}
+      trustedDevices={devices.map(fromTrustedDevice)}
+      onEnd={remove('/api/account/sessions')}
+      onForget={remove('/api/account/devices')}
+      onEndAll={async () => {
+        await send('/api/account/sessions', 'DELETE');
+        // This browser still has the session of your own app: end that too.
+        window.location.assign('/api/auth/logout');
+      }}
+    />
+  );
+}
+```
+
+```tsx title="app/account/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asApp, asPerson, part } from '@/lib/lumo';
+import { Sessions } from './sessions';
+
+export default async function AccountPage() {
+  const { userId } = await protectPage({ returnTo: '/account' });
+  const sessions = await asApp('GET', `/admin/users/${part(userId!)}/sessions`);
+  const devices = await asPerson('GET', '/me/trusted-devices');
+  return <Sessions sessions={sessions.data} devices={devices.data} />;
+}
+```
+
+An API key can end the session of any person. So the route checks first that the session belongs to the person who asks.
+
+```ts title="app/api/account/sessions/[id]/route.ts"
+import { auth } from '@lumoauth/nextjs/server';
+
+import { CallError, asApp, part, route } from '@/lib/lumo';
+
+// The API key can end any session of the organization, so check whose session it is.
+export const DELETE = route(async ({ id }) => {
+  const { userId } = await auth();
+  if (!userId) throw new CallError(401, { message: 'Sign in first.' });
+  const { data } = await asApp('GET', `/admin/users/${part(userId)}/sessions?limit=100`);
+  if (!data.some((session: { id: number }) => String(session.id) === id)) {
+    throw new CallError(404, { message: 'This session does not exist any more.' });
+  }
+  return asApp('DELETE', `/admin/sessions/${part(id)}`);
+});
+```
+
+```ts title="app/api/account/sessions/route.ts"
+import { auth } from '@lumoauth/nextjs/server';
+
+import { CallError, asApp, part, route } from '@/lib/lumo';
+
+// The user ID comes from the session on your server, never from the browser.
+export const DELETE = route(async () => {
+  const { userId } = await auth();
+  if (!userId) throw new CallError(401, { message: 'Sign in first.' });
+  return asApp('DELETE', `/admin/users/${part(userId)}/sessions`);
+});
+```
+
+```ts title="app/api/account/devices/[id]/route.ts"
+import { asPerson, part, route } from '@/lib/lumo';
+
+export const DELETE = route(({ id }) => asPerson('DELETE', `/me/trusted-devices/${part(id)}`));
+```
+
+The API key needs `admin:sessions:read` and `admin:sessions:write`. The session of the person needs the scope `mfa:manage` for the trusted browsers, or `mfa:read` to show them without a button.
+
+An access token that was issued before keeps working until it expires. To end your own app's session at once, listen to [back-channel logout](/recipes/accounts/sign-out-everywhere).
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The sessions of a person | `GET /admin/users/{userId}/sessions` |
+| End one session | `DELETE /admin/sessions/{sessionId}` |
+| End every session | `DELETE /admin/users/{userId}/sessions` |
+| The trusted browsers | `GET /me/trusted-devices` |
+| Forget a trusted browser | `DELETE /me/trusted-devices/{id}` |
+
+## States
+
+<PatternPreview name="active-sessions" story="States" minHeight={460} />
+
+- **A refused change.** The message of the error appears on the row.
+- **No sessions.**
+
+## Props
+
+<PropsTable rows={[
+  {"name": "sessions", "type": "SessionData[]", "description": "The sessions to show.", "required": true},
+  {"name": "trustedDevices", "type": "TrustedDeviceData[]", "description": "The browsers that skip the second step."},
+  {"name": "onEnd", "type": "(id: string) => void | Promise<void>", "description": "Ends one session."},
+  {"name": "onEndAll", "type": "() => void | Promise<void>", "description": "Ends every session, after a confirmation."},
+  {"name": "onForget", "type": "(id: string) => void | Promise<void>", "description": "Removes a trusted browser."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### SessionData
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The session ID.", "required": true},
+  {"name": "device", "type": "string", "description": "The browser and the system.", "required": true},
+  {"name": "ipAddress", "type": "string | null", "description": "The address of the last sign-in."},
+  {"name": "createdAt", "type": "string | null", "description": "When the session started."},
+  {"name": "lastActivityAt", "type": "string | null", "description": "When it was last used."},
+  {"name": "current", "type": "boolean", "description": "True for the browser that the person uses now. The API does not mark it, so set it when you know it."},
+]} />
+
+### TrustedDeviceData
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The ID of the trusted browser.", "required": true},
+  {"name": "label", "type": "string", "description": "The browser and the system.", "required": true},
+  {"name": "ipAddress", "type": "string | null", "description": "The address at the time of the sign-in."},
+  {"name": "expiresAt", "type": "string | null", "description": "When the browser asks for the second step again."},
+  {"name": "lastUsedAt", "type": "string | null", "description": "When it was last used."},
+]} />

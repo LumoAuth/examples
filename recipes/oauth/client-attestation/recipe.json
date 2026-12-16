@@ -19,11 +19,10 @@
       "key": "http",
       "files": ["http/attest.sh"],
       "run": "sh oauth/client-attestation/http/attest.sh",
-      "checked": "compiled",
-      "note": "Ran against an organization, and LumoAuth answered 401 to both requests: the key set of the attester was not at a public https address that LumoAuth could read. Both JWTs passed the JOSE checks of LumoAuth offline."
+      "checked": "run"
     }
   ],
   "output": "{\"access_token\":\"…\",\"token_type\":\"Bearer\",\"expires_in\":3600,\"scope\":\"reports:send\"} HTTP 200\n{\"error\":\"invalid_client\",\"error_description\":\"Client authentication failed\"} HTTP 401",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The first line was not seen: it needs the key set of the attester at a public https address. The second line is the answer to a proof that is sent twice."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The first line is the answer to an attested request. The second line is the answer to the same proof, sent a second time. An attestation with the signature of another key got the same `401`."
 }

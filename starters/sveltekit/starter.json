@@ -1,0 +1,99 @@
+{
+  "create": null,
+  "run": "cd starters/sveltekit && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "LUMOAUTH_CLIENT_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of your application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "The key material of the encrypted session cookie: at least 32 random characters."
+    },
+    {
+      "name": "ORIGIN",
+      "text": "The address of the app, for example `http://localhost:5173`. The production server of SvelteKit reads it too."
+    },
+    {
+      "name": "PORT",
+      "text": "The port of the production server."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/lib/server/lumoauth.ts",
+      "description": "The SDK client, the check of the ID token, and the guards `requireSession()` and `requirePermission()`."
+    },
+    {
+      "path": "src/lib/server/session.ts",
+      "description": "The encrypted cookies and the token refresh."
+    },
+    {
+      "path": "src/hooks.server.ts",
+      "description": "Reads the session for each request and puts it in `event.locals`."
+    },
+    {
+      "path": "src/env.ts",
+      "description": "Declares the settings, and stops the app when one is missing."
+    },
+    {
+      "path": "src/routes/auth/login/+server.ts",
+      "description": "Starts the sign-in."
+    },
+    {
+      "path": "src/routes/auth/callback/+server.ts",
+      "description": "Checks `state`, exchanges the code, checks the ID token and creates the session."
+    },
+    {
+      "path": "src/routes/auth/logout/+server.ts",
+      "description": "Ends the session of the app and the LumoAuth session."
+    },
+    {
+      "path": "src/routes/+page.server.ts",
+      "description": "Gives the start page the signed-in person, without the tokens."
+    },
+    {
+      "path": "src/routes/+page.svelte",
+      "description": "The start page."
+    },
+    {
+      "path": "src/routes/profile/+page.server.ts",
+      "description": "The protected route."
+    },
+    {
+      "path": "src/routes/profile/+page.svelte",
+      "description": "The profile page."
+    },
+    {
+      "path": "src/routes/editor/+page.server.ts",
+      "description": "The route that checks `documents.edit`."
+    },
+    {
+      "path": "src/routes/editor/+page.svelte",
+      "description": "The editor page."
+    },
+    {
+      "path": "src/routes/+error.svelte",
+      "description": "The error page."
+    },
+    {
+      "path": "src/app.d.ts",
+      "description": "The type of `event.locals`."
+    },
+    {
+      "path": "vite.config.ts",
+      "description": "SvelteKit with the Node adapter."
+    },
+    {
+      "path": "package.json",
+      "description": "The packages and the scripts."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: `npm install`, `npm run dev`, then `npm run build` and `npm start`, and `npm run check`. In a browser: sign-in, the signed-in start page, `/profile`, `/editor` with and without the permission, and sign-out that also ends the LumoAuth session. Refused as documented: a wrong `state`, the `nonce` of another sign-in, a cancelled consent, a changed cookie, and sign-out requests from another site. The production server also ran with access tokens of five minutes: eight parallel requests at each of two refreshes stayed signed in. Also run with the Starter App, which has no client secret."
+}

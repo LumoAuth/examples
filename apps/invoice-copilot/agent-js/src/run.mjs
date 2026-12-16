@@ -8,7 +8,8 @@
 //   4. Refund refused — Ask API preflight denial + MCP server RFC 9396 JIT hint
 //   5. Approval       — JIT task + permission request + polling until approved
 //   6. Refund         — approved refund_invoice, single-invoice isolation check,
-//                       task completion, and audit log lookup
+//                       task completion, refusal of the revoked token, and audit
+//                       log lookup
 //
 // Run:
 //   npm run agent          (from examples/apps/invoice-copilot)
@@ -28,6 +29,7 @@ const LUMOAUTH_URL = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').re
 const LUMOAUTH_ORG_ID = (process.env.LUMOAUTH_ORG_ID || '').trim();
 const MCP_URL = (process.env.MCP_URL || 'http://localhost:3101/mcp').replace(/\/+$/, '');
 const TARGET_INVOICE_ID = (process.env.INVOICE_ID || 'INV-88231').trim();
+const AGENT_NAME = 'Invoice Copilot';
 const OTHER_INVOICE_ID = TARGET_INVOICE_ID === 'INV-88232' ? 'INV-88231' : 'INV-88232';
 
 /** Fetches Protected Resource Metadata, handling Docker network host overrides. */
@@ -222,6 +224,20 @@ async function main() {
     }
   });
 
+  // A refund happens once. Do not ask a person to approve one that cannot run.
+  if (targetInvoice.status && targetInvoice.status !== 'paid') {
+    tracer.record({
+      id: 'not-refundable',
+      title: `${targetInvoice.id} has the status "${targetInvoice.status}", so there is nothing to refund`,
+      state: 'done',
+      note:
+        'The agent stops before it asks for an approval. Restart the MCP server to reset its ' +
+        'invoices, or set INVOICE_ID to another paid invoice.',
+    });
+    tracer.finish();
+    return;
+  }
+
   // ── Flow 4: Refund refused (Ask API preflight + MCP JIT refusal) ────
   const askAnswer = await agent.ask('invoices:refund', {
     invoice_id: targetInvoice.id,
@@ -290,11 +306,11 @@ async function main() {
   });
 
   const approvalsUrl = portalUrl('approvals');
-  if (!JSON_MODE) {
-    console.log(`Waiting for human approval in the LumoAuth portal:`);
-    console.log(`  Open ${approvalsUrl}`);
-    console.log(`  Approve the pending refund request for ${targetInvoice.id} ($${targetInvoice.amountUsd}).\n`);
-  }
+  // In JSON mode, stdout holds only the trace.
+  const say = JSON_MODE ? console.error : console.log;
+  say(`Waiting for human approval in the LumoAuth portal:`);
+  say(`  Open ${approvalsUrl}`);
+  say(`  Approve the pending refund request for ${targetInvoice.id} ($${targetInvoice.amountUsd}).\n`);
 
   let jitToken = null;
   try {
@@ -317,87 +333,89 @@ async function main() {
           method: 'POST',
           url: `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID}/api/v1/jit/request`,
         },
-        status: 200,
+        status: 201,
         error: `Request ${request.request_id} ended with status "${request.status}".`,
         data: { taskId: task.taskId, requestId: request.request_id, status: request.status },
         docsHref: 'https://docs.lumoauth.dev/agents/jit',
       });
-      return;
+      // No approval, no refund. The agent does not call refund_invoice again.
+    } else {
+      jitToken = await agent.jit.getToken(request.request_id);
+      tracer.record({
+        id: 'jit-approval',
+        title: 'The finance lead approves the refund and LumoAuth issues a single-invoice JIT token',
+        state: 'done',
+        request: {
+          method: 'POST',
+          url: `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID}/api/v1/jit/request/${request.request_id}/token`,
+        },
+        status: 200,
+        note: 'LumoAuth issued a short-lived JIT token bound to this agent, this task, and this single invoice ID.',
+        token: jitToken,
+        data: {
+          taskId: task.taskId,
+          requestId: request.request_id,
+          status: request.status,
+        },
+        docsHref: 'https://docs.lumoauth.dev/agents/jit',
+      });
+
+      // ── Flow 6: Refund (approved tool call + isolation check + audit) ─
+      await withMcpClient(
+        MCP_URL,
+        {
+          Authorization: `Bearer ${mcpToken}`,
+          'X-LumoAuth-Jit-Token': jitToken,
+        },
+        async (client) => {
+          const refundResult = await client.callTool({
+            name: 'refund_invoice',
+            arguments: {
+              invoice_id: targetInvoice.id,
+              reason: `Approved refund for ${targetInvoice.customer} (ticket #4429).`,
+            },
+          });
+          const refundText = refundResult.content?.[0]?.text ?? '';
+
+          tracer.record({
+            id: 'refund-approved',
+            title: `The agent retries refund_invoice for ${targetInvoice.id} with the JIT token`,
+            state: refundResult.isError ? 'failed' : 'done',
+            request: { method: 'POST', url: `${MCP_URL} (tools/call: refund_invoice)` },
+            status: 200,
+            note: 'The MCP server verified both the MCP access token and X-LumoAuth-Jit-Token, matched the caller and invoice ID, and issued the refund.',
+            data: refundResult.isError ? { error: refundText } : JSON.parse(refundText),
+            docsHref: 'https://docs.lumoauth.dev/agents/jit',
+          });
+
+          // Prove the approval is bound strictly to TARGET_INVOICE_ID, never another invoice.
+          const secondAttempt = await client.callTool({
+            name: 'refund_invoice',
+            arguments: { invoice_id: OTHER_INVOICE_ID },
+          });
+          tracer.record({
+            id: 'refund-isolation',
+            title: `The same JIT token cannot refund a different invoice (${OTHER_INVOICE_ID})`,
+            state: secondAttempt.isError ? 'done' : 'failed',
+            request: { method: 'POST', url: `${MCP_URL} (tools/call: refund_invoice ${OTHER_INVOICE_ID})` },
+            status: 200,
+            note: secondAttempt.isError
+              ? `The MCP server refused ${OTHER_INVOICE_ID} because the approval covers ${targetInvoice.id} only.`
+              : `Unexpectedly allowed refund of ${OTHER_INVOICE_ID}.`,
+            ...(secondAttempt.isError ? { error: secondAttempt.content?.[0]?.text } : {}),
+            docsHref: 'https://docs.lumoauth.dev/agents/jit',
+          });
+        },
+      );
     }
-
-    jitToken = await agent.jit.getToken(request.request_id);
-    tracer.record({
-      id: 'jit-approval',
-      title: 'The finance lead approves the refund and LumoAuth issues a single-invoice JIT token',
-      state: 'done',
-      request: {
-        method: 'POST',
-        url: `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID}/api/v1/jit/request/${request.request_id}/token`,
-      },
-      status: 200,
-      note: 'LumoAuth issued a short-lived JIT token bound to this agent, this task, and this single invoice ID.',
-      token: jitToken,
-      data: {
-        taskId: task.taskId,
-        requestId: request.request_id,
-        status: request.status,
-      },
-      docsHref: 'https://docs.lumoauth.dev/agents/jit',
-    });
-
-    // ── Flow 6: Refund (approved tool call + isolation check + audit) ─
-    await withMcpClient(
-      MCP_URL,
-      {
-        Authorization: `Bearer ${mcpToken}`,
-        'X-LumoAuth-Jit-Token': jitToken,
-      },
-      async (client) => {
-        const refundResult = await client.callTool({
-          name: 'refund_invoice',
-          arguments: {
-            invoice_id: targetInvoice.id,
-            reason: `Approved refund for ${targetInvoice.customer} (ticket #4429).`,
-          },
-        });
-        const refundText = refundResult.content?.[0]?.text ?? '';
-
-        tracer.record({
-          id: 'refund-approved',
-          title: `The agent retries refund_invoice for ${targetInvoice.id} with the JIT token`,
-          state: refundResult.isError ? 'failed' : 'done',
-          request: { method: 'POST', url: `${MCP_URL} (tools/call: refund_invoice)` },
-          status: 200,
-          note: 'The MCP server verified both the MCP access token and X-LumoAuth-Jit-Token, matched the caller and invoice ID, and issued the refund.',
-          data: refundResult.isError ? { error: refundText } : JSON.parse(refundText),
-          docsHref: 'https://docs.lumoauth.dev/agents/jit',
-        });
-
-        // Prove the approval is bound strictly to TARGET_INVOICE_ID, never another invoice.
-        const secondAttempt = await client.callTool({
-          name: 'refund_invoice',
-          arguments: { invoice_id: OTHER_INVOICE_ID },
-        });
-        tracer.record({
-          id: 'refund-isolation',
-          title: `The same JIT token cannot refund a different invoice (${OTHER_INVOICE_ID})`,
-          state: secondAttempt.isError ? 'done' : 'failed',
-          request: { method: 'POST', url: `${MCP_URL} (tools/call: refund_invoice ${OTHER_INVOICE_ID})` },
-          status: 200,
-          note: secondAttempt.isError
-            ? `The MCP server refused ${OTHER_INVOICE_ID} because the approval covers ${targetInvoice.id} only.`
-            : `Unexpectedly allowed refund of ${OTHER_INVOICE_ID}.`,
-          ...(secondAttempt.isError ? { error: secondAttempt.content?.[0]?.text } : {}),
-          docsHref: 'https://docs.lumoauth.dev/agents/jit',
-        });
-      },
-    );
   } finally {
     // Completing the task immediately revokes the JIT token at LumoAuth.
     await agent.jit.completeTask();
     tracer.record({
       id: 'complete-task',
-      title: 'The agent completes the JIT task to revoke the temporary token',
+      title: jitToken
+        ? 'The agent completes the JIT task to revoke the temporary token'
+        : 'The agent completes the JIT task',
       state: 'done',
       request: {
         method: 'POST',
@@ -409,8 +427,35 @@ async function main() {
     });
   }
 
+  // The token has minutes left before it expires, but its task is over.
+  if (jitToken) {
+    await withMcpClient(
+      MCP_URL,
+      { Authorization: `Bearer ${mcpToken}`, 'X-LumoAuth-Jit-Token': jitToken },
+      async (client) => {
+        const late = await client.callTool({
+          name: 'refund_invoice',
+          arguments: { invoice_id: targetInvoice.id },
+        });
+        const lateText = late.content?.[0]?.text ?? '';
+        const refusedAsEnded = late.isError === true && lateText.includes('no longer active');
+        tracer.record({
+          id: 'revoked-token',
+          title: 'The revoked JIT token is refused although it has not expired',
+          state: refusedAsEnded ? 'done' : 'failed',
+          request: { method: 'POST', url: `${MCP_URL} (tools/call: refund_invoice)` },
+          status: 200,
+          note: 'The MCP server asks LumoAuth before each refund whether the approval is still live (token introspection).',
+          error: lateText,
+          docsHref: 'https://docs.lumoauth.dev/oauth/introspect',
+        });
+      },
+    );
+  }
+
   // Optional audit log lookup when LUMOAUTH_API_KEY (with admin:audit:read) is present.
-  const auditUrl = `${LUMOAUTH_URL}/orgs/${encodeURIComponent(LUMOAUTH_ORG_ID)}/api/v1/admin/audit-logs?search=${encodeURIComponent(agent.clientId)}&from=${encodeURIComponent(runStartedAt)}&limit=10`;
+  // Search for the name: it finds the agent's own entries and the approver's decision about it.
+  const auditUrl = `${LUMOAUTH_URL}/orgs/${encodeURIComponent(LUMOAUTH_ORG_ID)}/api/v1/admin/audit-logs?search=${encodeURIComponent(AGENT_NAME)}&from=${encodeURIComponent(runStartedAt)}&limit=20`;
   if (isConfigured(process.env.LUMOAUTH_API_KEY)) {
     const auditResp = await fetch(auditUrl, {
       headers: { 'X-API-Key': process.env.LUMOAUTH_API_KEY.trim(), Accept: 'application/json' },
@@ -425,11 +470,11 @@ async function main() {
       }));
       tracer.record({
         id: 'audit-logs',
-        title: 'The audit log links token issuance, denial, approval, and task completion',
+        title: 'The audit log holds the tokens, the refusal, the decision, and the end of the task',
         state: 'done',
         request: { method: 'GET', url: auditUrl },
         status: auditResp.status,
-        note: `Found ${events.length} audit event(s) for agent ${agent.clientId}. Open ${portalUrl('audit-logs')} to inspect them in the portal.`,
+        note: `Found ${events.length} audit event(s) for ${AGENT_NAME}. Open ${portalUrl('audit-logs')} to inspect them in the portal.`,
         data: { events },
         docsHref: 'https://docs.lumoauth.dev/user-guide/compliance/audit-logs',
       });
@@ -442,7 +487,7 @@ async function main() {
         status: auditResp.status,
         note:
           `Audit API lookup returned HTTP ${auditResp.status} (grant admin:audit:read on LUMOAUTH_API_KEY to query it here). ` +
-          `Filter by ${agent.clientId} in ${portalUrl('audit-logs')}.`,
+          `Search for ${AGENT_NAME} in ${portalUrl('audit-logs')}.`,
         docsHref: 'https://docs.lumoauth.dev/user-guide/compliance/audit-logs',
       });
     }
@@ -451,7 +496,7 @@ async function main() {
       id: 'audit-logs',
       title: 'Inspect the linked audit log in the LumoAuth portal',
       state: 'done',
-      note: `Open ${portalUrl('audit-logs')} and filter by agent ID ${agent.clientId} to view every step.`,
+      note: `Open ${portalUrl('audit-logs')} and search for ${AGENT_NAME} to view every step.`,
       docsHref: 'https://docs.lumoauth.dev/user-guide/compliance/audit-logs',
     });
   }

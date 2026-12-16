@@ -25,7 +25,7 @@ A small diagram for audit views and for "How this works" panels. It shows the pe
 
 ## Usage
 
-Build the chain yourself, or read it from a token with `chainFromToken`.
+Read the chain from a token with `chainFromToken`, or build it yourself.
 
 ```tsx title="app/audit/chain.tsx"
 import { DelegationChain, chainFromToken } from '@/components/delegation-chain';
@@ -39,15 +39,15 @@ export function Chain({ token }: { token: string }) {
 
 `chainFromToken` reads the token and does not check its signature. Verify the token on your server first, with `verifyAccessToken()` of `@lumoauth/agent`.
 
-The `act` claim of a token names the caller, and each nested `act` names the actor before it. The pattern turns that order around, so the chain reads from the person to the caller. To show names in place of IDs, set `label` on the subject and on each actor.
+The `act` claim of a token names the caller, and each nested `act` names the actor before it. The pattern turns that order around, so the chain reads from the person to the caller. LumoAuth puts the name of each agent in the token, and the pattern shows it. `sub` is a user ID, so set `label` on the subject to show a name.
 
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| The chain of a token | The `sub` and the nested `act` claim of the access token |
-| The same, with the SDK | `DelegationModule.parseActorChain(token)`, `DelegationModule.getSubject(token)` |
-| Create a link of the chain | `delegation.exchange()`, `delegation.delegateToSubAgent()` |
+| The chain of a token | `sub`, and `sub` and `name` of each nested `act` claim |
+| The same, with the SDK | `DelegationModule.parseActorChain(token)` and `DelegationModule.getSubject(token)` of `@lumoauth/backend` |
+| Create a link of the chain | `agent.delegation.exchange()`, `agent.delegation.delegateToSubAgent()` |
 
 ## States
 

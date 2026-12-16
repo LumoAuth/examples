@@ -21,15 +21,15 @@ export default function Dashboard() {
       <section style={{ marginTop: '2rem' }}>
         <h2>Protected section</h2>
         <Protect
-          permission="admin.access"
+          permission="documents.edit"
           fallback={
             <p>
-              You do not hold the <code>admin.access</code> permission.
+              You do not hold the <code>documents.edit</code> permission.
             </p>
           }
         >
           <p>
-            You hold the <code>admin.access</code> permission.
+            You hold the <code>documents.edit</code> permission.
           </p>
         </Protect>
       </section>

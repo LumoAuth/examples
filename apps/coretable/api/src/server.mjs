@@ -20,6 +20,7 @@ import {
   deleteProject,
   ensureWorkspace,
   listProjects,
+  revocationFor,
   store,
   updateProject,
 } from './store.mjs';
@@ -52,7 +53,6 @@ const LUMOAUTH_API_KEY = (process.env.LUMOAUTH_API_KEY || '').trim();
 const LUMOAUTH_CLIENT_ID = (process.env.LUMOAUTH_CLIENT_ID || process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID || '').trim();
 const LUMOAUTH_CLIENT_SECRET = (process.env.LUMOAUTH_CLIENT_SECRET || '').trim();
 const WEBHOOK_SECRET = (process.env.LUMOAUTH_WEBHOOK_SECRET || '').trim();
-const ALLOW_UNSIGNED_WEBHOOKS = process.env.ALLOW_UNSIGNED_WEBHOOKS === '1';
 const LIVE_INTROSPECTION = process.env.LIVE_INTROSPECTION !== '0';
 
 const ISSUER = LUMOAUTH_ORG_ID ? `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID}/api/v1` : '';
@@ -131,7 +131,7 @@ async function authenticateBearer(req, res, next) {
   }
 
   // 1. Immediate webhook-driven offboarding check (`user.blocked`, `user.deleted`, `session.revoked`).
-  const revoked = store.revokedUsers.get(String(claims.sub));
+  const revoked = revocationFor(String(claims.sub), Number(claims.iat));
   if (revoked) {
     return res.status(401).json({
       error: 'session_ended',
@@ -149,6 +149,8 @@ async function authenticateBearer(req, res, next) {
 
   // 3. Optional live introspection via `@lumoauth/backend` so SCIM deactivation ends
   //    the session immediately even on localhost without a public webhook URL.
+  //    When LumoAuth gives no answer the request is refused: an API that lets the
+  //    call pass here would also let a deactivated person pass.
   if (LIVE_INTROSPECTION && lumo && LUMOAUTH_CLIENT_ID && LUMOAUTH_CLIENT_SECRET) {
     try {
       const introspection = await lumo.auth.introspectToken(token, { tokenTypeHint: 'access_token' });
@@ -159,8 +161,11 @@ async function authenticateBearer(req, res, next) {
         });
       }
     } catch (err) {
-      // Log introspection transport failures without masking cryptographic JWT verification.
       console.warn('[auth] live introspection check failed:', err instanceof Error ? err.message : err);
+      return res.status(503).json({
+        error: 'session_check_unavailable',
+        error_description: 'Coretable could not ask LumoAuth whether this session is still active. Try again.',
+      });
     }
   }
 
@@ -235,7 +240,7 @@ const app = express();
 app.post(
   '/webhooks',
   express.raw({ type: 'application/json' }),
-  createWebhookHandler({ secret: WEBHOOK_SECRET, allowUnsigned: ALLOW_UNSIGNED_WEBHOOKS }),
+  createWebhookHandler({ secret: WEBHOOK_SECRET }),
 );
 
 app.use(express.json());
@@ -248,7 +253,7 @@ app.get('/health', (_req, res) => {
     configured: Boolean(ISSUER && LUMOAUTH_CLIENT_ID),
     issuer: ISSUER || null,
     liveIntrospection: Boolean(LIVE_INTROSPECTION && lumo && LUMOAUTH_CLIENT_SECRET),
-    webhookSignatureRequired: !ALLOW_UNSIGNED_WEBHOOKS,
+    webhookSecretConfigured: Boolean(WEBHOOK_SECRET),
     workspaceCount: store.workspaces.size,
     webhookEventsReceived: store.webhookEvents.length,
     revokedUsersCount: store.revokedUsers.size,
@@ -430,15 +435,27 @@ app.get(
 );
 
 // ── Live webhook deliveries & offboarded users (customer admins only) ────────
+// The webhook receives the events of every customer. An administrator sees only
+// the events of their own organization and of its members.
 app.get(
   '/api/orgs/:slug/webhooks',
   authenticateBearer,
   requireAuth(),
   requireCustomerOrg(['owner', 'admin']),
-  (_req, res) => {
+  async (req, res) => {
+    const slug = req.params.slug;
+    const membersRes = await adminApi('GET', `/admin/organizations/${encodeURIComponent(slug)}/members?limit=100`);
+    const members = Array.isArray(membersRes.data?.data) ? membersRes.data.data : [];
+    const memberIds = new Set(members.map((m) => String(m.user?.id)));
     res.json({
-      webhookEvents: store.webhookEvents,
-      revokedUsers: Array.from(store.revokedUsers.entries()).map(([userId, meta]) => ({ userId, ...meta })),
+      webhookEvents: store.webhookEvents.filter((event) =>
+        event.summary.organization
+          ? event.summary.organization === slug
+          : event.summary.userId !== null && memberIds.has(event.summary.userId),
+      ),
+      revokedUsers: Array.from(store.revokedUsers.entries())
+        .filter(([userId]) => memberIds.has(userId))
+        .map(([userId, meta]) => ({ userId, reason: meta.reason, at: meta.at })),
     });
   },
 );
@@ -473,17 +490,26 @@ app.post('/api/signup', async (req, res) => {
     steps.push({
       id: 'signup-create-org',
       title: `Create customer organization "${name}"`,
-      state: createOrg.ok || createOrg.status === 409 ? 'done' : 'failed',
+      state: createOrg.ok ? 'done' : 'failed',
       request: { method: 'POST', url: createOrg.url },
       status: createOrg.status,
-      note:
-        createOrg.status === 409
-          ? 'Organization slug already exists; reusing it.'
-          : 'LumoAuth created the customer organization with default owner, admin, and member roles.',
+      note: createOrg.ok
+        ? 'LumoAuth created the customer organization with its built-in owner, admin, and member roles.'
+        : 'LumoAuth did not create the customer organization.',
       docsHref: 'https://docs.lumoauth.dev/user-guide/user-management/organizations',
     });
-    if (!createOrg.ok && createOrg.status !== 409) {
-      return res.status(createOrg.status).json({ error: 'create_org_failed', detail: createOrg.data, steps });
+    // Never continue with an organization that exists already. This route needs no
+    // sign-in, so an invitation here would let anybody become an administrator of
+    // another customer by typing that customer's name.
+    if (!createOrg.ok) {
+      const taken = createOrg.status === 409;
+      return res.status(taken ? 409 : 502).json({
+        error: taken ? 'company_name_taken' : 'create_org_failed',
+        error_description: taken
+          ? `A workspace named "${slug}" exists already. Ask its administrator for an invitation, or choose another name.`
+          : 'LumoAuth did not create the customer organization.',
+        steps,
+      });
     }
 
     // 2. Ensure `editor` and `viewer` roles exist inside the new customer org.
@@ -547,5 +573,5 @@ app.use((err, _req, res, _next) => {
 app.listen(PORT, () => {
   console.log(`Coretable API listening on http://localhost:${PORT}`);
   console.log(`  Issuer:            ${ISSUER || '(not configured — run npm run seed)'}`);
-  console.log(`  Webhook endpoint:  http://localhost:${PORT}/webhooks (${ALLOW_UNSIGNED_WEBHOOKS ? 'ALLOW_UNSIGNED_WEBHOOKS=1 for lumo tunnel' : 'HMAC-SHA256 required'})`);
+  console.log(`  Webhook endpoint:  http://localhost:${PORT}/webhooks (${WEBHOOK_SECRET ? 'signed deliveries only' : 'refuses all: LUMOAUTH_WEBHOOK_SECRET is empty'})`);
 });

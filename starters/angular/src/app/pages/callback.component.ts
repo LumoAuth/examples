@@ -4,7 +4,6 @@ import { LumoAuthService } from '../auth/lumo-auth.service';
 
 @Component({
   selector: 'app-callback',
-  standalone: true,
   imports: [RouterLink],
   template: `
     @if (error()) {

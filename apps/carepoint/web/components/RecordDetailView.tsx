@@ -5,17 +5,15 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowLeft,
-  Building2,
   CheckCircle2,
   FileText,
-  Globe,
   Lock,
   Send,
-  Shield,
   ShieldAlert,
 } from 'lucide-react';
 import { BreakGlassDialog, type StepUpStatus } from './BreakGlassDialog';
-import { HowThisWorks, type FlowStep } from './HowThisWorks';
+import { HowThisWorks, type DecodedToken, type FlowStep } from './HowThisWorks';
+import { NetworkSwitch } from './NetworkSwitch';
 
 interface FailedAttribute {
   attribute: string;
@@ -31,12 +29,8 @@ interface DecisionPayload {
   reason: string;
   matched_policies: Array<{ id?: number; name?: string }>;
   failed_attributes: FailedAttribute[];
-  evaluated_context: {
-    user: Record<string, unknown>;
-    resource: Record<string, unknown>;
-    environment: Record<string, unknown>;
-  };
   break_glass_eligible: boolean;
+  network_zone: string;
 }
 
 interface PatientRecord {
@@ -72,25 +66,24 @@ interface BreakGlassGrant {
 
 export interface RecordDetailViewProps {
   recordId: string;
-  initialZone: 'hospital' | 'external';
-  steppedUp: boolean;
+  initialOutside: boolean;
+  elevated: string | null;
   orgId: string;
 }
 
 export function RecordDetailView({
   recordId,
-  initialZone,
-  steppedUp,
+  initialOutside,
+  elevated,
   orgId,
 }: RecordDetailViewProps) {
-  const [networkZone, setNetworkZone] = React.useState<'hospital' | 'external'>(initialZone);
+  const steppedUp = elevated === 'break_glass';
+  const [outside, setOutside] = React.useState(initialOutside);
+  const view = outside ? '?view=outside' : '';
   const [record, setRecord] = React.useState<PatientRecord | null>(null);
   const [summary, setSummary] = React.useState<{
     id: string;
-    mrn: string;
-    patient_name: string;
     ward: string;
-    attributes: { record_care_team: string; record_department: string; legal_hold: boolean };
   } | null>(null);
   const [decision, setDecision] = React.useState<DecisionPayload | null>(null);
   const [grant, setGrant] = React.useState<BreakGlassGrant | null>(null);
@@ -103,112 +96,98 @@ export function RecordDetailView({
   const [noteError, setNoteError] = React.useState<string | null>(null);
   const [steps, setSteps] = React.useState<FlowStep[]>([]);
 
-  const loadRecord = React.useCallback(
-    async (zone: 'hospital' | 'external') => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch(
-          `/api/records/${encodeURIComponent(recordId)}?network_zone=${encodeURIComponent(zone)}`,
-          { cache: 'no-store' },
-        );
-        const body = (await res.json().catch(() => ({}))) as {
-          record?: PatientRecord;
-          record_summary?: typeof summary;
-          decision?: DecisionPayload;
-          break_glass_grant?: BreakGlassGrant | null;
-          me?: { step_up?: StepUpStatus };
-          accessToken?: string;
-          tokenSource?: string;
-          error_description?: string;
-          error?: string;
-        };
+  const loadRecord = React.useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/records/${encodeURIComponent(recordId)}${view}`, {
+        cache: 'no-store',
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        record?: PatientRecord;
+        record_summary?: typeof summary;
+        decision?: DecisionPayload;
+        break_glass_grant?: BreakGlassGrant | null;
+        stepUp?: StepUpStatus | null;
+        claims?: DecodedToken | null;
+        error_description?: string;
+        error?: string;
+      };
 
-        setStepUpStatus(body.me?.step_up ?? null);
-        setDecision(body.decision ?? null);
-        setGrant(body.break_glass_grant ?? null);
+      setStepUpStatus(body.stepUp ?? null);
+      setDecision(body.decision ?? null);
+      setGrant(body.break_glass_grant ?? null);
 
-        if (res.ok && body.record) {
-          setRecord(body.record);
-          setSummary(null);
-        } else if (res.status === 403) {
-          setRecord(null);
-          setSummary(body.record_summary ?? null);
-        } else {
-          setError(body.error_description || body.error || `HTTP ${res.status}`);
-        }
-
-        const matchedNames = (body.decision?.matched_policies ?? [])
-          .map((p) => p.name)
-          .filter(Boolean)
-          .join(', ');
-
-        const traceSteps: FlowStep[] = [
-          {
-            id: 'verify-jwt',
-            title: 'Records API verifies access token locally',
-            state: res.status !== 401 ? 'done' : 'failed',
-            request: { method: 'GET', url: `/api/records/${recordId}?network_zone=${zone}` },
-            status: res.status,
-            note:
-              body.tokenSource === 'step_up'
-                ? `Verified fresh RFC 9470 MFA token (acr=${body.me?.step_up?.acr || 'mfa'}).`
-                : 'Verified JWT signature, issuer, audience, and expiry with lumoauth.fastapi.require_access_token.',
-            token: body.accessToken,
-            docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
-          },
-          {
-            id: 'abac-read',
-            title: res.ok
-              ? 'LumoAuth ABAC allowed record read'
-              : 'LumoAuth ABAC refused record read',
-            state: res.ok ? 'done' : 'failed',
-            request: {
-              method: 'POST',
-              url: `/orgs/${orgId || '<org>'}/api/v1/abac/check`,
-            },
-            status: res.ok ? 200 : 403,
-            note: res.ok
-              ? `Matched policy: ${matchedNames || body.decision?.reason || 'allowed'}.`
-              : `Reason: ${body.decision?.reason || 'default deny'}.`,
-            error:
-              !res.ok && body.decision?.failed_attributes?.length
-                ? `Failed attribute(s): ${body.decision.failed_attributes
-                    .map((f) => `${f.attribute}=${String(f.actual)} (expected ${String(f.expected)})`)
-                    .join('; ')}`
-                : undefined,
-            docsHref: 'https://docs.lumoauth.dev/authorization/abac',
-          },
-        ];
-
-        if (steppedUp) {
-          traceSteps.unshift({
-            id: 'step-up-complete',
-            title: 'Clinician completed RFC 9470 MFA step-up at LumoAuth',
-            state: 'done',
-            request: { method: 'GET', url: '/api/auth/step-up/callback' },
-            status: 200,
-            note: `Fresh MFA claims received (acr=${body.me?.step_up?.acr || 'urn:lumoauth:acr:mfa'}, amr=${(
-              body.me?.step_up?.amr || []
-            ).join(', ')}). Submit the break-glass reason to activate the 1-hour grant.`,
-            token: body.accessToken,
-            docsHref: 'https://docs.lumoauth.dev/user-guide/authentication/mfa',
-          });
-        }
-
-        setSteps(traceSteps);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to reach Records API.');
-      } finally {
-        setLoading(false);
+      if (res.ok && body.record) {
+        setRecord(body.record);
+        setSummary(null);
+      } else if (res.status === 403) {
+        setRecord(null);
+        setSummary(body.record_summary ?? null);
+      } else {
+        setError(body.error_description || body.error || `HTTP ${res.status}`);
       }
-    },
-    [recordId, orgId, steppedUp],
-  );
+
+      const matchedNames = (body.decision?.matched_policies ?? [])
+        .map((p) => p.name)
+        .filter(Boolean)
+        .join(', ');
+
+      const traceSteps: FlowStep[] = [
+        {
+          id: 'verify-jwt',
+          title: 'The Records API verifies the access token',
+          state: res.status !== 401 ? 'done' : 'failed',
+          request: { method: 'GET', url: `/api/records/${recordId}` },
+          note: 'It checks signature, issuer, audience and expiry with the keys of the organization.',
+          claims: body.claims,
+          docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
+        },
+        {
+          id: 'abac-read',
+          title: res.ok ? 'LumoAuth allows the read' : 'LumoAuth refuses the read',
+          state: res.ok ? 'done' : 'failed',
+          request: {
+            method: 'POST',
+            url: `/orgs/${orgId || '<org>'}/api/v1/abac/check`,
+          },
+          status: res.ok || res.status === 403 ? 200 : res.status,
+          note: res.ok
+            ? `Matched policy: ${matchedNames || body.decision?.reason || 'allowed'}.`
+            : `Reason: ${body.decision?.reason || 'default deny'}.`,
+          error:
+            !res.ok && body.decision?.failed_attributes?.length
+              ? `Failed attribute(s): ${body.decision.failed_attributes
+                  .map((f) => `${f.attribute}=${String(f.actual)} (expected ${String(f.expected)})`)
+                  .join('; ')}`
+              : undefined,
+          docsHref: 'https://docs.lumoauth.dev/authorization/abac',
+        },
+      ];
+
+      if (steppedUp) {
+        traceSteps.unshift({
+          id: 'step-up-complete',
+          title: 'You completed the second factor at LumoAuth',
+          state: 'done',
+          request: { method: 'GET', url: '/api/auth/elevate/callback' },
+          status: 200,
+          note: `The new token says acr=${body.stepUp?.acr ?? 'none'} and amr=${(body.stepUp?.amr ?? []).join(', ')}. Submit the reason to start the override.`,
+          docsHref: 'https://docs.lumoauth.dev/user-guide/authentication/mfa',
+        });
+      }
+
+      setSteps(traceSteps);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reach Records API.');
+    } finally {
+      setLoading(false);
+    }
+  }, [recordId, orgId, steppedUp, view]);
 
   React.useEffect(() => {
-    void loadRecord(networkZone);
-  }, [loadRecord, networkZone]);
+    void loadRecord();
+  }, [loadRecord]);
 
   React.useEffect(() => {
     if (steppedUp) {
@@ -222,23 +201,21 @@ export function RecordDetailView({
     setNoteMessage(null);
     setNoteError(null);
 
-    const res = await fetch(
-      `/api/records/${encodeURIComponent(recordId)}?network_zone=${encodeURIComponent(networkZone)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body: noteBody.trim() }),
-      },
-    );
+    const res = await fetch(`/api/records/${encodeURIComponent(recordId)}${view}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: noteBody.trim() }),
+    });
     const body = (await res.json().catch(() => ({}))) as {
       note?: { id: string; author: string; created_at: string; body: string };
       decision?: DecisionPayload;
-      accessToken?: string;
+      claims?: DecodedToken | null;
+      error_description?: string;
     };
 
     if (res.ok && body.note) {
       setNoteBody('');
-      setNoteMessage('Progress note saved after LumoAuth ABAC approved action="write".');
+      setNoteMessage('Progress note saved. LumoAuth allowed the action "write".');
       setRecord((prev) => (prev ? { ...prev, notes: [body.note!, ...prev.notes] } : prev));
       setSteps((prev) => [
         ...prev,
@@ -249,17 +226,16 @@ export function RecordDetailView({
           request: { method: 'POST', url: `/api/records/${recordId}/notes` },
           status: 201,
           note: body.decision?.reason || 'Allowed by care-team write policy.',
-          token: body.accessToken,
+          claims: body.claims,
           docsHref: 'https://docs.lumoauth.dev/authorization/abac',
         },
       ]);
     } else {
-      const failSummary = (body.decision?.failed_attributes ?? [])
-        .map((f) => f.message)
-        .join(' ');
+      const failSummary = (body.decision?.failed_attributes ?? []).map((f) => f.message).join(' ');
       setNoteError(
-        failSummary ||
-          'Write refused by LumoAuth ABAC. Break-glass grants read-only access and never permits edits.',
+        res.status === 403
+          ? `LumoAuth refuses the action "write". An override allows reading only. ${failSummary}`
+          : body.error_description || `HTTP ${res.status}`,
       );
       setSteps((prev) => [
         ...prev,
@@ -288,32 +264,21 @@ export function RecordDetailView({
         </div>
 
         <div className="cp-inline">
-          <span className="cp-small cp-muted">Network zone:</span>
-          <button
-            type="button"
-            className={`cp-btn ${networkZone === 'hospital' ? 'cp-btn-primary' : ''}`}
-            onClick={() => setNetworkZone('hospital')}
-          >
-            <Building2 size={13} aria-hidden="true" />
-            hospital
-          </button>
-          <button
-            type="button"
-            className={`cp-btn ${networkZone === 'external' ? 'cp-btn-danger' : ''}`}
-            onClick={() => setNetworkZone('external')}
-          >
-            <Globe size={13} aria-hidden="true" />
-            external
-          </button>
-          <Link href="/privacy" className="cp-btn">
-            <Shield size={13} aria-hidden="true" />
-            Privacy console
-          </Link>
+          <NetworkSwitch outside={outside} zone={decision?.network_zone} onChange={setOutside} />
         </div>
       </header>
 
       <div className="cp-layout">
         <main className="cp-stack">
+          {elevated && !steppedUp && (
+            <section className="cp-card" role="alert">
+              <p className="cp-small" style={{ margin: 0, color: '#b91c1c' }}>
+                {elevated === 'different_person'
+                  ? 'Another person completed the second factor. Use your own account.'
+                  : 'The second factor was not completed. Start the override again.'}
+              </p>
+            </section>
+          )}
           {loading ? (
             <section className="cp-card">
               <p className="cp-muted">Evaluating LumoAuth ABAC policies for {recordId}...</p>
@@ -332,7 +297,7 @@ export function RecordDetailView({
                   <div className="cp-row">
                     <div className="cp-inline">
                       <ShieldAlert size={18} color="#b45309" aria-hidden="true" />
-                      <strong>Audited 1-Hour Break-Glass Override Active</strong>
+                      <strong>Your override is active</strong>
                     </div>
                     <span className="cp-pill cp-pill-warn cp-mono">
                       {Math.ceil(grant.remaining_seconds / 60)} min remaining
@@ -342,9 +307,9 @@ export function RecordDetailView({
                     <strong>Recorded reason:</strong> {grant.reason}
                   </p>
                   <p className="cp-muted cp-small cp-mono" style={{ margin: 0 }}>
-                    Grant {grant.grant_id} | MFA acr={grant.acr} ({grant.amr.join(', ')}) |
-                    Privacy officer webhook: {grant.webhook_delivered ? 'delivered' : 'pending'} |
-                    SIEM OTLP: {grant.siem_delivered ? 'sent' : 'collector offline'}
+                    Grant {grant.grant_id} | MFA acr={grant.acr} ({grant.amr.join(', ')}) | Alert to
+                    the privacy officer: {grant.webhook_delivered ? 'delivered' : 'failed'} | SIEM:{' '}
+                    {grant.siem_delivered ? 'sent' : 'no collector'}
                   </p>
                 </section>
               )}
@@ -374,9 +339,7 @@ export function RecordDetailView({
                   </div>
                   <div className="cp-attr-box">
                     <div className="cp-attr-label">Allergies</div>
-                    <p style={{ margin: '4px 0 0', fontSize: 14 }}>
-                      {record.allergies.join(', ')}
-                    </p>
+                    <p style={{ margin: '4px 0 0', fontSize: 14 }}>{record.allergies.join(', ')}</p>
                   </div>
                 </div>
 
@@ -408,7 +371,11 @@ export function RecordDetailView({
                   <FileText size={16} aria-hidden="true" />
                   <h3 style={{ margin: 0 }}>Clinical Progress Notes</h3>
                 </div>
-                <form onSubmit={handleAddNote} className="cp-stack" style={{ gap: 8, marginBottom: 14 }}>
+                <form
+                  onSubmit={handleAddNote}
+                  className="cp-stack"
+                  style={{ gap: 8, marginBottom: 14 }}
+                >
                   <textarea
                     className="cp-textarea"
                     placeholder="Add clinical progress note (evaluated by LumoAuth ABAC with action='write')..."
@@ -417,8 +384,7 @@ export function RecordDetailView({
                   />
                   <div className="cp-row">
                     <span className="cp-muted cp-small">
-                      Routine care-team clinicians on shift may write; break-glass access is
-                      read-only.
+                      The care team may write during a shift. An override allows reading only.
                     </span>
                     <button type="submit" className="cp-btn cp-btn-primary">
                       <Send size={13} aria-hidden="true" />
@@ -451,23 +417,22 @@ export function RecordDetailView({
               </section>
             </>
           ) : (
-            /* 403 Attribute Deny Explainer + Break-Glass Launcher */
+            /* The refusal names the attributes, and offers the override */
             <section className="cp-card">
               <div className="cp-deny-box">
                 <div className="cp-row">
                   <div className="cp-inline">
                     <Lock size={19} color="#b91c1c" aria-hidden="true" />
                     <h2 style={{ margin: 0, color: '#b91c1c' }}>
-                      Access Refused by LumoAuth ABAC (403)
+                      LumoAuth refuses access to this record
                     </h2>
                   </div>
-                  <span className="cp-pill cp-pill-danger">
-                    {summary?.patient_name || recordId}
-                  </span>
+                  <span className="cp-pill cp-pill-danger">{recordId}</span>
                 </div>
 
                 <p className="cp-small" style={{ margin: '8px 0 0' }}>
-                  <strong>LumoAuth decision:</strong> {decision?.reason || 'No matching policies - default deny'}
+                  <strong>LumoAuth decision:</strong>{' '}
+                  {decision?.reason || 'No matching policies - default deny'}
                 </p>
 
                 <ul className="cp-deny-list" aria-label="Failing ABAC attributes">
@@ -480,8 +445,9 @@ export function RecordDetailView({
                           <code className="cp-pill">{item.attribute}</code>
                         </span>
                         <span className="cp-small cp-mono">
-                          actual: <strong style={{ color: '#b91c1c' }}>{String(item.actual)}</strong>{' '}
-                          &ne; expected:{' '}
+                          actual:{' '}
+                          <strong style={{ color: '#b91c1c' }}>{String(item.actual)}</strong> &ne;
+                          expected:{' '}
                           <strong style={{ color: '#15803d' }}>{String(item.expected)}</strong>
                         </span>
                       </div>
@@ -496,8 +462,8 @@ export function RecordDetailView({
                   {decision?.break_glass_eligible ? (
                     <>
                       <span className="cp-small cp-muted">
-                        Emergency patient care? Invoke audited 1-hour break-glass access with fresh
-                        second-factor authentication.
+                        In an emergency, you can read this record for one hour after a fresh second
+                        factor. The privacy officer gets an alert.
                       </span>
                       <button
                         type="button"
@@ -510,9 +476,8 @@ export function RecordDetailView({
                     </>
                   ) : (
                     <span className="cp-small" style={{ color: '#b91c1c', fontWeight: 500 }}>
-                      Break-glass override is unavailable for this record (either an explicit legal
-                      hold deny policy applies, or your account lacks{' '}
-                      <code>user.break_glass_eligible=true</code>).
+                      You cannot override this refusal: the record is on legal hold, or your account
+                      lacks <code>user.break_glass_eligible=true</code>.
                     </span>
                   )}
                 </div>
@@ -527,8 +492,8 @@ export function RecordDetailView({
       <BreakGlassDialog
         open={dialogOpen}
         recordId={recordId}
-        patientName={summary?.patient_name || record?.patient_name || recordId}
-        networkZone={networkZone}
+        ward={summary?.ward ?? record?.ward ?? ''}
+        view={view}
         stepUpStatus={stepUpStatus}
         onClose={() => setDialogOpen(false)}
         onStepUpChallenge={(challenge, rawHeader) => {
@@ -536,7 +501,7 @@ export function RecordDetailView({
             ...prev,
             {
               id: `stepup-401-${Date.now()}`,
-              title: 'Records API issued RFC 9470 MFA step-up challenge',
+              title: 'The Records API asks for a fresh second factor (RFC 9470)',
               state: 'failed',
               request: { method: 'POST', url: `/api/records/${recordId}/break-glass` },
               status: 401,
@@ -550,7 +515,6 @@ export function RecordDetailView({
           const grantedRecord = payload.record as PatientRecord | undefined;
           const grantedInfo = payload.grant as BreakGlassGrant | undefined;
           const grantedDecision = payload.decision as DecisionPayload | undefined;
-          const token = typeof payload.accessToken === 'string' ? payload.accessToken : undefined;
           if (grantedRecord) setRecord(grantedRecord);
           if (grantedInfo) setGrant(grantedInfo);
           if (grantedDecision) setDecision(grantedDecision);
@@ -560,12 +524,12 @@ export function RecordDetailView({
             ...prev,
             {
               id: `bg-granted-${Date.now()}`,
-              title: 'Break-glass 1-hour override granted and reported',
+              title: 'The Records API grants the override for one hour',
               state: 'done',
               request: { method: 'POST', url: `/api/records/${recordId}/break-glass` },
               status: 201,
-              note: `Verified fresh MFA (acr=${grantedInfo?.acr}), passed LumoAuth ABAC with environment.break_glass_active=true, delivered signed webhook to /api/webhooks/break-glass, and forwarded OTLP log to SIEM collector.`,
-              token,
+              note: `The token proves acr=${grantedInfo?.acr}. LumoAuth allowed the read with break_glass_active=true. The API then sent the signed alert and the log record for the SIEM.`,
+              claims: payload.claims as DecodedToken | undefined,
               docsHref: 'https://docs.lumoauth.dev/user-guide/integrations/webhooks',
             },
           ]);

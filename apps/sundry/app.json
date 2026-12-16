@@ -12,7 +12,7 @@
     },
     {
       "name": "LUMOAUTH_CLIENT_SECRET",
-      "text": "Client secret of `Sundry Storefront`. Printed once by `npm run seed` and used by the BFF callback and Orders API introspection."
+      "text": "Client secret of `Sundry Storefront`. `npm run seed` prints it when it creates the application, and prints a new one when `.env` has none. The sign-in callback and the token check of the Orders API use it."
     },
     {
       "name": "LUMOAUTH_SECRET",
@@ -24,11 +24,15 @@
     },
     {
       "name": "WEBHOOK_URL",
-      "text": "Optional public `https://` address of `/webhooks/lumoauth` for deployed webhook creation. Leave blank locally and use `lumo tunnel`."
+      "text": "Optional public `https://` address of `/webhooks/lumoauth` for deployed webhook creation. Leave blank to run without webhooks."
     },
     {
       "name": "LUMOAUTH_WEBHOOK_SECRET",
-      "text": "HMAC-SHA256 signing secret printed once when the webhook is created, used to verify `X-LumoAuth-Signature` headers."
+      "text": "Signing secret that `npm run seed` prints with the webhook. The Orders API checks the `X-LumoAuth-Signature` header with it and refuses every other delivery."
+    },
+    {
+      "name": "SHOPPER_EMAIL",
+      "text": "Optional. A new address of your own mailbox, for the browser walkthrough of `npm run test:e2e`."
     }
   ],
   "envFile": ".env.example",
@@ -54,8 +58,8 @@
       "id": "web",
       "label": "Storefront (Next.js)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "Type-checked with `tsc --noEmit` and built cleanly with `next build` against published `@lumoauth/nextjs` and `@lumoauth/react`.",
+      "checked": "run",
+      "note": "Ran with `npm run dev` and as the Compose container: checkout, sign-in link, passkey, both profile questions, email code, and the CAPTCHA refusal. Google sign-in was not run.",
       "files": [
         {
           "path": "web/app/api/auth/[...lumoauth]/route.ts",
@@ -63,15 +67,15 @@
         },
         {
           "path": "web/app/checkout/page.tsx",
-          "description": "Email-first magic-link checkout using `useEmailFirst()` and `useMagicLink()`, guest-to-customer order linking, and passkey upgrade prompts."
+          "description": "Email-first checkout with `useEmailFirst()` and `useMagicLink()`, linking of the guest order, and the passkey prompt."
         },
         {
           "path": "web/app/account/page.tsx",
-          "description": "Customer account page displaying progressive-profiling traits (`self_full_name`, `self_phone_number`), passkey enrollment, linked orders, and forwarded CRM webhooks."
+          "description": "Customer account page with the answers of the shopper (`self_full_name`, `self_phone_number`), passkey link, linked orders, and the shopper's own marketing events."
         },
         {
           "path": "web/components/HowThisWorks.tsx",
-          "description": "Interactive panel showing live LumoAuth requests, HTTP statuses, locally decoded JWT claims, and documentation links."
+          "description": "Panel with each LumoAuth request, its HTTP status, the claims of the access token, and a link to the documentation. The token itself stays on the server."
         },
         {
           "path": "web/components/ConfigCheck.tsx",
@@ -83,12 +87,12 @@
       "id": "api",
       "label": "Orders and webhook API (Express)",
       "dir": "api",
-      "checked": "compiled",
-      "note": "Syntax-checked with `node --check` and verified locally against published `@lumoauth/express` and `express` with `e2e/walkthrough.mjs --check`.",
+      "checked": "run",
+      "note": "Ran with `npm run dev` and as the Compose container: order linking, the 401 and 403 refusals, signed webhooks, and the abuse script.",
       "files": [
         {
           "path": "api/src/server.mjs",
-          "description": "Express 5 service that links guest orders after verifying Bearer tokens with `LumoAuthBackend`, verifies HMAC webhooks with rotation support, and forwards marketing events."
+          "description": "Express service that links guest orders after a token check with `LumoAuthBackend`, accepts only signed webhooks, also during a secret rotation, and forwards marketing events."
         },
         {
           "path": "api/src/abuse-sim.mjs",
@@ -101,7 +105,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "All JavaScript modules passed `node --check`, `web/` passed `tsc --noEmit` and `next build` against published `@lumoauth/nextjs` and `@lumoauth/react`, `compose.yaml` and `app.json` validated cleanly, and `api/` passed `e2e/walkthrough.mjs --check` (guest checkout, Bearer guard, HMAC webhook verification and deduplication, CRM forwarding, and abuse-sim dry run). Full end-to-end magic-link email delivery, progressive profiling, passkeys, and adaptive MFA require a live LumoAuth sandbox organization."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "A clean copy on a new organization: seed twice, `npm run dev`, and `npm run test:e2e` in a browser, with guest checkout, the sign-in link, a virtual passkey, both profile questions, and signed webhooks. Also run: an API key with only the listed scopes, the email code for an unfamiliar browser, CAPTCHA refusals with the abuse script, and the same walkthrough against `docker compose up --build`. Not run: Google sign-in, a solved CAPTCHA, and a sign-in from another country."
 }

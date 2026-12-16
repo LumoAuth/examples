@@ -89,7 +89,6 @@ export interface ServiceHealth {
   issuer?: string;
   audience?: string;
   txnTokensReady?: boolean;
-  hasUserToken?: boolean;
   llmMode?: string;
   missingEnv?: string[];
 }

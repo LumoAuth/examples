@@ -17,16 +17,23 @@ from typing import Any
 
 import requests
 import uvicorn
-from crewai import Agent, Crew, Process, Task
-from crewai.tools import tool
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+
+# Load root .env automatically when running locally without Docker Compose.
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+# CrewAI reports usage data to its maker unless you turn it off before the import.
+os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
+os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
+
+from crewai import LLM, Agent, Crew, Process, Task
+from crewai.tools import tool
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from lumoauth import (
     DelegationChain,
     LumoAuthAgent,
     LumoAuthApiError,
-    LumoAuthPermissionDeniedError,
     LumoAuthRateLimitError,
 )
 from opentelemetry import trace
@@ -38,9 +45,6 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from pydantic import BaseModel
 
 from cards import FlowTracer, token_summary, verify_specialist_cards
-
-# Load root .env automatically when running locally without Docker Compose.
-load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
 
 def configure_tracing() -> trace.Tracer:
@@ -124,7 +128,8 @@ def build_agents() -> dict[str, LumoAuthAgent]:
         )
         if not agent.authenticate():
             raise RuntimeError(
-                f"Agent '{spec['name']}' could not authenticate. Check {prefix}_CLIENT_ID and {prefix}_CLIENT_SECRET."
+                f"LumoAuth issued no token for agent '{spec['name']}' (the log has its answer). HTTP 401: check "
+                f"{prefix}_CLIENT_ID and {prefix}_CLIENT_SECRET. HTTP 429: the budget of the agent is spent."
             )
         agents[spec["key"]] = agent
     return agents
@@ -182,8 +187,15 @@ def report_model_usage(
         return {"error": str(exc)}
 
 
-def push_telemetry(event: dict[str, Any] | None = None, agents: list[dict[str, Any]] | None = None) -> None:
-    """Send card checks, Ask API denials, and budget snapshots to the Document Service event feed."""
+def push_telemetry(
+    delegated_token: str,
+    event: dict[str, Any] | None = None,
+    agents: list[dict[str, Any]] | None = None,
+) -> None:
+    """Send Ask API denials and budget snapshots to the Document Service event feed.
+
+    The service reads the analyst and the agents from the delegated token, not from this payload.
+    """
     payload: dict[str, Any] = {}
     if event:
         payload["event"] = event
@@ -192,7 +204,12 @@ def push_telemetry(event: dict[str, Any] | None = None, agents: list[dict[str, A
     if not payload:
         return
     try:
-        requests.post(f"{document_service_url()}/api/chain-events", json=payload, timeout=5)
+        requests.post(
+            f"{document_service_url()}/api/chain-events",
+            headers={"Authorization": f"Bearer {delegated_token}"},
+            json=payload,
+            timeout=5,
+        )
     except requests.RequestException:
         # Telemetry to the local chain viewer is best-effort when running crew.py standalone.
         pass
@@ -224,6 +241,21 @@ def collect_agent_snapshots(
             }
         )
     return snapshots
+
+
+def chat_model() -> LLM | None:
+    """Return the chat model, or None when OPENAI_API_KEY is empty."""
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not api_key:
+        return None
+    return LLM(
+        model=os.environ.get("OPENAI_MODEL", "").strip() or "gpt-6-luna",
+        provider="openai",
+        api="responses",
+        api_key=api_key,
+        base_url=os.environ.get("OPENAI_BASE_URL", "").strip() or "https://api.openai.com/v1",
+        timeout=600,
+    )
 
 
 def run_research_workflow(
@@ -266,13 +298,17 @@ def run_research_workflow(
             tracer,
         )
 
-        # 2. Analyst -> Coordinator RFC 8693 token exchange.
+        if any(card["cardStatus"] == "invalid" for card in card_results):
+            raise RuntimeError("A specialist has an agent card with a wrong signature, so it gets no work.")
+
+        # 2. Analyst -> Coordinator RFC 8693 token exchange. Without `resource`, the token is bound to
+        #    the Coordinator itself: the document service refuses it, and only the Coordinator can
+        #    exchange it again for a specialist.
         chain = DelegationChain(coordinator)
         chain.set_user_token("analyst", user_token)
         coord_token = chain.exchange(
             "analyst",
             ["documents:read", "warehouse:query", "reports:write"],
-            resource=audience,
         )
         analyst_sub = DelegationChain.get_subject(coord_token) or "analyst"
         tracer.record(
@@ -284,7 +320,7 @@ def run_research_workflow(
             status=200,
             note=(
                 f"Issued delegated token for subject {analyst_sub} with actor "
-                f"{coordinator.client_id} and audience {audience}."
+                f"{coordinator.client_id}. Its audience is the Coordinator, not the document service."
             ),
             token=coord_token,
             token_title="Coordinator delegated token (depth 1)",
@@ -389,7 +425,6 @@ def run_research_workflow(
             resp.raise_for_status()
             payload = resp.json()
             artifacts["documents"] = (payload.get("data") or {}).get("documents", [])
-            report_model_usage(searcher, "Document Searcher", 1450, 0.0072, tracer)
             return json.dumps(artifacts["documents"])
 
         @tool("Query warehouse metrics")
@@ -420,7 +455,6 @@ def run_research_workflow(
             resp.raise_for_status()
             payload = resp.json()
             artifacts["metrics"] = (payload.get("data") or {}).get("metrics", [])
-            report_model_usage(warehouse_reader, "Warehouse Reader", 980, 0.0049, tracer)
             return json.dumps(artifacts["metrics"])
 
         @tool("Publish market report")
@@ -459,60 +493,64 @@ def run_research_workflow(
             )
             resp.raise_for_status()
             artifacts["report"] = resp.json().get("report")
-            report_model_usage(writer, "Report Writer", 1820, 0.0091, tracer)
             return json.dumps(artifacts["report"])
 
         # 4. Run CrewAI with an LLM when OPENAI_API_KEY is present; otherwise run
         #    the exact same tool sequence deterministically so the app works without an LLM key.
-        use_llm = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-        if use_llm:
-            llm_model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+        #    Each tool holds one narrowed token, so the model cannot pick another scope or agent.
+        searcher_llm, reader_llm, writer_llm = chat_model(), chat_model(), chat_model()
+        if searcher_llm and reader_llm and writer_llm:
             searcher_agent = Agent(
                 role="Document Searcher",
-                goal="Find internal Northwind Labs market research briefs.",
-                backstory="You hold documents:read and pass verified findings to the coordinator.",
+                goal="Find internal research briefs.",
+                backstory="You search once and pass on the result.",
                 tools=[search_internal_documents],
-                llm=llm_model,
+                llm=searcher_llm,
+                max_iter=4,
             )
             reader_agent = Agent(
                 role="Warehouse Reader",
-                goal="Read quarterly regional shipment and revenue metrics.",
-                backstory="You hold warehouse:query and summarize numerical trends.",
+                goal="Read quarterly shipment and revenue metrics.",
+                backstory="You query once and pass on the numbers.",
                 tools=[query_warehouse_metrics],
-                llm=llm_model,
+                llm=reader_llm,
+                max_iter=4,
             )
             writer_agent = Agent(
                 role="Report Writer",
-                goal="Compile verified findings into a concise market report.",
-                backstory="You hold reports:write only and never read source documents directly.",
+                goal="Publish a short market report.",
+                backstory="You write from the findings of the other agents and publish with your tool.",
                 tools=[publish_market_report],
-                llm=llm_model,
+                llm=writer_llm,
+                max_iter=4,
             )
             crew = Crew(
                 agents=[searcher_agent, reader_agent, writer_agent],
                 tasks=[
                     Task(
                         description=f"Search internal documents for: {topic}",
-                        expected_output="Matching Northwind Labs briefs.",
+                        expected_output="One sentence for each brief.",
                         agent=searcher_agent,
                     ),
                     Task(
-                        description=f"Query warehouse metrics for {topic} in Nordics.",
-                        expected_output="Quarterly shipment and revenue metrics.",
+                        description="Query warehouse metrics for the region Nordics.",
+                        expected_output="One sentence for each quarter.",
                         agent=reader_agent,
                     ),
                     Task(
                         description=(
-                            f"Publish a market report titled 'Northwind Labs Market Report: {topic}' "
-                            "summarizing the briefs and metrics from earlier tasks."
+                            f"Publish a report with the title 'Northwind Labs Market Report: {topic}' "
+                            "and a summary of two sentences from the findings. Call your tool once."
                         ),
                         expected_output="Confirmation with the saved report ID.",
                         agent=writer_agent,
                     ),
                 ],
                 process=Process.sequential,
+                tracing=False,
             )
             crew.kickoff()
+            usage = [llm.get_token_usage_summary().total_tokens for llm in (searcher_llm, reader_llm, writer_llm)]
             mode = "crewai-llm"
         else:
             search_internal_documents.run(topic)
@@ -524,11 +562,22 @@ def run_research_workflow(
                     "to 748 MW ($118.6M revenue) with faster Baltic port throughput and strong LFP demand."
                 ),
             )
+            # No model ran: these sample numbers show how a budget fills up.
+            usage = [1450, 980, 1820]
             mode = "crewai-deterministic"
 
-        report_model_usage(coordinator, "Research Coordinator", 1100, 0.0055, tracer)
+        if not artifacts["report"]:
+            raise RuntimeError("The Report Writer saved no report. Run the crew again or use another model.")
+
+        # The Coordinator is plain code and calls no model. An example price turns tokens into cost.
+        for agent, name, tokens in [
+            (searcher, "Document Searcher", usage[0]),
+            (warehouse_reader, "Warehouse Reader", usage[1]),
+            (writer, "Report Writer", usage[2]),
+        ]:
+            report_model_usage(agent, name, tokens, round(tokens * 0.000005, 6), tracer)
         snapshots = collect_agent_snapshots(agents, card_results)
-        push_telemetry(agents=snapshots)
+        push_telemetry(writer_token, agents=snapshots)
 
         writer_denial = None
         if include_writer_denial:
@@ -594,51 +643,9 @@ def run_writer_denial_test(
             docs_path="agents/ask-api",
         )
 
-        # Record the Ask API denial on the Document Service timeline so the UI shows it immediately.
         chain = DelegationChain(coordinator)
         chain.set_user_token("analyst", user_token)
-        coord_token = chain.exchange(
-            "analyst",
-            ["documents:read", "warehouse:query", "reports:write"],
-            resource=audience,
-        )
-        analyst_sub = DelegationChain.get_subject(coord_token) or "analyst"
-
-        push_telemetry(
-            event={
-                "kind": "capability_denial",
-                "method": "POST",
-                "path": f"/orgs/{writer.org_id}/api/v1/agents/ask (documents:read)",
-                "status": 403,
-                "allowed": False,
-                "reason": ask_result.get("reason", "Writer does not hold documents:read"),
-                "auditId": ask_result.get("audit_id", ""),
-                "traceId": trace_id,
-                "traceparent": traceparent,
-                "subject": analyst_sub,
-                "subjectLabel": f"Analyst ({analyst_sub})",
-                "actors": [
-                    {
-                        "id": coordinator.client_id,
-                        "label": "Research Coordinator",
-                        "role": "coordinator",
-                        "scopes": ["documents:read", "warehouse:query", "reports:write"],
-                        "note": "Delegated report writing task.",
-                    },
-                    {
-                        "id": writer.client_id,
-                        "label": "Report Writer",
-                        "role": "writer",
-                        "scopes": ["reports:write"],
-                        "note": "Asked LumoAuth for documents:read and was refused.",
-                    },
-                ],
-                "rawActorChain": [writer.client_id, coordinator.client_id],
-                "scopes": ["reports:write"],
-                "requiredScope": "documents:read",
-                "steps": tracer.steps,
-            }
-        )
+        chain.exchange("analyst", ["documents:read", "warehouse:query", "reports:write"])
 
         # Layer 2: Narrowed token exchange refuses documents:read for Writer.
         delegation_refusal: dict[str, Any] = {"refused": False}
@@ -649,10 +656,13 @@ def run_writer_denial_test(
                 ["documents:read"],
                 resource=audience,
             )
-        except (LumoAuthPermissionDeniedError, LumoAuthApiError) as exc:
+        except LumoAuthApiError as exc:
+            # Any other error, such as an expired analyst token, ends the test.
+            if exc.code not in ("invalid_scope", "access_denied"):
+                raise
             delegation_refusal = {
                 "refused": True,
-                "code": getattr(exc, "code", "access_denied"),
+                "code": exc.code,
                 "message": str(exc),
             }
             tracer.record(
@@ -661,7 +671,7 @@ def run_writer_denial_test(
                 state="failed",
                 method="POST",
                 url=f"/orgs/{coordinator.org_id}/api/v1/oauth/token",
-                status=getattr(exc, "status_code", 403) or 403,
+                status=exc.status_code,
                 error=f"{delegation_refusal['code']}: {delegation_refusal['message']}",
                 docs_path="agents/delegation",
             )
@@ -674,6 +684,22 @@ def run_writer_denial_test(
             ["reports:write"],
             resource=audience,
         )
+        # Show the Ask API denial in the chain view too.
+        push_telemetry(
+            writer_write_token,
+            event={
+                "kind": "capability_denial",
+                "method": "POST",
+                "path": f"/orgs/{writer.org_id}/api/v1/agents/ask (documents:read)",
+                "status": 200,
+                "allowed": False,
+                "reason": ask_result.get("reason", "Writer does not hold documents:read"),
+                "auditId": ask_result.get("audit_id", ""),
+                "requiredScope": "documents:read",
+                "steps": tracer.steps[:1],
+            },
+        )
+
         doc_resp = requests.get(
             f"{doc_url}/api/documents",
             params={"q": document_id},
@@ -712,21 +738,39 @@ def run_writer_denial_test(
 app = FastAPI(title="Northwind Labs Research Crew API")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[os.environ.get("WEB_ORIGIN", "").strip() or f"http://localhost:{os.environ.get('WEB_PORT') or 5173}"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
+bearer = HTTPBearer(auto_error=False)
+
+
+def analyst_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> str:
+    """Every request brings the token of its own analyst. The API never uses USER_ACCESS_TOKEN.
+
+    LumoAuth checks the token in the first exchange. An expired or foreign token ends the run there.
+    """
+    if credentials is None:
+        raise HTTPException(
+            status_code=401, detail="Sign in as an analyst first.", headers={"WWW-Authenticate": "Bearer"}
+        )
+    return credentials.credentials
+
+
+def failure(exc: Exception) -> HTTPException:
+    """Pass on a refusal by LumoAuth as 403, and any other failure as 502."""
+    print(f"[crew] run failed: {type(exc).__name__}: {exc}", flush=True)
+    refused = isinstance(exc, LumoAuthApiError) and exc.status_code in (400, 401, 403)
+    return HTTPException(status_code=403 if refused else 502, detail=str(exc))
 
 
 class RunResearchRequest(BaseModel):
     topic: str = "Q4 Nordic Battery Supply Chain"
-    userAccessToken: str | None = None
     includeWriterDenial: bool = False
 
 
 class WriterReadRequest(BaseModel):
     documentId: str = "DOC-2026-041"
-    userAccessToken: str | None = None
 
 
 @app.get("/health")
@@ -736,7 +780,6 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "service": "northwind-research-crew",
         "missingEnv": missing,
-        "hasUserToken": bool(os.environ.get("USER_ACCESS_TOKEN", "").strip()),
         "llmMode": "crewai-llm" if os.environ.get("OPENAI_API_KEY", "").strip() else "crewai-deterministic",
         "documentServiceUrl": document_service_url(),
         "documentServiceAudience": document_service_audience(),
@@ -744,30 +787,26 @@ def health() -> dict[str, Any]:
 
 
 @app.post("/api/run-research")
-def api_run_research(req: RunResearchRequest) -> dict[str, Any]:
+def api_run_research(req: RunResearchRequest, token: str = Depends(analyst_token)) -> dict[str, Any]:
     try:
         return run_research_workflow(
             topic=req.topic,
-            user_access_token=req.userAccessToken,
+            user_access_token=token,
             include_writer_denial=req.includeWriterDenial,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise failure(exc) from exc
 
 
 @app.post("/api/test-writer-read")
-def api_test_writer_read(req: WriterReadRequest) -> dict[str, Any]:
+def api_test_writer_read(req: WriterReadRequest, token: str = Depends(analyst_token)) -> dict[str, Any]:
     try:
         return run_writer_denial_test(
             document_id=req.documentId,
-            user_access_token=req.userAccessToken,
+            user_access_token=token,
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        raise failure(exc) from exc
 
 
 def main() -> None:
@@ -787,7 +826,7 @@ def main() -> None:
 
     if args.serve:
         port = int(os.environ.get("CREW_API_PORT", "8090"))
-        uvicorn.run(app, host="0.0.0.0", port=port)
+        uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=port)
         return
 
     try:

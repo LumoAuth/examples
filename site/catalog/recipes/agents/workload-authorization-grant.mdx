@@ -1,0 +1,66 @@
+---
+title: "Accept agents of another platform"
+description: "Trust an agent platform once, and let each of its agents exchange a signed grant for a token, with no registration and no secret for each agent."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Agent identity"
+  order: 64
+  packages: ["@lumoauth/agent", "lumoauth"]
+  sdks: ["js", "python", "http"]
+  features: ["workload-authorization-grant", "agent-registry"]
+  standards: ["wag", "rfc7523", "rfc8707"]
+  docs: ["agents/workload-authorization-grant"]
+  source: "examples/recipes/agents/workload-authorization-grant"
+---
+
+import recipe from '@site/src/generated/recipes/agents/workload-authorization-grant.json';
+
+## What it shows
+
+1. You register an agent platform once: its issuer identifier, its public keys, and what its agents may get.
+2. The platform signs a short statement for one of its agents, the grant. It names the platform, the agent and your organization.
+3. The agent sends the grant to LumoAuth, with the one API that it will call. It gets a token that is valid for 15 minutes.
+4. Your tickets API verifies the token as it verifies the token of every other agent.
+5. A claim in the grant, such as a role, gives an agent more scopes. The rule for that is in your registration.
+6. The same grant a second time is refused, and so is a grant for an API that you did not list.
+
+Use this when a platform creates agents for you, faster than anybody can register them. When you run the agent yourself, see [Agents in Kubernetes and the cloud](/recipes/agents/kubernetes-and-cloud-workloads) or [An agent that signs in with a key](/recipes/agents/key-instead-of-secret).
+
+## Before you start
+
+- Check that your plan includes the **Workload identity** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing).
+- A platform that signs grants. The recipe plays one, so you need no account anywhere else. The setup script creates its key.
+
+<RecipeSetup recipe={recipe} />
+
+Register the platform in the portal, with the values that the setup script printed:
+
+1. Open **Agents** under **AI Agents**, and select the **Agent platforms** tab.
+2. Select **Register a platform**. Enter a name and the **Issuer identifier**.
+3. Under **Signing keys**, choose **These keys** and paste the key set. A real platform publishes its keys, so you keep **From the issuer's metadata** there.
+4. Fill in **Resources**, **Scopes for every agent** and **More scopes by claim**. Select **Register the platform**.
+5. Under **Accept agents of registered platforms**, select **Switch on**.
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+Only the function that signs the grant belongs to the platform. Your own code is the check in the API: one call that verifies the token. The token request is a plain POST, so the agent can be written in any language.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+- The agent "Ticket helper" is now in your list under **Agents**. Nobody registered it: the first grant did.
+- Suspend the agent there, and run the program again. It stops with `invalid_grant`. The tickets API checks only the signature of a token, so it accepts a token that the agent already holds until that token expires, after 15 minutes at most.
+- Open **Audit logs** under **Security**. Each token is an entry `workload_grant.redeemed`, and each refusal is `workload_grant.rejected` with the reason.
+
+## Limits
+
+- The issuer identifier must be exactly the `iss` of the grants. A slash at the end counts, and you cannot change the value later.
+- Give a rule only for a claim that the platform sets itself. The person who builds an agent types its `nickname`, so a rule can never use that claim.
+- A platform with one issuer identifier for all its customers needs **Your instance of the platform** too. Without it, every customer of that platform can send agents to you.
+- A platform agent gets tokens for the resources of its platform only, and never for the LumoAuth API. There is no refresh token: the agent brings a new grant.
+- A registration accepts 100 agents until you change **Agents at most**. Each agent also counts toward the agents of your plan.
+- The other direction is [Send your agent to another organization](/recipes/agents/issue-a-workload-grant).

@@ -3,12 +3,12 @@ title: "Minimal agent in Node and Python"
 description: "One file with no dependencies: register an agent, get a token, call an MCP tool, and ask for a permission."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "AI agents"
   order: 20
-  sdks: ["js", "python", "http"]
+  sdks: ["js", "python"]
   features: ["agent-registry", "agent-credentials", "mcp-authorization-flow", "jit"]
-  standards: ["rfc9728"]
+  standards: ["rfc9728", "rfc9396"]
   docs: ["quickstarts/ai-agent-mcp-5min"]
   source: "examples/starters/minimal-agent"
 ---
@@ -17,15 +17,55 @@ import starter from '@site/src/generated/starters/minimal-agent.json';
 
 ## What you get
 
-- `agent.mjs` for Node 20 and `agent.py` for Python 3.10, with the standard library only.
-- `mcp-server.mjs`, a sample MCP server that serves RFC 9728 protected resource metadata and returns a `401` challenge.
-- `agent-api.http`, the same Admin API, MCP, and just-in-time calls for an HTTP client.
+- `agent.mjs` for Node.js 20 and `agent.py` for Python 3.10, with the standard library only. Both do the same.
+- `mcp-server.mjs`, a sample MCP server with no packages. It serves RFC 9728 metadata, answers with a `401` challenge, and verifies each token with the public keys of your organization.
+- A refund that the agent cannot do by itself. It asks a person, waits for the decision, and uses the approved token for that one invoice.
 
 ## Create it
 
-Copy the folder `starters/minimal-agent` from the examples repository, and export the required variables from `.env.example`. Start `mcp-server.mjs` in one terminal, then run `agent.mjs` or `agent.py` in a second terminal.
+Copy the folder `starters/minimal-agent` from the examples repository. It needs Node.js 20 or later, and Python 3.10 or later for `agent.py`.
 
-The sample MCP server checks only that a `Bearer` token is present so that it runs offline. A real MCP server verifies each token against the JWKS or introspection endpoint of LumoAuth.
+1. In the portal, open **Developer tools**, **API keys**. Create a key with the scopes `admin:agents:read` and `admin:agents:write`.
+2. Open **Identity**, **Users**, and create a user who becomes the owner of the agent. The owner of an agent cannot approve its requests, and without this step the owner is you.
+3. Copy the settings file, and fill it in. `AGENT_OWNER` is the email address of the user from step 2.
+
+```bash
+cp .env.example .env
+```
+
+Start the server in one terminal:
+
+```bash
+set -a && source .env && set +a
+node mcp-server.mjs
+```
+
+Run one of the agents in a second terminal:
+
+```bash
+set -a && source .env && set +a
+node agent.mjs
+# or:
+python3 agent.py
+```
+
+The agent stops at "request: pending". Open **AI Agents**, **Approvals** in the portal. Open the menu **…** at the end of the row, and click **Approve** or **Deny**.
+
+After an approval, the output is:
+
+```text
+agent: agt_...
+list_invoices without a token: 401 Send a valid token for this server
+list_invoices: 200 INV-1001 Northwind Labs 1200, INV-1002 Acme 300
+refund_invoice INV-1001: 403 A person must approve this refund
+request: pending. Decide in the portal under AI Agents, Approvals.
+request: approved
+refund_invoice INV-1002: 403 A person must approve this refund
+refund_invoice INV-1001: 200 Refunded 1200 to Northwind Labs
+task: completed
+```
+
+After a denial, or after 5 minutes without a decision, the agent refunds nothing.
 
 ## Settings
 
@@ -35,9 +75,16 @@ The sample MCP server checks only that a `Bearer` token is present so that it ru
 
 <StarterFiles starter={starter} />
 
+## Limits
+
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The agent gets its tokens with your API key, which keeps the script short. A deployed agent uses credentials of its own: see [An agent gets its first token](/recipes/agents/first-token).
+- The server verifies the approved token by itself, and does not see when LumoAuth revokes it. For a real refund, ask LumoAuth on every call: see [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).
+- The server answers `tools/list` and `tools/call` only. An MCP client such as Claude Code needs a complete server: see [FastMCP server](/starters/fastmcp-server) and [TypeScript MCP server](/starters/typescript-mcp-server).
+
 ## Next steps
 
 - Move to the SDK: [An agent gets its first token](/recipes/agents/first-token).
-- Add real token verification to your server: [An MCP server with no LumoAuth package](/recipes/mcp-servers/without-a-package).
+- Ask for a permission with the SDK: [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).
 - Let LumoAuth evaluate each tool call: [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
-- Poll for human approval in full: [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).
+- Send the same calls from an editor: [HTTP request collection](/starters/http-collection).

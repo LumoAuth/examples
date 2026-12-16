@@ -1,0 +1,6 @@
+{
+  "title": "Audit log table",
+  "description": "The audit log of your organization in a table, with filters, pages and the details of each event.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "input", "native-select", "table"]
+}

@@ -1,4 +1,5 @@
-"""An MCP server on FastMCP with a tool that calls GitHub for the person who calls it.
+"""An MCP server on FastMCP with a tool that reads the issues of the person who
+calls it, at Gitea or GitHub.
 
     python mcp-servers/outside-apis-from-a-tool/python/server.py
 
@@ -31,28 +32,27 @@ def agent_token() -> str:
 vault = auth.vault(token_provider=agent_token)
 
 CONNECTION_ID = os.environ["CONNECTION_ID"]
+# The API of the connection. The token of the person goes only to this address.
+ISSUES_URL = os.environ.get("ISSUES_URL", "https://api.github.com/issues")
 LINK_PAGE = os.environ.get("LUMOAUTH_URL", "https://app.lumoauth.dev").rstrip("/") + "/account/connections"
 
 
 # A person must stand behind the call: the person, or an agent that acts for
 # the person. An agent that acts for nobody does not see the tool.
 @mcp.tool(auth=require_user(allow_delegation=True))
-def my_github_issues() -> str:
-    """List the open GitHub issues that are assigned to you."""
+def my_issues() -> str:
+    """List the open issues that are assigned to you."""
     try:
         # The vault reads the person from the verified token of this call, and
-        # returns a short-lived GitHub token of that person.
-        github = vault.get_token(CONNECTION_ID)
+        # returns a short-lived token for the linked account of that person.
+        account = vault.get_token(CONNECTION_ID)
     except LumoAuthApiError as error:
         if error.code in ("grant_not_found", "grant_revoked", "grant_expired", "refresh_failed"):
-            return f"Link your GitHub account first, under Accounts agents can use: {LINK_PAGE}"
+            return f"Link your account first, under Accounts agents can use: {LINK_PAGE}"
         raise
 
-    response = requests.get(
-        "https://api.github.com/issues",
-        headers={**github.headers(), "Accept": "application/vnd.github+json"},
-        timeout=10,
-    )
+    # Gitea and GitHub use the same names for the fields of an issue.
+    response = requests.get(ISSUES_URL, headers={**account.headers(), "Accept": "application/json"}, timeout=10)
     response.raise_for_status()
     issues = [f"{i['repository']['full_name']}#{i['number']} {i['title']}" for i in response.json()]
     return "\n".join(issues) or "No open issues."

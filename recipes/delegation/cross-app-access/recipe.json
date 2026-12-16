@@ -5,22 +5,26 @@
     { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key of the identity provider with the scopes `admin:clients:read` and `admin:clients:write`." },
     { "name": "ASSISTANT_CLIENT_ID", "text": "The client ID of the requesting application \"Acme Assistant\" at the identity provider. The setup script prints it." },
     { "name": "ASSISTANT_CLIENT_SECRET", "text": "The client secret of \"Acme Assistant\". The setup script prints it." },
-    { "name": "USER_ID_TOKEN", "text": "The ID token that \"Acme Assistant\" received when the person signed in to it." },
-    { "name": "WIKI_ISSUER", "text": "The issuer of the organization of the wiki, as its discovery document shows it, for example `https://app.lumoauth.dev/orgs/northwind-wiki/api/v1`." },
-    { "name": "WIKI_CLIENT_ID", "text": "The client ID of the confidential application in the wiki organization that redeems the assertion. The policy names it as the client ID at the target." },
-    { "name": "WIKI_CLIENT_SECRET", "text": "The client secret of that application." }
+    { "name": "PORT", "text": "Optional. The port of `signin.mjs`, and of the redirect address that the setup script registers. Default: `3000`." },
+    { "name": "USER_ID_TOKEN", "text": "The ID token that \"Acme Assistant\" received when the person signed in to it. `signin.mjs` prints it." },
+    { "name": "WIKI_ISSUER", "text": "The issuer of the organization of the wiki, as its discovery document shows it, for example `https://app.lumoauth.dev/orgs/northwind-wiki/api/v1`. `setup-wiki.mjs` prints it." },
+    { "name": "WIKI_CLIENT_ID", "text": "The client ID of the confidential application in the wiki organization that redeems the assertion. The policy names it as the client ID at the target. `setup-wiki.mjs` prints it." },
+    { "name": "WIKI_CLIENT_SECRET", "text": "The client secret of that application. `setup-wiki.mjs` prints it." }
   ],
-  "setup": { "file": "setup.mjs", "run": "node delegation/cross-app-access/setup.mjs" },
+  "setup": {
+    "file": "setup.mjs",
+    "run": "LUMOAUTH_ORG_ID=northwind-wiki LUMOAUTH_API_KEY=lmk_... node delegation/cross-app-access/setup-wiki.mjs\nnode delegation/cross-app-access/setup.mjs\nnode delegation/cross-app-access/signin.mjs",
+    "text": "`setup-wiki.mjs` runs with the organization and an API key of the wiki. It creates the scope `wiki:read` and the wiki application. `setup.mjs` runs with `acme-corp` and registers \"Acme Assistant\". After the steps in the portal, `signin.mjs` signs the person in: open `http://localhost:3000`. It prints the ID token."
+  },
   "languages": [
     {
       "key": "http",
       "files": ["http/xaa.sh"],
       "run": "sh delegation/cross-app-access/http/xaa.sh",
-      "checked": "compiled",
-      "note": "Step 1 ran against an organization with the identity provider role, and an audience without a policy was refused. Step 2 did not run: the test organizations run on a local server, and the wiki side fetches the keys of the identity provider over the internet."
+      "checked": "run"
     }
   ],
   "output": "assertion: for https://app.lumoauth.dev/orgs/northwind-wiki/api/v1, as client client_9a4e…, scope wiki:read, email riley.park@example.com (verified: true)\nwiki: access token, scope wiki:read, expires in 3600 seconds",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The first line was seen, with another audience. The second line follows the documented answer of the wiki and was not seen."
+  "checkedOn": "2026-12-15",
+  "checkNote": "Run between two new organizations. The wiki refused an assertion that was sent twice, and a person whose email address was not verified there. The identity provider refused an audience without a policy."
 }

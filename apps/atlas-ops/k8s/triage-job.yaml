@@ -1,0 +1,48 @@
+# One run of the triage agent in the cluster, for TRIAGE_WORKLOAD_PROVIDER=k8s.
+#   npm run --silent manifests -- triage-job | kubectl create -f -
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: triage-
+  namespace: ${K8S_NAMESPACE}
+spec:
+  # Each platform token works once, so a second try needs a new pod.
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: ${K8S_TRIAGE_SERVICE_ACCOUNT}
+      automountServiceAccountToken: false
+      containers:
+        - name: triage-agent
+          image: ${IMAGE_PREFIX}/triage-agent:1.0
+          env:
+            - name: LUMOAUTH_URL
+              value: "${LUMOAUTH_URL}"
+            - name: LUMOAUTH_ORG_ID
+              value: "${LUMOAUTH_ORG_ID}"
+            - name: TRIAGE_AGENT_ID
+              value: "${TRIAGE_AGENT_ID}"
+            - name: REMEDIATION_SERVICE_URL
+              value: "http://remediation-service:8080"
+            - name: REMEDIATION_RESOURCE_URI
+              value: "${REMEDIATION_RESOURCE_URI}"
+            - name: DEPLOY_AGENT_URL
+              value: "http://deploy-agent:8081"
+            - name: DEPLOY_AGENT_RESOURCE_URI
+              value: "${DEPLOY_AGENT_RESOURCE_URI}"
+            - name: WORKLOAD_TOKEN_FILE
+              value: /var/run/secrets/lumoauth/token
+          volumeMounts:
+            - name: lumoauth-token
+              mountPath: /var/run/secrets/lumoauth
+              readOnly: true
+      volumes:
+        - name: lumoauth-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: "${LUMOAUTH_API}/agents/${TRIAGE_AGENT_ID}"
+                  expirationSeconds: 600
+                  path: token

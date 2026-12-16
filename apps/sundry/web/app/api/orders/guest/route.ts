@@ -1,6 +1,9 @@
 import { ordersApiUrl } from '@/lib/lumo';
+import { refuseCrossOrigin } from '@/lib/same-origin';
 
 export async function POST(request: Request) {
+  const refusal = refuseCrossOrigin(request);
+  if (refusal) return refusal;
   let body: unknown;
   try {
     body = await request.json();

@@ -126,6 +126,8 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 	protected := requireToken(next)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := withVisitor(r.Context(), r.Header.Get(traceHeader))
+		r = r.WithContext(ctx)
 		scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		token = strings.TrimSpace(token)
 		proof := strings.TrimSpace(r.Header.Get(lumoauth.DPoPHeader))
@@ -136,7 +138,7 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 			if strings.EqualFold(scheme, "Bearer") {
 				reason = "Plain Bearer scheme refused: Brightpay requires DPoP sender-constrained tokens (RFC 9449)."
 			}
-			g.traces.Record(FlowStep{
+			g.traces.Record(ctx, FlowStep{
 				Title:    "Payments API refused token without DPoP scheme",
 				State:    "failed",
 				Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
@@ -151,7 +153,7 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 		// 2. Enforce presence of the DPoP proof header.
 		if proof == "" {
 			reason := "Missing DPoP proof header."
-			g.traces.Record(FlowStep{
+			g.traces.Record(ctx, FlowStep{
 				Title:    "Payments API refused request without DPoP proof",
 				State:    "failed",
 				Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
@@ -164,11 +166,11 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 		}
 
 		// 3. Enforce RFC 9449 §9 DPoP server nonce before accepting the proof.
-		// Pre-computed proofs without the active server nonce get a fresh DPoP-Nonce header.
+		// A proof without the active server nonce get a fresh DPoP-Nonce header.
 		proofNonce := extractJWTStringClaim(proof, "nonce")
 		if !g.nonces.Valid(proofNonce) {
 			fresh := g.nonces.Current()
-			g.traces.Record(FlowStep{
+			g.traces.Record(ctx, FlowStep{
 				Title:    "Payments API requested a fresh DPoP nonce",
 				State:    "done",
 				Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
@@ -199,7 +201,7 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 				} else if strings.Contains(strings.ToLower(desc), "thumbprint") || strings.Contains(strings.ToLower(desc), "bound") || strings.Contains(strings.ToLower(desc), "jkt") {
 					title = "Payments API rejected mismatched DPoP key (cnf.jkt)"
 				}
-				g.traces.Record(FlowStep{
+				g.traces.Record(ctx, FlowStep{
 					Title:    title,
 					State:    "failed",
 					Request:  &FlowRequest{Method: r.Method, URL: r.URL.Path},
@@ -213,16 +215,22 @@ func (g *DPoPGuard) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// RequireAccessTokenMiddleware exposes direct lumoauth.RequireAccessToken middleware
-// for resource routes that do not need custom nonce challenges (for example /api/payments/account).
-func (g *DPoPGuard) RequireAccessTokenMiddleware() func(http.Handler) http.Handler {
-	return lumoauth.RequireAccessToken(lumoauth.AccessTokenVerifyOptions{
-		Issuer:      g.issuer,
-		Resource:    g.resource,
-		KeyCache:    g.keyCache,
-		RequireDPoP: true,
-		ReplayCache: g.replayCache,
-	})
+// requireGrant checks what a verified token may be used for: it must belong to
+// the expected application and carry the scope. Both Brightpay applications get
+// tokens for the same audience, so the audience alone does not tell them apart.
+func requireGrant(clientID, scope string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims, ok := lumoauth.AccessTokenFromContext(r.Context())
+		if !ok || clientID == "" || claims.ClientID != clientID {
+			writeDPoPError(w, http.StatusForbidden, "access_denied", "This application may not use this endpoint.", "")
+			return
+		}
+		if !claims.HasScope(scope) {
+			writeDPoPError(w, http.StatusForbidden, "insufficient_scope", "The access token needs the scope "+scope+".", "")
+			return
+		}
+		next(w, r)
+	}
 }
 
 // checkStepUp verifies RFC 9470 authentication strength (acr) and freshness (auth_time)
@@ -260,7 +268,7 @@ func checkStepUp(w http.ResponseWriter, r *http.Request, claims *lumoauth.Access
 		"current_auth_time": authTime,
 	})
 
-	traces.Record(FlowStep{
+	traces.Record(r.Context(), FlowStep{
 		Title:   "Payments API issued RFC 9470 step-up challenge",
 		State:   "failed",
 		Request: &FlowRequest{Method: r.Method, URL: r.URL.Path},

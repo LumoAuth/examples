@@ -1,192 +1,179 @@
-// =============================================================================
-// starters/minimal-agent/mcp-server.mjs
-// -----------------------------------------------------------------------------
-// A minimal MCP (Model Context Protocol) server configured for LumoAuth as its
-// authorization server. It demonstrates the two things a real MCP server must
-// do to participate in LumoAuth agent authorization:
+// A small MCP server for the agent of this folder: Node 20 and no packages.
 //
-//   1. Serve RFC 9728 Protected Resource Metadata at
-//      /.well-known/oauth-protected-resource, pointing at the LumoAuth
-//      organization as the authorization server.
-//   2. Reject unauthenticated tool calls with HTTP 401 and a WWW-Authenticate
-//      challenge that tells clients where to get a token (RFC 9728 / RFC 6750).
+//   node mcp-server.mjs
 //
-// Zero external dependencies (Node 20+ built-in node:http only).
-// Token validation here checks only that a Bearer token is present so the
-// sample runs offline. A production MCP server verifies the JWT against
-// LumoAuth's JWKS or introspection endpoint.
-// =============================================================================
+// It shows the three things that an MCP server does with LumoAuth:
+//
+//   1. It serves its metadata (RFC 9728), which names your organization as
+//      the authorization server.
+//   2. It answers a call without a valid token with 401 and a challenge.
+//   3. It verifies each token with the public keys of your organization.
+//      A refund also needs a token that a person approved for that invoice.
+//
+// It answers tools/list and tools/call only. For a server that a real MCP
+// client can connect to, start from the FastMCP or the TypeScript starter.
 
 import http from "node:http";
+import { createPublicKey, verify } from "node:crypto";
 
-const PORT = Number(process.env.MCP_PORT || 8081);
+if (!process.env.LUMOAUTH_ORG_ID) {
+  console.error("Set LUMOAUTH_ORG_ID first. See .env.example.");
+  process.exit(1);
+}
+const LUMOAUTH_URL = (process.env.LUMOAUTH_URL || "https://app.lumoauth.dev").replace(/\/+$/, "");
+const ISSUER = `${LUMOAUTH_URL}/orgs/${process.env.LUMOAUTH_ORG_ID}/api/v1`;
 
-// The LumoAuth organization that acts as this MCP server's authorization server.
-const LUMO_BASE_URL = (process.env.LUMO_BASE_URL || "https://app.lumoauth.dev").replace(/\/+$/, "");
-const LUMO_ORG = process.env.LUMO_ORG || "acme-corp";
-const LUMO_MCP_SERVER_ID = process.env.LUMO_MCP_SERVER_ID || "mcp_REPLACE_ME";
+// The address of this server. It is also the audience of each token for it.
+const RESOURCE = process.env.MCP_URL || "http://localhost:8081/mcp";
+const { origin, pathname, port } = new URL(RESOURCE);
+const METADATA_PATH = `/.well-known/oauth-protected-resource${pathname}`;
 
-// The public URI that this MCP server is registered under in LumoAuth (resource_uri).
-const RESOURCE_URI = process.env.MCP_RESOURCE_URI || `http://localhost:${PORT}/mcp`;
+// --- Token check -----------------------------------------------------------
 
-const AUTH_SERVER = `${LUMO_BASE_URL}/orgs/${LUMO_ORG}/api/v1`;
-// LumoAuth's per-server RFC 9728 metadata (the authoritative discovery document).
-const LUMO_RESOURCE_METADATA_URL =
-  `${AUTH_SERVER}/.well-known/oauth-protected-resource/mcp/${LUMO_MCP_SERVER_ID}`;
-// This server's own metadata URL, referenced from the 401 challenge.
-const SELF_METADATA_URL = `http://localhost:${PORT}/.well-known/oauth-protected-resource`;
+let keys = [];
+let keysReadAt = 0;
 
-const SCOPES_SUPPORTED = ["invoices:read", "invoices:refund"];
-
-function json(res, status, body, extraHeaders = {}) {
-  const payload = JSON.stringify(body, null, 2);
-  res.writeHead(status, {
-    "Content-Type": "application/json",
-    "Content-Length": Buffer.byteLength(payload),
-    ...extraHeaders,
-  });
-  res.end(payload);
+// The public keys of the organization. An unknown key ID makes the server
+// read them again, at most once a minute.
+async function keyFor(kid) {
+  const find = () => keys.find((key) => key.kid === kid);
+  if (!find() && Date.now() - keysReadAt > 60_000) {
+    const response = await fetch(`${ISSUER}/.well-known/jwks.json`);
+    if (!response.ok) throw new Error(`The key set answered ${response.status}`);
+    keys = (await response.json()).keys;
+    keysReadAt = Date.now();
+  }
+  return find();
 }
 
-function readBody(req) {
-  return new Promise((resolve) => {
-    let data = "";
-    req.on("data", (chunk) => {
-      data += chunk;
-    });
-    req.on("end", () => {
-      try {
-        resolve(data ? JSON.parse(data) : {});
-      } catch {
-        resolve({});
-      }
-    });
+// Returns the claims of a token that your organization signed, or null.
+async function readToken(token) {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let header;
+  let claims;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], "base64url"));
+    claims = JSON.parse(Buffer.from(parts[1], "base64url"));
+  } catch {
+    return null;
+  }
+  // LumoAuth signs with RS256 by default. Accept no other algorithm here.
+  if (header?.alg !== "RS256") return null;
+  const key = await keyFor(header.kid);
+  if (key?.kty !== "RSA") return null;
+  const signed = verify(
+    "RSA-SHA256",
+    Buffer.from(`${parts[0]}.${parts[1]}`),
+    createPublicKey({ key, format: "jwk" }),
+    Buffer.from(parts[2], "base64url")
+  );
+  if (!signed || claims.iss !== ISSUER || !(claims.exp > Date.now() / 1000)) return null;
+  return { ...claims, typ: String(header.typ ?? "").toLowerCase() };
+}
+
+// An access token: issued for this server, with the scope of the tool.
+const isAccessToken = (claims) => claims.typ === "at+jwt" && [claims.aud].flat().includes(RESOURCE);
+const hasScope = (claims, scope) => (claims.scope ?? "").split(" ").includes(scope);
+
+// A just-in-time token: a person approved this action on this record.
+const isApproved = (claims, action, identifier) =>
+  claims.jit === true &&
+  (claims.permissions?.authorization_details ?? []).some(
+    (detail) =>
+      detail.type === "mcp_action" &&
+      detail.locations?.includes(RESOURCE) &&
+      detail.actions?.includes(action) &&
+      detail.identifier === identifier
+  );
+
+// --- Tools -----------------------------------------------------------------
+
+const invoices = [
+  { id: "INV-1001", customer: "Northwind Labs", amount: 1200 },
+  { id: "INV-1002", customer: "Acme", amount: 300 },
+];
+const tools = [
+  { name: "list_invoices", description: "List the invoices. Needs the scope invoices:read." },
+  { name: "refund_invoice", description: "Refund an invoice. Needs an approval by a person." },
+];
+
+// --- HTTP ------------------------------------------------------------------
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+}
+
+function challenge(res, status, error, description, scope) {
+  send(res, status, { error, error_description: description }, {
+    "WWW-Authenticate":
+      `Bearer error="${error}", error_description="${description}", ` +
+      `resource_metadata="${origin}${METADATA_PATH}"${scope ? `, scope="${scope}"` : ""}`,
   });
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://localhost:${PORT}`);
-
-  // --- RFC 9728 Protected Resource Metadata -------------------------------
-  if (url.pathname === "/.well-known/oauth-protected-resource" && req.method === "GET") {
-    return json(res, 200, {
-      resource: RESOURCE_URI,
-      authorization_servers: [AUTH_SERVER],
-      // Where LumoAuth publishes the authoritative metadata for this resource.
-      lumoauth_resource_metadata: LUMO_RESOURCE_METADATA_URL,
-      scopes_supported: SCOPES_SUPPORTED,
+async function handle(req, res) {
+  if (req.method === "GET" && req.url === METADATA_PATH) {
+    return send(res, 200, {
+      resource: RESOURCE,
+      authorization_servers: [ISSUER],
+      scopes_supported: ["invoices:read"],
       bearer_methods_supported: ["header"],
     });
   }
+  if (req.url !== pathname) return send(res, 404, { error: "not_found" });
+  if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" }, { Allow: "POST" });
 
-  // --- The MCP endpoint ----------------------------------------------------
-  if (url.pathname === "/mcp" && req.method === "POST") {
-    const auth = req.headers["authorization"] || "";
-    const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
-
-    // Unauthenticated -> RFC 6750 / RFC 9728 challenge pointing at the
-    // resource metadata so the client can discover the authorization server.
-    if (!bearer) {
-      const challenge =
-        `Bearer resource_metadata="${SELF_METADATA_URL}", ` +
-        `error="invalid_token", ` +
-        `error_description="An MCP-scoped bearer token is required"`;
-      return json(
-        res,
-        401,
-        {
-          jsonrpc: "2.0",
-          id: null,
-          error: { code: -32001, message: "unauthorized: missing bearer token" },
-        },
-        { "WWW-Authenticate": challenge }
-      );
-    }
-
-    const rpc = await readBody(req);
-
-    // Minimal MCP method routing (tools/list, tools/call).
-    if (rpc.method === "tools/list") {
-      return json(res, 200, {
-        jsonrpc: "2.0",
-        id: rpc.id ?? 1,
-        result: {
-          tools: [
-            { name: "list_invoices", description: "List invoices (scope: invoices:read)" },
-            { name: "refund_invoice", description: "Refund an invoice (scope: invoices:refund, JIT)" },
-          ],
-        },
-      });
-    }
-
-    if (rpc.method === "tools/call") {
-      const tool = rpc.params?.name;
-
-      // Demo-only per-tool check: refund_invoice requires an elevated (JIT)
-      // token. We stand in for an elevated token with an X-Elevated header so
-      // the sample runs offline; a real server checks the token's scopes.
-      if (tool === "refund_invoice" && req.headers["x-elevated"] !== "true") {
-        return json(res, 403, {
-          jsonrpc: "2.0",
-          id: rpc.id ?? 1,
-          error: {
-            code: -32002,
-            message: "insufficient_scope: invoices:refund requires a JIT-elevated token",
-          },
-        });
-      }
-
-      if (tool === "list_invoices") {
-        return json(res, 200, {
-          jsonrpc: "2.0",
-          id: rpc.id ?? 1,
-          result: {
-            content: [
-              {
-                type: "text",
-                text: "3 invoices for Northwind Labs: #88231 ($120), #88232 ($64), #88240 ($900)",
-              },
-            ],
-          },
-        });
-      }
-
-      if (tool === "refund_invoice") {
-        return json(res, 200, {
-          jsonrpc: "2.0",
-          id: rpc.id ?? 1,
-          result: {
-            content: [
-              {
-                type: "text",
-                text: `Refund issued for ${rpc.params?.arguments?.identifier ?? "invoice"}`,
-              },
-            ],
-          },
-        });
-      }
-
-      return json(res, 400, {
-        jsonrpc: "2.0",
-        id: rpc.id ?? 1,
-        error: { code: -32602, message: `unknown tool: ${tool}` },
-      });
-    }
-
-    return json(res, 400, {
-      jsonrpc: "2.0",
-      id: rpc.id ?? null,
-      error: { code: -32601, message: `method not found: ${rpc.method}` },
-    });
+  const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  const claims = token ? await readToken(token) : null;
+  if (!claims || !(isAccessToken(claims) || claims.jit === true)) {
+    return challenge(res, 401, "invalid_token", "Send a valid token for this server", "invoices:read");
   }
 
-  return json(res, 404, { error: "not_found" });
-});
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 100_000) return send(res, 413, { error: "too_large" }, { Connection: "close" });
+  }
+  let rpc;
+  try {
+    rpc = JSON.parse(body);
+  } catch {
+    return send(res, 400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "Not JSON" } });
+  }
+  const answer = (part) => send(res, 200, { jsonrpc: "2.0", id: rpc?.id ?? null, ...part });
+  const text = (value) => answer({ result: { content: [{ type: "text", text: value }] } });
 
-server.listen(PORT, () => {
-  console.log(`[mcp-server] listening on http://localhost:${PORT}`);
-  console.log(`[mcp-server] resource_uri:         ${RESOURCE_URI}`);
-  console.log(`[mcp-server] protected metadata:   ${SELF_METADATA_URL}`);
-  console.log(`[mcp-server] authorization server: ${AUTH_SERVER}`);
-  console.log(`[mcp-server] try: curl -s ${SELF_METADATA_URL}`);
-});
+  if (rpc?.method === "tools/list") return answer({ result: { tools } });
+  if (rpc?.method !== "tools/call") return answer({ error: { code: -32601, message: "Method not found" } });
+
+  const { name, arguments: args = {} } = rpc.params ?? {};
+  if (name === "list_invoices") {
+    if (!isAccessToken(claims) || !hasScope(claims, "invoices:read")) {
+      return challenge(res, 403, "insufficient_scope", "The token lacks invoices:read", "invoices:read");
+    }
+    return text(invoices.map((i) => `${i.id} ${i.customer} ${i.amount}`).join(", "));
+  }
+  if (name === "refund_invoice") {
+    if (!isApproved(claims, "invoices:refund", args.invoice_id)) {
+      return challenge(res, 403, "insufficient_authorization_details", "A person must approve this refund");
+    }
+    const invoice = invoices.find((i) => i.id === args.invoice_id);
+    return text(invoice ? `Refunded ${invoice.amount} to ${invoice.customer}` : "Unknown invoice");
+  }
+  return answer({ error: { code: -32602, message: "Unknown tool" } });
+}
+
+http
+  .createServer((req, res) => {
+    handle(req, res).catch((error) => {
+      console.error(error.message);
+      if (!res.headersSent) send(res, 500, { error: "server_error" });
+    });
+  })
+  // Only this computer can connect.
+  .listen(Number(port) || 80, "127.0.0.1", () => {
+    console.log(`MCP server: ${RESOURCE}`);
+    console.log(`Metadata:   ${origin}${METADATA_PATH}`);
+  });

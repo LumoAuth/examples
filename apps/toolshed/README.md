@@ -1,28 +1,22 @@
 # Toolshed
 
-Internal Model Context Protocol (MCP) servers for Northwind Labs behind one LumoAuth authorization layer: three servers built in three styles, fronted by one Envoy gateway, with a per-tool decision for every caller.
+Three internal MCP servers of the fictional company Northwind Labs, behind one address. LumoAuth decides for each caller and each tool.
 
-## Architecture
+| Address | Server | What LumoAuth protects |
+|---|---|---|
+| `http://localhost:8080/warehouse/mcp` | Warehouse: Python, FastMCP, `lumoauth-fastmcp` | Plain Bearer tokens, so coding agents can connect. A person approves `drop_staging_table` for one table. |
+| `http://localhost:8080/issues/mcp` | Issues: TypeScript, `@lumoauth/mcp`, Express | DPoP-bound tokens only. Write tools need the scope `issues:write`. A person approves `delete_project` for one project. |
+| `http://localhost:8080/vendor/mcp` | Vendor: an unchanged Node.js server | Envoy asks `lumoauth ext-authz` about each request. The server receives verified `X-LumoAuth-*` headers and no token. |
 
-All three MCP servers live under one gateway address (`http://localhost:8080`):
+`http://localhost:3003/vendor/mcp` shows a second way to protect the vendor server: the proxy `lumoauth secure`, without Envoy.
 
-| Route | Server | Stack | Authorization behavior |
-|---|---|---|---|
-| `http://localhost:8080/warehouse/mcp` | **Warehouse** | Python, FastMCP, `lumoauth-fastmcp` | DPoP off (Claude Code and Cursor friendly), Zanzibar per-tool filtering (`auth.tool_policy()`), RFC 9396 JIT approval on `drop_staging_table`. |
-| `http://localhost:8080/issues/mcp` | **Issues** | TypeScript, `@modelcontextprotocol/sdk`, `@lumoauth/mcp`, Express | DPoP required (`requireDpop: true`), RFC 6750 `403 insufficient_scope` step-up on writes, Zanzibar per-tool filtering (`auth.secureTools()`), JIT approval on `delete_project`, Token Vault fetch for upstream tracker API. |
-| `http://localhost:8080/vendor/mcp` | **Vendor Legacy** | Unchanged Node.js server + `lumoauth ext-authz` & `npx lumoauth secure` | Zero LumoAuth code in `vendor-mcp/server.mjs`. Envoy strips forged `X-LumoAuth-*` headers, checks tokens via `lumoauth ext-authz`, removes `Authorization`, and forwards verified identity headers. Standalone `npx lumoauth secure` also listens on `http://localhost:3003/vendor/mcp`. |
+## What you need
 
-## Prerequisites
+- Node.js 20 or later, and Docker with Docker Compose.
+- A LumoAuth organization and an API key (`lmk_…`) with these scopes: `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, and `admin:users:write`.
+- Fine-grained authorization in your plan. See the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
-- Node.js 20+
-- Docker and Docker Compose (or Python 3.12+ and Node.js 20+ to run services locally)
-- A LumoAuth sandbox organization with an Admin API key (`lmk_...`) that holds:
-  - `admin:agents:read`, `admin:agents:write`
-  - `admin:clients:read`, `admin:clients:write`
-  - `admin:users:read`, `admin:users:write`
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-
-## Setup and run
+## Set up
 
 ```bash
 git clone https://github.com/LumoAuth/examples
@@ -30,70 +24,96 @@ cd examples/apps/toolshed
 cp .env.example .env
 ```
 
-Edit `.env` and set `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, and `LUMOAUTH_API_KEY`. Then seed your organization:
+Set `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, and `LUMOAUTH_API_KEY` in `.env`. Then create the resources:
 
 ```bash
 npm run seed
 ```
 
-Copy the printed environment variables into `.env`. Running `npm run seed` a second time updates registrations and Zanzibar grants in place without creating duplicates.
+Copy the printed values into `.env`. Keep the password of Alex Rivera, because the seed prints it once. A second run creates no duplicates.
 
-Start all three MCP servers, the `lumoauth ext-authz` service, the standalone `lumoauth secure` proxy, and Envoy:
+The seed also prints two portal steps, because the Admin API grants tools to agents only. They create the namespace `mcp_tool` and give Alex Rivera four tools of the Warehouse server.
+
+Start everything:
 
 ```bash
 npm run dev
 ```
 
-## Connect a coding agent (Claude Code or Cursor)
+## Walkthrough
 
-Because the Warehouse server keeps DPoP off, coding agents connect directly through OAuth 2.1 + PKCE and Client ID Metadata Documents (CIMD):
+1. Install the packages of the two command-line clients, and run the Release Agent:
+
+   ```bash
+   npm --prefix agent install
+   npm run agent
+   ```
+
+   It prints each step: the 401 answers, the refused Bearer token, the tool lists, the `403 insufficient_scope` answer, and the headers that the vendor server receives.
+2. Compare the tool lists. On the Warehouse server, the Release Agent sees `describe_table`, `list_tables`, and `whoami`. The Developer Helper also sees `run_query` and `drop_staging_table`.
+3. Ask for an approval:
+
+   ```bash
+   npm run agent:approve
+   ```
+
+   Open **AI Agents → Approvals** in the portal and approve the request. The agent deletes `proj-legacy-billing`, and the same approval does not delete `proj-checkout`. Run `npm run agent:approve -- --project=proj-analytics-v2` and deny the request: the project stays.
+4. Sign in as Alex Rivera:
+
+   ```bash
+   npm run developer
+   ```
+
+   The program follows the same steps as a coding agent: 401 answer, metadata, sign-in, consent, and a token for the Warehouse server. It lists the tools of Alex and runs a query. Before the portal steps of the seed, the list is empty.
+
+The sample data is in memory. Restart the services to get the deleted project back: `docker compose restart issues-mcp warehouse-mcp`.
+
+An MCP server remembers a decision for 30 seconds. Wait that long after you change a grant.
+
+## Connect a coding agent
+
+The Warehouse server accepts plain Bearer tokens, so a coding agent needs only its address:
 
 ```json
 {
   "mcpServers": {
     "toolshed-warehouse": {
+      "type": "http",
       "url": "http://localhost:8080/warehouse/mcp"
     }
   }
 }
 ```
 
-Grant your own human account access to the Warehouse tools (`list_tables`, `describe_table`, `run_query`, `drop_staging_table`) in the LumoAuth portal under **Zanzibar** (`https://app.lumoauth.dev/orgs/<org>/portal/zanzibar`) so your coding agent sees the full developer tool list.
+Sign in with an account that has tool grants, for example Alex Rivera.
 
-## Run the Release Agent walkthrough
+## Run it in Kubernetes
 
-Install the agent dependencies once and run the structured "How this works" CLI trace:
-
-```bash
-npm --prefix agent install
-npm run agent
-```
-
-To also test interactive human approval on `delete_project`, pass `--request-approval` and approve the pending request in your LumoAuth portal:
+`gateway/k8s/gateway.yaml` has all services, and `gateway/envoy.yaml` is the same file that Docker Compose uses. A network policy lets only the gateway reach the vendor server, so your cluster needs a network plugin that enforces network policies.
 
 ```bash
-npm run agent:approve
+docker compose build
+grep -E '^(LUMOAUTH_(URL|ORG_ID|MCP_CLIENT_ID|MCP_CLIENT_SECRET)|(WAREHOUSE|ISSUES|VENDOR)_MCP_SERVER_ID)=' .env > k8s.env
+kubectl create namespace toolshed
+kubectl -n toolshed create secret generic toolshed-lumoauth --from-env-file=k8s.env
+kubectl apply -k gateway
+kubectl -n toolshed port-forward svc/toolshed-gateway 8080:8080
 ```
 
-## Walkthrough steps
+Push the four `toolshed/*` images to a registry that your cluster can read, and change the image names in the manifest.
 
-1. **Start everything with Docker Compose** (`npm run dev`) so Envoy listens on `http://localhost:8080`.
-2. **Connect a coding agent to the Warehouse server** at `http://localhost:8080/warehouse/mcp` and complete the 401 -> RFC 9728 metadata -> sign-in -> consent flow.
-3. **Compare the tool list of the developer and of the Release Agent** using `npm run agent`: the Release Agent sees only `describe_table`, `list_tables`, and `whoami` on Warehouse, while the developer identity also sees `run_query` and `drop_staging_table`.
-4. **Call a write tool (`close_issue`) with a read-only token** and inspect the RFC 6750 `403 insufficient_scope` challenge asking for `issues:read issues:write`.
-5. **Send a plain Bearer token to the Issues server** (`http://localhost:8080/issues/mcp`) and inspect the `401` refusal requiring a DPoP-bound token and proof.
-6. **Verify the unchanged legacy Vendor server** at `http://localhost:8080/vendor/mcp` (Envoy `ext_authz`) and `http://localhost:3003/vendor/mcp` (`npx lumoauth secure`): forged `X-LumoAuth-*` headers are stripped before the legacy server receives the request.
-
-## Automated verification
-
-Run offline static and local endpoint checks:
+## Test
 
 ```bash
 npm run test:e2e:check
 ```
 
-Run live organization and gateway checks after seeding and starting Docker Compose:
+This command checks the files. The next one runs the whole walkthrough in a browser. It needs the running application and fresh sample data:
 
 ```bash
-npm run test:e2e
+npm install
+npx playwright install chromium
+APPROVER_EMAIL='you@example.com' APPROVER_PASSWORD='…' DEVELOPER_PASSWORD='…' npm run test:e2e
 ```
+
+The approver is an administrator of your organization who does not own the agents. `DEVELOPER_PASSWORD` is the password that the seed printed for Alex Rivera.

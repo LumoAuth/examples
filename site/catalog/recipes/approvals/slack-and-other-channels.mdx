@@ -35,7 +35,7 @@ import recipe from '@site/src/generated/recipes/approvals/slack-and-other-channe
 ### Connect a Slack channel
 
 1. In Slack, create an app "From scratch" at `api.slack.com/apps`. Under **OAuth & Permissions**, add the bot scopes `chat:write`, `users:read` and `users:read.email`. Install the app, and copy the **Bot User OAuth Token**.
-2. In the portal of LumoAuth, open **Settings**, then **Integrations**, then **Approval channels**. Under **Add a channel**, click **Slack**. The portal may ask for your password first.
+2. In the portal of LumoAuth, open **Settings**, then **Integrations**, then **Approval channels**. On the card **Slack**, click **Configure**. The portal may ask for your password first.
 3. The page shows the address for Slack under **Set up Slack**. In your Slack app, turn on **Interactivity & Shortcuts**, and paste the address as the Request URL.
 4. From **Basic Information** of the Slack app, copy the **Signing Secret**.
 5. Invite the bot to the Slack channel, and copy the channel ID from the details of the channel.
@@ -55,7 +55,7 @@ The agent sends an ordinary just-in-time request. Nothing in it names a channel.
 <RecipeOutput recipe={recipe} />
 
 - The Slack channel shows a message with the request and the buttons **Approve** and **Deny**. After the click, the message shows the outcome and the buttons are gone, for everyone in the channel.
-- The request is also in the approvals inbox of the portal. The first decision counts, wherever it is made.
+- The request is also in the portal, under **AI Agents**, **Approvals**. The first decision counts, wherever it is made.
 - Open **Audit logs** under **Security**. A decision in a channel is the event `approval_channel.decision`. A refused attempt is `approval_channel.decision_rejected`.
 - A request with a `write` action is medium risk. A channel with "High and above" does not receive it.
 

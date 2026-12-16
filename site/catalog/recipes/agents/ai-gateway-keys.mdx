@@ -3,7 +3,7 @@ title: "A model key for each agent"
 description: "Give each agent its own key at your AI gateway, with the cost limit of the agent, and revoke it with the agent."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent permissions"
   order: 90
   sdks: []
@@ -25,31 +25,56 @@ The gateway then counts the spending of each agent separately. There is no code 
 
 ## Before you start
 
-- An account at one of the gateways, with a credential that can create keys: the master key of a LiteLLM proxy, a Portkey admin API key, a Konnect access token, or a Cloudflare API token that can create tokens.
+- One of the gateways, with a credential that can create keys: the master key of a LiteLLM proxy, a Portkey admin API key, a Konnect access token, or a Cloudflare API token that can create tokens. You can run the LiteLLM proxy yourself. It needs a PostgreSQL database to create keys.
 - The gateway must have a public `https://` address. LumoAuth refuses private and loopback addresses.
 - Connecting a gateway uses the same plan feature as the agent trace integrations. Check that your plan includes them in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - The permission `settings.manage` to connect the gateway, and `agents.edit` to issue a key.
+
+You can try the recipe without an account at a model provider. Any server with the OpenAI API works as the model, a local one such as Ollama too. The price lets LiteLLM count a cost:
+
+```yaml
+# config.yaml, for `litellm --config config.yaml`
+model_list:
+  - model_name: test-model
+    litellm_params:
+      model: openai/qwen3.5:9b
+      api_base: http://localhost:11434/v1
+      api_key: ollama
+      # With no model at all, add a fixed answer:
+      # mock_response: "Hello from the proxy"
+      input_cost_per_token: 0.001
+      output_cost_per_token: 0.001
+```
 
 ## Set it up in the portal
 
 The steps use LiteLLM. The forms of the other gateways ask for their own fields.
 
-1. Give the agent a cost limit first, because LumoAuth copies it when it creates the key. Open the agent under **AI Agents**, **Agents**, click **Edit agent**, and fill in **Monthly cost limit** under **Budget and limits**.
-2. Open **Settings**, **Integrations**, **Agent ecosystem**. Under **AI gateways**, choose **LiteLLM**. The portal may ask for your password again.
+1. Give the agent a cost limit first, because LumoAuth copies it when it creates the key. Open the agent under **AI Agents**, **Agents**, click **Edit agent**, and fill in **Monthly cost limit** in the section **Budget**. Save the agent.
+2. Open **Settings**, **Integrations**, **Agent ecosystem**. Click **Configure** on the card **LiteLLM**, and choose **LiteLLM** under **AI gateways**. The portal may ask for your password again.
 3. Enter a **Name**, the **Proxy base URL** and the **Master key** of your proxy. **Team ID**, **Default max budget (USD)** and **Budget duration** are optional.
 4. Leave **Enable this connection** switched on, and click **Add connection**.
-5. On the saved connection, click **Test connection**. An error of the gateway is shown on the page.
-6. Open the agent again and go to **AI gateway keys**. Click **Issue gateway key** and confirm your identity.
-7. Copy the value of the key, and give it to the agent as its LiteLLM key. The page shows the value once.
+5. On the saved connection, click **Test connection**. The page answers "LiteLLM proxy is reachable.", or shows the error of the gateway.
+6. Open the agent again and go to **AI gateway keys**. LumoAuth has already created a key that nobody saw. Click **Issue new keys**, then **Confirm**.
+7. Copy the value of the key, and give it to the agent as its LiteLLM key. The page shows the value once. Then click **I saved the keys**.
 
 <RecipeSteps recipe={recipe} />
 
 ## Check the result
 
+Call the model with the key, as the agent does:
+
+```bash
+curl "$LITELLM_URL/v1/chat/completions" --header "Authorization: Bearer $AGENT_GATEWAY_KEY" \
+  --header "Content-Type: application/json" \
+  --data '{"model": "test-model", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
 - The **AI gateway keys** section of the agent lists one key for each gateway, with its key ID and status. It never shows a value.
-- In LiteLLM, the virtual key of the agent has the agent ID in `metadata.lumo_agent_id`, and its spending is separate from that of other agents.
-- Click **Suspend** on the page of the agent. The key gets the status of a revoked key, and LiteLLM refuses the next call with it.
-- The audit log records `ai_gateway.keys_issued` when you issue a key and `ai_gateway.key_revoked` when the kill switch deletes it.
+- In LiteLLM, the virtual key of the agent has the agent ID in `metadata.lumo_agent_id`, its budget is the monthly cost limit, and its spending is separate from that of other agents.
+- When the spending is above the limit, LiteLLM refuses the next call with `budget_exceeded`. To see it, start with a limit of `0.10` and the prices above.
+- Click **Suspend** on the page of the agent, then **Confirm**. Within a few seconds the key has the status **Revoked**, and LiteLLM answers the next call with `401`.
+- The audit log records `ai_gateway.key_provisioned` when LumoAuth creates a key, `ai_gateway.keys_issued` when you issue one, and `ai_gateway.key_revoked` when the kill switch deletes it.
 
 ## Limits
 

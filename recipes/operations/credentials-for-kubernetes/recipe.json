@@ -1,0 +1,15 @@
+{
+  "env": [
+    { "name": "LUMO_BASE_URL", "text": "In the Secret `lumoauth-admin`: the address of LumoAuth, `https://app.lumoauth.dev` or `https://eu.app.lumoauth.dev`." },
+    { "name": "LUMO_ORG", "text": "In the Secret `lumoauth-admin`: the slug of your organization." },
+    { "name": "LUMO_API_KEY", "text": "In the Secret `lumoauth-admin`: an API key with the scopes `admin:clients:read` and `admin:clients:write`." },
+    { "name": "APP_NAME", "text": "In `job.yaml`: the name of the application in LumoAuth." },
+    { "name": "SECRET_NAME", "text": "In `job.yaml`: the Secret that the Job writes into the namespace `APP_NAMESPACE`." }
+  ],
+  "languages": [
+    { "key": "cli", "files": ["cli/register.sh", "cluster/Dockerfile", "cluster/job.yaml", "cluster/order-export.yaml"], "run": "kubectl apply --filename operations/credentials-for-kubernetes/cluster/job.yaml", "checked": "run" }
+  ],
+  "output": "application \"Order export\": created\nsecret apps/order-export-lumoauth: created",
+  "checkedOn": "2026-12-15",
+  "checkNote": "The Job and the workload ran in a k3s cluster. A second run, a run after the Secret was deleted and a run with a wrong API key were tried too. The image was loaded into the cluster and not pulled from a registry."
+}

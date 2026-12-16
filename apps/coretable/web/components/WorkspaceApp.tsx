@@ -17,6 +17,13 @@ const STATUS_LABEL: Record<ProjectItem['status'], string> = {
   done: 'Done',
 };
 
+/** `metadata.sso` of a customer organization, as the seed script writes it. */
+const SSO_LABEL: Record<string, string> = {
+  saml: 'SAML 2.0',
+  oidc: 'OpenID Connect',
+  password: 'Email and password',
+};
+
 const NEXT_STATUS: Record<ProjectItem['status'], ProjectItem['status']> = {
   planned: 'in_progress',
   in_progress: 'done',
@@ -261,9 +268,9 @@ export function WorkspaceApp({ config, initialUserEmail }: WorkspaceAppProps) {
             <section className="card">
               <h2>No active customer organization on this session</h2>
               <p className="muted">
-                Your JWT access token carries no <code>org_slug</code> claim yet. Pick a customer
-                organization below or sign in again with an account that belongs to Acme, Globex, or
-                Northwind Studio.
+                Your access token carries no <code>org_slug</code> claim, because your account is not a
+                member of a customer organization. After somebody adds you, choose the organization
+                below. LumoAuth then issues a token for it.
               </p>
               <div className="btn-row">
                 <button type="button" className="btn btn-primary" onClick={() => switchOrganization('northwind-studio')}>
@@ -290,7 +297,7 @@ export function WorkspaceApp({ config, initialUserEmail }: WorkspaceAppProps) {
                   </h1>
                   <p className="muted">
                     Slug: <code>{activeOrg.slug}</code> · Sign-in mode:{' '}
-                    <strong>{activeOrg.ssoMode || 'Email and password'}</strong> · Permissions:{' '}
+                    <strong>{SSO_LABEL[activeOrg.ssoMode ?? ''] ?? activeOrg.ssoMode ?? 'Email and password'}</strong> · Permissions:{' '}
                     {data.permissions.canDelete
                       ? 'Read, edit, delete, manage team'
                       : data.permissions.canEdit
@@ -485,14 +492,14 @@ export function WorkspaceApp({ config, initialUserEmail }: WorkspaceAppProps) {
                   <div className="portal-grid" style={{ marginTop: '1rem' }}>
                     <div className="portal-box">
                       <h3>1. Push &amp; offboard with SCIM</h3>
-                      <p className="muted">Provision Jordan Lee into Acme, map the editor group, then deactivate:</p>
+                      <p className="muted">Provision Jordan Lee into Acme with the Editor role, then deactivate the account:</p>
                       <pre className="cmd-block">{`npm run scim:provision\nnpm run scim:deactivate`}</pre>
                       <p className="muted">Then click <strong>Refresh session</strong> above to see access end at once.</p>
                     </div>
                     <div className="portal-box">
-                      <h3>2. Forward webhooks locally</h3>
-                      <p className="muted">Stream signed <code>organization.*</code> and <code>user.*</code> events to Express:</p>
-                      <pre className="cmd-block">{`lumo tunnel --to http://localhost:4000/webhooks`}</pre>
+                      <h3>2. Receive signed webhooks</h3>
+                      <p className="muted">Set <code>WEBHOOK_PUBLIC_URL</code> to the public <code>https://</code> address of the API, and run the seed again:</p>
+                      <pre className="cmd-block">{`npm run seed`}</pre>
                       <a href={config.webhooksPortalUrl} target="_blank" rel="noreferrer" className="link-inline">
                         Manage Webhooks in Portal →
                       </a>
@@ -500,14 +507,13 @@ export function WorkspaceApp({ config, initialUserEmail }: WorkspaceAppProps) {
                   </div>
 
                   <h3 className="subhead" style={{ marginTop: '1.25rem' }}>
-                    Verified webhook deliveries ({data.webhookEvents.length})
+                    Webhook deliveries of {activeOrg.name} ({data.webhookEvents.length})
                   </h3>
                   {!data.permissions.canManageOrg ? (
                     <p className="muted">Switch to an administrator role to inspect webhook logs.</p>
                   ) : data.webhookEvents.length === 0 ? (
                     <p className="muted">
-                      No webhooks received yet. Send a test event from the Portal or run{' '}
-                      <code>lumo tunnel --to http://localhost:4000/webhooks</code>.
+                      No event of this customer yet. Set <code>WEBHOOK_PUBLIC_URL</code> and run <code>npm run seed</code> again.
                     </p>
                   ) : (
                     <ul className="simple-list">

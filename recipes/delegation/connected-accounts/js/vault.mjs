@@ -1,5 +1,5 @@
-// An agent gets a Google Calendar token of one person from the Token Vault,
-// and reads the calendars of that person.
+// An agent gets a token for the outside account of one person from the Token
+// Vault, and calls the outside API with it.
 //
 //   node delegation/connected-accounts/js/vault.mjs
 import { LumoAgent } from '@lumoauth/agent';
@@ -7,7 +7,7 @@ import { LumoAgent } from '@lumoauth/agent';
 const api = `${process.env.LUMOAUTH_URL ?? 'https://app.lumoauth.dev'}/orgs/${process.env.LUMOAUTH_ORG_ID}/api/v1`;
 
 // Reads LUMOAUTH_URL, LUMOAUTH_ORG_ID, AGENT_CLIENT_ID and AGENT_CLIENT_SECRET.
-// The agent never holds the Google credentials of the person.
+// The agent never holds the credentials of the person.
 const agent = new LumoAgent();
 const headers = { Authorization: `Bearer ${await agent.getAccessToken()}`, 'Content-Type': 'application/json' };
 
@@ -30,8 +30,10 @@ if (!answer.ok) {
 }
 console.log(`token for ${person}: expires ${token.expires_at}`);
 
-// The agent calls Google with the token of the person.
-const calendars = await fetch('https://www.googleapis.com/calendar/v3/users/me/calendarList', {
-  headers: { Authorization: `Bearer ${token.access_token}` },
-});
-console.log(`calendars: ${(await calendars.json()).items.length}`);
+// The agent calls the outside API with the token of the person.
+const url = new URL(process.env.OUTSIDE_API_URL);
+const outside = await fetch(url, { headers: { Authorization: `Bearer ${token.access_token}` } });
+if (!outside.ok) throw new Error(`${url.host} answered ${outside.status}`);
+// Gitea answers with a list. Google answers with an object that holds one.
+const answered = await outside.json();
+console.log(`${url.pathname}: ${(answered.items ?? answered).length} items`);

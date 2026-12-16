@@ -59,7 +59,7 @@ export function CapabilityList({ capabilities, needsApproval = [], denied = [], 
   }
 
   return (
-    <div className={cn('grid w-full max-w-md gap-3 text-sm', className)}>
+    <div className={cn('grid w-full grid-cols-1 max-w-md gap-3 text-sm', className)}>
       {showSearch && (
         <div className="relative">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden="true" />

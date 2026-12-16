@@ -31,7 +31,7 @@ A person adds and removes methods on the "Sign-in & security" page of their acco
 <HostedPreview entry="mfa" views={['enroll', 'methods']} />
 
 - "Add a sign-in method" offers the methods that your organization allows.
-- After the first method, the person saves ten recovery codes.
+- The [setup pages](/components/hosted/second-step-setup) then guide the person through the method, a backup method and ten recovery codes.
 - The same page lists the signed-in devices and the trusted browsers, with sign-out for each.
 
 ## What you can change
@@ -47,10 +47,11 @@ A person adds and removes methods on the "Sign-in & security" page of their acco
 ## When a person sees it
 
 - After the first sign-in step, when the policy or a risk rule asks for a second one.
-- When an application asks for a stronger or a more recent sign-in before a sensitive action. The recipe [MFA and step-up for one action](/recipes/sign-in/mfa-and-step-up) shows that request.
+- When an application asks for a stronger or a more recent sign-in before a sensitive action. The recipe [MFA and step-up for one action](/recipes/sign-in/mfa-and-step-up) shows that request. On the account pages, LumoAuth asks in the same way: see [Confirm it is you](/components/hosted/step-up).
 - The setup pages: from the account pages, and right after sign-in when the policy requires a method that the person does not have yet.
 
 ## Limits
 
+- The pages at sign-in have the default look, also when your organization has branding. The account page shows your logo and your button colour.
 - A recovery code does not satisfy a sign-in policy by itself. Using one starts account recovery.
 - A person can receive 3 push requests in 5 minutes. After that, the page asks for another method.

@@ -19,12 +19,15 @@ onMounted(async () => {
 
 <template>
   <section>
-    <h1>Signing in…</h1>
     <template v-if="error">
+      <h1>Sign-in failed</h1>
       <p class="error">{{ error }}</p>
       <RouterLink to="/">Back to home</RouterLink>
     </template>
-    <p v-else>Exchanging your authorization code for tokens…</p>
+    <template v-else>
+      <h1>Signing in…</h1>
+      <p>Exchanging your authorization code for tokens…</p>
+    </template>
   </section>
 </template>
 

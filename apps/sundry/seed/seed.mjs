@@ -69,7 +69,7 @@ async function main() {
   // 1. Storefront OAuth client (Next.js BFF + browser CORS origin for email-first & magic link).
   const scopes = ['openid', 'profile', 'email', 'offline_access', 'abac:read'];
   const redirectUris = [`${webUrl}/api/auth/callback`];
-  const postLogoutRedirectUris = [`${webUrl}/`];
+  const postLogoutRedirectUris = [`${webUrl}/`, `${webUrl}/checkout`];
   const allowedOrigins = [webOrigin];
 
   const { item: storefrontClient, created: clientCreated } = await ensure(
@@ -217,7 +217,7 @@ async function main() {
     console.log(`[6/8] Social provider "Google": ${created ? 'created' : 'updated'} and enabled.`);
   } else {
     console.log(
-      `[6/8] Social provider "Google": skipped (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set). Configure at ${portalUrl('integrations/social')}.`,
+      `[6/8] Social provider "Google": skipped (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set). Configure at ${portalUrl('integrations?section=social-login')}.`,
     );
   }
 
@@ -235,13 +235,16 @@ async function main() {
         type: 'custom',
       },
     );
-    if (created && webhook.secret) {
+    if (created) {
       webhookSecret = webhook.secret;
+    } else if (!process.env.LUMOAUTH_WEBHOOK_SECRET) {
+      const rotated = await call('POST', `/admin/webhooks/${webhook.id}/rotate-secret`);
+      webhookSecret = rotated.data.secret;
     }
     console.log(`[7/8] Webhook (${webhookUrl}): ${created ? 'created' : 'already registered'} for user.created, user.login.`);
   } else {
     console.log(
-      '[7/8] Webhook skipped (set a public https:// WEBHOOK_URL in .env, or use `lumo tunnel --forward http://localhost:4100/webhooks/lumoauth --events user.created,user.login` locally).',
+      '[7/8] Webhook skipped (set WEBHOOK_URL in .env to the public https:// address of /webhooks/lumoauth).',
     );
   }
 
@@ -270,8 +273,12 @@ async function main() {
     NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: storefrontClient.clientId,
     LUMOAUTH_CLIENT_ID: storefrontClient.clientId,
   };
-  if (clientCreated && storefrontClient.clientSecret) {
-    envOut.LUMOAUTH_CLIENT_SECRET = storefrontClient.clientSecret;
+  // LumoAuth shows a secret once. Without it in .env, the seed script asks for a new one.
+  if (clientCreated) {
+    envOut.LUMOAUTH_CLIENT_SECRET = storefrontClient.secret;
+  } else if (!process.env.LUMOAUTH_CLIENT_SECRET) {
+    const rotated = await call('POST', `/admin/clients/${storefrontClient.clientId}/rotate-secret`);
+    envOut.LUMOAUTH_CLIENT_SECRET = rotated.data.secret;
   }
   if (!process.env.LUMOAUTH_SECRET) {
     envOut.LUMOAUTH_SECRET = randomBytes(32).toString('hex');
@@ -281,10 +288,6 @@ async function main() {
   }
 
   printEnv(envOut);
-
-  if (!clientCreated) {
-    console.log('\n# Note: Sundry Storefront already existed, so LumoAuth did not re-display LUMOAUTH_CLIENT_SECRET.');
-  }
 }
 
 main().catch((error) => {

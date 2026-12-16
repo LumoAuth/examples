@@ -47,7 +47,9 @@ Offer no approval for a deny rule: a deny rule wins over every grant, so an appr
 |---|---|
 | A decision for an agent | `agent.ask(action, context)`: `allowed`, `reason`, `decided_by`, `audit_id` |
 | A decision for a person | `lumo.permissions.checkDetailed()` |
-| The audit record | Admin API, audit logs |
+| The record of a refusal | `GET /admin/audit-logs?eventType=agent.capability_check_denied` |
+
+`decided_by` is `capability`, `pdp`, `deny_override` or `agent_status`. The record of a refusal holds the `audit_id` in its `context`.
 
 ## States
 
@@ -73,6 +75,6 @@ Offer no approval for a deny rule: a deny rule wins over every grant, so an appr
   {"name": "action", "type": "string", "description": "The action that was asked about.", "required": true},
   {"name": "resource", "type": "string | null", "description": "The resource, when the question named one."},
   {"name": "reason", "type": "string | null", "description": "The reason that LumoAuth gave."},
-  {"name": "decidedBy", "type": "'capability' | 'pdp' | 'deny_override'", "description": "What decided: a capability of the agent, a policy, or a deny rule."},
+  {"name": "decidedBy", "type": "'capability' | 'pdp' | 'deny_override' | 'agent_status'", "description": "What decided: a capability of the agent, a policy, a deny rule, or the status of the agent."},
   {"name": "auditId", "type": "string | null", "description": "The ID of the audit record."},
 ]} />

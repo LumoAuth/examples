@@ -39,14 +39,11 @@ export function portalUrl(subpath = '') {
   return `${url}/orgs/${slug}/portal${suffix}`;
 }
 
-export function requireAdminConfig() {
-  const missing = [];
-  if (!org) missing.push('LUMOAUTH_ORG_ID');
-  if (!apiKey) missing.push('LUMOAUTH_API_KEY');
+export function requireAdminConfig(others = []) {
+  const missing = ['LUMOAUTH_ORG_ID', 'LUMOAUTH_API_KEY', ...others].filter((name) => !(process.env[name] ?? '').trim());
   if (missing.length > 0) {
-    console.error(`Missing required setting(s): ${missing.join(', ')}`);
-    console.error('Copy .env.example to .env and create an API key in the portal:');
-    console.error(`  ${portalUrl('api-keys')}`);
+    console.error(`Missing in .env: ${missing.join(', ')}. The comments in .env.example say where each value comes from.`);
+    console.error(`API keys are at ${portalUrl('settings/api-keys')}`);
     process.exit(1);
   }
 }
@@ -104,7 +101,7 @@ export async function ensure(reqPath, matches, createBody) {
 }
 
 export function printEnv(values) {
-  console.log('\n# Add these values to your .env file:');
+  console.log('\n# Copy these values to .env:');
   for (const [name, value] of Object.entries(values)) {
     if (value !== undefined && value !== null && value !== '') {
       console.log(`${name}=${value}`);

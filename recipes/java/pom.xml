@@ -22,5 +22,11 @@
       <artifactId>lumo-auth-java</artifactId>
       <version>1.6.0</version>
     </dependency>
+    <!-- The generated client for the whole REST API: operations/any-endpoint. -->
+    <dependency>
+      <groupId>io.lumoauth</groupId>
+      <artifactId>lumoauth-api-client</artifactId>
+      <version>1.6.0</version>
+    </dependency>
   </dependencies>
 </project>

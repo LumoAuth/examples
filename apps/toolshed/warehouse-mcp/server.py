@@ -56,11 +56,11 @@ def _require_config() -> None:
     if not ORG_ID:
         missing.append(("LUMOAUTH_ORG_ID", _portal_link("")))
     if not SERVER_ID:
-        missing.append(("WAREHOUSE_MCP_SERVER_ID", _portal_link("mcp")))
+        missing.append(("WAREHOUSE_MCP_SERVER_ID", _portal_link("mcp-servers")))
     if not MCP_CLIENT_ID:
-        missing.append(("LUMOAUTH_MCP_CLIENT_ID", _portal_link("clients")))
+        missing.append(("LUMOAUTH_MCP_CLIENT_ID", _portal_link("applications")))
     if not MCP_CLIENT_SECRET:
-        missing.append(("LUMOAUTH_MCP_CLIENT_SECRET", _portal_link("clients")))
+        missing.append(("LUMOAUTH_MCP_CLIENT_SECRET", _portal_link("applications")))
     if missing:
         lines = [
             "Warehouse MCP server is missing required LumoAuth settings.",
@@ -256,7 +256,7 @@ def run_query(sql: str) -> dict[str, Any]:
     }
 
 
-@mcp.tool
+@mcp.tool(auth=require_scopes("warehouse:admin"))
 def drop_staging_table(table_name: str) -> dict[str, Any]:
     """Drop a staging table. Requires a just-in-time human approval for that exact table."""
     meta = TABLES.get(table_name)

@@ -1,6 +1,6 @@
 // Reads the signed-in shopper's OIDC profile, progressive-profiling traits
-// (`GET /orgs/{orgId}/api/v1/abac/my-attributes`), and recent webhook/CRM
-// deliveries recorded by the Express Orders API.
+// (`GET /orgs/{orgId}/api/v1/abac/my-attributes`), and the marketing events that the
+// Express Orders API forwarded about this shopper.
 
 import { auth, currentUser } from '@lumoauth/nextjs/server';
 import {
@@ -9,6 +9,7 @@ import {
   lumoPortalUrl,
   ordersApiUrl,
 } from '@/lib/lumo';
+import { readTokenClaims } from '@/lib/token-claims';
 
 export async function GET() {
   const session = await auth();
@@ -49,11 +50,14 @@ export async function GET() {
       ? attributes.self_phone_number
       : null;
 
-  let crmData: { webhooks: unknown[]; crmEvents: unknown[] } = { webhooks: [], crmEvents: [] };
+  let crmEvents: unknown[] = [];
   try {
-    const crmRes = await fetch(`${ordersApiUrl()}/crm/events`, { cache: 'no-store' });
+    const crmRes = await fetch(`${ordersApiUrl()}/crm/events`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      cache: 'no-store',
+    });
     if (crmRes.ok) {
-      crmData = (await crmRes.json()) as { webhooks: unknown[]; crmEvents: unknown[] };
+      crmEvents = ((await crmRes.json()) as { crmEvents: unknown[] }).crmEvents;
     }
   } catch {
     // Orders API may be offline; return empty event log cleanly.
@@ -84,10 +88,9 @@ export async function GET() {
       auditLogs: lumoPortalUrl('audit-logs'),
       adaptiveAuth: lumoPortalUrl('settings/adaptive-auth'),
       captcha: lumoPortalUrl('integrations/captcha'),
-      webhooks: lumoPortalUrl('integrations/webhooks'),
+      webhooks: lumoPortalUrl('integrations?section=webhooks'),
     },
-    webhooks: crmData.webhooks,
-    crmEvents: crmData.crmEvents,
-    token,
+    crmEvents,
+    tokenClaims: readTokenClaims(token),
   });
 }

@@ -1,0 +1,83 @@
+{
+  "create": null,
+  "run": "cd starters/django\ncp .env.example .env\npython3 -m venv .venv && . .venv/bin/activate\npip install -r requirements.txt\npython manage.py migrate\npython manage.py runserver localhost:3000",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "LUMOAUTH_CLIENT_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of your application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SECRET_KEY",
+      "text": "The secret key of Django: a random value of at least 50 characters."
+    },
+    {
+      "name": "APP_URL",
+      "text": "The address of the app, for example `http://localhost:3000`. Django accepts requests for this host only."
+    },
+    {
+      "name": "DEBUG",
+      "text": "`true` shows detailed error pages. Leave it empty in production."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "starter/auth.py",
+      "description": "The SDK client, the check of the ID token, the token refresh and the decorator `permission_required()`."
+    },
+    {
+      "path": "starter/views.py",
+      "description": "The pages, and the views that start the sign-in, complete it and sign out."
+    },
+    {
+      "path": "starter/settings.py",
+      "description": "The settings, the middleware and the database."
+    },
+    {
+      "path": "starter/urls.py",
+      "description": "The addresses of the app."
+    },
+    {
+      "path": "starter/templates/home.html",
+      "description": "The start page, with the sign-out form and its CSRF token."
+    },
+    {
+      "path": "starter/templates/profile.html",
+      "description": "The profile page."
+    },
+    {
+      "path": "starter/templates/editor.html",
+      "description": "The editor page."
+    },
+    {
+      "path": "starter/templates/403.html",
+      "description": "The page for a person without the permission."
+    },
+    {
+      "path": "starter/templates/sign_in_failed.html",
+      "description": "The page for a sign-in that was not completed."
+    },
+    {
+      "path": "starter/templates/base.html",
+      "description": "The frame of the pages."
+    },
+    {
+      "path": "starter/wsgi.py",
+      "description": "The entry point of the production server."
+    },
+    {
+      "path": "manage.py",
+      "description": "Django's command line."
+    },
+    {
+      "path": "requirements.txt",
+      "description": "The Python packages."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: the `pip`, `migrate` and `runserver` commands of the page, then gunicorn with two workers. In a browser: sign-in, the signed-in start page, `/profile`, `/editor` with and without the permission, and sign-out that also ends the LumoAuth session. Refused as documented: a wrong `state`, the `nonce` of another sign-in, a cancelled consent, a changed cookie, and sign-out requests from another site. The production server also ran with access tokens of five minutes: eight parallel requests at each of two refreshes stayed signed in. Ten processes that renewed one session at the same time sent one refresh request, on SQLite and on PostgreSQL. Also run with the Starter App, which has no client secret."
+}

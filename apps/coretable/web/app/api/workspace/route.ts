@@ -7,6 +7,7 @@
 import { auth } from '@lumoauth/nextjs/server';
 import { getPublicConfig } from '@/lib/config';
 import { decodeJwt } from '@/lib/jwt';
+import { refuseCrossOrigin } from '@/lib/same-origin';
 import type { FlowStep, WorkspacePayload } from '@/lib/types';
 
 const DOCS = {
@@ -175,11 +176,11 @@ export async function GET(): Promise<Response> {
         : [];
       steps.push({
         id: 'load-webhooks',
-        title: 'Read verified webhook log and offboarding revocations',
+        title: 'Read the webhook log of this customer and its offboarded members',
         state: webhooksRes.ok ? 'done' : 'failed',
         request: { method: 'GET', url: webhooksRes.url },
         status: webhooksRes.status,
-        note: `${webhookEvents.length} webhook delivery(ies) recorded, ${revokedUsers.length} offboarded user(s) blocked.`,
+        note: `${webhookEvents.length} webhook delivery(ies) for ${activeOrg.name}, ${revokedUsers.length} member(s) with ended access.`,
         docsHref: DOCS.webhooks,
       });
     }
@@ -205,6 +206,9 @@ export async function GET(): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const refused = refuseCrossOrigin(request);
+  if (refused) return refused;
+
   const cfg = getPublicConfig();
   const session = await auth();
   const accessToken = session.getToken();

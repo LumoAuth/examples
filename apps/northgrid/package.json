@@ -17,5 +17,8 @@
     "test:e2e": "node e2e/walkthrough.mjs",
     "test:check": "node e2e/walkthrough.mjs --check",
     "install:all": "npm --prefix wiki install && npm --prefix erp-sp install"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
   }
 }

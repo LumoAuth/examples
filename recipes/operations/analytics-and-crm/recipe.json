@@ -15,13 +15,12 @@
       "key": "js",
       "files": ["js/forward.mjs"],
       "run": "node operations/analytics-and-crm/js/forward.mjs",
-      "checked": "compiled",
-      "note": "The forwarder ran locally against deliveries that were signed with the documented scheme, in the shape of real user.created and user.login events, and it sent them to a local stand-in for the tool. No delivery from an organization reached it: the test organization had no public receiver."
+      "checked": "run"
     },
     { "key": "cli", "files": ["cli/webhook.sh"], "run": "sh operations/analytics-and-crm/cli/webhook.sh", "checked": "run" }
   ],
   "steps": "no",
   "output": "listening on http://localhost:3000/webhooks\nuser.created -> signed_up 01a22000-bbaf-7256-b895-a33a8bdb4ab4: the tool answered 202\nuser.login -> signed_in 01a22000-bbaf-7256-b895-a33a8bdb4ab4: the tool answered 202",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The connector steps were not followed: they need an account at an analytics tool or a CRM."
+  "checkedOn": "2026-12-15",
+  "checkNote": "LumoAuth delivered the webhook of a new account and of a sign-in to the forwarder, which sent both to a stand-in for the tool. The forwarder refused a request with no signature and one with a wrong signature. The connector steps were not followed: they need an account at an analytics tool or a CRM."
 }

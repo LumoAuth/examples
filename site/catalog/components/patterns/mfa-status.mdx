@@ -1,0 +1,103 @@
+---
+title: "Sign-in methods"
+description: "The passkeys and second steps of a person, how well the account is protected, and what to add next."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 210
+  packages: ["@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["mfa", "passkeys", "account-self-service"]
+  standards: ["webauthn"]
+  docs: ["user-guide/authentication/mfa", "user-guide/authentication/passkeys", "api-reference/mfa"]
+  source: "examples/registry/mfa-status"
+---
+
+<PatternPreview name="mfa-status" minHeight={400} />
+
+A summary for the account page of your app: the passkeys, phones and codes of the person, and what is still missing. The person adds and removes methods on the pages that LumoAuth serves.
+
+## Installation
+
+<PatternInstall name="mfa-status" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+The page on your server makes the call, and a client component maps the answer.
+
+```tsx title="app/account/sign-in-methods.tsx"
+'use client';
+
+import { MfaStatus, fromAuthenticators } from '@/components/mfa-status';
+
+// LumoAuth serves the page where a person adds and removes methods.
+const open = () => window.location.assign(`${process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN}/account/security`);
+
+export function SignInMethods({ answer }: { answer: Record<string, unknown> }) {
+  return <MfaStatus data={fromAuthenticators(answer)} onManage={open} onAdd={open} />;
+}
+```
+
+```tsx title="app/account/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asPerson } from '@/lib/lumo';
+import { SignInMethods } from './sign-in-methods';
+
+export default async function AccountPage() {
+  await protectPage({ returnTo: '/account' });
+  return <SignInMethods answer={await asPerson('GET', '/me/authenticators')} />;
+}
+```
+
+The session needs the scope `mfa:read`. The hosted page `/account/security` is part of the [account pages](/components/hosted/account).
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The methods, the status and the recovery codes | `GET /me/authenticators` |
+| The methods of another person, for an administrator | `GET /admin/users/{userId}/authenticators` |
+| Add or remove a method | The hosted page `/account/security` |
+
+## States
+
+<PatternPreview name="mfa-status" story="States" minHeight={620} />
+
+- **One method.** The card names the method that LumoAuth recommends next.
+- **No second step.**
+- **Not finished.** A method that was added and never verified.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "data", "type": "MfaStatusData", "description": "The status and the methods.", "required": true},
+  {"name": "onManage", "type": "() => void", "description": "Opens the page where the person manages the methods."},
+  {"name": "onAdd", "type": "(type: string | null) => void", "description": "Opens the page where the person adds a method. The button is hidden when the account is protected."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### MfaStatusData
+
+<PropsTable kind="option" rows={[
+  {"name": "status", "type": "'protected' | 'add_backup' | 'at_risk'", "description": "Two methods or more, one method, or none.", "required": true},
+  {"name": "methods", "type": "SignInMethod[]", "description": "The methods.", "required": true},
+  {"name": "recoveryCodesLeft", "type": "number | null", "description": "Recovery codes that are left. Null when the person has none."},
+  {"name": "recommended", "type": "string | null", "description": "The type that LumoAuth recommends to add next."},
+]} />
+
+### SignInMethod
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The ID of the method.", "required": true},
+  {"name": "type", "type": "string", "description": "passkey, push, totp, sms_otp, voice_otp or email_otp.", "required": true},
+  {"name": "label", "type": "string", "description": "The name of the method.", "required": true},
+  {"name": "isDefault", "type": "boolean", "description": "True for the method that sign-in asks for first."},
+  {"name": "strength", "type": "string", "description": "How strong the method is, in one word."},
+  {"name": "createdAt", "type": "string | null", "description": "When it was added."},
+  {"name": "lastUsedAt", "type": "string | null", "description": "When it was last used."},
+  {"name": "state", "type": "'active' | 'pending' | 'suspended'", "description": "The state of the method."},
+]} />

@@ -16,18 +16,9 @@ objectClass: organizationalUnit
 ou: groups
 description: Northgrid departments and administrative groups
 
-dn: ou=service,dc=northgrid,dc=example,dc=com
-objectClass: organizationalUnit
-ou: service
-description: Service accounts for LDAP bind and search
-
-# Read-only bind account that LumoAuth uses to search for users before binding as them.
-dn: cn=readonly,ou=service,dc=northgrid,dc=example,dc=com
-objectClass: simpleSecurityObject
-objectClass: organizationalRole
-cn: readonly
-description: LumoAuth LDAP search bind account
-userPassword: northgrid-bind-password
+# The read-only account that LumoAuth uses for its searches is not in this file.
+# The container creates it from LDAP_READONLY_USER, because the account also needs
+# an access rule: without one, OpenLDAP returns no entries to it.
 
 # Employee 1: Ada Lindholm (IT administrator & Engineering)
 dn: uid=ada,ou=people,dc=northgrid,dc=example,dc=com

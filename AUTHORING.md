@@ -125,7 +125,11 @@ node scripts/capture-hosted.mjs sign-in mfa   # take the shots of some entries
 node scripts/capture-hosted.mjs               # take them all
 ```
 
-To add a view, add a line to the `VIEWS` list of the script: the entry, a key, a label, the looks, the sizes, and a function that brings the page to that state. Rules for the pictures:
+To add a view, add a line to the `VIEWS` list of the script: the entry, a key, a label, the looks, the sizes, and a function that brings the page to that state. A state that needs several steps, such as an approval, is a function in `STORIES`. An email is an entry in `EMAILS`.
+
+These variables change where the script works: `LUMO_BASE_URL` (the server), `LUMO_MAIL_URL` (the mail catcher), `LUMO_CLIENT_URL` (the page of an outside client), `LUMO_EMAIL_LOGO` and `LUMO_OUT_DIR`. A full run signs in with wrong passwords on purpose, so the server pauses sign-ins from your address for 30 minutes after it.
+
+Rules for the pictures:
 
 - Demo data only. The default look is the demo organization with no branding, and "Branded" is the fictional customer Northwind Labs.
 - The cookie banner and the developer toolbar are removed before each shot.

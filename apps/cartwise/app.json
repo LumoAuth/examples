@@ -8,7 +8,7 @@
     },
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "Organization API key (`lmk_…`) with `admin:settings:write`, `admin:clients:write`, and `admin:users:write`. Used by `npm run seed`."
+      "text": "Organization API key (`lmk_…`) with the read and write scopes `admin:settings:read`, `admin:settings:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, and `admin:users:write`. Used by `npm run seed`."
     },
     {
       "name": "LUMOAUTH_CLIENT_ID",
@@ -29,6 +29,10 @@
     {
       "name": "AGENT_CLIENT_ID",
       "text": "Public `https://` URL where you host the test agent's `agent.json` metadata document (CIMD)."
+    },
+    {
+      "name": "CARTWISE_CUSTOMER_PASSWORD",
+      "text": "Optional password for the test customer. When it is empty, `npm run seed` makes one and prints it once."
     }
   ],
   "envFile": ".env.example",
@@ -54,8 +58,8 @@
       "id": "shop-api",
       "label": "Shop API (Express)",
       "dir": "shop-api",
-      "checked": "compiled",
-      "note": "Syntax checked with `node --check`, installed against published `@lumoauth/express` and `@lumoauth/backend`, and verified locally with `e2e/walkthrough.mjs --check`.",
+      "checked": "run",
+      "note": "Run against a new organization with published `@lumoauth/express` and `@lumoauth/backend`: discovery, catalog, cart, orders, scopes, the dashboard, the end of a session and the browser join.",
       "files": [
         {
           "path": "shop-api/src/server.mjs",
@@ -79,8 +83,8 @@
       "id": "personal-agent",
       "label": "Test personal agent (Node.js)",
       "dir": "personal-agent",
-      "checked": "compiled",
-      "note": "Syntax checked with `node --check` and verified offline with `node personal-agent/src/agent.mjs self-test`.",
+      "checked": "run",
+      "note": "Run with its public files at a public HTTPS address: Direct Sign-In, Device Sign-In, orders, a refused consent, a missing scope, revocation and sign-out.",
       "files": [
         {
           "path": "personal-agent/src/agent.mjs",
@@ -97,7 +101,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "All JavaScript modules passed `node --check`, `compose.yaml` and `app.json` validated cleanly, `personal-agent` passed its offline cryptographic `self-test`, and `shop-api` booted and passed `e2e/walkthrough.mjs --check` against published `@lumoauth/express` and `@lumoauth/backend`. Full end-to-end sign-in with a publicly hosted CIMD agent requires a live LumoAuth organization and public HTTPS host."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Run from a clean copy against a new organization, with an API key that holds only the documented scopes: seed twice, then `npm run test:e2e`, which does the whole walkthrough with the agent and a browser. Also run with a public HTTPS `PUBLIC_ORIGIN` without `--insecure-local`, and with Docker Compose. Not run: `LUMOAUTH_CUSTOM_DOMAIN`."
 }

@@ -19,15 +19,12 @@ if (!fs.existsSync(path.join(apiDir, 'node_modules')) || !fs.existsSync(path.joi
   process.exit(1);
 }
 
-const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const children = [];
 
-function start(name, args) {
-  const child = spawn(npmCmd, args, {
-    cwd: ROOT_DIR,
-    stdio: 'inherit',
-    env: process.env,
-  });
+// Started with node itself, not through npm: npm does not pass SIGTERM on, and the
+// services would keep their ports after this script ends.
+function start(name, cwd, args) {
+  const child = spawn(process.execPath, args, { cwd, stdio: 'inherit', env: process.env });
   child.on('exit', (code, signal) => {
     if (code !== 0 && signal !== 'SIGINT' && signal !== 'SIGTERM') {
       console.error(`[${name}] exited with code ${code ?? signal}`);
@@ -51,5 +48,5 @@ process.on('SIGINT', () => shutdown(0));
 process.on('SIGTERM', () => shutdown(0));
 
 console.log('Starting Kinocast streaming API and 10-foot TV app...\n');
-start('api', ['--prefix', 'api', 'run', 'dev']);
-start('tv-app', ['--prefix', 'tv-app', 'run', 'dev']);
+start('api', apiDir, ['--watch', 'src/server.mjs']);
+start('tv-app', tvDir, ['node_modules/vite/bin/vite.js']);

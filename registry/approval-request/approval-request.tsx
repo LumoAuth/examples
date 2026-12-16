@@ -69,9 +69,9 @@ export function fromJitRequest(row: Record<string, any>): ApprovalRequestData {
 }
 
 const IMPACT_STYLE: Record<string, string> = {
-  low: 'border-transparent bg-muted text-muted-foreground',
-  medium: 'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400',
-  high: 'border-transparent bg-orange-500/15 text-orange-700 dark:text-orange-400',
+  low: 'border-transparent bg-muted text-foreground',
+  medium: 'border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-400',
+  high: 'border-transparent bg-orange-500/15 text-orange-800 dark:text-orange-400',
   critical: 'border-transparent bg-red-500/15 text-red-700 dark:text-red-400',
 };
 
@@ -107,7 +107,10 @@ function useRemaining(expiresAt?: string | null) {
 
 export interface ApprovalRequestProps {
   request: ApprovalRequestData;
-  /** Called with the note of the approver. Return a promise to show progress. */
+  /**
+   * Called with the note of the approver. Return a promise to show progress.
+   * Throw an Error when the decision was refused: its message appears on the card.
+   */
   onApprove?: (id: string, note: string) => void | Promise<void>;
   onDeny?: (id: string, note: string) => void | Promise<void>;
   /** Why this person cannot decide. The buttons are then disabled. */
@@ -118,14 +121,18 @@ export interface ApprovalRequestProps {
 export function ApprovalRequest({ request, onApprove, onDeny, disabledReason, className }: ApprovalRequestProps) {
   const [note, setNote] = React.useState('');
   const [busy, setBusy] = React.useState<'approve' | 'deny' | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
   const remaining = useRemaining(request.state === 'pending' || !request.state ? request.expiresAt : null);
   const state: ApprovalState = request.state === 'pending' && remaining?.left === 0 ? 'expired' : request.state ?? 'pending';
   const impact = request.impact ? String(request.impact).toLowerCase() : null;
 
   const decide = async (kind: 'approve' | 'deny') => {
     setBusy(kind);
+    setProblem(null);
     try {
       await (kind === 'approve' ? onApprove : onDeny)?.(request.id, note);
+    } catch (error) {
+      setProblem(error instanceof Error && error.message ? error.message : 'The decision was not saved. Try again.');
     } finally {
       setBusy(null);
     }
@@ -157,7 +164,7 @@ export function ApprovalRequest({ request, onApprove, onDeny, disabledReason, cl
         )}
       </CardHeader>
 
-      <CardContent className="grid gap-4">
+      <CardContent className="grid grid-cols-1 gap-4">
         {request.justification && (
           <blockquote className="border-l-2 pl-3 text-sm text-muted-foreground">{request.justification}</blockquote>
         )}
@@ -203,6 +210,9 @@ export function ApprovalRequest({ request, onApprove, onDeny, disabledReason, cl
               className="min-h-9"
             />
           )}
+          {problem && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-400">{problem}</p>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Button variant="outline" disabled={Boolean(disabledReason) || busy !== null} onClick={() => decide('deny')}>
               <X aria-hidden="true" />
@@ -224,7 +234,13 @@ export function ApprovalRequest({ request, onApprove, onDeny, disabledReason, cl
               state === 'expired' && 'text-muted-foreground',
             )}
           >
-            {state === 'approved' ? <Check className="size-4" /> : state === 'denied' ? <X className="size-4" /> : <Clock className="size-4" />}
+            {state === 'approved' ? (
+              <Check className="size-4" aria-hidden="true" />
+            ) : state === 'denied' ? (
+              <X className="size-4" aria-hidden="true" />
+            ) : (
+              <Clock className="size-4" aria-hidden="true" />
+            )}
             {state === 'approved' ? 'Approved' : state === 'denied' ? 'Denied' : 'Expired with no decision'}
           </span>
           {request.decidedBy && state !== 'expired' && (

@@ -89,35 +89,14 @@ export function ShareDialog({
     mode: 'add' | 'remove';
   } | null>(null);
   const [guestResult, setGuestResult] = React.useState<GuestInviteResponse | null>(null);
+  // Repeats the last request, to see whether the portal change has arrived.
+  const [recheck, setRecheck] = React.useState<(() => Promise<void>) | null>(null);
 
-  async function handleAddShare(event: React.FormEvent) {
-    event.preventDefault();
+  async function recordShare(body: Record<string, string>) {
     setBusy(true);
     setError(null);
     setTupleNotice(null);
-
-    const pickedPerson = people.find((p) => p.id === selectedUserId);
-    const body =
-      subjectKind === 'group'
-        ? {
-            object_namespace: target.namespace,
-            object_id: target.id,
-            relation,
-            user_namespace: 'group',
-            user_id: groupSlug.trim(),
-            user_relation: 'member',
-            label: `Group ${groupSlug.trim()} (#member)`,
-          }
-        : {
-            object_namespace: target.namespace,
-            object_id: target.id,
-            relation,
-            user_namespace: 'user',
-            user_id: selectedUserId.trim(),
-            user_relation: '',
-            label: pickedPerson ? `${pickedPerson.name} (${pickedPerson.email})` : `user:${selectedUserId}`,
-          };
-
+    setRecheck(() => () => recordShare(body));
     try {
       const { data } = await apiFetch<ShareResponse>(apiUrl, '/shares', {
         method: 'POST',
@@ -144,10 +123,22 @@ export function ShareDialog({
     }
   }
 
+  function handleAddShare(event: React.FormEvent) {
+    event.preventDefault();
+    void recordShare({
+      object_namespace: target.namespace,
+      object_id: target.id,
+      relation,
+      user_namespace: subjectKind,
+      user_id: subjectKind === 'group' ? groupSlug.trim() : selectedUserId,
+    });
+  }
+
   async function handleRevoke(share: ShareRecord) {
     setBusy(true);
     setError(null);
     setTupleNotice(null);
+    setRecheck(() => () => handleRevoke(share));
     try {
       const { data } = await apiFetch<RevokeResponse>(apiUrl, `/shares/${share.id}`, {
         method: 'DELETE',
@@ -180,19 +171,13 @@ export function ShareDialog({
     setError(null);
     setGuestResult(null);
     try {
-      const guestPerson = people.find(
-        (p) => p.email.toLowerCase() === guestEmail.trim().toLowerCase(),
-      );
       const { data } = await apiFetch<GuestInviteResponse>(
         apiUrl,
         `/documents/${encodeURIComponent(target.id)}/guest-invite`,
         {
           method: 'POST',
           token,
-          body: {
-            email: guestEmail.trim(),
-            guest_user_id: guestPerson?.id || undefined,
-          },
+          body: { email: guestEmail.trim() },
         },
       );
       onTrace(data.trace);
@@ -307,7 +292,12 @@ export function ShareDialog({
               <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
                 Record share &amp; check LumoAuth
               </button>
-              <button type="button" className="btn btn-sm" onClick={onRefresh} disabled={busy}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void recheck?.()}
+                disabled={busy || !recheck || !tupleNotice}
+              >
                 <RefreshCw size={13} aria-hidden="true" />
                 Re-check with LumoAuth
               </button>
@@ -384,6 +374,13 @@ export function ShareDialog({
                   <span style={{ fontSize: '0.8rem' }}>
                     Return URL: <code>{guestResult.shareUrl}</code>
                   </span>
+                  {!guestResult.tuple && (
+                    <span style={{ fontSize: '0.8rem' }}>
+                      LumoAuth mails the link only when the address belongs to a user of this
+                      organization. Papertrail does not know this address, so share the document
+                      with the person in the portal.
+                    </span>
+                  )}
                   {guestResult.tuple && (
                     <span style={{ fontSize: '0.8rem' }}>
                       Viewer tuple ({guestResult.activeInLumoAuth ? 'active' : 'add in portal'}):{' '}
@@ -401,7 +398,7 @@ export function ShareDialog({
             <strong style={{ fontSize: '0.9rem' }}>Tracked shares ({shares.length})</strong>
             {shares.length === 0 ? (
               <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-                No shares recorded for this {target.namespace}. Only the owner can access it.
+                No shares recorded for this {target.namespace}.
               </p>
             ) : (
               shares.map((share) => {

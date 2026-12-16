@@ -1,0 +1,21 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "CLIENT_ID", "text": "The client ID of the application. The setup script prints it." },
+    { "name": "CLIENT_SECRET", "text": "The secret of the application. The setup script prints it once, when it creates the application." },
+    { "name": "REDIRECT_URI", "text": "Optional. Where LumoAuth sends the browser after sign-in. The default is `http://localhost:3000/callback`. Set it before the setup script too." }
+  ],
+  "setup": { "file": "setup.mjs", "run": "node oauth/authorization-details/setup.mjs" },
+  "languages": [
+    { "key": "js", "files": ["js/pay.mjs"], "run": "node oauth/authorization-details/js/pay.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/pay.py"], "run": "python oauth/authorization-details/python/pay.py", "checked": "run" },
+    { "key": "go", "files": ["go/main.go"], "run": "go run ./oauth/authorization-details/go", "checked": "run" },
+    { "key": "php", "files": ["php/pay.php"], "run": "php oauth/authorization-details/php/pay.php", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/Pay.cs"], "run": "dotnet run oauth/authorization-details/csharp/Pay.cs", "checked": "run" },
+    { "key": "http", "files": ["http/pay.sh"], "run": "sh oauth/authorization-details/http/pay.sh", "checked": "run" }
+  ],
+  "output": "asking for a refund: invalid_authorization_details\napproved: payment_initiation initiate, status on INV-2048\npayments API: initiate INV-2048 -> allowed\npayments API: initiate INV-9999 -> refused\na token for less: payment_initiation status on INV-2048\npayments API: initiate INV-2048 -> refused\na token for another invoice: invalid_authorization_details",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Each program prints an address first, and waits until you have signed in and approved there. The curl version shows the details as JSON, and reads them with introspection instead of a check in the API."
+}

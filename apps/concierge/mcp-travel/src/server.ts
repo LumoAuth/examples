@@ -1,424 +1,290 @@
 /**
- * Concierge Travel & Calendar MCP server (`@lumoauth/mcp` + MCP TypeScript SDK).
+ * The calendar and travel tools of Concierge (`@lumoauth/mcp` + MCP TypeScript SDK).
  *
- * Exposes four delegated tools over Streamable HTTP (`POST /mcp`):
- *   - `list_calendar_events`  (scope `calendar:read`)
- *   - `create_calendar_event` (scope `calendar:write`)
- *   - `search_flights`        (scope `travel:search`)
- *   - `book_flight`           (scope `travel:book`)
+ *   list_calendar_events   scope calendar:read
+ *   create_calendar_event  scope calendar:write
+ *   search_flights         scope travel:search
+ *   book_flight            scope travel:book, and an approval of the person
  *
- * For every tool call, LumoAuth verifies the delegated bearer token (`sub` = the
- * signed-in person, `act.sub` = Concierge) and enforces per-tool policy. The tool
- * then asks LumoAuth's Token Vault for a short-lived outbound token bound to that
- * person (`auth.vaultToken(connectionId, extra)`), calls the sample outside API,
- * and drops the token. Refresh tokens and outside passwords never touch this server.
+ * Every call carries a token in which `sub` is the person and `act.sub` is Concierge.
+ * The server checks it, asks LumoAuth whether Concierge may use the tool, and gets a
+ * short-lived token of the linked account from the Token Vault. It drops that token
+ * after the call and never sees a refresh token or a password.
+ *
+ * `book_flight` also needs a just-in-time approval for exactly this flight at exactly
+ * this price. Without one it answers with the approval that is missing. So it does not
+ * matter what a model says or which tool it calls: no approval, no ticket.
  */
 import express from 'express';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { LumoAuthApiError } from '@lumoauth/agent';
-import { getCaller, lumoAuth, type VaultToken } from '@lumoauth/mcp';
+import {
+  InsufficientAuthorizationDetailsError,
+  ToolAccessDeniedError,
+  checkToolAccess,
+  ensureJit,
+  getCaller,
+  lumoAuth,
+  type LumoCaller,
+  type VaultToken,
+} from '@lumoauth/mcp';
 
 const PORT = Number(process.env.PORT || 4102);
 const LUMOAUTH_URL = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
-const LUMOAUTH_ORG_ID = process.env.LUMOAUTH_ORG_ID || '';
-const SERVER_ID = process.env.LUMOAUTH_MCP_SERVER_ID || process.env.TRAVEL_MCP_SERVER_ID || '';
 const RESOURCE_URI = process.env.TRAVEL_MCP_URL || `http://localhost:${PORT}/mcp`;
+const ACCOUNT_CONNECTIONS_URL = `${LUMOAUTH_URL}/account/connections`;
 
-const CALENDAR_API_URL = (process.env.CALENDAR_API_URL || 'http://localhost:4103').replace(/\/+$/, '');
-const TRAVEL_API_URL = (process.env.TRAVEL_API_URL || 'http://localhost:4104').replace(/\/+$/, '');
-const CALENDAR_CONNECTION_ID = process.env.CALENDAR_CONNECTION_ID || '';
-const TRAVEL_CONNECTION_ID = process.env.TRAVEL_CONNECTION_ID || '';
-
-const CONNECTIONS_ACCOUNT_URL = `${LUMOAUTH_URL}/account/connections`;
-const CONNECTIONS_PORTAL_URL = `${LUMOAUTH_URL}/orgs/${LUMOAUTH_ORG_ID || '<org>'}/portal/connections/create`;
+const CALENDAR = {
+  label: 'Northwind Calendar',
+  api: (process.env.CALENDAR_API_URL || 'http://localhost:4103').replace(/\/+$/, ''),
+  connectionId: process.env.CALENDAR_CONNECTION_ID || '',
+  setting: 'CALENDAR_CONNECTION_ID',
+};
+const TRAVEL = {
+  label: 'Globex Travel',
+  api: (process.env.TRAVEL_API_URL || 'http://localhost:4104').replace(/\/+$/, ''),
+  connectionId: process.env.TRAVEL_CONNECTION_ID || '',
+  setting: 'TRAVEL_CONNECTION_ID',
+};
+type Service = typeof CALENDAR;
 
 const auth = lumoAuth({
   lumoauthUrl: LUMOAUTH_URL,
-  orgId: LUMOAUTH_ORG_ID || undefined,
-  serverId: SERVER_ID || undefined,
+  orgId: process.env.LUMOAUTH_ORG_ID,
+  serverId: process.env.TRAVEL_MCP_SERVER_ID,
   resource: RESOURCE_URI,
-  clientId: process.env.LUMOAUTH_MCP_CLIENT_ID || process.env.TRAVEL_MCP_CLIENT_ID || undefined,
-  clientSecret:
-    process.env.LUMOAUTH_MCP_CLIENT_SECRET || process.env.TRAVEL_MCP_CLIENT_SECRET || undefined,
-  agentClientId: process.env.AGENT_CLIENT_ID || undefined,
-  agentClientSecret: process.env.AGENT_CLIENT_SECRET || undefined,
-  scopesSupported: ['calendar:read', 'calendar:write', 'travel:search', 'travel:book'],
+  clientId: process.env.TRAVEL_MCP_CLIENT_ID,
+  clientSecret: process.env.TRAVEL_MCP_CLIENT_SECRET,
+  // The Token Vault gives tokens to agents only, so this server asks as Concierge.
+  agentClientId: process.env.AGENT_CLIENT_ID,
+  agentClientSecret: process.env.AGENT_CLIENT_SECRET,
+  // Ask for every call, so that a person who takes the access back is obeyed at once.
+  vaultTokenTtl: 0,
   resourceName: 'Concierge Travel Tools',
 });
 
-function jsonText(payload: Record<string, unknown>) {
-  return {
-    content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
-  };
+interface Flight {
+  id: string;
+  flightNumber: string;
+  origin: string;
+  destination: string;
+  date: string;
+  priceUsd: number;
 }
 
-function vaultErrorCode(error: unknown): string {
-  if (error instanceof LumoAuthApiError) {
-    const body = error.body as Record<string, unknown> | undefined;
-    if (typeof body?.error === 'string') return body.error;
-    return error.code;
+type Answer = Record<string, unknown>;
+
+/** A refusal that the caller can read: `error` is a code, `message` is for people. */
+class Refusal extends Error {
+  constructor(
+    readonly answer: Answer & { error: string; message: string },
+  ) {
+    super(answer.message);
   }
-  return error instanceof Error ? error.name : 'vault_error';
 }
 
-type VaultResolution =
-  | { ok: true; token: VaultToken }
-  | { ok: false; payload: Record<string, unknown> };
+/** Gets a token of the person's linked account from the Token Vault. */
+async function vaultToken(service: Service, extra: unknown): Promise<VaultToken> {
+  if (!service.connectionId) {
+    throw new Refusal({
+      error: 'connection_not_configured',
+      message: `${service.setting} is not set. Create the connection in the LumoAuth portal and paste its ID into .env.`,
+    });
+  }
+  try {
+    return await auth.vaultToken(service.connectionId, extra);
+  } catch (error) {
+    const body = error instanceof LumoAuthApiError ? (error.body as Answer | undefined) : undefined;
+    const code = typeof body?.error === 'string' ? body.error : 'vault_error';
+    console.warn(`[mcp-travel] The Token Vault refused ${service.label}: ${code}`);
+    throw new Refusal({
+      error: code,
+      message: `Concierge has no access to your ${service.label} account. Open "Accounts agents can use", link ${service.label}, and allow Concierge.`,
+      linkUrl: ACCOUNT_CONNECTIONS_URL,
+    });
+  }
+}
+
+/** Calls the outside service with a fresh vault token of the person. */
+async function callService(service: Service, path: string, extra: unknown, body?: Answer): Promise<Answer> {
+  const token = await vaultToken(service, extra);
+  const response = await fetch(`${service.api}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      ...token.headers(),
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = (await response.json().catch(() => ({}))) as Answer;
+  if (response.status === 401) {
+    throw new Refusal({
+      error: 'link_expired',
+      message: `${service.label} no longer accepts the link. Unlink the account and link it again.`,
+      linkUrl: ACCOUNT_CONNECTIONS_URL,
+    });
+  }
+  if (!response.ok) {
+    throw new Refusal({
+      error: String(data.error ?? 'service_error'),
+      message: String(data.message ?? `${service.label} answered ${response.status}.`),
+    });
+  }
+  return data;
+}
 
 /**
- * Fetches a short-lived Token Vault access token for the verified human caller.
- * Translates common vault refusals into clear instructions with the exact portal
- * or account-self-service URL.
+ * Wraps a tool: checks the caller, runs the tool, and turns a refusal into an answer.
  */
-async function resolveVaultToken(
-  connectionId: string,
-  providerLabel: string,
-  envVarName: string,
-  extra: unknown,
-): Promise<VaultResolution> {
-  if (!connectionId) {
-    return {
-      ok: false,
-      payload: {
-        ok: false,
-        error: 'connection_not_configured',
-        provider: providerLabel,
-        message: `${envVarName} is not set yet. Create the ${providerLabel} custom OAuth connection in LumoAuth and paste its conn_... ID into .env.`,
-        portalUrl: CONNECTIONS_PORTAL_URL,
-      },
-    };
-  }
-
-  try {
-    const token = await auth.vaultToken(connectionId, extra);
-    return { ok: true, token };
-  } catch (error) {
-    const code = vaultErrorCode(error);
-    const linkNeeded = [
-      'grant_not_found',
-      'grant_revoked',
-      'grant_expired',
-      'refresh_failed',
-      'delegation_not_allowed',
-    ].includes(code);
-
-    return {
-      ok: false,
-      payload: {
-        ok: false,
-        error: code,
-        provider: providerLabel,
-        connectionId,
-        message: linkNeeded
-          ? `Link ${providerLabel} and tick Concierge under "Accounts agents can use" first.`
-          : error instanceof Error
-            ? error.message
-            : `Token Vault refused the ${providerLabel} token request.`,
-        linkUrl: linkNeeded ? CONNECTIONS_ACCOUNT_URL : CONNECTIONS_PORTAL_URL,
-      },
-    };
-  }
+function guarded<Args>(tool: string, scope: string, handler: (args: Args, extra: unknown) => Promise<Answer>) {
+  return async (args: Args, extra: unknown) => {
+    try {
+      // The token: a person, with an agent that acts for them, and the scope of this tool.
+      await checkToolAccess(auth, tool, extra, { users: 'delegated', scopes: [scope], policy: false });
+      const caller = getCaller(extra) as LumoCaller;
+      if (!caller.isDelegated || !caller.actor) {
+        throw new ToolAccessDeniedError('Only an agent that acts for a person may use this tool.');
+      }
+      // The tool grants that the seed wrote belong to Concierge, so ask about Concierge.
+      if (!(await auth.toolPolicy().isAllowed({ ...caller, sub: caller.actor, isAgent: true }, tool))) {
+        throw new ToolAccessDeniedError(`LumoAuth does not allow ${caller.actor} to use ${tool}.`);
+      }
+      return answer({ ok: true, ...(await handler(args, extra)) });
+    } catch (error) {
+      if (error instanceof InsufficientAuthorizationDetailsError) return answer({ ok: false, ...error.toJSON() }, true);
+      if (error instanceof Refusal) return answer({ ok: false, ...error.answer }, true);
+      if (error instanceof ToolAccessDeniedError) {
+        return answer({ ok: false, error: 'access_denied', message: error.message }, true);
+      }
+      console.error(`[mcp-travel] ${tool} failed:`, error instanceof Error ? error.message : error);
+      return answer({ ok: false, error: 'tool_failed', message: 'The tool failed. Try again.' }, true);
+    }
+  };
 }
 
-function callerAttribution(extra: unknown) {
-  const caller = getCaller(extra);
-  return {
-    subject: caller?.sub ?? null,
-    actor: caller?.actor ?? null,
-    delegated: Boolean(caller?.isDelegated),
-    scopes: caller?.scopes ?? [],
-    traceId: caller?.traceId ?? null,
+const answer = (payload: Answer, isError = false) => ({
+  isError,
+  content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+});
+
+/** The approval that a booking needs. The price is in it, so a new price needs a new approval. */
+const bookingApproval = (flight: Flight) => ({
+  type: 'flight_booking',
+  actions: ['book'],
+  identifier: `${flight.flightNumber} ${flight.origin}-${flight.destination} ${flight.date} ${flight.priceUsd} USD`,
+});
+
+/**
+ * Approvals that already paid for a ticket, until they expire. With more than one
+ * copy of this server, keep them in a shared store such as Redis or a database.
+ */
+const usedApprovals = new Map<string, number>();
+
+/** The ID of the approved request. `auth.protect()` verified the token before this runs. */
+function approvalOf(extra: unknown): { id: string; expiresAt: number } {
+  const headers = (extra as { requestInfo?: { headers?: Record<string, unknown> } }).requestInfo?.headers ?? {};
+  const payload = String(headers['x-lumoauth-jit-token'] ?? '').split('.')[1] ?? '';
+  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+    exp: number;
+    permissions: { jit_request_id: string };
   };
+  return { id: claims.permissions.jit_request_id, expiresAt: claims.exp * 1000 };
+}
+
+/** Uses an approval once. There is no `await` between the check and the note. */
+function useApproval(extra: unknown): void {
+  for (const [id, expiresAt] of usedApprovals) {
+    if (expiresAt < Date.now() - 120_000) usedApprovals.delete(id);
+  }
+  const { id, expiresAt } = approvalOf(extra);
+  if (!id || usedApprovals.has(id)) {
+    throw new Refusal({ error: 'approval_already_used', message: 'This approval already paid for a ticket.' });
+  }
+  usedApprovals.set(id, expiresAt);
 }
 
 function buildMcpServer(): McpServer {
-  const server = new McpServer({
-    name: 'concierge-travel-tools',
-    version: '1.0.0',
-  });
+  const server = new McpServer({ name: 'concierge-travel-tools', version: '1.0.0' });
 
-  // 1. Read the person's linked calendar through a short-lived Token Vault token.
+  const listEvents = { day: z.string().max(20).optional().describe('For example "Friday"') };
   server.registerTool(
     'list_calendar_events',
-    {
-      description: 'Read events from the signed-in person\'s linked Northwind Calendar account.',
-      inputSchema: {
-        day: z.string().optional().describe('Day name filter, for example "Friday".'),
-      },
-    },
-    auth.guard(
-      'list_calendar_events',
-      async ({ day }: { day?: string }, extra: unknown) => {
-        const vault = await resolveVaultToken(
-          CALENDAR_CONNECTION_ID,
-          'Northwind Calendar',
-          'CALENDAR_CONNECTION_ID',
-          extra,
-        );
-        if (!vault.ok) return jsonText({ ...vault.payload, caller: callerAttribution(extra) });
-
-        const qs = day ? `?day=${encodeURIComponent(day)}` : '';
-        const response = await fetch(`${CALENDAR_API_URL}/v1/events${qs}`, {
-          headers: { ...vault.token.headers(), Accept: 'application/json' },
-        });
-        const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!response.ok) {
-          return jsonText({
-            ok: false,
-            error: 'upstream_calendar_error',
-            status: response.status,
-            detail: data,
-            caller: callerAttribution(extra),
-          });
-        }
-        return jsonText({
-          ok: true,
-          vault: {
-            connectionId: vault.token.connectionId,
-            expiresAt: vault.token.expiresAt ?? null,
-            scopes: vault.token.scopes,
-          },
-          caller: callerAttribution(extra),
-          ...data,
-        });
-      },
-      { users: 'delegated', scopes: ['calendar:read'] },
+    { description: "Reads the person's linked calendar.", inputSchema: listEvents },
+    guarded<{ day?: string }>('list_calendar_events', 'calendar:read', async ({ day }, extra) =>
+      callService(CALENDAR, `/v1/events${day ? `?day=${encodeURIComponent(day)}` : ''}`, extra),
     ),
   );
 
-  // 2. Add a confirmed flight to the person's linked calendar.
+  const newEvent = {
+    title: z.string().min(1).max(200),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    startTime: z.string().max(10),
+    endTime: z.string().max(10),
+    location: z.string().max(200).optional(),
+  };
   server.registerTool(
     'create_calendar_event',
-    {
-      description: 'Add a flight or travel itinerary event to the signed-in person\'s linked calendar.',
-      inputSchema: {
-        title: z.string().describe('Calendar event title.'),
-        day: z.string().default('Friday'),
-        date: z.string().default('2026-12-04'),
-        startTime: z.string().default('14:15'),
-        endTime: z.string().default('20:30'),
-        location: z.string().default('BOS -> LIS'),
-        notes: z.string().optional(),
-      },
-    },
-    auth.guard(
-      'create_calendar_event',
-      async (
-        args: {
-          title: string;
-          day: string;
-          date: string;
-          startTime: string;
-          endTime: string;
-          location: string;
-          notes?: string;
-        },
-        extra: unknown,
-      ) => {
-        const vault = await resolveVaultToken(
-          CALENDAR_CONNECTION_ID,
-          'Northwind Calendar',
-          'CALENDAR_CONNECTION_ID',
-          extra,
-        );
-        if (!vault.ok) return jsonText({ ...vault.payload, caller: callerAttribution(extra) });
-
-        const response = await fetch(`${CALENDAR_API_URL}/v1/events`, {
-          method: 'POST',
-          headers: { ...vault.token.headers(), 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify(args),
-        });
-        const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!response.ok) {
-          return jsonText({
-            ok: false,
-            error: 'upstream_calendar_error',
-            status: response.status,
-            detail: data,
-            caller: callerAttribution(extra),
-          });
-        }
-        return jsonText({
-          ok: true,
-          vault: {
-            connectionId: vault.token.connectionId,
-            expiresAt: vault.token.expiresAt ?? null,
-            scopes: vault.token.scopes,
-          },
-          caller: callerAttribution(extra),
-          ...data,
-        });
-      },
-      { users: 'delegated', scopes: ['calendar:write'] },
+    { description: "Adds an event to the person's linked calendar.", inputSchema: newEvent },
+    guarded<z.infer<z.ZodObject<typeof newEvent>>>('create_calendar_event', 'calendar:write', async (args, extra) =>
+      callService(CALENDAR, '/v1/events', extra, args),
     ),
   );
 
-  // 3. Search flights on the person's linked Globex Travel account.
+  const search = {
+    destination: z.string().max(60).optional().describe('City or airport code, for example "Lisbon"'),
+    day: z.string().max(20).optional().describe('For example "Friday"'),
+  };
   server.registerTool(
     'search_flights',
-    {
-      description: 'Search flights through the signed-in person\'s linked Globex Travel account.',
-      inputSchema: {
-        destination: z.string().describe('City or airport code, for example "Lisbon" or "LIS".'),
-        day: z.string().optional().describe('Day name, for example "Friday".'),
-      },
-    },
-    auth.guard(
-      'search_flights',
-      async ({ destination, day }: { destination: string; day?: string }, extra: unknown) => {
-        const vault = await resolveVaultToken(
-          TRAVEL_CONNECTION_ID,
-          'Globex Travel',
-          'TRAVEL_CONNECTION_ID',
-          extra,
-        );
-        if (!vault.ok) return jsonText({ ...vault.payload, caller: callerAttribution(extra) });
-
-        const params = new URLSearchParams({ destination });
-        if (day) params.set('day', day);
-        const response = await fetch(`${TRAVEL_API_URL}/v1/flights?${params.toString()}`, {
-          headers: { ...vault.token.headers(), Accept: 'application/json' },
-        });
-        const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!response.ok) {
-          return jsonText({
-            ok: false,
-            error: 'upstream_travel_error',
-            status: response.status,
-            detail: data,
-            caller: callerAttribution(extra),
-          });
-        }
-        return jsonText({
-          ok: true,
-          vault: {
-            connectionId: vault.token.connectionId,
-            expiresAt: vault.token.expiresAt ?? null,
-            scopes: vault.token.scopes,
-          },
-          caller: callerAttribution(extra),
-          ...data,
-        });
-      },
-      { users: 'delegated', scopes: ['travel:search'] },
-    ),
+    { description: "Searches flights with the person's linked travel account.", inputSchema: search },
+    guarded<{ destination?: string; day?: string }>('search_flights', 'travel:search', async (args, extra) => {
+      const query = new URLSearchParams(Object.entries(args).filter((e): e is [string, string] => Boolean(e[1])));
+      return callService(TRAVEL, `/v1/flights?${query}`, extra);
+    }),
   );
 
-  // 4. Book a flight after the person approved the purchase on their phone.
+  const book = { flightId: z.string().min(1).max(40).describe('The id of a flight from search_flights') };
   server.registerTool(
     'book_flight',
-    {
-      description:
-        'Book a flight through Globex Travel after the signed-in person approved the purchase via LumoAuth push approval.',
-      inputSchema: {
-        flightId: z.string().describe('Flight identifier, for example "FLT-TP204" or "TP-204".'),
-        approvalToken: z
-          .string()
-          .min(1)
-          .describe('Approval token returned by LumoAuth push approval after the person tapped Approve.'),
-      },
-    },
-    auth.guard(
-      'book_flight',
-      async ({ flightId, approvalToken }: { flightId: string; approvalToken: string }, extra: unknown) => {
-        const vault = await resolveVaultToken(
-          TRAVEL_CONNECTION_ID,
-          'Globex Travel',
-          'TRAVEL_CONNECTION_ID',
-          extra,
-        );
-        if (!vault.ok) return jsonText({ ...vault.payload, caller: callerAttribution(extra) });
-
-        const response = await fetch(`${TRAVEL_API_URL}/v1/bookings`, {
-          method: 'POST',
-          headers: { ...vault.token.headers(), 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ flightId, approvalToken }),
-        });
-        const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!response.ok) {
-          return jsonText({
-            ok: false,
-            error: 'upstream_travel_error',
-            status: response.status,
-            detail: data,
-            caller: callerAttribution(extra),
-          });
-        }
-        return jsonText({
-          ok: true,
-          vault: {
-            connectionId: vault.token.connectionId,
-            expiresAt: vault.token.expiresAt ?? null,
-            scopes: vault.token.scopes,
-          },
-          caller: callerAttribution(extra),
-          ...data,
-        });
-      },
-      { users: 'delegated', scopes: ['travel:book'] },
-    ),
+    { description: 'Books a flight. Needs an approval of the person for this flight and price.', inputSchema: book },
+    guarded<{ flightId: string }>('book_flight', 'travel:book', async ({ flightId }, extra) => {
+      // The price comes from Globex Travel, not from the caller.
+      const found = await callService(TRAVEL, `/v1/flights/${encodeURIComponent(flightId)}`, extra);
+      const flight = found.flight as Flight;
+      ensureJit(extra, 'book_flight', bookingApproval(flight));
+      useApproval(extra);
+      return callService(TRAVEL, '/v1/bookings', extra, { flightId: flight.id, priceUsd: flight.priceUsd });
+    }),
   );
 
   return server;
 }
 
 const app = express();
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(express.json({ limit: '64kb' }));
 
 app.get('/healthz', (_req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'concierge-mcp-travel',
-    resource: RESOURCE_URI,
-    serverId: SERVER_ID || null,
-    vaultConnectionsConfigured: {
-      calendar: Boolean(CALENDAR_CONNECTION_ID),
-      travel: Boolean(TRAVEL_CONNECTION_ID),
-    },
-  });
+  res.json({ status: 'ok', service: 'concierge-mcp-travel' });
 });
 
-// RFC 9728 Protected Resource Metadata + Authorization Server Metadata discovery
+// Discovery documents for MCP clients (RFC 9728).
 app.use(auth.router());
 
-// Protected Streamable HTTP MCP endpoint
-app.post(
-  '/mcp',
-  auth.protect({
-    toolScopes: {
-      list_calendar_events: ['calendar:read'],
-      create_calendar_event: ['calendar:write'],
-      search_flights: ['travel:search'],
-      book_flight: ['travel:book'],
-    },
-  }),
-  async (req, res) => {
-    const server = buildMcpServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on('close', () => {
-      transport.close();
-      server.close();
-    });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  },
-);
-
-if (LUMOAUTH_ORG_ID && SERVER_ID) {
-  try {
-    const resolved = await auth.ready();
-    console.log(`[mcp-travel] Registration verified for ${resolved.resource} (${SERVER_ID})`);
-  } catch (error) {
-    console.warn(
-      `[mcp-travel] Could not preload LumoAuth registration yet: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-} else {
-  console.warn('[mcp-travel] LUMOAUTH_ORG_ID or TRAVEL_MCP_SERVER_ID is unset. Run `npm run seed` first.');
-}
+app.post('/mcp', auth.protect(), async (req, res) => {
+  const server = buildMcpServer();
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  res.on('close', () => {
+    void transport.close();
+    void server.close();
+  });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, req.body);
+});
 
 app.listen(PORT, () => {
-  console.log(`[mcp-travel] Travel & Calendar MCP server listening on ${RESOURCE_URI}`);
+  console.log(`[mcp-travel] Calendar and travel tools for ${RESOURCE_URI} on port ${PORT}`);
 });

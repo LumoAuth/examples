@@ -1,0 +1,50 @@
+---
+title: "Confirm it is you"
+description: "The page that asks a signed-in person for a fresh confirmation before a sensitive action, such as a change of the password or the download of their data."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 36
+  features: ["step-up", "mfa", "sessions", "hosted-pages"]
+  standards: ["rfc9470"]
+  docs: ["user-guide/authentication/mfa", "user-guide/user-management/sessions"]
+---
+
+<HostedPreview entry="step-up" />
+
+The first view is for a person who has no second step: they type the password again. The second view is for a person who has one.
+
+## What the page does
+
+- **It asks for a method that the person has.** It starts with their default method, or with their strongest one when the default is too weak for the action.
+- **It names the action** that waits, so that the person knows why the page appears.
+- **It offers another way**, and lists only the methods that are strong enough.
+- **It returns to the action** after the confirmation. The person does not start again.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Minimum strength for sensitive actions | Which methods are good enough here. By default, an authenticator app or something stronger. | [Policy reference](https://docs.lumoauth.dev/user-guide/authentication/mfa#policy-reference) |
+| Age of the last confirmation | How long a confirmation counts. 10 minutes by default. | [Step-up](https://docs.lumoauth.dev/user-guide/authentication/mfa#step-up-for-sensitive-actions) |
+| A check for an action in your own app | Your application asks for a stronger or a more recent sign-in with `acr_values` or `max_age`. The person then sees the [two-step verification pages](/components/hosted/mfa). | [Authentication context](https://docs.lumoauth.dev/oauth/authorize#authentication-context-acr-and-amr) |
+
+## When a person sees it
+
+On the account pages, when the last confirmation is too old:
+
+- they add or remove a sign-in method, or create new recovery codes;
+- they change the password or the email address;
+- they download their data or delete the account.
+
+An administrator meets the page in the portal, for example before they create an API key or a client secret.
+
+The address is `/auth/step-up`, or `/auth/reauth` for a person who has no second step. The recipe [MFA and step-up for one action](/recipes/sign-in/mfa-and-step-up) shows the same idea in an application of your own.
+
+## Limits
+
+- The pages have the default look, also when your organization has branding.
+- The list of actions is fixed. It covers the account pages and the portal, not the actions of your own app.
+- A person who has no second step confirms with a sign-in from the last 10 minutes.
+- A session that "Remember me" restored does not count as a recent sign-in.

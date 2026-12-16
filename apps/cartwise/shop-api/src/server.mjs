@@ -31,7 +31,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { LumoAuthBackend, PoppyModule } from '@lumoauth/backend';
+import { PoppyModule } from '@lumoauth/backend';
 import { poppySession } from '@lumoauth/express';
 import {
   CATALOG,
@@ -95,14 +95,24 @@ const CUSTOM_DOMAIN = (process.env.LUMOAUTH_CUSTOM_DOMAIN || '')
   .replace(/\/+$/, '');
 const CLIENT_ID = (process.env.LUMOAUTH_CLIENT_ID || '').trim();
 const CLIENT_SECRET = (process.env.LUMOAUTH_CLIENT_SECRET || '').trim();
-const API_KEY = (process.env.LUMOAUTH_API_KEY || '').trim();
 const COMPANY_DOMAIN = (process.env.COMPANY_DOMAIN || new URL(PUBLIC_ORIGIN).host).trim().toLowerCase();
 
 const LUMO_API_BASE = CUSTOM_DOMAIN
   ? `https://${CUSTOM_DOMAIN}/api/v1`
   : `${BASE_URL}/orgs/${ORG_ID}/api/v1`;
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const hostnameOf = (origin) => {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return '';
+  }
+};
+const DASHBOARD_ON = LOOPBACK_HOSTS.has(hostnameOf(PUBLIC_ORIGIN));
+
 const runtimeConfig = {
+  dashboard: DASHBOARD_ON,
   port: PORT,
   publicOrigin: PUBLIC_ORIGIN,
   baseUrl: BASE_URL,
@@ -117,31 +127,17 @@ const runtimeConfig = {
 const configStatus = getConfigStatus(runtimeConfig);
 const howThisWorks = new HowThisWorksStore();
 
-// Build the LumoAuth Poppy client from @lumoauth/backend when credentials are set.
-// LumoAuthBackend accepts secretKey + clientId + clientSecret; PoppyModule alone
-// works whenever only the confidential application credentials are provided.
-let poppyClient = null;
-if (configStatus.ready) {
-  if (API_KEY) {
-    const lumo = new LumoAuthBackend({
-      baseUrl: CUSTOM_DOMAIN ? undefined : BASE_URL,
-      customDomain: CUSTOM_DOMAIN || undefined,
-      orgId: ORG_ID || undefined,
-      secretKey: API_KEY,
-      clientId: CLIENT_ID,
-      clientSecret: CLIENT_SECRET,
-    });
-    poppyClient = lumo.poppy;
-  } else {
-    poppyClient = new PoppyModule({
+// Session checks need only the credentials of the confidential application.
+// The shop never uses the Admin API key: that key is for the seed script.
+const poppyClient = configStatus.ready
+  ? new PoppyModule({
       baseUrl: CUSTOM_DOMAIN ? undefined : BASE_URL,
       customDomain: CUSTOM_DOMAIN || undefined,
       orgId: ORG_ID || undefined,
       clientId: CLIENT_ID,
       clientSecret: CLIENT_SECRET,
-    });
-  }
-}
+    })
+  : null;
 
 /**
  * Wrap the SDK Poppy verifier so every route uses @lumoauth/express poppySession()
@@ -163,7 +159,6 @@ const instrumentedLumo = poppyClient
                 : 'Verified signed-out Poppy Session request',
               state: 'done',
               request: { method: incoming.method, url: pathOnly },
-              status: 200,
               note: result.signedIn
                 ? `LumoAuth verified the Session JWT, delegation, and ${result.account.tokenType} access token for ${result.clientName}.`
                 : `LumoAuth verified the Session JWT and delegation for ${result.clientName} (Session #${result.session.id}).`,
@@ -205,7 +200,7 @@ function requirePoppy(requiredScope) {
     return (req, res) => {
       res.status(503).json({
         error: 'not_configured',
-        error_description: `Cartwise is missing ${configStatus.missing.join(', ')}. Run \`npm run seed\` or open ${PUBLIC_ORIGIN}/how-this-works.`,
+        error_description: `Cartwise is missing ${configStatus.missing.join(', ')}. Run \`npm run seed\` or open ${PUBLIC_ORIGIN}/.`,
       });
     };
   }
@@ -268,7 +263,17 @@ function forgetExpiredCodes() {
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
-app.use(express.urlencoded({ extended: false, limit: '16kb' }));
+
+// The dashboard shows sessions, account IDs and decoded claims, and it can end a
+// Session. It has no sign-in of its own, so it answers on this computer only: the
+// shop must run on a loopback address, and the Host header must name that address.
+app.use(['/how-this-works', '/api/how-this-works'], (req, res, next) => {
+  if (DASHBOARD_ON && LOOPBACK_HOSTS.has(hostnameOf(`http://${req.headers.host}`))) return next();
+  return res.status(404).json({
+    error: 'not_found',
+    error_description: 'The dashboard runs only when PUBLIC_ORIGIN is a localhost address.',
+  });
+});
 
 // Health check for Docker Compose and e2e verification.
 app.get('/healthz', (_req, res) => {
@@ -325,6 +330,10 @@ app.post('/api/how-this-works/sessions/end', async (req, res) => {
   if (!poppyClient) {
     return res.status(503).json({ error: 'not_configured' });
   }
+  // Another website must not be able to end a Session through the visitor's browser.
+  if (req.headers.origin !== `${req.protocol}://${req.headers.host}`) {
+    return res.status(403).json({ error: 'forbidden', error_description: 'Send this request from the dashboard.' });
+  }
   const { clientId, sid } = req.body ?? {};
   if (typeof clientId !== 'string' || typeof sid !== 'string' || !clientId || !sid) {
     return res.status(400).json({ error: 'invalid_request', error_description: 'clientId and sid are required.' });
@@ -337,7 +346,7 @@ app.post('/api/how-this-works/sessions/end', async (req, res) => {
     request: { method: 'POST', url: '/poppy/sessions/end' },
     status: 200,
     note: outcome.ended
-      ? `Session ${sid} ended. The personal agent's next request with this sid receives 400 session_ended.`
+      ? `Session ${sid} ended. The personal agent's next request with this sid receives 400 session_ended. Its sign-in stays valid in a new Session.`
       : `Session ${sid} was already ended.`,
     docsHref: DOCS.verify,
   });
@@ -566,7 +575,7 @@ app.post(
   },
 );
 
-app.post('/poppy/browser-session', (req, res) => {
+app.post('/poppy/browser-session', express.urlencoded({ extended: false, limit: '16kb' }), (req, res) => {
   const code = typeof req.body?.code === 'string' ? req.body.code : '';
   const entry = joinCodes.get(code);
   const joinCookie = cookieOf(req, JOIN_COOKIE);
@@ -670,10 +679,10 @@ app.use((err, req, res, _next) => {
 
 app.listen(PORT, () => {
   console.log(`Cartwise Shop API listening on ${PUBLIC_ORIGIN} (port ${PORT})`);
-  console.log(`  How this works:  ${PUBLIC_ORIGIN}/how-this-works`);
+  if (DASHBOARD_ON) console.log(`  How this works:  ${PUBLIC_ORIGIN}/how-this-works`);
   console.log(`  Company domain:  ${COMPANY_DOMAIN}`);
   console.log(`  LumoAuth API:    ${LUMO_API_BASE}`);
   if (!configStatus.ready) {
-    console.log(`  Setup required:  missing ${configStatus.missing.join(', ')} — open ${PUBLIC_ORIGIN}/how-this-works`);
+    console.log(`  Setup required:  missing ${configStatus.missing.join(', ')} — open ${PUBLIC_ORIGIN}/`);
   }
 });

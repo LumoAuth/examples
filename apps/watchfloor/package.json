@@ -3,14 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Watchfloor: security operations console receiving LumoAuth webhooks, OCSF/OTLP SIEM streams, threat alerts, and bidirectional SSF/CAEP security signals.",
+  "description": "Watchfloor: a security console for webhooks, the audit stream, threat incidents and shared signals of one LumoAuth organization.",
   "scripts": {
     "seed": "node seed/seed.mjs",
     "dev": "node receiver/src/server.mjs",
     "attack": "node scripts/attack-sandbox.mjs",
-    "signal:in": "node scripts/send-caep-signal.mjs",
+    "signal": "node scripts/send-caep-signal.mjs",
     "test:e2e": "node e2e/walkthrough.mjs",
-    "test:e2e:check": "node e2e/walkthrough.mjs --check"
+    "test:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
   },
   "engines": {
     "node": ">=20.0.0"

@@ -1,13 +1,11 @@
 using System.Net;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using LumoAuth.AspNetCore;
 using LumoAuth.AspNetCore.Authentication;
 using LumoAuth.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.Extensions.Caching.Memory;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,13 +25,16 @@ else if (string.IsNullOrWhiteSpace(builder.Configuration["urls"]))
 builder.Services.AddLumoAuth(builder.Configuration);
 
 // Cookie session and OpenID Connect sign-in for browsers, plus bearer tokens for API routes.
-var states = new MemoryCache(new MemoryCacheOptions());
 builder.Services
-    .AddLumoAuthWebAppAuthentication(
-        builder.Configuration,
-        // ASP.NET Core's default `state` exceeds LumoAuth's 255-character limit.
-        oidc => oidc.StateDataFormat = new ShortState(states))
-    .AddLumoAuthBearer();
+    .AddLumoAuthWebAppAuthentication(builder.Configuration)
+    .AddLumoAuthBearer()
+    // A request with an Authorization header is an API call, any other one uses the session.
+    // RequirePermission then checks with the token of that caller.
+    .AddPolicyScheme("Caller", "Session or bearer token", options =>
+        options.ForwardDefaultSelector = context => context.Request.Headers.Authorization.Count > 0
+            ? LumoAuthDefaults.BearerScheme
+            : LumoAuthDefaults.CookieScheme);
+builder.Services.Configure<AuthenticationOptions>(options => options.DefaultAuthenticateScheme = "Caller");
 
 // Also accept LUMOAUTH_CLIENT_ID and LUMOAUTH_CLIENT_SECRET when LumoAuth:Login is blank.
 builder.Services.PostConfigure<LumoAuthLoginOptions>(login =>
@@ -49,7 +50,7 @@ builder.Services.PostConfigure<LumoAuthLoginOptions>(login =>
 });
 
 builder.Services.AddAuthorization();
-builder.Services.AddAntiforgery();
+builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 builder.Services.AddHealthChecks().AddLumoAuth();
 
 var app = builder.Build();
@@ -115,49 +116,16 @@ app.MapGet("/api/me", (ClaimsPrincipal user) => new
 })
     .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = LumoAuthDefaults.BearerScheme });
 
-// Live RBAC permission check against LumoAuth for the signed-in principal.
+// Asks LumoAuth on each request whether the caller of the API holds documents.edit.
 app.MapPut("/documents/{id}", (string id) => new { document = id, saved = true })
+    .RequireAuthorization(new AuthorizeAttribute { AuthenticationSchemes = LumoAuthDefaults.BearerScheme })
     .RequirePermission("documents.edit");
 
-// Ends both the cookie session and the LumoAuth session.
-// Rejects requests without a valid antiforgery token to block logout CSRF.
-app.MapPost("/signout", async (HttpContext context, IAntiforgery antiforgery) =>
-    await antiforgery.IsRequestValidAsync(context)
-        ? Results.SignOut(
-            new AuthenticationProperties { RedirectUri = "/" },
-            [LumoAuthDefaults.CookieScheme, LumoAuthDefaults.OpenIdConnectScheme])
-        : Results.StatusCode(StatusCodes.Status403Forbidden));
+// Ends the cookie session and the LumoAuth session. The SDK refuses a POST without a valid
+// antiforgery token, so another site cannot sign the person out.
+app.MapLumoAuthSignOut("/signout");
 
 // Reports whether the configured LumoAuth instance responds.
 app.MapHealthChecks("/health");
 
 app.Run();
-
-// Keeps OpenID Connect sign-in state on the server and sends a 32-character key as `state`.
-// ASP.NET Core's default encrypted `state` is around 400 characters, while LumoAuth allows at most 255.
-sealed class ShortState(IMemoryCache cache) : ISecureDataFormat<AuthenticationProperties>
-{
-    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(15);
-
-    public string Protect(AuthenticationProperties data) => Protect(data, null);
-
-    public string Protect(AuthenticationProperties data, string? purpose)
-    {
-        var key = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
-        cache.Set(key, data, Lifetime);
-        return key;
-    }
-
-    public AuthenticationProperties? Unprotect(string? protectedText) => Unprotect(protectedText, null);
-
-    public AuthenticationProperties? Unprotect(string? protectedText, string? purpose)
-    {
-        if (protectedText is null || !cache.TryGetValue(protectedText, out AuthenticationProperties? data))
-        {
-            return null;
-        }
-        // Each key works once, so a callback cannot be replayed.
-        cache.Remove(protectedText);
-        return data;
-    }
-}

@@ -91,7 +91,7 @@ export function ApprovalStatus({
     approved: { icon: Check, tone: 'text-emerald-700 dark:text-emerald-400', title: `Approved by ${approver}`, text: time ? `At ${time}. The agent continues.` : 'The agent continues.' },
     denied: { icon: X, tone: 'text-red-700 dark:text-red-400', title: `Denied by ${approver}`, text: 'The agent did not perform the action.' },
     expired: { icon: Clock, tone: 'text-muted-foreground', title: 'No answer in time', text: `${approver} did not answer. The agent did not perform the action.` },
-    not_delivered: { icon: BellOff, tone: 'text-amber-700 dark:text-amber-400', title: 'The request could not be delivered', text: `${approver} has no device that can receive it. Ask them to add the phone app, or use another way to approve.` },
+    not_delivered: { icon: BellOff, tone: 'text-amber-800 dark:text-amber-400', title: 'The request could not be delivered', text: `${approver} has no device that can receive it. Ask them to add the phone app, or use another way to approve.` },
   }[status];
   const Icon = view.icon;
 
@@ -109,7 +109,8 @@ export function ApprovalStatus({
           <span className={cn('font-medium', view.tone)}>{view.title}</span>
           {impact && <Badge variant="outline" className="capitalize">{impact} impact</Badge>}
           {status === 'pending' && countdown && (
-            <span className="ml-auto text-xs text-muted-foreground tabular-nums">{countdown}</span>
+            // The block is a live region: without aria-hidden, a screen reader reads every second.
+            <span className="ml-auto text-xs text-muted-foreground tabular-nums" aria-hidden="true">{countdown}</span>
           )}
         </div>
         <p className="font-medium">{action}</p>

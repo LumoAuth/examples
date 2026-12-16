@@ -6,8 +6,8 @@ catalog:
   status: "ready"
   group: "Hosted pages"
   order: 20
-  features: ["hosted-pages", "email-password", "invitations", "branding", "bot-protection"]
-  docs: ["user-guide/authentication/email-password", "user-guide/user-management/invitations", "user-guide/multi-tenancy/branding"]
+  features: ["hosted-pages", "email-password", "branding", "bot-protection"]
+  docs: ["user-guide/authentication/email-password", "user-guide/multi-tenancy/branding"]
 ---
 
 <HostedPreview entry="sign-up" />
@@ -18,7 +18,8 @@ catalog:
 - **It sends a link.** The link proves that the person owns the address, and opens the form that creates the account: the name and a password.
 - **It gives the same answer for every address.** A person who already has an account receives a notice by email in place of a link, so the page does not reveal who has an account.
 - **It checks the password** against your password policy and against known breaches.
-- **The invitation page** is its sibling. An invited person opens the link of the invitation, sets a name and a password, and joins with the role of the invitation.
+
+An invited person does not need this page. The link in the email opens the [invitation page](/components/hosted/invitation).
 
 ## What you can change
 
@@ -34,9 +35,9 @@ catalog:
 
 - From "Create one" on the sign-in page.
 - When an application starts the authorization flow with `prompt=create`.
-- The invitation page: from the link in an invitation email.
 
 ## Limits
 
+- The link is valid for 24 hours and works once.
 - One address can receive 3 sign-up emails in an hour for each organization.
 - A CAPTCHA appears on the page when your organization turned one on.

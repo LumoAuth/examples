@@ -3,7 +3,7 @@ title: "CrewAI"
 description: "A crew in which each member is its own registered agent with its own capabilities, and a refund that waits for a person."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent frameworks"
   order: 20
   packages: ["lumoauth"]
@@ -21,13 +21,14 @@ import recipe from '@site/src/generated/recipes/frameworks/crewai.json';
 1. Each member of the crew signs in to LumoAuth as its own agent, with its own client ID and secret.
 2. The tools of a member ask LumoAuth with the identity of that member. The researcher may read the order, and LumoAuth refuses its cancellation with a reason, which the model reads.
 3. The refund clerk may not refund by itself. Its tool asks LumoAuth for a just-in-time permission and waits, and the crew waits with it.
-4. A person approves the request in LumoAuth. The tool receives a token that allows exactly this refund, and the crew goes on.
+4. A person approves the request in LumoAuth. The tool receives a token that names this order and this amount, and the crew goes on.
 
 ## Before you start
 
 - Two agents with a client ID and secret each. The setup script below registers "Order researcher" and "Refund clerk".
 - A person who may approve the requests of the agents, other than their owner. The setup script gives both agents to Maya Chen, so that you can approve as administrator.
-- Python 3.10 to 3.13: CrewAI does not install on Python 3.14. An OpenAI API key for the model.
+- Python 3.10 to 3.13: CrewAI does not install on Python 3.14.
+- An OpenAI API key for the model. A server with the OpenAI Responses API works too, for example Ollama on your computer: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
 <RecipeSetup recipe={recipe} />
 
@@ -39,12 +40,17 @@ import recipe from '@site/src/generated/recipes/frameworks/crewai.json';
 
 <RecipeOutput recipe={recipe} />
 
-- While the clerk waits, open **AI Agents**, **Approvals** in the portal. The request "Refund 240 USD of ORD-3318 to Northwind Labs." of "Refund clerk" is pending. Approve it, and the crew goes on.
+- The output is an example. The model selects the order of the calls and writes the last line, so both vary. The decisions of LumoAuth do not depend on the model.
+- While the clerk waits, open **AI Agents**, **Approvals** in the portal. The request "Refund 240 USD of ORD-3318 to Northwind Labs." of "Refund clerk" is pending. Open the menu **…** at the end of the row, and click **Approve**. The crew goes on, and only then the line `issue_refund: refunded …` appears.
+- Deny it instead: the tool returns "Not refunded: the request was denied." and the crew says so.
 - In the audit log, the rows of each member name that member: `agent.capability_check_denied` of "Order researcher" for `orders:cancel`, and the requests of "Refund clerk".
 - Remove `orders:read` from "Order researcher" in the portal, and run the crew again. The tool of the researcher now returns the refusal of LumoAuth, and the capabilities of the clerk stay as they are.
 
 ## Limits
 
-- The tool waits for the decision for 5 minutes at most, and the whole crew waits with it. A request that nobody decides ends as `expired`.
+- The tool waits for the decision for 5 minutes at most, and the whole crew waits with it. When nobody decides, the line `decision:` says `pending` or `expired`, and the tool does nothing.
+- The detail of a request has no field for an amount. The recipe puts the amount in the `identifier`. The reason repeats it for the person who decides.
 - Each member holds its own token. A tool uses the token of the member that the tool belongs to, so give each tool to the right member.
+- CrewAI prints warnings of its own between these lines when it has no token counts for your model. It also sends anonymous usage data by default: set `CREWAI_DISABLE_TELEMETRY=true` to switch that off.
+- At the end of a run in a terminal, CrewAI may ask `View trace?`. Answer `N`, or set `CREWAI_TRACING_ENABLED=false` before the run.
 - To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

@@ -1,38 +1,23 @@
 # Carepoint
 
-A clinical records portal for the fictional **Northwind General Hospital** where LumoAuth evaluates care-team, shift, and hospital-network attributes on every read and write. In an emergency, a clinician can break the glass after a fresh second-factor check (RFC 9470), while the privacy officer receives an immediate signed webhook, inspects SIEM logs, drafts new policies from plain language, and processes GDPR Art. 15 exports and Art. 17 erasures.
+Carepoint is a portal for clinical records at the fictional **Northwind General Hospital**. LumoAuth decides about every read and write with attributes: the care team of the clinician, the shift, and the network. In an emergency, a clinician can override a refusal for one hour after a fresh second factor. The privacy officer gets a signed alert at once.
 
-## Architecture
+## Parts
 
-- **Clinical Portal (`web/`)** — Next.js (`@lumoauth/nextjs`) web application with:
-  - Server-side OAuth BFF sign-in (`/api/auth/[...lumoauth]`) and RFC 9470 MFA step-up (`/api/auth/step-up`).
-  - Patient records workspace with live bulk ABAC decisions, shift toggle (`user.on_shift`), and network zone switch (`hospital` / `external`).
-  - Patient record detail page with an Attribute Deny Explainer naming the exact failing attribute(s) on 403 and a Break-Glass modal.
-  - Privacy Officer & GDPR console (`/privacy`) with verified break-glass webhook deliveries, LumoAuth audit logs, plain-language ABAC policy drafting and review, and GDPR Art. 15 export & Art. 17 erasure controls.
-  - First-run `ConfigCheck` guard and interactive `HowThisWorks` panel showing live requests, HTTP statuses, decoded JWT claims, and docs links.
-- **Clinical Records API (`api/`)** — FastAPI (`lumoauth[verify,fastapi]`) service that:
-  - Verifies LumoAuth JWT access tokens locally against the organization JWKS (`require_access_token`).
-  - Calls LumoAuth ABAC (`POST /abac/check` and `POST /abac/check-bulk`) with environment attributes (`network_zone`, `break_glass_active`) on every read and write.
-  - Enforces RFC 9470 fresh MFA (`acr` + `auth_time`) before issuing a 1-hour read-only break-glass grant, dispatching a signed HMAC-SHA256 webhook to `/api/webhooks/break-glass` and an OTLP/HTTP log record to the local OpenTelemetry Collector.
-  - Provides plain-language ABAC policy drafting (`POST /api/policies/propose` + `POST /api/policies/apply`) and GDPR Data Subject Request endpoints (`POST /api/gdpr/patients/{id}/export` and `/erase`).
-- **Local SIEM Collector (`otel-collector.yaml` & `compose.yaml`)** — OpenTelemetry Collector receiving OTLP/HTTP JSON logs on port `4318`.
+- **`web/`**: the clinical portal (Next.js, `@lumoauth/nextjs`). It keeps the tokens in encrypted httpOnly cookies, so the browser never gets one.
+- **`api/`**: the Records API (FastAPI, `lumoauth[verify,fastapi]`). It verifies the access token and asks LumoAuth before it returns or changes a record.
+- **`otel-collector.yaml`**: an OpenTelemetry Collector that stands for the SIEM of the hospital.
+- **`saml-idp/`**: an optional sample SAML identity provider of the hospital.
 
-## Prerequisites
+## Before you start
 
-- Node.js 20+ and npm
-- Python 3.11+ (`pip install -r api/requirements.txt`)
-- A LumoAuth organization — create it in the **EU region** (`https://eu.app.lumoauth.dev`) for EU data residency
-- An organization Admin API key (`lmk_...`) created at `https://eu.app.lumoauth.dev/orgs/<org>/portal/settings/api-keys` with scopes:
-  - `admin:abac:read`, `admin:abac:write`
-  - `admin:clients:read`, `admin:clients:write`
-  - `admin:users:read`, `admin:users:write`
-  - `admin:settings:read`, `admin:settings:write`
-  - `admin:webhooks:read`, `admin:webhooks:write`
-  - `admin:audit:read`
+- Node.js 22 or later, and Python 3.11 or later.
+- A LumoAuth sandbox organization. Create it at `https://eu.app.lumoauth.dev` when identity data must stay in Europe.
+- An API key from `https://eu.app.lumoauth.dev/orgs/<org>/portal/settings/api-keys`. `.env.example` lists the scopes that it needs.
 
-Check that your plan includes fine-grained authorization and SIEM log export in the [LumoAuth plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+Check that your plan includes attribute-based access control, log export, and SAML in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
-## Setup and run
+## Run it
 
 ```bash
 git clone https://github.com/LumoAuth/examples
@@ -40,49 +25,76 @@ cd examples/apps/carepoint
 cp .env.example .env
 ```
 
-1. Edit `.env` and fill in `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY` (and `LUMOAUTH_URL=https://eu.app.lumoauth.dev` for EU residency).
-2. Run the idempotent seed script:
+1. Write `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY` into `.env`. Change `LUMOAUTH_URL` when your organization is not in the EU region.
+2. Install the packages. This command creates a Python environment in `api/.venv`.
+
+   ```bash
+   npm run setup
+   ```
+
+3. Run the seed script, and paste the printed values into `.env`. The passwords appear only once.
 
    ```bash
    npm run seed
    ```
 
-   Paste the printed values into `.env`. Running `npm run seed` a second time creates no duplicates.
-3. Install dependencies for the root runner, FastAPI service, and Next.js portal:
+   A second run creates no duplicates. `npm run seed -- --new-passwords` sets new passwords, and `npm run seed -- --new-secret` rotates the client secret.
 
-   ```bash
-   npm install
-   pip install -r api/requirements.txt
-   npm --prefix web install
-   ```
-
-4. Start the Records API (`http://localhost:8000`) and Clinical Portal (`http://localhost:3000`):
+4. Start the API on port 8000 and the portal on port 3000.
 
    ```bash
    npm run dev
    ```
 
-   Or start the API, portal, and OpenTelemetry Collector together with Docker Compose:
-
-   ```bash
-   docker compose up --build
-   ```
+   With Docker, `docker compose up --build` starts the same two parts and the collector.
 
 ## Walkthrough
 
-1. Open `http://localhost:3000` and sign in through LumoAuth. If your account does not yet have ABAC attributes stored, select **Initialize clinical attributes** once so LumoAuth stores `department`, `care_team`, `on_shift`, `break_glass_eligible`, and the three sample patient records' attributes (`pat-1001`, `pat-1002`, `pat-2001`).
-2. Open **Sofia Lindqvist** (`pat-1001`) while on shift (`user.on_shift=true`) and on the `hospital` network. Confirm that LumoAuth allows the read and lets you save a progress note.
-3. Select **End shift (set on_shift=false)** on the dashboard (or switch the network zone to `external`), open `pat-1001` again, and read the 403 Attribute Deny Explainer naming the exact failing attribute.
-4. Click **Break glass (emergency override)**, enter a clinical justification, complete the RFC 9470 second-factor step-up challenge at LumoAuth if prompted, and verify 1-hour read-only access unlocks. Notice that `pat-1002` (under `resource.legal_hold=true`) remains denied even during break-glass because deny policies override allow policies.
-5. Open **Privacy & GDPR console** (`/privacy`) to inspect the break-glass override, the HMAC-verified webhook alert, and the LumoAuth audit log. Draft a new ABAC policy in plain language, review the preview, and apply it.
-6. Select **Export data (Art. 15)** for Sofia Lindqvist (`pat-1001`) to download her combined clinical record, emergency access history, LumoAuth profile, and audit entries. Test **Erase (Art. 17)** on `pat-1001` (and observe Art. 17(3)(e) legal-hold protection on `pat-1002`).
+Use a separate browser profile for each person, because each one has a LumoAuth session.
 
-## Automated verification
+1. Open `http://localhost:3000` and sign in as an administrator of the organization, for example as the person who created it. LumoAuth denies all three records, because you have no care team.
+2. Open **Staff roster**. Select **Sign in for roster changes**, and then **Store attributes in LumoAuth**.
+3. Sign in as `elena.rossi@northwind-health.example.com`. Elena reads `pat-1001`, the record of Sofia Lindqvist, and saves a progress note. The records `pat-1002` (legal hold) and `pat-2001` (another ward) stay closed, and their names stay hidden.
+4. Select **View from outside the hospital**. LumoAuth now denies `pat-1001` too.
+5. As the administrator, select **End shift** for Elena on the roster. Reload `pat-1001` as Elena. The refusal names `user.on_shift`.
+6. Select **Break glass**, write a reason, and select **Start the override**. The Records API asks for a second factor. LumoAuth helps Elena to add one, for example an authenticator app. Start the override again, and Elena reads the record for one hour. She cannot write, and `pat-1002` stays closed.
+7. Sign in as `priya.nair@northwind-health.example.com` and open **Privacy console**. It shows the override, the alert, and the audit log. Write a draft of a policy, compare its conditions, and apply it.
+8. Select **Export data** for `pat-1001`, and then **Erase**. Try **Erase** for `pat-1002`: the legal hold prevents it.
+9. Sign in as `marcus.cole@northwind-health.example.com`. Marcus is off shift and may not override a refusal. He reads `pat-2001` after the administrator starts his shift.
+
+Sofia Lindqvist (`sofia.lindqvist@example.com`) reads no record in this portal. She asks for a copy or for the deletion of her account at `https://eu.app.lumoauth.dev/account/privacy`. The request then appears in the LumoAuth portal under **Subject requests**.
+
+## Optional connections
+
+### Events of LumoAuth as webhooks
+
+LumoAuth calls only public HTTPS addresses. Set `BREAK_GLASS_WEBHOOK_URL` to an address that reaches `/api/webhooks/break-glass`, run `npm run seed`, and paste the new `BREAK_GLASS_WEBHOOK_SECRET`. Then restart Carepoint. The privacy console lists sign-ins and second factors next to the overrides.
+
+### SIEM
+
+`docker compose up collector` starts the collector, and the Records API sends it a record for every override. To add the audit log of LumoAuth, give the collector a public HTTPS address. Create an OpenTelemetry sink under **Integrations > SIEM & log export**, and turn on **Enable this sink**.
+
+### SAML sign-in
+
+1. Start the sample identity provider with `docker compose up -d saml-idp`, and open `http://localhost:8080/simplesaml/saml2/idp/metadata.php`.
+2. In the LumoAuth portal, open `https://eu.app.lumoauth.dev/orgs/<org>/portal/saml-idps/new`. Select **Paste the metadata XML instead**, paste the XML, and select **Fetch from metadata URL**.
+3. Enter the display name `Northwind General Hospital`, and turn on **Show a button on the login page**. Turn off **Just-in-time provisioning**, because the seed script created the accounts. Then add the identity provider.
+4. Open Elena under **Users**, select **Edit** and **Federated identities**, and link the NameID `elena.rossi@northwind-health.example.com`. Without this link, LumoAuth refuses the SAML sign-in of an account that exists.
+5. Sign in to Carepoint with **Sign in with Northwind General Hospital**, the username `elena`, and the password `password`.
+
+## Tests
 
 ```bash
-# Static manifest, file, and local probe check (works without live credentials)
-npm run test:e2e:check
-
-# Full live verification against your seeded LumoAuth organization
-npm run test:e2e
+npm run test:e2e:check   # files and settings, without an organization
+npx playwright install chromium
+npm run test:e2e         # the walkthrough in a browser, while `npm run dev` runs
 ```
+
+The second test needs `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`. It erases the record of Sofia, so restart Carepoint before another run.
+
+## Limits
+
+- The records, the overrides, and the policy drafts live in memory. A restart brings the sample records back.
+- The network zone comes from the address that the browser has at the portal. Behind a proxy, the proxy must overwrite `X-Forwarded-For`; otherwise a person can send a false address.
+- The policy draft comes from a small keyword reader. It ignores words that it does not know.
+- **Erase** changes only the clinical record. The LumoAuth account needs its own request.

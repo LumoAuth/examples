@@ -28,6 +28,7 @@ const baseUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace
 const orgId = (process.env.LUMOAUTH_ORG_ID || '').trim();
 const apiKey = (process.env.LUMOAUTH_API_KEY || '').trim();
 const mcpUrl = `${baseUrl}/mcp`;
+const webhookUrl = (process.env.WEBHOOK_URL || '').trim();
 
 const tracer = createFlowTracer('Runbook preflight');
 
@@ -103,7 +104,7 @@ if (offline) {
   }
 
   // 2. Check organization OIDC Discovery to confirm the target sandbox exists.
-  const oidcUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/.well-known/openid-configuration`;
+  const oidcUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/api/v1/.well-known/openid-configuration`;
   try {
     const oidc = await fetchJson(oidcUrl);
     if (!oidc.ok) {
@@ -152,7 +153,7 @@ if (offline) {
       const existingApp = clients.find((c) => c.name === spec.application.name);
       const wantedSlugs = new Set(spec.roles.map((r) => r.slug));
       const existingRoles = roles.filter((r) => wantedSlugs.has(r.slug));
-      const existingWebhook = webhooks.find((w) => w.url === spec.webhook.url);
+      const existingWebhook = webhookUrl ? webhooks.find((w) => w.url === webhookUrl) : undefined;
 
       const alreadyPresent = [
         existingApp ? `application "${existingApp.name}" (${existingApp.clientId})` : null,
@@ -201,12 +202,17 @@ console.log(`Target organization     : ${orgId}`);
 console.log(`Portal MCP connections  : ${portalBase}/applications/mcp-connections`);
 console.log(`Portal Audit logs       : ${portalBase}/audit-logs`);
 console.log('');
-console.log('Recommended choices on the "Choose the access" screen:');
+console.log('Choices on the page "Choose what this application may do":');
 for (const area of spec.mcpAccess.areas) {
   console.log(`  - ${area.area.padEnd(24)} -> ${area.level.padEnd(16)} (${area.scope})`);
 }
-console.log('  - Every other area       -> None');
+console.log('  - Every other area         -> None (the page can open with more selected)');
 console.log('');
+console.log(
+  webhookUrl
+    ? `Webhook receiver: ${webhookUrl}`
+    : 'WEBHOOK_URL is empty: the agent skips the webhook (step 4 of the checklist).',
+);
 console.log('Then hand checklist/ONBOARDING_CHECKLIST.md to your coding agent.');
 
 printEnv(
@@ -219,4 +225,5 @@ printEnv(
   '# Confirmed settings in .env (the coding agent will fill CLIENT_ID, CLIENT_SECRET and WEBHOOK_SECRET):',
 );
 
-tracer.summary();
+const { failed } = tracer.summary();
+process.exit(failed > 0 ? 1 : 0);

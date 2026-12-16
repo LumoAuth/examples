@@ -5,33 +5,53 @@ An Express server on the MCP TypeScript SDK with two tools, protected by LumoAut
 ## What you get
 
 - An Express server in TypeScript that calls `auth.ready()` at start-up to load its registration.
-- `auth.router()` at the root to serve protected resource metadata (RFC 9728) and metadata for your authorization server.
-- `POST /mcp` behind `auth.protect()`, which verifies access tokens from LumoAuth and sets `req.auth`.
+- `auth.router()` at the root to serve protected resource metadata (RFC 9728).
+- `POST /mcp` behind `auth.protect()`, which verifies access tokens from LumoAuth, checks the scope `invoices:read` and sets `req.auth`.
 - A `StreamableHTTPServerTransport` connected to an `McpServer` with `whoami` and `list_invoices` tools that read `extra.authInfo`.
 - A `.env.example` template for your organization and the ID of your registered MCP server.
 
 ## Create it
 
-Register an MCP server in LumoAuth first with `http://localhost:3000/mcp` as its Resource URI. Copy the server ID (`mcp_...`) from the server page in the portal.
+### Register the server
 
-From this folder, copy the environment template and install the packages:
+1. In the portal, open **AI Agents**, **MCP servers** and click **Register MCP server**. Enter a name, and `http://localhost:3000/mcp` as the **Resource URI**. Keep the other settings, and finish with **Register MCP server**.
+2. On the page of the server, click **Edit**, then **Next: Who may connect and how**. Change nothing on the first step.
+3. Turn off **Require DPoP sender-constrained tokens**, because most MCP clients send no proofs yet.
+4. Under **Scopes**, add `invoices:read`. Enter `invoices:read` under **Basic scopes**.
+5. Click **Next: Review & connect**, then **Save changes**. Copy the server id (`mcp_...`) from the page of the server.
+
+### Start the server
+
+Copy this folder. It needs Node.js 20 or later.
 
 ```bash
 cp .env.example .env
 npm install
 ```
 
-Add your `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID` to `.env`, then start the server:
+Set `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID` in `.env`, then start the server:
 
 ```bash
 npm run dev
 ```
 
-Send a request without a token to confirm that `auth.protect()` returns `401 Unauthorized` with a `WWW-Authenticate` challenge:
+A request without a token gets `401` with a `WWW-Authenticate` challenge:
 
 ```bash
 curl -i -X POST http://localhost:3000/mcp
 ```
+
+### Connect a client
+
+Claude Code needs an application for its sign-in. Create one under **Applications**, **New application**, with the type **Single-page or mobile app** and the redirect URI `http://localhost:8765/callback`. In its tab **Configuration**, add `offline_access invoices:read` to the **Allowed scopes**, and save. Then connect with its client ID:
+
+```bash
+claude mcp add --transport http --client-id "client_..." --callback-port 8765 invoices http://localhost:3000/mcp
+claude mcp login invoices
+claude mcp list
+```
+
+The login opens the browser. Sign in and approve. The list then shows `invoices` as connected.
 
 ## Settings
 
@@ -59,3 +79,9 @@ curl -i -X POST http://localhost:3000/mcp
 - `npm start` starts the server once with `tsx` and loads `.env`.
 - `npm run typecheck` runs `tsc --noEmit`.
 - `npm run build` compiles TypeScript output to `dist/`.
+
+## Limits
+
+- Every tool needs the scope `invoices:read`. A valid token without it gets `403` with the name of the scope. For a rule for each tool, see [Decide for each tool](../../recipes/mcp-servers/per-tool-authorization/).
+- The server accepts connections from this computer only. Change the host in `src/server.ts` when you deploy it behind HTTPS.
+- The package reads the registration once, so restart the server after a change.

@@ -1,0 +1,72 @@
+---
+title: "Send your agent to another organization"
+description: "LumoAuth signs a grant for your agent, and the authorization server of a partner exchanges it for a token, so the agent holds no secret from the partner."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Agent identity"
+  order: 66
+  packages: ["@lumoauth/agent", "lumoauth"]
+  sdks: ["js", "python", "http"]
+  features: ["workload-authorization-grant"]
+  standards: ["wag", "rfc8693", "rfc7523", "rfc8414"]
+  docs: ["agents/workload-authorization-grant"]
+  source: "examples/recipes/agents/issue-a-workload-grant"
+---
+
+import recipe from '@site/src/generated/recipes/agents/issue-a-workload-grant.json';
+
+## What it shows
+
+1. You list the authorization server of a partner, with the agents that may get a grant for it. The partner registers your organization once, as an agent platform.
+2. Your agent signs in to your organization as usual, and asks LumoAuth for a grant for that server.
+3. LumoAuth signs the grant. It names your organization, the agent and the authorization server of the partner.
+4. The agent sends the grant to the partner, with the one API that it will call. It gets a token of the partner.
+5. The API of the partner accepts that token.
+6. The same grant a second time is refused, and so is a scope that you did not list.
+
+The partner stores no secret for your agent, and your agent stores none from the partner.
+
+## Before you start
+
+- Check that your plan includes the **Workload identity** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing).
+- An API key for the setup script, with the scopes `admin:agents:read` and `admin:agents:write`.
+- An authorization server that accepts the Workload Authorization Grant. To play both sides, use a second LumoAuth organization as the partner.
+
+<RecipeSetup recipe={recipe} />
+
+Enter the values that the setup script printed. In **your** organization:
+
+1. Open **Agents** under **AI Agents**, and select the **Agent platforms** tab.
+2. Select **Add an authorization server**. Enter a name and the **Issuer identifier** of the partner.
+3. Choose **Only the agents selected below**, and select "Incident router". Enter the **Scopes**.
+4. Select **Add the authorization server**.
+5. Under **Issue grants for your own agents**, select **Switch on**.
+
+In the organization of the **partner**:
+
+1. On the same tab, select **Register a platform**. Enter a name and the issuer identifier of your organization.
+2. Keep **From the issuer's metadata** for the keys. Fill in **Resources** and **Scopes for every agent**.
+3. Select **Register the platform**. Under **Accept agents of registered platforms**, select **Switch on**.
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+The agent client of the SDK signs the agent in. The two requests for the grant are plain POST requests, so you can send them from any language.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+- The partner now has the agent "Incident router" in its list under **Agents**. Its ID there is not the ID that you know.
+- Remove the entry of the authorization server from the list, and run the program again. It stops with `invalid_target`.
+- In the audit log of your organization, each grant is an entry `workload_grant.issued`. In the log of the partner, each token is `workload_grant.redeemed`.
+
+## Limits
+
+- The agent must use its normal token. A token that it requested with fewer scopes cannot request a grant.
+- An agent asks for itself only. There is no grant for a person or for another agent.
+- LumoAuth cannot withdraw a grant or a token of the partner. A grant is valid for 5 minutes unless you change that. To stop an agent at once, ask the partner to suspend it there too.
+- The partner decides what the token may do. The scopes in the grant can only make it less.
+- To accept the agents of somebody else, see [Accept agents of another platform](/recipes/agents/workload-authorization-grant). When an application acts for a person who signed in, see [Reach another app with no consent screen](/recipes/delegation/cross-app-access).

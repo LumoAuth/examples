@@ -1,12 +1,12 @@
 ---
 title: "Next.js agent"
-description: "A Next.js project with an agent route that checks a permission and a route that asks a person for approval."
+description: "A Next.js project with an agent route that checks a capability and a route that asks a person for approval."
 catalog:
   type: "starter"
   status: "draft"
   group: "AI agents"
   order: 10
-  packages: ["create-lumo-agent", "@lumoauth/client", "@lumoauth/react"]
+  packages: ["create-lumo-agent", "@lumoauth/client", "@lumoauth/react", "@lumoauth/nextjs"]
   sdks: ["js"]
   frameworks: ["nextjs"]
   features: ["agent-registry", "push-approval", "authz-check", "scaffolding"]
@@ -18,10 +18,19 @@ import starter from '@site/src/generated/starters/nextjs-agent.json';
 
 ## What you get
 
-- Sign-in for the person who uses the agent, using `<SignIn>` and `<AuthCallback>` from `@lumoauth/react`.
-- An agent route at `/api/agent` that checks the `reports.send` permission with LumoAuth before it acts.
-- An approval route at `/api/approval` that sends a request to the person's phone and waits for the answer.
+- Sign-in for the person who uses the agent, with `<SignIn>` and `<AuthCallback>` from `@lumoauth/react`.
+- An agent route at `/api/agent` that checks the capability `reports:send` with LumoAuth before it acts.
+- An approval route at `/api/approval` that sends a request to the phone of the signed-in person and waits for the answer.
+- Both routes refuse a caller who is not signed in to this app.
 - A server-side LumoAuth client in `lib/lumo.ts` that authenticates with the token of the agent.
+
+## Before you start
+
+You need three things from the portal of your organization:
+
+1. An application for the sign-in. Open **Applications**, click **New application**, choose **Single-page or mobile app**, and enter `http://localhost:3000/callback` as the **Redirect URI**. Then open its **Configuration** tab. Add `http://localhost:3000` under **Browser CORS origins** and `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. The **Starter App** of your organization does not allow `/callback`.
+2. An agent. Open **AI Agents**, **Agents**, and click **Register agent**. Choose **Client ID and secret** in the second step. In the third step, enter `reports:send` under **Custom capabilities** and turn on **May act on behalf of users**. Copy the agent ID, which starts with `agt_`.
+3. An API key with the scope `admin:agents:write`, from **Developer tools**, **API keys**. The CLI uses it to get a token for the agent.
 
 ## Create it
 
@@ -29,9 +38,36 @@ import starter from '@site/src/generated/starters/nextjs-agent.json';
 npx create-lumo-agent my-agent
 ```
 
-The command asks for your LumoAuth domain, your organization ID and the client ID of the application. It writes the files and runs `npm install`.
+The command asks for your LumoAuth domain, your organization ID and the client ID of the application. It writes the project and `.env.local`, and it runs `npm install`. Then put the files below in the project, or copy `starters/nextjs-agent` from the examples repository.
 
-Before you start the server, copy `.env.example` to `.env.local` and add `LUMOAUTH_AGENT_TOKEN`. You can mint an agent token with `lumo agents token <agentId>`. Open `app/api/approval/route.ts` and replace `user@example.com` with your email address. That account needs the LumoAuth app on a phone, and the agent needs **May act on behalf of users** turned on.
+Get a token for the agent with the [lumo CLI](/starters/lumo-cli), and put it in `.env.local` as `LUMOAUTH_AGENT_TOKEN`. The token is valid for one hour:
+
+```bash
+export LUMO_ORG=acme-corp
+export LUMO_API_KEY=lmk_your_key
+lumo agents token agt_your_agent
+```
+
+Start the app:
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` and sign in. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**.
+
+- **Run agent task** shows `"ok": true`. For an agent without the capability, the answer is `"error": "denied"`.
+- **Run risky task** sends "Wire $4,500 to vendor INV-7741" to your phone. You need the LumoAuth app on the phone, set up under **Sign-in & security** in your account. Without it, the answer is `"error": "approval_not_delivered"`, and LumoAuth sends you an email.
+
+### Differences from `create-lumo-agent`
+
+The files below are the files that the command creates, with these changes:
+
+- Both routes answer only a person who signed in to this app. The page sends the access token of the person, and `verifyBearerRequest` checks it. In the generated project, anyone who reaches the server can call them.
+- `/api/agent` asks with `agent.isAllowed('reports:send')`, which answers from the capabilities of the agent. The generated project asks for the permission `reports.send`, which an agent does not get from a capability.
+- `/api/approval` asks the person who is signed in. It takes no approver from the request, and it keeps the approval token on the server.
+- A refused call of the agent gives a JSON answer with the reason, and **Sign up** leads to the sign-up page that LumoAuth hosts.
 
 ## Settings
 

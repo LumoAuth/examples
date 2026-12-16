@@ -17,6 +17,6 @@
   ],
   "steps": "no",
   "output": "token for client_cb139be6c94780279d569dfdac98f095: Bearer, expires in 3600 s",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The portal steps that need a secrets manager or a deploy target were not followed: they need an account there. The regenerate step and the token request ran against an organization."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The steps for a secrets manager were followed with HashiCorp Vault 1.20: an email provider read its password through a reference, and a reference outside the allow-list was refused. The regenerate step and the token request ran. The deploy target was added and its sync card seen, and nothing was pushed: that needs a repository on GitHub."
 }

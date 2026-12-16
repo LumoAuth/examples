@@ -49,7 +49,7 @@ export function requireAdminConfig() {
   if (missing.length > 0) {
     console.error(`Missing required setting(s): ${missing.join(', ')}`);
     console.error('Copy .env.example to .env and create an Admin API key in the portal:');
-    console.error(`  ${portalUrl('api-keys')}`);
+    console.error(`  ${portalUrl('settings/api-keys')}`);
     process.exit(1);
   }
 }
@@ -65,6 +65,21 @@ export class ApiError extends Error {
     this.body = body;
   }
 }
+
+// An API error ends the script with one clear message.
+process.on('uncaughtException', (error) => {
+  if (!(error instanceof ApiError)) {
+    console.error(error);
+    process.exit(1);
+  }
+  const needed = error.status === 403 ? error.body?.details?.required_scopes : undefined;
+  console.error(`\n${error.message.split('answered')[0]}answered ${error.status}: ${error.body?.message ?? error.body?.error_description ?? 'no description'}`);
+  if (needed) {
+    console.error(`Create an API key that has the scope ${needed.join(', ')}:`);
+    console.error(`  ${portalUrl('settings/api-keys')}`);
+  }
+  process.exit(1);
+});
 
 export async function call(method, reqPath, body) {
   const response = await fetch(api + reqPath, {
@@ -107,6 +122,28 @@ export async function ensure(reqPath, matches, createBody) {
   if (found) return { item: found, created: false };
   const created = await call('POST', reqPath, createBody);
   return { item: created?.data ?? created, created: true };
+}
+
+/**
+ * Sends only the settings that differ from what the organization has now.
+ * Returns true when something changed.
+ */
+export async function ensureSettings(method, reqPath, current, wanted) {
+  const changed = Object.fromEntries(
+    Object.entries(wanted).filter(([name, value]) => !sameValue(current?.[name], value)),
+  );
+  if (Object.keys(changed).length === 0) return false;
+  await call(method, reqPath, method === 'PUT' ? wanted : changed);
+  return true;
+}
+
+/** Compares JSON values. The order of a list does not matter. */
+export function sameValue(a, b) {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    const sorted = (items) => JSON.stringify(items.map((item) => JSON.stringify(item)).sort());
+    return sorted(a) === sorted(b);
+  }
+  return a === b;
 }
 
 export function printEnv(values) {

@@ -1,0 +1,6 @@
+{
+  "title": "Request access",
+  "description": "A notice that names the missing permission, with a request for a short permission when the caller is an agent.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "card", "textarea"]
+}

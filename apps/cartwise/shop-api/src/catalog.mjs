@@ -182,9 +182,10 @@ export function placeOrder({ accountSub, sessionId, agentClientId, body, idempot
     if (!product) {
       return { error: `Unknown SKU "${entry?.sku}".` };
     }
-    const quantity = Number.isInteger(entry?.quantity) && entry.quantity > 0 && entry.quantity <= 20
-      ? entry.quantity
-      : 1;
+    const quantity = entry.quantity ?? 1;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+      return { error: 'Quantity must be an integer between 1 and 20.' };
+    }
     const lineTotal = Number((product.price_usd * quantity).toFixed(2));
     total += lineTotal;
     lineItems.push({

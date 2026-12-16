@@ -3,13 +3,13 @@ title: "HTTP request collection"
 description: "The agent, MCP, approval, and audit calls as requests that you can run from an editor, one at a time."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Tools"
   order: 40
   sdks: ["http"]
   features: ["admin-api", "agent-registry", "mcp-registration", "mcp-resource-metadata", "jit", "audit-logs"]
   standards: ["rfc9728", "rfc9396", "rfc8693"]
-  docs: ["quickstarts/ai-agent-mcp-5min", "api-reference/index"]
+  docs: ["quickstarts/ai-agent-mcp-5min", "api-reference"]
   source: "examples/starters/http-collection"
 ---
 
@@ -22,17 +22,27 @@ import starter from '@site/src/generated/starters/http-collection.json';
 - A JSON-RPC call to a tool on a local MCP server using an audience-bound bearer token.
 - Just-in-time calls that open a task, submit a permission request, poll for a decision, collect the elevated token, and close the task.
 - Queries against the Admin API for the audit log of that agent and for a single entry with its full context.
-- `http-client.env.json` with `local`, `us`, and `eu` environments for JetBrains HTTP Client.
+- `http-client.env.json` with the environments `us` and `eu` for JetBrains HTTP Client.
 
 ## Create it
 
 Copy the folder `starters/http-collection` from the examples repository, and open `agent-api.http` in your editor.
 
-In VS Code with the REST Client extension, set `@baseUrl`, `@org`, `@adminToken`, and `@mcpUrl` at the top of `agent-api.http`. Run each request from top to bottom, and copy each returned ID or token into the next variable.
+In the portal, open **Developer tools**, **API keys**, and create a key with the scopes `admin:agents:write` and `admin:audit:read`. Then open **Identity**, **Users**, and create a user who becomes the owner of the agent. The owner of an agent cannot approve its requests, and the owner is you until step 2b.
 
-In JetBrains HTTP Client, comment out those four `@` lines at the top of `agent-api.http`. Choose `local`, `us`, or `eu` from `http-client.env.json`, and place your real token in an untracked `http-client.private.env.json` file.
+**VS Code with the REST Client extension**: set the first five variables at the top of `agent-api.http`.
 
-To run the tool call to your MCP server in step 4, start a local MCP server on `http://localhost:8081/mcp`. When step 5c returns `pending`, approve or deny the request under **AI Agents → Approvals** in the portal. Then run step 5d to check the status.
+**JetBrains HTTP Client**: comment out those five lines, and select the environment `us` or `eu` from `http-client.env.json`. Put your real key into `http-client.private.env.json`, which Git ignores in this folder:
+
+```json
+{ "us": { "apiKey": "lmk_..." } }
+```
+
+Run the requests from top to bottom. Copy each returned ID or token into its variable at the top of the file, as the comment of the request says.
+
+Step 4 calls a tool, so it needs an MCP server at `http://localhost:8081/mcp`. Start `mcp-server.mjs` of the [minimal agent](/starters/minimal-agent), with `LUMOAUTH_URL` and `LUMOAUTH_ORG_ID` set.
+
+After step 5c, open **AI Agents**, **Approvals** in the portal within 5 minutes. Open the menu **…** at the end of the row, and click **Approve** or **Deny**. Then run step 5d to read the decision. After a denial, step 5e answers `403`.
 
 ## Settings
 
@@ -41,6 +51,11 @@ To run the tool call to your MCP server in step 4, start a local MCP server on `
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Limits
+
+- Step 1 works once for each address. A second run answers `409`, because the server is registered already.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
 ## Next steps
 

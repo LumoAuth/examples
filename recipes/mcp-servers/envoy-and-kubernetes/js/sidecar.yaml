@@ -27,7 +27,7 @@ spec:
           command:
             - npx
             - --yes
-            - lumoauth@1.4.0
+            - lumoauth@1.5.0
             - secure
             - --upstream=http://127.0.0.1:8000/mcp
             - --port=8080

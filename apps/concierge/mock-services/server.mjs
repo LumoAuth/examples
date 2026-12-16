@@ -5,11 +5,14 @@
  *   2. Globex Travel API + OAuth 2.0 server (default port 4104)
  *
  * Each service implements Authorization Code + PKCE (S256), refresh-token
- * rotation, and RFC 7009 token revocation so LumoAuth's Token Vault can link
- * accounts, refresh access tokens, and revoke credentials on unlink.
+ * rotation, and token revocation (RFC 7009), as LumoAuth's Token Vault expects
+ * from an outside service. The data is sample data in memory.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const CALENDAR_PORT = Number(process.env.CALENDAR_PORT || 4103);
 const TRAVEL_PORT = Number(process.env.TRAVEL_PORT || 4104);
@@ -26,8 +29,29 @@ const TRAVEL_CLIENT = {
 
 const ACCESS_TOKEN_TTL_SECONDS = 900; // 15 minutes
 
+/**
+ * The only address that gets an authorization code: the callback of a LumoAuth
+ * connection. An OAuth server that redirects anywhere else leaks its codes.
+ */
+const LUMOAUTH_ORIGIN = new URL(process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').origin;
+function isLumoAuthCallback(value) {
+  if (!URL.canParse(value)) return false;
+  const target = new URL(value);
+  return target.origin === LUMOAUTH_ORIGIN && /^\/account\/connections\/\d+\/callback$/.test(target.pathname);
+}
+
+/** The date of the next Friday (never today), so that the samples are always in the future. */
+function nextFriday() {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + (((5 - date.getUTCDay() + 7) % 7) || 7));
+  return date.toISOString().slice(0, 10);
+}
+
+const weekday = (date) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+
 /** Sample flights served by Globex Travel. */
-const FLIGHTS = [
+const FLIGHTS = () => [
   {
     id: 'FLT-TP204',
     flightNumber: 'TP-204',
@@ -36,7 +60,7 @@ const FLIGHTS = [
     destination: 'LIS',
     destinationCity: 'Lisbon',
     day: 'Friday',
-    date: '2026-12-04',
+    date: nextFriday(),
     departureTime: '14:15',
     arrivalTime: '20:30',
     stops: 0,
@@ -51,7 +75,7 @@ const FLIGHTS = [
     destination: 'LIS',
     destinationCity: 'Lisbon',
     day: 'Friday',
-    date: '2026-12-04',
+    date: nextFriday(),
     departureTime: '15:40',
     arrivalTime: '23:10',
     stops: 1,
@@ -66,7 +90,7 @@ const FLIGHTS = [
     destination: 'ZRH',
     destinationCity: 'Zurich',
     day: 'Friday',
-    date: '2026-12-04',
+    date: nextFriday(),
     departureTime: '17:55',
     arrivalTime: '07:20+1',
     stops: 0,
@@ -75,27 +99,25 @@ const FLIGHTS = [
   },
 ];
 
-/** Initial calendar events in Northwind Calendar (mutated when flights are added). */
-const initialCalendarEvents = () => [
+/** The events that every calendar account starts with. */
+const sampleEvents = () => [
   {
     id: 'evt_standup',
     title: 'Northwind product standup',
     day: 'Friday',
-    date: '2026-12-04',
+    date: nextFriday(),
     startTime: '09:30',
     endTime: '10:00',
     location: 'Room 3B / Video',
-    owner: 'jordan@northwind-labs.example',
   },
   {
     id: 'evt_design_review',
     title: 'Q1 design review with Maya Chen',
     day: 'Friday',
-    date: '2026-12-04',
+    date: nextFriday(),
     startTime: '11:00',
     endTime: '12:00',
     location: 'Northwind HQ',
-    owner: 'jordan@northwind-labs.example',
   },
 ];
 
@@ -174,8 +196,16 @@ function createProviderServer({
   handleApiRequest,
 }) {
   const authCodes = new Map();
-  const accessTokens = new Map();
-  const refreshTokens = new Map();
+
+  // The tokens are kept in a file, so that linked accounts survive a restart.
+  const file = join(dirname(fileURLToPath(import.meta.url)), '.data', `${serviceId}.json`);
+  const stored = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { access: [], refresh: [] };
+  const accessTokens = new Map(stored.access.filter(([, token]) => token.expiresAt > Date.now()));
+  const refreshTokens = new Map(stored.refresh);
+  function saveTokens() {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, JSON.stringify({ access: [...accessTokens], refresh: [...refreshTokens] }), { mode: 0o600 });
+  }
 
   function issueTokenPair({ subject, scopes }) {
     const accessToken = `${serviceId}_at_${randomBytes(24).toString('base64url')}`;
@@ -183,6 +213,7 @@ function createProviderServer({
     const expiresAt = Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000;
     accessTokens.set(accessToken, { subject, scopes, expiresAt, refreshToken });
     refreshTokens.set(refreshToken, { subject, scopes, accessToken });
+    saveTokens();
     return {
       access_token: accessToken,
       token_type: 'Bearer',
@@ -217,8 +248,25 @@ function createProviderServer({
     return { ok: true, token: record };
   }
 
+  /** The scopes of the request that this service knows. */
+  function requestedScopes(params) {
+    const asked = (params.get('scope') || '').split(/\s+/).filter((name) => defaultScopes.includes(name));
+    return asked.length > 0 ? asked : defaultScopes;
+  }
+
+  /** Why an authorization request is refused, or null. It runs for the page and for the form. */
+  function refuseAuthorization(params) {
+    if (!safeEqual(params.get('client_id'), client.clientId)) return 'Unknown client_id.';
+    if (!isLumoAuthCallback(params.get('redirect_uri') || '')) return 'This redirect_uri is not registered.';
+    if (params.get('response_type') !== 'code') return 'response_type must be "code".';
+    if (!params.get('code_challenge') || params.get('code_challenge_method') !== 'S256') {
+      return 'PKCE with S256 is required.';
+    }
+    return null;
+  }
+
   function renderConsentPage(query) {
-    const scopes = (query.get('scope') || defaultScopes.join(' ')).split(/\s+/).filter(Boolean);
+    const scopes = requestedScopes(query);
     const hidden = [
       'client_id',
       'redirect_uri',
@@ -299,29 +347,19 @@ function createProviderServer({
 
     // OAuth 2.0 Authorization Endpoint (GET renders consent UI)
     if (req.method === 'GET' && pathname === '/oauth/authorize') {
-      const clientId = parsedUrl.searchParams.get('client_id');
-      const redirectUri = parsedUrl.searchParams.get('redirect_uri');
-      if (!clientId || !safeEqual(clientId, client.clientId)) {
-        return sendJson(res, 400, {
-          error: 'unauthorized_client',
-          error_description: `Unknown client_id. Expected "${client.clientId}".`,
-        });
-      }
-      if (!redirectUri) {
-        return sendJson(res, 400, { error: 'invalid_request', error_description: 'Missing redirect_uri.' });
-      }
+      const refusal = refuseAuthorization(parsedUrl.searchParams);
+      if (refusal) return sendJson(res, 400, { error: 'invalid_request', error_description: refusal });
       return sendHtml(res, 200, renderConsentPage(parsedUrl.searchParams));
     }
 
     // OAuth 2.0 Authorization Endpoint (POST processes Approve / Deny)
     if (req.method === 'POST' && pathname === '/oauth/authorize') {
       const form = new URLSearchParams(await readBody(req));
-      const redirectUri = form.get('redirect_uri') || '';
+      const refusal = refuseAuthorization(form);
+      if (refusal) return sendJson(res, 400, { error: 'invalid_request', error_description: refusal });
+      const redirectUri = form.get('redirect_uri');
       const state = form.get('state') || '';
       const decision = form.get('decision') || 'deny';
-      if (!redirectUri) {
-        return sendJson(res, 400, { error: 'invalid_request', error_description: 'Missing redirect_uri.' });
-      }
       const target = new URL(redirectUri);
       if (state) target.searchParams.set('state', state);
 
@@ -333,14 +371,11 @@ function createProviderServer({
       }
 
       const code = `${serviceId}_code_${randomBytes(18).toString('base64url')}`;
-      const scopes = (form.get('scope') || defaultScopes.join(' ')).split(/\s+/).filter(Boolean);
       authCodes.set(code, {
-        clientId: form.get('client_id') || client.clientId,
         redirectUri,
         subject: form.get('subject') || 'jordan@northwind-labs.example',
-        scopes,
-        codeChallenge: form.get('code_challenge') || '',
-        codeChallengeMethod: form.get('code_challenge_method') || '',
+        scopes: requestedScopes(form),
+        codeChallenge: form.get('code_challenge'),
         expiresAt: Date.now() + 5 * 60 * 1000,
       });
 
@@ -372,23 +407,17 @@ function createProviderServer({
             error_description: 'Authorization code is invalid or expired.',
           });
         }
-        const redirectUri = params.get('redirect_uri') || '';
-        if (redirectUri && redirectUri !== record.redirectUri) {
+        if (params.get('redirect_uri') !== record.redirectUri) {
           return sendJson(res, 400, {
             error: 'invalid_grant',
             error_description: 'redirect_uri does not match the authorization request.',
           });
         }
-        if (record.codeChallenge) {
-          const verifier = params.get('code_verifier') || '';
-          const computed =
-            record.codeChallengeMethod === 'S256' ? sha256Base64Url(verifier) : verifier;
-          if (!verifier || !safeEqual(computed, record.codeChallenge)) {
-            return sendJson(res, 400, {
-              error: 'invalid_grant',
-              error_description: 'PKCE code_verifier mismatch.',
-            });
-          }
+        if (!safeEqual(sha256Base64Url(params.get('code_verifier') || ''), record.codeChallenge)) {
+          return sendJson(res, 400, {
+            error: 'invalid_grant',
+            error_description: 'PKCE code_verifier mismatch.',
+          });
         }
         return sendJson(res, 200, issueTokenPair(record));
       }
@@ -402,9 +431,9 @@ function createProviderServer({
             error_description: 'Refresh token is unknown or revoked.',
           });
         }
-        // Rotate refresh token on use and revoke previous access token.
+        // A refresh token works once. The access token before it lives until it expires,
+        // because a call that already started may still use it.
         refreshTokens.delete(token);
-        accessTokens.delete(existing.accessToken);
         return sendJson(res, 200, issueTokenPair(existing));
       }
 
@@ -431,6 +460,8 @@ function createProviderServer({
         refreshTokens.delete(token);
         if (entry?.accessToken) accessTokens.delete(entry.accessToken);
       }
+      saveTokens();
+      console.log(`[${serviceId}] LumoAuth revoked the tokens of an unlinked account.`);
       res.writeHead(200);
       return res.end();
     }
@@ -443,7 +474,13 @@ function createProviderServer({
 // -----------------------------------------------------------------------------
 // 1. Northwind Calendar API (port 4103)
 // -----------------------------------------------------------------------------
-const calendarEvents = initialCalendarEvents();
+/** Each account has its own calendar. */
+const calendars = new Map();
+function eventsOf(account) {
+  if (!calendars.has(account)) calendars.set(account, sampleEvents());
+  return calendars.get(account);
+}
+
 
 const calendarServer = createProviderServer({
   serviceId: 'nwcal',
@@ -456,9 +493,8 @@ const calendarServer = createProviderServer({
       const auth = verifyBearer(req, 'calendar:read');
       if (!auth.ok) return sendJson(res, auth.status, { error: auth.error, message: auth.description });
       const day = parsedUrl.searchParams.get('day');
-      const items = day
-        ? calendarEvents.filter((e) => e.day.toLowerCase() === day.toLowerCase())
-        : calendarEvents;
+      const events = eventsOf(auth.token.subject);
+      const items = day ? events.filter((e) => e.day.toLowerCase() === day.toLowerCase()) : events;
       return sendJson(res, 200, {
         account: auth.token.subject,
         provider: 'Northwind Calendar',
@@ -475,21 +511,19 @@ const calendarServer = createProviderServer({
       } catch {
         return sendJson(res, 400, { error: 'invalid_json', message: 'Body must be JSON.' });
       }
-      if (!body.title) {
-        return sendJson(res, 422, { error: 'validation_error', message: 'title is required.' });
+      if (!body.title || !/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) {
+        return sendJson(res, 422, { error: 'validation_error', message: 'title and date (YYYY-MM-DD) are required.' });
       }
       const created = {
         id: `evt_${randomBytes(6).toString('hex')}`,
         title: String(body.title),
-        day: String(body.day || 'Friday'),
-        date: String(body.date || '2026-12-04'),
-        startTime: String(body.startTime || '14:15'),
-        endTime: String(body.endTime || '20:30'),
-        location: String(body.location || 'BOS -> LIS'),
-        notes: body.notes ? String(body.notes) : undefined,
-        owner: auth.token.subject,
+        day: weekday(body.date),
+        date: body.date,
+        startTime: String(body.startTime || ''),
+        endTime: String(body.endTime || ''),
+        location: String(body.location || ''),
       };
-      calendarEvents.push(created);
+      eventsOf(auth.token.subject).push(created);
       return sendJson(res, 201, { event: created });
     }
 
@@ -501,6 +535,8 @@ const calendarServer = createProviderServer({
 // 2. Globex Travel API (port 4104)
 // -----------------------------------------------------------------------------
 const bookings = [];
+const findFlight = (id) => FLIGHTS().find((f) => f.id === id || f.flightNumber === id);
+
 
 const travelServer = createProviderServer({
   serviceId: 'gtravel',
@@ -514,7 +550,7 @@ const travelServer = createProviderServer({
       if (!auth.ok) return sendJson(res, auth.status, { error: auth.error, message: auth.description });
       const destination = (parsedUrl.searchParams.get('destination') || '').trim().toLowerCase();
       const day = (parsedUrl.searchParams.get('day') || '').trim().toLowerCase();
-      const matching = FLIGHTS.filter((f) => {
+      const matching = FLIGHTS().filter((f) => {
         const destOk =
           !destination ||
           f.destination.toLowerCase() === destination ||
@@ -529,10 +565,22 @@ const travelServer = createProviderServer({
       });
     }
 
+    if (req.method === 'GET' && pathname.startsWith('/v1/flights/')) {
+      const auth = verifyBearer(req, 'travel:search');
+      if (!auth.ok) return sendJson(res, auth.status, { error: auth.error, message: auth.description });
+      const flight = findFlight(decodeURIComponent(pathname.slice('/v1/flights/'.length)));
+      return flight
+        ? sendJson(res, 200, { flight })
+        : sendJson(res, 404, { error: 'flight_not_found', message: 'Globex Travel has no such flight.' });
+    }
+
     if (req.method === 'GET' && pathname === '/v1/bookings') {
       const auth = verifyBearer(req, 'travel:search');
       if (!auth.ok) return sendJson(res, auth.status, { error: auth.error, message: auth.description });
-      return sendJson(res, 200, { account: auth.token.subject, bookings });
+      return sendJson(res, 200, {
+        account: auth.token.subject,
+        bookings: bookings.filter((b) => b.passenger === auth.token.subject),
+      });
     }
 
     if (req.method === 'POST' && pathname === '/v1/bookings') {
@@ -544,9 +592,12 @@ const travelServer = createProviderServer({
       } catch {
         return sendJson(res, 400, { error: 'invalid_json', message: 'Body must be JSON.' });
       }
-      const flight = FLIGHTS.find((f) => f.id === body.flightId || f.flightNumber === body.flightId);
+      const flight = findFlight(body.flightId);
       if (!flight) {
-        return sendJson(res, 404, { error: 'flight_not_found', message: `Unknown flight "${body.flightId}".` });
+        return sendJson(res, 404, { error: 'flight_not_found', message: 'Globex Travel has no such flight.' });
+      }
+      if (body.priceUsd !== flight.priceUsd) {
+        return sendJson(res, 409, { error: 'price_changed', message: 'The price changed. Search again.' });
       }
       const booking = {
         bookingId: `BKG-${randomBytes(3).toString('hex').toUpperCase()}`,
@@ -555,7 +606,6 @@ const travelServer = createProviderServer({
         flight,
         priceUsd: flight.priceUsd,
         passenger: auth.token.subject,
-        approvalToken: body.approvalToken ? String(body.approvalToken).slice(0, 12) + '...' : null,
         createdAt: new Date().toISOString(),
       };
       bookings.push(booking);

@@ -3,7 +3,7 @@ title: "Go"
 description: "A Go service with sign-in routes and one protected route."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 30
   packages: ["github.com/lumoauth/lumo-auth-go"]
@@ -27,19 +27,32 @@ import starter from '@site/src/generated/starters/go.json';
 
 ## Create it
 
-Install the [lumo CLI](/starters/lumo-cli), then run:
+Copy the folder `starters/go` from the examples repository. Every new organization has an application named **Starter App**, which allows `http://localhost:3000/auth/callback`. Copy its client ID from **Applications** in the portal.
+
+```bash
+cp .env.example .env
+go mod tidy
+go run .
+```
+
+Fill in `.env` before the last command, and leave `LUMO_CLIENT_SECRET` empty for the Starter App. Create the session secret with `openssl rand -hex 32`. Then open `http://localhost:3000` and sign in.
+
+To return to your app after sign-out, register `http://localhost:3000/` on the application. Open its tab **Configuration**, expand **Logout**, and add the address under **Post-logout redirect URIs**. Without it, the browser stays on the signed-out page of LumoAuth.
+
+### A smaller version from the CLI
+
+`lumo init --framework go` writes a smaller project without `signout.go`. It pins an older release of the Go SDK, whose session cookie is too small for the tokens, so the sign-in fails. Update the SDK before the first start:
 
 ```bash
 lumo init --framework go
+go get github.com/lumoauth/lumo-auth-go@latest
+go mod tidy
+go run .
 ```
-
-The command prompts you for your organization and client ID, and writes the project and its `.env` file.
-
-Register `http://localhost:3000/` as a post-logout redirect URI on the client in the portal. Without that entry, sign-out ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page.
 
 ## Settings
 
-`main.go` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
+`main.go` reads the `LUMO_*` variables. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
 
 <StarterEnv starter={starter} />
 
@@ -51,4 +64,3 @@ Register `http://localhost:3000/` as a post-logout redirect URI on the client in
 
 - Add Go sign-in to an existing service: [Sign-in for a Go web app](/recipes/sign-in/go).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
-- Every new organization includes a Starter App that allows `http://localhost:3000/auth/callback`, so sign-in works without portal setup.

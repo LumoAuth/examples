@@ -4,10 +4,8 @@ export interface ReceivedWebhookAlert {
   deliveryId: string;
   event: string;
   receivedAt: string;
-  verifiedSignature: boolean;
   source: 'lumoauth' | 'carepoint';
   summary: string;
-  payload: Record<string, unknown>;
 }
 
 const MAX_STORED_ALERTS = 50;

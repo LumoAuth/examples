@@ -4,7 +4,6 @@ export and erasure workflows for Carepoint (Northwind General Hospital).
 
 from __future__ import annotations
 
-import hashlib
 import os
 import uuid
 from datetime import datetime, timezone
@@ -13,6 +12,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from abac import list_break_glass_grants
+from access import API_BASE, LUMOAUTH_API_KEY, LUMOAUTH_ORG_ID, LUMOAUTH_URL, REGION
 
 
 def _utc_now_iso() -> str:
@@ -128,33 +128,26 @@ def resolve_lumo_user_id(record: Dict[str, Any]) -> Optional[str]:
     return val or None
 
 
-async def fetch_lumo_identity_and_audit(
-    lumo_user_id: Optional[str],
-    base_url: str,
-    org_id: str,
-    api_key: str,
-) -> Dict[str, Any]:
-    """Reads the patient's LumoAuth account record and audit entries using the
-    Admin API (`GET /admin/users/{id}` and `GET /admin/audit-logs`), mirroring
-    the LumoAuth privacy-requests verification recipe.
+async def fetch_lumo_identity_and_audit(lumo_user_id: Optional[str]) -> Dict[str, Any]:
+    """Reads the patient's account and audit entries with the Admin API
+    (`GET /admin/users/{id}` and `GET /admin/audit-logs`).
     """
     result: Dict[str, Any] = {
         "lumo_user_id": lumo_user_id,
         "account": None,
         "account_status": "unlinked",
         "audit_log_entries": [],
-        "audit_entries_with_pii": 0,
+        "errors": [],
     }
-    if not lumo_user_id or not org_id or not api_key:
+    if not lumo_user_id or not LUMOAUTH_API_KEY:
         return result
 
-    api_base = f"{base_url.rstrip('/')}/orgs/{org_id}/api/v1"
-    headers = {"X-API-Key": api_key, "Accept": "application/json"}
+    headers = {"X-API-Key": LUMOAUTH_API_KEY, "Accept": "application/json"}
 
     async with httpx.AsyncClient(timeout=8.0) as client:
         # 1. Account lookup (404 after hard delete, anonymized email after soft erasure)
         try:
-            user_resp = await client.get(f"{api_base}/admin/users/{lumo_user_id}", headers=headers)
+            user_resp = await client.get(f"{API_BASE}/admin/users/{lumo_user_id}", headers=headers)
             if user_resp.status_code == 200:
                 account = user_resp.json().get("data")
                 result["account"] = account
@@ -176,7 +169,7 @@ async def fetch_lumo_identity_and_audit(
         for param in ("actorId", "targetId"):
             try:
                 log_resp = await client.get(
-                    f"{api_base}/admin/audit-logs",
+                    f"{API_BASE}/admin/audit-logs",
                     params={param: lumo_user_id, "limit": 50},
                     headers=headers,
                 )
@@ -186,8 +179,10 @@ async def fetch_lumo_identity_and_audit(
                         if entry_id not in seen_ids:
                             seen_ids.add(entry_id)
                             combined.append(entry)
+                else:
+                    result["errors"].append(f"GET /admin/audit-logs answered {log_resp.status_code}")
             except httpx.HTTPError:
-                pass
+                result["errors"].append("GET /admin/audit-logs failed")
         result["audit_log_entries"] = combined
 
     return result
@@ -196,9 +191,6 @@ async def fetch_lumo_identity_and_audit(
 async def build_gdpr_export(
     patient_id: str,
     requested_by: str,
-    base_url: str,
-    org_id: str,
-    api_key: str,
 ) -> Dict[str, Any]:
     """Builds a GDPR Art. 15 / Art. 20 data portability export for one patient."""
     record = PATIENT_RECORDS.get(patient_id)
@@ -206,13 +198,12 @@ async def build_gdpr_export(
         raise KeyError(f"Unknown patient record: {patient_id}")
 
     lumo_user_id = resolve_lumo_user_id(record)
-    lumo_data = await fetch_lumo_identity_and_audit(lumo_user_id, base_url, org_id, api_key)
+    lumo_data = await fetch_lumo_identity_and_audit(lumo_user_id)
 
     break_glass_history = [
         g for g in list_break_glass_grants() if g.get("record_id") == patient_id
     ]
 
-    region = "EU" if "eu.app.lumoauth.dev" in base_url else "US"
     export_id = f"dsr_exp_{uuid.uuid4().hex[:12]}"
     created_at = _utc_now_iso()
 
@@ -223,12 +214,12 @@ async def build_gdpr_export(
         "requested_by": requested_by,
         "data_controller": "Northwind General Hospital (fictional)",
         "residency": {
-            "region": region,
-            "lumoauth_url": base_url,
-            "organization": org_id,
-            "patient_self_service_url": f"{base_url.rstrip('/')}/account/privacy",
-            "portal_subject_requests_url": f"{base_url.rstrip('/')}/orgs/{org_id or '<org>'}/portal/gdpr/dsr",
-            "portal_ropa_url": f"{base_url.rstrip('/')}/orgs/{org_id or '<org>'}/portal/gdpr/processing-activities",
+            "region": REGION,
+            "lumoauth_url": LUMOAUTH_URL,
+            "organization": LUMOAUTH_ORG_ID,
+            "patient_self_service_url": f"{LUMOAUTH_URL}/account/privacy",
+            "portal_subject_requests_url": f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/portal/gdpr/dsr",
+            "portal_ropa_url": f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/portal/gdpr/processing-activities",
         },
         "clinical_record": {
             "id": record["id"],
@@ -256,7 +247,6 @@ async def build_gdpr_export(
             "type": "export",
             "article": "Art. 15 / Art. 20",
             "patient_id": patient_id,
-            "patient_label": record["patient_name"],
             "requested_by": requested_by,
             "status": "completed",
             "created_at": created_at,
@@ -271,14 +261,11 @@ async def execute_gdpr_erasure(
     patient_id: str,
     requested_by: str,
     reason: str,
-    base_url: str,
-    org_id: str,
-    api_key: str,
 ) -> Dict[str, Any]:
-    """Executes GDPR Art. 17 anonymization on Carepoint's clinical record while
-    preserving legally required audit records and checking LumoAuth portal DSR status.
+    """Anonymizes the clinical record (Art. 17). The account in LumoAuth is a
+    separate request, which the administrator answers in the LumoAuth portal.
 
-    Records under active regulatory legal hold cannot be erased (Art. 17(3)(e)).
+    A record on legal hold cannot be erased (Art. 17(3)(e)).
     """
     record = PATIENT_RECORDS.get(patient_id)
     if not record:
@@ -290,8 +277,9 @@ async def execute_gdpr_erasure(
         )
 
     erased_at = _utc_now_iso()
-    digest = hashlib.sha256(f"{patient_id}:{record['patient_email']}".encode("utf-8")).hexdigest()[:12]
+    digest = uuid.uuid4().hex[:12]
 
+    record["mrn"] = "REDACTED"
     record["patient_name"] = f"[erased:{digest}]"
     record["patient_email"] = f"erased-{digest}@deleted.invalid"
     record["date_of_birth"] = "REDACTED"
@@ -308,18 +296,17 @@ async def execute_gdpr_erasure(
     record["gdpr_erased_at"] = erased_at
 
     lumo_user_id = resolve_lumo_user_id(record)
-    lumo_status = await fetch_lumo_identity_and_audit(lumo_user_id, base_url, org_id, api_key)
+    lumo_status = await fetch_lumo_identity_and_audit(lumo_user_id)
 
     request_id = f"dsr_era_{uuid.uuid4().hex[:12]}"
-    portal_dsr_url = f"{base_url.rstrip('/')}/orgs/{org_id or '<org>'}/portal/gdpr/dsr"
-    account_privacy_url = f"{base_url.rstrip('/')}/account/privacy"
+    portal_dsr_url = f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/portal/gdpr/dsr"
+    account_privacy_url = f"{LUMOAUTH_URL}/account/privacy"
 
     entry = {
         "request_id": request_id,
         "type": "erasure",
         "article": "Art. 17",
         "patient_id": patient_id,
-        "patient_label": record["patient_name"],
         "requested_by": requested_by,
         "reason": reason,
         "status": "completed_in_carepoint",

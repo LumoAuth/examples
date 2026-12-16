@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "LumoAuth-protected MCP server that fetches short-lived Token Vault tokens for the user's Calendar and Travel accounts.",
+  "description": "Calendar and travel tools of Concierge as an MCP server with @lumoauth/mcp.",
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
@@ -24,6 +24,6 @@
     "typescript": "^5.8.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.9.0"
   }
 }

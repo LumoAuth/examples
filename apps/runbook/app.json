@@ -3,6 +3,10 @@
     "LUMOAUTH_URL",
     "LUMOAUTH_ORG_ID",
     {
+      "name": "WEBHOOK_URL",
+      "text": "The public HTTPS address of `POST /webhooks/lumoauth` on the sample app, for example through a tunnel. Leave it empty to skip the webhook."
+    },
+    {
       "name": "LUMOAUTH_CLIENT_ID",
       "text": "The OAuth client ID of the customer application. The coding agent writes it to `.env` after calling `create_application`."
     },
@@ -12,11 +16,11 @@
     },
     {
       "name": "LUMOAUTH_WEBHOOK_SECRET",
-      "text": "The one-time signing secret returned by `create_webhook`. Used by `POST /webhooks/lumoauth` to verify `X-LumoAuth-Signature`."
+      "text": "The one-time signing secret returned by `create_webhook`. Used by `POST /webhooks/lumoauth` to verify `X-LumoAuth-Signature`. Needed only with `WEBHOOK_URL`."
     },
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "Optional read-only API key (`lmk_…`) with `admin:audit:read`, `admin:clients:read`, `admin:roles:read` and `admin:webhooks:read` for `GET /audit` and live resource verification. The coding agent itself never uses an API key."
+      "text": "Optional read-only API key (`lmk_…`) with `admin:audit:read`, `admin:clients:read`, `admin:roles:read`, `admin:webhooks:read` and `admin:users:read` for `GET /audit` and the live checks. The coding agent itself never uses an API key."
     },
     {
       "name": "SESSION_SECRET",
@@ -48,7 +52,7 @@
       "label": "Onboarding checklist (Markdown + JSON)",
       "dir": "checklist",
       "checked": "compiled",
-      "note": "Validated JSON schema and verified all referenced MCP tool names against docs/mcp-server/tools.",
+      "note": "A scripted MCP client made the calls of the checklist, but no coding agent with a model has read it.",
       "files": [
         {
           "path": "checklist/ONBOARDING_CHECKLIST.md",
@@ -65,7 +69,7 @@
       "label": "MCP client configs and skill installer (JSON + Shell)",
       "dir": "client-config",
       "checked": "compiled",
-      "note": "All JSON configs parsed cleanly and install-skill.sh passed sh -n.",
+      "note": "`install-skill.sh` ran for the three clients with a local copy of the skill repository. No coding agent loaded the skill or the MCP configuration.",
       "files": [
         {
           "path": "client-config/claude-code.mcp.json",
@@ -89,8 +93,7 @@
       "id": "sample-app",
       "label": "Sample customer app (Express)",
       "dir": "sample-app",
-      "checked": "compiled",
-      "note": "Passed node --check, installed dependencies cleanly, and passed all local HTTP checks in e2e/walkthrough.mjs --check (first-run setup check, requireAuth, GET /audit and signed webhook verification).",
+      "checked": "run",
       "files": [
         {
           "path": "sample-app/server.mjs",
@@ -108,6 +111,6 @@
     }
   ],
   "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Passed node --check on every JS/MJS module, sh -n on install-skill.sh, JSON/YAML validation, and local HTTP verification via e2e/walkthrough.mjs --check. Not yet run end to end against a live LumoAuth organization."
+  "checkedOn": "2026-12-15",
+  "checkNote": "No coding agent with a model was run. A scripted MCP client signed in to the MCP server in a browser, chose the access, and made the calls of the checklist in new organizations, with the refused calls and a second run that created nothing. The sample app ran with those settings: `npm run verify`, sign-in as the developer and as the first administrator, a signed test event through a public address, and `GET /audit`. `compose.yaml` started the app, the preflight check and the verifier."
 }

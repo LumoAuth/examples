@@ -4,7 +4,8 @@
     "LUMOAUTH_ORG_ID",
     { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scope `admin:settings:write`." },
     { "name": "COMPANY_DOMAIN", "text": "Your Company domain, for example `shop.example.com`. The setup script and `company.mjs` read it." },
-    { "name": "COMPANY_URL", "text": "The address of your website, for example `https://shop.example.com`. The discovery programs read it." }
+    { "name": "COMPANY_URL", "text": "The address of your website, for example `https://shop.example.com`. The discovery programs read it." },
+    { "name": "PORT", "text": "Optional. The port of `company.mjs`. Default: `3000`." }
   ],
   "setup": { "file": "setup.mjs", "run": "node personal-agents/accept-personal-agents/setup.mjs" },
   "languages": [
@@ -18,6 +19,6 @@
     { "key": "http", "files": ["http/discover.sh"], "run": "sh personal-agents/accept-personal-agents/http/discover.sh", "checked": "run" }
   ],
   "output": "company: Northwind Outdoor (shop.example.com)\nissuer: https://app.lumoauth.dev/orgs/acme-corp/api/v1\nscopes: orders:read, orders:write\nresource metadata names the issuer: true\nissuer lists the domain: true\nsign-in starts at: https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize\ntasks: https://app.lumoauth.dev/orgs/acme-corp/api/v1/poppy/tasks",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The programs ran against an organization, with `company.mjs` on a local address in place of a public domain. The domain check of the portal and a sign-in by a real personal agent need a public HTTPS domain, so they were not run."
+  "checkedOn": "2026-12-15",
+  "checkNote": "Run with `company.mjs` behind a public HTTPS domain. The domain check of the portal passed, and a test personal agent signed its user in, directly and with a device code, read the tasks endpoint and sent feedback."
 }

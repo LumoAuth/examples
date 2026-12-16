@@ -31,15 +31,13 @@ export const PREVIEW_EVENT = 'lumo-preview-note';
 
 /** The person every signed-in preview shows. Fictional. */
 export const SAMPLE_USER = {
-  sub: 'usr_01hsample7q2m4',
+  sub: '019f2c41-d7a9-7c0e-95b1-6f00137973d2',
   email: 'maya.chen@example.com',
   email_verified: true,
   name: 'Maya Chen',
   given_name: 'Maya',
   family_name: 'Chen',
-  mfa_enabled: true,
-  roles: ['editor', 'billing-viewer'],
-  groups: ['Design'],
+  roles: ['ROLE_USER', 'ROLE_TENANT_ROLE_EDITOR'],
 };
 
 /** What the sample person may do. Pages that show a check name these. */
@@ -76,7 +74,7 @@ function answer(url, init) {
     return json({allowed: SAMPLE_GRANTS.permissions.includes(body.permission), permission: body.permission});
   }
   if (pathname.endsWith('/zanzibar/check')) {
-    return json({allowed: SAMPLE_GRANTS.relations.includes(body.relation)});
+    return json({...body, allowed: SAMPLE_GRANTS.relations.includes(body.relation)});
   }
   if (pathname.endsWith('/abac/check')) {
     return json({allowed: SAMPLE_GRANTS.abacActions.includes(body.action), decision: 'sample'});
@@ -164,6 +162,13 @@ export default function PreviewAuth({signedIn = false, authStrategy = 'pkce', ch
       if (link && !link.getAttribute('href').startsWith('#')) {
         event.preventDefault();
         note('In your app, this link goes to a page of your own, for example your sign-up page.');
+        return;
+      }
+      // The error card of <AuthCallback> goes to the home page of the app.
+      if (origin.closest('.la-alert-error ~ .la-btn-primary')) {
+        event.preventDefault();
+        event.stopPropagation();
+        note('In your app, this button goes to your home page.');
         return;
       }
       if (hasNavigationApi) return;

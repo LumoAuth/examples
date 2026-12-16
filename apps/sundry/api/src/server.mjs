@@ -28,7 +28,7 @@ function loadDotEnv(filePath = resolve(ROOT_DIR, '.env')) {
     const eq = line.indexOf('=');
     if (eq === -1) continue;
     const key = line.slice(0, eq).trim();
-    if (!key || (process.env[key] !== undefined && process.env[key] !== '')) continue;
+    if (!key || process.env[key] !== undefined) continue;
     let value = line.slice(eq + 1).trim();
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1);
@@ -45,7 +45,6 @@ const LUMOAUTH_API_KEY = (process.env.LUMOAUTH_API_KEY || '').trim();
 const LUMOAUTH_CLIENT_ID = (process.env.LUMOAUTH_CLIENT_ID || process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID || '').trim();
 const LUMOAUTH_CLIENT_SECRET = (process.env.LUMOAUTH_CLIENT_SECRET || '').trim();
 const WEBHOOK_SECRET = (process.env.LUMOAUTH_WEBHOOK_SECRET || '').trim();
-const ALLOW_UNSIGNED_WEBHOOKS = process.env.ALLOW_UNSIGNED_WEBHOOKS === '1';
 const FORWARD_URL = (process.env.FORWARD_URL || '').trim();
 const FORWARD_TOKEN = (process.env.FORWARD_TOKEN || '').trim();
 const WEB_URL = (process.env.WEB_URL || 'http://localhost:3000').replace(/\/+$/, '');
@@ -113,7 +112,7 @@ orders.set('ORD-1001', {
   email: 'maya.chen@example.com',
   customerId: null,
   status: 'pending_verification',
-  guestClaimToken: 'demo-maya-order',
+  guestClaimToken: null,
   items: [
     { sku: 'mug-stoneware', name: 'Stoneware Mug', unitPriceCents: 2400, quantity: 2, lineTotalCents: 4800 },
   ],
@@ -216,75 +215,47 @@ async function ensureShopperAccount(email) {
 }
 
 /**
- * Verify a shopper's Bearer access token with LumoAuth.
- * Uses RFC 7662 introspection via @lumoauth/express (`LumoAuthBackend`) when
- * confidential client credentials are available, and fetches OIDC `/userinfo`
- * for the verified email claim.
+ * Verify a shopper's Bearer access token with LumoAuth (RFC 7662 introspection through
+ * `LumoAuthBackend`), and read the email address from `/oauth/userinfo`. A token of
+ * another application of the organization is refused.
  */
 async function verifyBearerShopper(authHeader) {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return { ok: false, status: 401, error: 'missing_bearer_token' };
-  }
-  const token = authHeader.slice(7).trim();
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (!token) {
     return { ok: false, status: 401, error: 'missing_bearer_token' };
   }
-  if (!LUMOAUTH_ORG_ID) {
+  const lumo = getLumoBackend();
+  if (!lumo || !LUMOAUTH_CLIENT_ID || !LUMOAUTH_CLIENT_SECRET) {
     return { ok: false, status: 503, error: 'lumoauth_not_configured' };
   }
 
-  const lumo = getLumoBackend();
-  let sub = null;
-  let email = null;
-  let scope = '';
-  let verificationMethod = 'userinfo';
-
   try {
-    if (lumo && LUMOAUTH_CLIENT_ID && LUMOAUTH_CLIENT_SECRET) {
-      const introspection = await lumo.auth.introspect(token, { tokenTypeHint: 'access_token' });
-      if (!introspection.active) {
-        return { ok: false, status: 401, error: 'inactive_token' };
-      }
-      sub = introspection.sub ?? null;
-      email = introspection.username ?? null;
-      scope = introspection.scope ?? '';
-      verificationMethod = 'introspect';
+    const claims = await lumo.auth.introspect(token, { tokenTypeHint: 'access_token' });
+    if (!claims.active || !claims.sub) {
+      return { ok: false, status: 401, error: 'inactive_token' };
     }
-
-    if (!sub || !email) {
-      const userInfo = lumo
-        ? await lumo.auth.getUserInfo(token)
-        : await fetch(`${API_BASE}/oauth/userinfo`, {
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-          }).then(async (r) => {
-            if (!r.ok) throw new Error(`userinfo HTTP ${r.status}`);
-            return r.json();
-          });
-      sub = sub ?? userInfo.sub ?? null;
-      email = email ?? userInfo.email ?? null;
+    if (claims.client_id !== LUMOAUTH_CLIENT_ID) {
+      return { ok: false, status: 401, error: 'wrong_application' };
     }
-
-    if (!sub) {
-      return { ok: false, status: 401, error: 'invalid_token' };
-    }
-
+    const userInfo = await lumo.auth.getUserInfo(token);
     return {
       ok: true,
       user: {
-        sub: String(sub),
-        email: email ? String(email).toLowerCase() : null,
-        scope,
-        verificationMethod,
+        sub: String(claims.sub),
+        // An address that nobody confirmed gives no right to an order.
+        verifiedEmail:
+          userInfo.email && userInfo.email_verified === true ? String(userInfo.email).toLowerCase() : null,
+        verificationMethod: 'introspect',
       },
     };
   } catch (error) {
     if (error instanceof LumoAuthRateLimitError) {
       return { ok: false, status: 429, error: 'rate_limited', retryAfter: error.retryAfter };
     }
-    if (error instanceof LumoAuthApiError) {
+    if (error instanceof LumoAuthApiError && error.status < 500) {
       return { ok: false, status: 401, error: error.code || 'invalid_token' };
     }
-    return { ok: false, status: 401, error: 'token_verification_failed' };
+    return { ok: false, status: 503, error: 'token_verification_unavailable' };
   }
 }
 
@@ -388,6 +359,13 @@ async function forwardMarketingEvent(item, deliveryId, sourceEvent) {
   });
 }
 
+/** Compares two secrets in constant time. An empty value never matches. */
+function sameSecret(given, expected) {
+  if (!given || !expected) return false;
+  const digest = (value) => createHmac('sha256', 'compare').update(value).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
 // ── Express application ──────────────────────────────────────────────────────
 export function createApp() {
   const app = express();
@@ -410,23 +388,17 @@ export function createApp() {
     const sigHeader = req.get('X-LumoAuth-Signature');
     const prevSigHeader = req.get('X-LumoAuth-Signature-Previous');
 
-    let deliveryId = null;
-    let verifiedMode = 'hmac';
-
-    if (sigHeader) {
-      deliveryId =
-        verifyWebhookSignature(sigHeader, rawBody, WEBHOOK_SECRET) ??
-        verifyWebhookSignature(prevSigHeader, rawBody, WEBHOOK_SECRET);
-      if (!deliveryId) {
-        logFlowStep('webhook.rejected', { reason: 'invalid_signature' });
-        return res.status(401).json({ error: 'invalid_signature' });
-      }
-    } else if (ALLOW_UNSIGNED_WEBHOOKS) {
-      deliveryId = req.get('X-LumoAuth-Delivery') || `unsigned-${randomUUID()}`;
-      verifiedMode = 'unsigned_tunnel';
-    } else {
+    // Anyone can send a request to this address. Only a valid signature proves the sender.
+    if (!sigHeader) {
       logFlowStep('webhook.rejected', { reason: 'missing_signature' });
       return res.status(401).json({ error: 'missing_signature' });
+    }
+    const deliveryId =
+      verifyWebhookSignature(sigHeader, rawBody, WEBHOOK_SECRET) ??
+      verifyWebhookSignature(prevSigHeader, rawBody, WEBHOOK_SECRET);
+    if (!deliveryId) {
+      logFlowStep('webhook.rejected', { reason: 'invalid_signature' });
+      return res.status(401).json({ error: 'invalid_signature' });
     }
 
     const eventName = req.get('X-LumoAuth-Event') || 'unknown';
@@ -449,7 +421,6 @@ export function createApp() {
       webhookLog.unshift({
         deliveryId,
         event: eventName,
-        verifiedMode,
         receivedAt: new Date().toISOString(),
         summary: {
           targetId: parsed?.data?.target_id ?? parsed?.target_id ?? null,
@@ -461,7 +432,6 @@ export function createApp() {
       logFlowStep('webhook.accepted', {
         event: eventName,
         deliveryId,
-        verifiedMode,
         docs: 'https://docs.lumoauth.dev/user-guide/integrations/webhooks',
       });
 
@@ -482,7 +452,6 @@ export function createApp() {
       lumoConfigured: Boolean(LUMOAUTH_ORG_ID),
       adminKeyConfigured: Boolean(LUMOAUTH_API_KEY),
       webhookSecretConfigured: Boolean(WEBHOOK_SECRET),
-      allowUnsignedWebhooks: ALLOW_UNSIGNED_WEBHOOKS,
       counts: {
         products: PRODUCTS.length,
         orders: orders.size,
@@ -576,8 +545,8 @@ export function createApp() {
     }
 
     const providedToken = typeof req.body?.guestClaimToken === 'string' ? req.body.guestClaimToken : '';
-    const emailMatches = Boolean(req.shopper.email) && req.shopper.email === order.email;
-    const tokenMatches = Boolean(providedToken) && providedToken === order.guestClaimToken;
+    const emailMatches = req.shopper.verifiedEmail !== null && req.shopper.verifiedEmail === order.email;
+    const tokenMatches = sameSecret(providedToken, order.guestClaimToken);
 
     if (!emailMatches && !tokenMatches) {
       return res.status(403).json({
@@ -610,7 +579,7 @@ export function createApp() {
     for (const order of orders.values()) {
       if (order.customerId === req.shopper.sub) {
         customerOrders.push(formatOrderForClient(order));
-      } else if (!order.customerId && req.shopper.email && order.email === req.shopper.email) {
+      } else if (!order.customerId && req.shopper.verifiedEmail !== null && order.email === req.shopper.verifiedEmail) {
         order.customerId = req.shopper.sub;
         order.status = 'confirmed';
         order.linkedAt = new Date().toISOString();
@@ -626,12 +595,10 @@ export function createApp() {
     });
   });
 
-  // 7. Inspect received webhooks and forwarded mock marketing/CRM events.
-  app.get('/crm/events', (_req, res) => {
-    res.json({
-      webhooks: webhookLog,
-      crmEvents,
-    });
+  // 7. The forwarded marketing events of the signed-in shopper. Events of other shoppers
+  //    hold personal data, so this route never returns them.
+  app.get('/crm/events', requireBearerShopper, (req, res) => {
+    res.json({ crmEvents: crmEvents.filter((event) => event.payload.user_id === req.shopper.sub) });
   });
 
   return app;
@@ -644,6 +611,5 @@ if (isMain) {
     console.log(`Sundry Orders API listening on http://localhost:${PORT}`);
     console.log(`  Health:   http://localhost:${PORT}/health`);
     console.log(`  Webhooks: http://localhost:${PORT}/webhooks/lumoauth`);
-    console.log(`  CRM log:  http://localhost:${PORT}/crm/events`);
   });
 }

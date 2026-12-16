@@ -72,11 +72,21 @@ export const apiBase = customDomain
 export class ApiError extends Error {
   constructor(method, path, status, body) {
     const detail = typeof body === 'string' ? body : JSON.stringify(body);
-    super(`${method} ${path} answered HTTP ${status}: ${detail}`);
+    super(`${method} ${path} answered HTTP ${status}: ${body?.message ?? detail}`);
     this.status = status;
     this.body = body;
   }
 }
+
+// Show a refused call as one readable message instead of a stack trace.
+process.on('uncaughtException', (error) => {
+  console.error(`\nSeed failed: ${error.message}`);
+  const needed = error.body?.details?.required_scopes;
+  if (needed) {
+    console.error(`The API key needs the scope ${needed.join(', ')}. Create a key at ${portalUrl('settings/api-keys')}`);
+  }
+  process.exit(1);
+});
 
 /** Send one authenticated request to the organization's Admin API. */
 export async function call(method, path, body) {

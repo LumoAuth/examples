@@ -38,7 +38,7 @@ Expected areas for full onboarding:
 | Audit logs | Read | `manage:audit:read` |
 | Organization settings | Read | `manage:settings:read` |
 
-> **Least-privilege check:** If the developer chose **Read and change** for **Applications** and **Roles** only (leaving **Webhooks** or **Users** at **Read** or **None**), continue with Steps 2 and 3, report the missing scope clearly when Step 4 or Step 5 is refused (`403 insufficient_scope`), and tell the developer how to reconnect if they want to grant that area.
+> **Least-privilege check:** If the developer chose **Read and change** for **Applications** and **Roles** only (leaving **Webhooks** or **Users** at **Read** or **None**), continue with Steps 2 and 3, report that the tools of Step 4 and Step 5 are missing, and tell the developer how to reconnect if they want to grant that area.
 
 ---
 
@@ -50,7 +50,7 @@ Expected areas for full onboarding:
    - `isConfidential`: `true`
    - `redirectUris`: `["http://localhost:3000/auth/callback"]`
    - `postLogoutRedirectUris`: `["http://localhost:3000/"]`
-3. Capture `clientId` and the one-time `secret` returned by `create_application`.
+3. Write `clientId` and the one-time `secret` into `.env` at once, as `LUMOAUTH_CLIENT_ID` and `LUMOAUTH_CLIENT_SECRET`. Check first that `.gitignore` contains `.env`.
    - If no secret is returned, tell the developer that **Return new secrets to the connected application** is switched off in the organization portal (**Security → Sign-in settings → Platform security**) and that they must rotate the secret in the portal.
 4. Call `get_application` with `clientId` to verify the stored redirect URIs.
 
@@ -72,12 +72,14 @@ Record each role's `id` returned by LumoAuth.
 
 ## Step 4 — Create the customer lifecycle webhook
 
-1. Call `list_webhooks` to check whether a webhook already points to `https://hooks.acme-logistics.example.com/webhooks/lumoauth`.
+Read `WEBHOOK_URL` from `.env`. If it is empty, skip this step and tell the developer. LumoAuth accepts only an `https` address whose host name has a public address.
+
+1. Call `list_webhooks` to check whether a webhook already points to that address.
 2. If none exists, show the arguments and call `create_webhook`:
-   - `url`: `"https://hooks.acme-logistics.example.com/webhooks/lumoauth"`
+   - `url`: the value of `WEBHOOK_URL`
    - `events`: `["user.created", "organization.member.added"]`
    - `isActive`: `true`
-3. Capture the one-time signing `secret` returned by `create_webhook` (for `LUMOAUTH_WEBHOOK_SECRET`).
+3. Write the one-time signing `secret` into `.env` at once, as `LUMOAUTH_WEBHOOK_SECRET`.
 4. Call `get_webhook` with `webhookId` to confirm the subscribed events and active status.
 
 ---
@@ -91,27 +93,27 @@ Record each role's `id` returned by LumoAuth.
    - `givenName`: `"Dana"`
    - `familyName`: `"Patel"`
 3. Call `list_user_roles` with `userId`. If the user does not yet hold `customer-admin`, call `add_user_role` with `userId` and the `roleId` from Step 3.
-4. Call `send_password_reset` with `userId` so Dana Patel can choose a password from the email. Remind the developer that the MCP server cannot set a password or mark an email address as verified.
+4. If you created the user in this run, call `send_password_reset` with `userId` so Dana Patel can choose a password from the email. Remind the developer that the MCP server cannot set a password or mark an email address as verified.
 
 ---
 
-## Step 6 — Confirm the sign-in settings boundary (refuse test)
+## Step 6 — Confirm that sign-in settings cannot be changed here
 
 1. Call `get_settings` and `get_mfa_policy` (read-only) and summarize the current MFA policy.
 2. Confirm to the developer that **no MCP tool changes organization sign-in settings, MFA policy, social providers, or email templates** — those stay in the portal at `/orgs/<org>/portal/`.
 
 ---
 
-## Step 7 — Write `.env` for the sample application
+## Step 7 — Check `.env` for the sample application
 
-Check that `.gitignore` contains `.env`, then update `.env` in the Runbook root folder (preserving any existing `LUMOAUTH_API_KEY` or `SESSION_SECRET`):
+Check that `.env` in the Runbook root folder has these settings (and keep every other value that is there):
 
 ```dotenv
-LUMOAUTH_URL=https://app.lumoauth.dev
+LUMOAUTH_URL=<address-of-your-region>
 LUMOAUTH_ORG_ID=<organization-slug-from-whoami>
 LUMOAUTH_CLIENT_ID=<clientId-from-step-2>
 LUMOAUTH_CLIENT_SECRET=<one-time-secret-from-step-2>
-LUMOAUTH_WEBHOOK_SECRET=<one-time-signing-secret-from-step-4>
+LUMOAUTH_WEBHOOK_SECRET=<one-time-signing-secret-from-step-4, or empty>
 CUSTOMER_NAME=Acme Logistics
 CUSTOMER_DOMAIN=acme-logistics.example.com
 PORT=3000
@@ -124,7 +126,7 @@ Never print `LUMOAUTH_CLIENT_SECRET` or `LUMOAUTH_WEBHOOK_SECRET` in your reply.
 
 ## Step 8 — Inspect the audit trail and run verification
 
-1. Call `list_audit_logs` with `eventType: "mcp.management.tool_call"` and `limit: 15` to confirm every read, creation and refusal is recorded under the developer's account and MCP connection.
+1. Call `list_audit_logs` with `eventType: "mcp.management.tool_call"` and `limit: 15` to confirm that the calls of this session are recorded under the developer's account and MCP connection.
 2. Ask the developer to run:
    - `npm run verify` — checks `.env` and verifies the created resources
    - `npm run dev` — opens the verification page and live Audit Inspector at `http://localhost:3000`

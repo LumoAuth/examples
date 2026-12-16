@@ -2,12 +2,16 @@
 //
 // Modes:
 //   node e2e/walkthrough.mjs --check   # Validates manifest, files, config wiring, and local health
-//   node e2e/walkthrough.mjs           # Runs the 4-step walkthrough live against running services
+//   node e2e/walkthrough.mjs           # Runs the walkthrough live against running services.
+//                                      # With ANALYST_EMAIL, ANALYST_PASSWORD and Playwright it uses
+//                                      # the chain view in a browser (see e2e/browser.mjs). Without
+//                                      # them it calls the services with USER_ACCESS_TOKEN.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnvFile } from '../seed/admin.mjs';
+import { openChainView } from './browser.mjs';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 loadEnvFile(path.join(ROOT_DIR, '.env'));
@@ -15,6 +19,7 @@ loadEnvFile(path.join(ROOT_DIR, '.env'));
 const checkOnly = process.argv.includes('--check');
 const docUrl = (process.env.DOCUMENT_SERVICE_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const crewUrl = (process.env.CREW_API_URL || 'http://localhost:8090').replace(/\/+$/, '');
+const webUrl = `http://localhost:${process.env.WEB_PORT || 5173}`;
 const lumoUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
 const orgId = (process.env.LUMOAUTH_ORG_ID || '').trim();
 
@@ -29,6 +34,7 @@ function checkManifestAndFiles() {
     appJson.compose,
     appJson.seed?.file,
     appJson.e2e?.file,
+    'e2e/browser.mjs',
     ...appJson.parts.flatMap((part) => part.files.map((f) => (typeof f === 'string' ? f : f.path))),
   ].filter(Boolean);
 
@@ -91,7 +97,6 @@ checkManifestAndFiles();
 
 const missingLiveEnv = [
   'LUMOAUTH_ORG_ID',
-  'USER_ACCESS_TOKEN',
   'COORDINATOR_CLIENT_ID',
   'COORDINATOR_CLIENT_SECRET',
   'SEARCHER_CLIENT_ID',
@@ -106,7 +111,7 @@ if (missingLiveEnv.length > 0) {
   console.error(
     `Cannot run live walkthrough without populated .env variables: ${missingLiveEnv.join(', ')}`,
   );
-  console.error('Run `npm run seed`, `npm run signin`, and `npm run dev`, or run with `--check`.');
+  console.error('Run `npm run seed` and `npm run dev`, or run with `--check`.');
   process.exit(1);
 }
 
@@ -114,71 +119,105 @@ const docHealth = await probeHealth('document-service', docUrl);
 const crewHealth = await probeHealth('crew', crewUrl);
 assert.ok(docHealth.ok, `Document service is not healthy at ${docUrl}/health`);
 assert.ok(crewHealth.ok, `Crew API is not healthy at ${crewUrl}/health`);
+assert.deepEqual([...docHealth.body.missingEnv, ...crewHealth.body.missingEnv], [], 'Settings are missing');
 
-console.log('1. Clearing prior chain events and requesting a market report...');
-await fetch(`${docUrl}/api/chain-events`, { method: 'DELETE' });
-
-const runResp = await fetch(`${crewUrl}/api/run-research`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    topic: 'Q4 Nordic Battery Supply Chain',
-    includeWriterDenial: false,
-  }),
-});
-const runBody = await runResp.json();
-assert.equal(runResp.status, 200, `Crew run failed: ${JSON.stringify(runBody)}`);
-assert.match(runBody.traceId, /^[0-9a-f]{32}$/, 'Expected a 32-hex OpenTelemetry trace ID');
-assert.ok(runBody.report?.id, 'Expected the Report Writer to publish a market report');
-console.log(`   Report published: ${runBody.report.id} (trace ${runBody.traceId})`);
-
-console.log('2. Reading the verified delegation chain of the first document request...');
-const feedResp = await fetch(`${docUrl}/api/chain-events`);
-const feed = await feedResp.json();
-const docEvent = (feed.events || []).find((e) => e.kind === 'document_read');
-assert.ok(docEvent, 'Expected a document_read chain event from Document Searcher');
-assert.equal(docEvent.allowed, true, 'Document Searcher request should be allowed');
-assert.equal(docEvent.actors.length, 2, 'Expected Analyst -> Coordinator -> Searcher (2 actors)');
-assert.deepEqual(docEvent.scopes, ['documents:read'], 'Searcher token should be narrowed to documents:read');
-assert.equal(docEvent.traceId, runBody.traceId, 'Document read should share the crew trace ID');
-
-if (docHealth.body?.txnTokensReady) {
-  assert.equal(docEvent.transactionHops?.length, 3, 'Expected 3 internal transaction token hops');
-  assert.ok(
-    docEvent.transactionHops.every((hop) => hop.verified),
-    'Every internal hop should verify txn_token+jwt',
-  );
-  console.log(
-    `   Verified 2-actor chain (${docEvent.actors.map((a) => a.label).join(' -> ')}) and 3 transaction hops.`,
-  );
-} else {
-  console.log(
-    `   Verified 2-actor chain (${docEvent.actors.map((a) => a.label).join(' -> ')}); transaction gateway credentials not set.`,
-  );
+/** Calls a service and returns { status, body }. */
+async function send(method, url, { token, json } = {}) {
+  const resp = await fetch(url, {
+    method,
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(json ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: json ? JSON.stringify(json) : undefined,
+  });
+  return { status: resp.status, body: await resp.json().catch(() => null) };
 }
 
-console.log('3. Asking the Report Writer to read a document and verifying refusal...');
-const denyResp = await fetch(`${crewUrl}/api/test-writer-read`, {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ documentId: 'DOC-2026-041' }),
-});
-const denyBody = await denyResp.json();
-assert.equal(denyResp.status, 200, `Writer denial endpoint failed: ${JSON.stringify(denyBody)}`);
-assert.equal(denyBody.askResult?.allowed, false, 'Ask API must deny documents:read for Writer');
-assert.equal(
-  denyBody.delegationRefusal?.refused,
-  true,
-  'LumoAuth token exchange must refuse delegating documents:read to Writer',
-);
-assert.equal(
-  denyBody.documentServiceStatus,
-  403,
-  'Go Document Service must answer 403 when Writer presents a reports:write token',
-);
-console.log('   Writer refused across Ask API, narrowed token exchange, and Go Document Service (403).');
+console.log('1. Calling both services without a token...');
+for (const [method, url] of [
+  ['POST', `${crewUrl}/api/run-research`],
+  ['POST', `${crewUrl}/api/test-writer-read`],
+  ['GET', `${docUrl}/api/documents`],
+  ['GET', `${docUrl}/api/chain-events`],
+  ['POST', `${docUrl}/api/chain-events`],
+  ['DELETE', `${docUrl}/api/chain-events`],
+]) {
+  assert.equal((await send(method, url, { json: method === 'POST' ? {} : undefined })).status, 401, `${method} ${url}`);
+}
+console.log('   Each request was refused with 401.');
 
-console.log('4. Trace correlation links:');
-console.log(`   LumoAuth Audit Logs: ${lumoUrl}/orgs/${orgId}/portal/security/audit-logs`);
-console.log(`   Local Jaeger trace:  http://localhost:16686/trace/${runBody.traceId}`);
-console.log('\nWalkthrough passed.');
+const view = await openChainView({
+  webUrl,
+  email: (process.env.ANALYST_EMAIL || '').trim(),
+  password: process.env.ANALYST_PASSWORD || '',
+});
+let token = view ? view.token() : (process.env.USER_ACCESS_TOKEN || '').trim();
+if (!view && !token) {
+  console.error('Set ANALYST_EMAIL and ANALYST_PASSWORD (with Playwright installed), or USER_ACCESS_TOKEN from `npm run signin`.');
+  process.exit(1);
+}
+
+try {
+  // Remove the events of earlier runs.
+  assert.equal((await send('DELETE', `${docUrl}/api/chain-events`, { token })).status, 200, 'Is the analyst token expired?');
+  console.log(`2. Requesting a market report (${view ? 'in the chain view' : 'through the crew API'}, mode ${crewHealth.body.llmMode})...`);
+  if (view) {
+    const chainText = await view.requestReport();
+    for (const expected of ['Research Coordinator', 'Document Searcher', 'dropped warehouse:query, reports:write', 'Hop 3: blob-storage', 'verified (']) {
+      assert.ok(chainText.includes(expected), `The chain view does not show "${expected}":\n${chainText}`);
+    }
+  } else {
+    const run = await send('POST', `${crewUrl}/api/run-research`, { token, json: { topic: 'Q4 Nordic Battery Supply Chain' } });
+    assert.equal(run.status, 200, `Crew run failed: ${JSON.stringify(run.body)}`);
+  }
+
+  console.log('3. Reading the verified delegation chain of the first document request...');
+  const feed = (await send('GET', `${docUrl}/api/chain-events`, { token })).body;
+  const docEvent = feed.events.filter((e) => e.kind === 'document_read').at(-1);
+  assert.ok(docEvent?.allowed, 'Expected an allowed document_read event from Document Searcher');
+  assert.deepEqual(docEvent.actors.map((a) => a.label), ['Research Coordinator', 'Document Searcher']);
+  assert.deepEqual(docEvent.scopes, ['documents:read'], 'Searcher token should be narrowed to documents:read');
+  assert.match(docEvent.traceId, /^[0-9a-f]{32}$/);
+  assert.equal(docEvent.transactionHops?.length, 3, 'Expected 3 internal transaction token hops');
+  assert.ok(docEvent.transactionHops.every((hop) => hop.verified), 'Every internal hop should verify txn_token+jwt');
+  const report = feed.reports[0];
+  assert.equal(report?.traceId, docEvent.traceId, 'The report and the document request should share the trace ID');
+  console.log(`   Analyst -> ${docEvent.actors.map((a) => a.label).join(' -> ')}, and 3 transaction hops.`);
+  console.log(`   Report published: ${report.id}`);
+
+  console.log('4. Asking the Report Writer to read a document...');
+  if (view) {
+    const pageText = await view.askWriterToRead();
+    for (const expected of ['Ask API checks whether Writer may read', 'LumoAuth refuses narrowed token exchange', 'insufficient_scope']) {
+      assert.ok(pageText.includes(expected), `The chain view does not show "${expected}"`);
+    }
+  }
+  const denial = await send('POST', `${crewUrl}/api/test-writer-read`, { token, json: {} });
+  assert.equal(denial.status, 200, `Writer test failed: ${JSON.stringify(denial.body)}`);
+  assert.equal(denial.body.askResult?.allowed, false, 'Ask API must deny documents:read for Writer');
+  assert.equal(denial.body.delegationRefusal?.refused, true, 'LumoAuth must refuse documents:read for Writer');
+  assert.equal(denial.body.documentServiceStatus, 403, 'The document service must refuse a reports:write token');
+  console.log(`   Refused by the Ask API, by the token exchange (${denial.body.delegationRefusal.code}), and by the document service (403).`);
+
+  console.log('5. Trying the analyst token and a changed token directly at the document service...');
+  assert.equal((await send('GET', `${docUrl}/api/documents`, { token })).status, 401, 'The analyst token has another audience');
+  const [head, payload, signature] = token.split('.');
+  const forged = `${head}.${payload}.${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`;
+  assert.equal((await send('GET', `${docUrl}/api/chain-events`, { token: forged })).status, 401, 'A forged token');
+  const foreign = await send('POST', `${crewUrl}/api/run-research`, { token: forged, json: {} });
+  assert.equal(foreign.status, 403, 'LumoAuth must refuse to exchange a forged token');
+  console.log('   Both were refused.');
+
+  if (view) {
+    await view.signOut();
+    console.log('6. Signed out of the chain view.');
+  }
+
+  const auditUrl = `${lumoUrl}/orgs/${orgId}/portal/audit-logs?search=${docEvent.traceId}`;
+  console.log(`\nAudit logs of this trace: ${auditUrl}`);
+  console.log(`Jaeger (with the tracing profile): http://localhost:16686/trace/${docEvent.traceId}`);
+  console.log('\nWalkthrough passed.');
+} finally {
+  await view?.close();
+}

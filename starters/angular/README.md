@@ -1,20 +1,23 @@
 # LumoAuth Angular Starter
 
-An Angular 19 standalone app with sign-in through the LumoAuth hosted page, built on `@lumoauth/client`.
+An Angular 22 app with sign-in through the LumoAuth hosted page, built on `@lumoauth/client`.
 
 ## What is included
 
 - `LumoAuthService` wrapping `LumoAuth`, `AuthModule` and `LumoAuthSession` with Angular signals (`isLoaded`, `isSignedIn`, `user`).
-- Sign-in with PKCE, callback handling on `/auth/callback` and OIDC end-session sign-out.
+- Sign-in with PKCE, callback handling on `/auth/callback` and sign-out that revokes the refresh token and ends the LumoAuth session.
 - A functional route guard (`authGuard`) protecting `/dashboard`.
-- A permission check (`document.edit`) that controls the **Edit document** button on `/dashboard`.
+- A permission check (`documents.edit`) that controls the **Edit document** button on `/dashboard`.
 
-## Prerequisites
+## Before you start
 
-- Node.js 20 or later.
-- A LumoAuth organization and a public (single-page) OAuth application.
-- In the LumoAuth portal, add `http://localhost:4200/auth/callback` to the application's redirect URIs.
-- Add `http://localhost:4200` under **Browser CORS origins** on the application's **Configuration** tab.
+You need Node.js 22.22, 24.15 or later. In the LumoAuth portal for your organization:
+
+1. Open **Applications**, click **New application**, and choose **Single-page or mobile app**.
+2. Enter `http://localhost:4200/auth/callback` as the **Redirect URI**, and click **Create application**.
+3. On the **Configuration** tab, add `http://localhost:4200` under **Browser CORS origins**.
+4. Add `http://localhost:4200/` under **Logout**, **Post-logout redirect URIs**, with the slash at the end.
+5. Click **Save configuration**, and copy the client ID.
 
 ## Configuration
 

@@ -17,7 +17,7 @@
   "files": [
     {
       "path": "src/server.ts",
-      "description": "Starts Express with `auth.router()`, protects `POST /mcp` with `auth.protect()`, and registers the `whoami` and `list_invoices` tools."
+      "description": "Starts Express with `auth.router()`, protects `POST /mcp` with `auth.protect()` and the scope `invoices:read`, and registers the `whoami` and `list_invoices` tools."
     },
     {
       "path": "package.json",
@@ -28,7 +28,7 @@
       "description": "Configures strict TypeScript settings and ESM output for Node.js."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `npm install && npx tsc --noEmit` and `npm run build`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization: Claude Code and a client on the MCP TypeScript SDK signed in, an agent token, both tools, and the refusals for no token, a missing scope, a wrong audience, an expired token, and a token of another organization. `npm run typecheck` and `npm run build` passed."
 }

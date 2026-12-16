@@ -28,8 +28,6 @@ export function getConfigStatus(): ConfigStatus {
   ).trim();
   const clientSecret = (process.env.LUMOAUTH_CLIENT_SECRET || '').trim();
   const sessionSecret = (process.env.LUMOAUTH_SECRET || '').trim();
-  const apiKey = (process.env.LUMOAUTH_API_KEY || '').trim();
-  const webhookSecret = (process.env.LUMOAUTH_WEBHOOK_SECRET || '').trim();
 
   const checks: ConfigItem[] = [
     {
@@ -52,33 +50,17 @@ export function getConfigStatus(): ConfigStatus {
       name: 'LUMOAUTH_SECRET',
       present: sessionSecret.length >= 32,
       required: true,
-      description: 'Random 32+ character secret used by @lumoauth/nextjs to seal the httpOnly session cookie.',
+      description: 'At least 32 random characters that seal the httpOnly session cookie. `npm run seed` prints a value.',
       portalLabel: 'Sign-in settings',
       portalHref: lumoPortalUrl('settings/authentication'),
     },
     {
       name: 'LUMOAUTH_CLIENT_SECRET',
       present: Boolean(clientSecret),
-      required: false,
-      description: 'Client secret of the confidential Sundry Storefront client (enables RFC 7662 introspection on the Orders API).',
+      required: true,
+      description: 'Client secret of the confidential Sundry Storefront application, for the sign-in and for the token check of the Orders API.',
       portalLabel: 'Applications',
       portalHref: lumoPortalUrl('applications'),
-    },
-    {
-      name: 'LUMOAUTH_API_KEY',
-      present: Boolean(apiKey),
-      required: false,
-      description: 'Organization API key (`lmk_...`) used by `npm run seed` and guest checkout provisioning.',
-      portalLabel: 'API keys',
-      portalHref: lumoPortalUrl('settings/api-keys'),
-    },
-    {
-      name: 'LUMOAUTH_WEBHOOK_SECRET',
-      present: Boolean(webhookSecret) || process.env.ALLOW_UNSIGNED_WEBHOOKS === '1',
-      required: false,
-      description: 'HMAC signing secret for `user.created` and `user.login` webhooks (or use `lumo tunnel` locally).',
-      portalLabel: 'Webhooks',
-      portalHref: lumoPortalUrl('integrations/webhooks'),
     },
   ];
 

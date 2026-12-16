@@ -3,7 +3,7 @@ title: "Agent skills"
 description: "Skills that teach a coding agent how to add LumoAuth to a project, for each framework and feature."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Tools"
   order: 30
   packages: ["lumoauth/agent-skills"]
@@ -29,8 +29,12 @@ import starter from '@site/src/generated/starters/agent-skills.json';
 Install all 45 skills into your project:
 
 ```bash
-npx skills add lumoauth/agent-skills
+npx skills add lumoauth/agent-skills --skill '*'
 ```
+
+The command asks for your coding agents and for a confirmation. Without `--skill '*'`, it also shows a list from which you select the skills. Add `-y` to answer no questions.
+
+The skills land in `.agents/skills`, where Cursor, Codex and GitHub Copilot read them, and in `.claude/skills` for Claude Code.
 
 To install and verify the skill folders in one step, run `sh starters/agent-skills/install.sh` from the examples repository. You can pass `--skill lumoauth-nextjs` to install one skill, or `-g` to install for all projects.
 

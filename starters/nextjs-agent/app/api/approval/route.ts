@@ -1,33 +1,41 @@
 import { NextResponse } from 'next/server';
 import { LumoAuthApprovalNotDeliveredError } from '@lumoauth/client';
-import { getLumo } from '@/lib/lumo';
+import { verifyBearerRequest } from '@lumoauth/nextjs/server';
+import { lumo, lumoError } from '@/lib/lumo';
 
 /**
  * Push-approval-for-agent-actions demo.
  *
- * The agent requests approval for an irreversible action (wire transfer). It
- * calls `agent.requireApproval()`, which:
+ * The agent wants to do something irreversible (wire transfer). It calls
+ * `agent.requireApproval()` which:
  *   1. sends a push to the user's phone with the action description
- *   2. polls until the user taps approve or deny (or the request times out)
- *   3. resolves with the approval status and the approval token
+ *   2. polls until the user taps approve/deny (or the request times out)
+ *   3. resolves with the approval status
  *
- * When the user has no enrolled push device, no prompt is sent and it throws
- * LumoAuthApprovalNotDeliveredError instead (never "approved").
+ * When the user has no enrolled push device, no prompt is sent and it
+ * throws LumoAuthApprovalNotDeliveredError instead (never "approved").
  */
 export async function POST(req: Request) {
-  const { action, amount, vendor, onBehalfOf } = await req.json();
+  // Only a person who signed in to this app may start a prompt, and only on
+  // their own phone. Never take the approver from the request body: any caller
+  // could then send prompts to any person of the organization.
+  const person = await verifyBearerRequest(req, {
+    resource: process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID!,
+  });
+  if (person instanceof Response) return person;
 
-  const description = `Wire $${Number(amount).toLocaleString()} to vendor ${vendor}`;
+  const { action, amount, vendor } = await req.json();
+
+  const description = `Wire $${Number(amount).toLocaleString('en-US')} to vendor ${vendor}`;
 
   let approval;
   try {
-    approval = await getLumo().agent.requireApproval({
+    approval = await lumo.agent.requireApproval({
       taskId: `wire-${action}-${vendor}`,
       reason: description,
       impact: 'high',
-      // The user (subject) who must approve. Replace with the email of the
-      // signed-in account whose phone is enrolled in the LumoAuth app.
-      onBehalfOf: onBehalfOf ?? 'user@example.com',
+      // The user (subject) who must approve: the person who is signed in.
+      onBehalfOf: person.token.sub,
       meta: { action, amount, vendor },
     });
   } catch (err) {
@@ -39,7 +47,7 @@ export async function POST(req: Request) {
         { status: 409 },
       );
     }
-    throw err;
+    return lumoError(err);
   }
 
   if (approval.status !== 'approved') {
@@ -49,10 +57,11 @@ export async function POST(req: Request) {
     );
   }
 
+  // Do the approved action here, on the server. `approval.token` proves this
+  // one approval, so it stays on the server too.
   return NextResponse.json({
     ok: true,
     description,
-    approvalToken: approval.token,
     approvedBy: approval.approvedBy,
     respondedAt: approval.respondedAt,
   });

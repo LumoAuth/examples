@@ -2,7 +2,7 @@ module github.com/lumoauth/examples-brightpay-payments-api
 
 go 1.22
 
-require github.com/lumoauth/lumo-auth-go v1.7.0
+require github.com/lumoauth/lumo-auth-go v1.8.0
 
 require (
 	github.com/gorilla/securecookie v1.1.2 // indirect

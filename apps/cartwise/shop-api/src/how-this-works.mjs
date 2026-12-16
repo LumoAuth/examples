@@ -360,7 +360,7 @@ export function renderHomePage({ configStatus, catalog, config }) {
         <p class="muted">Example shop accepting Personal Agent Protocol 1.0 requests verified by LumoAuth.</p>
       </div>
       <nav>
-        <a href="/how-this-works">How this works</a>
+        ${config.dashboard ? '<a href="/how-this-works">How this works</a>' : ''}
         <a href="/.well-known/poppy.json">poppy.json</a>
         <a href="/.well-known/oauth-protected-resource">oauth-protected-resource</a>
         <a href="/openapi.json">openapi.json</a>
@@ -368,7 +368,7 @@ export function renderHomePage({ configStatus, catalog, config }) {
       </nav>
     </header>
 
-    ${renderConfigCard(configStatus)}
+    ${config.dashboard || !configStatus.ready ? renderConfigCard(configStatus) : ''}
 
     <section class="card">
       <div>
@@ -428,7 +428,7 @@ export function renderHowThisWorksPage({ configStatus, events, sessions, config 
       <aside class="card">
         <div>
           <h2>Observed Poppy sessions</h2>
-          <p class="muted">End a Session here to test <code>session_ended</code>, or revoke the agent on the customer's <a href="${escapeHtml(configStatus.accountConsentsHref)}" target="_blank" rel="noreferrer">Authorized apps</a> page to test <code>401 invalid_token</code>.</p>
+          <p class="muted">End a Session here to test <code>session_ended</code>: the agent then starts a new Session and stays signed in. To end its access, remove the agent on the customer's <a href="${escapeHtml(configStatus.accountConsentsHref)}" target="_blank" rel="noreferrer">Authorized apps</a> page.</p>
         </div>
         <div id="sessions-root"></div>
         <div style="border-top:1px solid var(--border);padding-top:12px;">
@@ -454,7 +454,7 @@ export function renderHowThisWorksPage({ configStatus, events, sessions, config 
         eventsRoot.innerHTML = '<p class="muted">No requests yet. Run the test personal agent (discover, catalog, orders) or curl <code>/.well-known/poppy.json</code> to see each verified step here.</p>';
         return;
       }
-      eventsRoot.innerHTML = state.events.map((ev, idx) => {
+      eventsRoot.innerHTML = state.events.map((ev) => {
         const ok = ev.state === 'done';
         const statusTone = ev.status >= 400 ? 'pill-err' : 'pill-ok';
         const verifiedHtml = ev.verified
@@ -469,7 +469,7 @@ export function renderHowThisWorksPage({ configStatus, events, sessions, config 
         return '<article class="step">' +
           '<div class="step-head">' +
             '<span class="pill ' + (ok ? 'pill-ok' : 'pill-err') + '">' + (ok ? 'OK' : 'Refused') + '</span>' +
-            '<strong>' + (state.events.length - idx) + '. ' + esc(ev.title) + '</strong>' +
+            '<strong>' + esc(ev.id.replace('step_', '')) + '. ' + esc(ev.title) + '</strong>' +
             (ev.request ? '<span class="pill pill-method">' + esc(ev.request.method) + '</span><code>' + esc(ev.request.url) + '</code>' : '') +
             (ev.status !== null ? '<span class="pill ' + statusTone + '">HTTP ' + esc(ev.status) + '</span>' : '') +
           '</div>' +

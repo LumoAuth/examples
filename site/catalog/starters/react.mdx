@@ -3,7 +3,7 @@ title: "React single-page app"
 description: "A Vite and React app with sign-in through the hosted page and a callback route."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Web applications"
   order: 20
   packages: ["@lumoauth/react"]
@@ -32,7 +32,21 @@ cd my-app
 npm install @lumoauth/react react-router-dom
 ```
 
-Then copy `.env.example` to `.env`, add the files below, and register `http://localhost:5173/auth/callback` as a redirect URI in your LumoAuth organization. Also add `http://localhost:5173` under **Browser CORS origins** on the application's **Configuration** tab.
+Then copy `.env.example` to `.env` and add the files below. You can also run the complete starter from `examples/starters/react`.
+
+In the portal of your organization, open **Applications** and click **New application**. Choose **Single-page or mobile app**, and enter `http://localhost:5173/auth/callback` as the **Redirect URI**. Click **Create application**. On the **Configuration** tab of the application, fill in two more settings and click **Save configuration**:
+
+- **Browser CORS origins**: `http://localhost:5173`. The browser exchanges the code for tokens, so LumoAuth must accept calls from this address.
+- **Post-logout redirect URIs** under **Logout**: `http://localhost:5173/`, with the slash at the end. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Put the client ID in `.env`, and start the app:
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` and click **Sign in**. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The dashboard then shows your name and email address.
 
 ## Settings
 
@@ -41,6 +55,16 @@ Then copy `.env.example` to `.env`, add the files below, and register `http://lo
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Try the permission
+
+A new organization has no permission `documents.edit`, so the dashboard first says that you do not have it. The setup script of [Check a permission](/recipes/authorization/check-a-permission) creates the permission and the role **Editor**. Run it, then open your user under **Identity**, **Users** in the portal. Select **Editor** under **Roles**, and click **Save changes**. Reload the dashboard, and it says that you hold the permission.
+
+The check hides a part of the page. It does not protect data: your API must check the permission again.
+
+## What sign-out does
+
+`signOut()` removes the tokens from the browser, revokes the access token and ends the LumoAuth session. It does not revoke the refresh token. That token stays valid until it expires, so treat a refresh token that left the browser as a risk.
 
 ## Next steps
 

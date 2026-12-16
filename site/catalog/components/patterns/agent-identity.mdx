@@ -27,7 +27,7 @@ The answer to "who did this?" wherever an agent appears next to people: comment 
 Use the badge wherever you show the name of an actor, and the card on the page of an agent.
 
 ```tsx title="components/activity-line.tsx"
-import { AgentBadge, AgentIdentityCard, type AgentIdentityData } from '@/components/agent-identity';
+import { AgentBadge, type AgentIdentityData } from '@/components/agent-identity';
 
 export function ActivityLine({ agent, text }: { agent: AgentIdentityData; text: string }) {
   return (
@@ -36,9 +36,34 @@ export function ActivityLine({ agent, text }: { agent: AgentIdentityData; text: 
     </p>
   );
 }
+```
 
-export function AgentPage({ agent }: { agent: AgentIdentityData }) {
-  return <AgentIdentityCard agent={agent} />;
+`fromAdminAgent` maps an agent of the Admin API:
+
+```tsx title="app/agents/[id]/identity.tsx"
+'use client';
+
+import { AgentIdentityCard, fromAdminAgent } from '@/components/agent-identity';
+
+export function Identity({ agent }: { agent: Record<string, unknown> }) {
+  return <AgentIdentityCard agent={fromAdminAgent(agent)} />;
+}
+```
+
+`fromTokenClaims` maps the claims of an access token, for an API that shows who called it. Verify the token first: the function reads the claims and does not check them.
+
+```ts title="lib/caller.ts"
+import { createAccessTokenVerifier } from '@lumoauth/agent';
+
+import { fromTokenClaims } from '@/components/agent-identity';
+
+const verifier = createAccessTokenVerifier({
+  issuer: 'https://app.lumoauth.dev/orgs/acme-corp/api/v1',
+  resource: 'https://api.example.com/invoices',
+});
+
+export async function caller(token: string) {
+  return fromTokenClaims(await verifier.verify(token));
 }
 ```
 
@@ -48,10 +73,9 @@ A struck-through badge marks an agent that is suspended, revoked or not register
 
 | What the pattern shows | Call |
 |---|---|
-| The agent itself | `GET /agents/me`, or `agent.getCurrentAgent()` |
-| Its capabilities | `agent.capabilities()` |
-| An agent that called your API | The claims of the verified access token: the agent flag, and `act` for the person behind it |
-| Any agent, for an administrator | Admin API, agents |
+| Any agent, for an administrator | `GET /admin/agents/{agentId}`: `name`, `agentId`, `identityType`, `status`, `capabilities` |
+| An agent that called your API | The claims of the verified access token: `name`, or `act.name` and `act.sub` when the agent acts for a person |
+| The agent itself | `agent.getCurrentAgent()`: the ID, the status and the capabilities, without the name |
 
 ## States
 
@@ -61,6 +85,7 @@ A struck-through badge marks an agent that is suspended, revoked or not register
 - **Suspended.**
 - **Revoked.**
 - **Not registered.** The card says to treat its actions as those of an unknown caller.
+- **From a token.** The card shows the agent of a delegated token and the person behind it.
 - **In a line of text**, with and without a person behind the agent.
 
 ## Props

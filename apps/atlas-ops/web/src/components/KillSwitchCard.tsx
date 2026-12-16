@@ -11,9 +11,9 @@ interface KillSwitchCardProps {
 }
 
 const STOPS = [
-  'LumoAuth revokes every active token issued to the agent, including 15-minute DPoP tokens.',
-  'Pending CIBA and push approval prompts for the agent are closed.',
-  'LumoAuth pushes a CAEP session-revoked event to the Go remediation service within seconds.',
+  'LumoAuth revokes its tokens and gives it no new ones.',
+  'Its open approval requests are closed.',
+  'The remediation service receives a security event and refuses the tokens that it already accepted.',
 ];
 
 export function KillSwitchCard({ title, confirmPhrase, status, busy = false, onSuspend, onResume }: KillSwitchCardProps) {

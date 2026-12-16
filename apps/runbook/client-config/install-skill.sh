@@ -85,10 +85,6 @@ write_mcp_config() {
       SRC="$SCRIPT_DIR/vscode.mcp.json"
       DEST="$APP_ROOT/.vscode/mcp.json"
       ;;
-    *)
-      printf 'Error: unsupported --client "%s" (expected claude-code, cursor, or vscode).\n' "$CLIENT" >&2
-      exit 1
-      ;;
   esac
 
   mkdir -p "$(dirname "$DEST")"
@@ -96,18 +92,30 @@ write_mcp_config() {
   printf 'Wrote MCP client config: %s (%s)\n' "$DEST" "$REGION_URL"
 }
 
+case "$CLIENT" in
+  ""|claude-code|cursor|vscode) ;;
+  *)
+    printf 'Error: unsupported --client "%s" (expected claude-code, cursor, or vscode).\n' "$CLIENT" >&2
+    exit 1
+    ;;
+esac
+
 if [ "$VERIFY_ONLY" -eq 0 ]; then
   if ! command -v npx >/dev/null 2>&1; then
     printf 'Error: npx is required. Install Node.js 20 or later and try again.\n' >&2
     exit 1
   fi
 
+  # With --client the skill goes to that coding agent only, and nothing is asked.
+  set -- add "$REPO" --skill "$SKILL"
+  case "$CLIENT" in
+    claude-code|cursor) set -- "$@" -a "$CLIENT" -y ;;
+    vscode) set -- "$@" -a github-copilot -y ;;
+  esac
+  [ "$GLOBAL_INSTALL" -eq 0 ] || set -- "$@" -g
+
   printf 'Installing %s from %s...\n' "$SKILL" "$REPO"
-  if [ "$GLOBAL_INSTALL" -eq 1 ]; then
-    npx skills add "$REPO" --skill "$SKILL" -g
-  else
-    npx skills add "$REPO" --skill "$SKILL"
-  fi
+  (cd "$APP_ROOT" && npx skills "$@")
 fi
 
 write_mcp_config

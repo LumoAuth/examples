@@ -3,12 +3,10 @@ import {
   FileText,
   Folder,
   FolderPlus,
-  Lock,
   MessageSquare,
   Plus,
   Save,
   Share2,
-  Unlock,
 } from 'lucide-react';
 import { SignedIn, SignedOut, useAuth, useUser } from '@lumoauth/react';
 import { AccountBar } from './components/AccountBar';
@@ -17,10 +15,12 @@ import { HowThisWorks } from './components/HowThisWorks';
 import { RelationshipPanel } from './components/RelationshipPanel';
 import { ShareDialog } from './components/ShareDialog';
 import { SignInPanel } from './components/SignInPanel';
+import { forgetTargetDoc, readTargetDoc } from './lib/target-doc';
 import {
   ApiRequestError,
   apiFetch,
   type DocumentDetailResponse,
+  type DocumentSummary,
   type FlowStep,
   type HealthResponse,
   type TupleSpec,
@@ -35,6 +35,7 @@ interface AppProps {
 export default function App({ config }: AppProps) {
   const [health, setHealth] = React.useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = React.useState<string | null>(null);
+  const [targetDocId] = React.useState(readTargetDoc);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -59,20 +60,17 @@ export default function App({ config }: AppProps) {
     return <ConfigCheck config={config} apiHealth={health} apiError={healthError} />;
   }
 
-  const params = new URLSearchParams(window.location.search);
-  const guestDocId = params.get('doc');
-
   return (
     <>
       <SignedOut>
         <SignInPanel
           apiAudience={config.apiAudience}
-          people={health?.people ?? []}
-          guestDocId={guestDocId}
+          demoEmails={config.demoEmails}
+          guestDocId={targetDocId}
         />
       </SignedOut>
       <SignedIn>
-        <WorkspaceShell config={config} initialDocId={guestDocId} />
+        <WorkspaceShell config={config} initialDocId={targetDocId} />
       </SignedIn>
     </>
   );
@@ -140,9 +138,9 @@ function WorkspaceShell({
       appendTrace(data.trace);
 
       setSelectedDocId((current) => {
-        if (current && data.documents.some((d) => d.id === current)) return current;
-        const firstReadable = data.documents.find((d) => d.access.viewer) ?? data.documents[0];
-        return firstReadable?.id ?? null;
+        // Keep the open document, also when access to it just ended: the next
+        // request then shows the refusal.
+        return current ?? data.documents[0]?.id ?? null;
       });
     } catch (err) {
       if (err instanceof ApiRequestError) {
@@ -159,6 +157,8 @@ function WorkspaceShell({
   React.useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  React.useEffect(forgetTargetDoc, []);
 
   const loadDocument = React.useCallback(
     async (docId: string) => {
@@ -308,17 +308,39 @@ function WorkspaceShell({
       setCreatingDocFolderId(null);
       setNewDocTitle('');
       setCreatedTuplesNotice({ note: data.note, tuples: data.requiredTuples });
-      setSelectedDocId(data.document.id);
       void loadWorkspace();
     } catch (err) {
       if (err instanceof ApiRequestError) {
         appendTrace(err.trace);
-        setWorkspaceError(err.message);
       }
+      setWorkspaceError(err instanceof Error ? err.message : 'Could not create document.');
     }
   }
 
   const currentUserId = String(user?.id ?? workspace?.caller?.sub ?? '');
+  // Documents that were shared without their folder.
+  const sharedDocs = (workspace?.documents ?? []).filter(
+    (doc) => !workspace?.folders.some((folder) => folder.id === doc.folder_id),
+  );
+  const renderDocuments = (docs: DocumentSummary[]) => (
+    <ul className="doc-list">
+      {docs.map((doc) => (
+        <li key={doc.id}>
+          <button
+            type="button"
+            className={`doc-item-btn ${selectedDocId === doc.id ? 'active' : ''}`}
+            onClick={() => setSelectedDocId(doc.id)}
+          >
+            <span className="row-wrap" style={{ minWidth: 0 }}>
+              <FileText size={14} aria-hidden="true" />
+              <span>{doc.title}</span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+
   const selectedSummary = workspace?.documents.find((d) => d.id === selectedDocId) ?? null;
 
   return (
@@ -340,14 +362,16 @@ function WorkspaceShell({
         <aside className="card">
           <div className="card-header">
             <h2 style={{ margin: 0, fontSize: '0.94rem' }}>Folders &amp; Documents</h2>
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              title="New folder"
-              onClick={() => setShowNewFolderForm((v) => !v)}
-            >
-              <FolderPlus size={15} aria-hidden="true" />
-            </button>
+            {workspace?.canCreateFolders && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                title="New folder"
+                onClick={() => setShowNewFolderForm((v) => !v)}
+              >
+                <FolderPlus size={15} aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <div className="card-body stack-sm">
@@ -394,10 +418,8 @@ function WorkspaceShell({
                       <span>{folder.name}</span>
                       {folder.access.editor ? (
                         <span className="badge badge-ok">edit</span>
-                      ) : folder.access.viewer ? (
-                        <span className="badge badge-accent">view</span>
                       ) : (
-                        <span className="badge">private</span>
+                        <span className="badge badge-accent">view</span>
                       )}
                     </div>
                     <div className="row-wrap" style={{ gap: '0.2rem' }}>
@@ -412,17 +434,19 @@ function WorkspaceShell({
                           <Plus size={13} aria-hidden="true" />
                         </button>
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-ghost"
-                        style={{ padding: '0.2rem 0.35rem' }}
-                        title="Share folder"
-                        onClick={() =>
-                          setShareTarget({ namespace: 'folder', id: folder.id, name: folder.name })
-                        }
-                      >
-                        <Share2 size={13} aria-hidden="true" />
-                      </button>
+                      {folder.access.editor && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-ghost"
+                          style={{ padding: '0.2rem 0.35rem' }}
+                          title="Share folder"
+                          onClick={() =>
+                            setShareTarget({ namespace: 'folder', id: folder.id, name: folder.name })
+                          }
+                        >
+                          <Share2 size={13} aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -449,30 +473,22 @@ function WorkspaceShell({
                     </form>
                   )}
 
-                  <ul className="doc-list">
-                    {folderDocs.map((doc) => (
-                      <li key={doc.id}>
-                        <button
-                          type="button"
-                          className={`doc-item-btn ${selectedDocId === doc.id ? 'active' : ''}`}
-                          onClick={() => setSelectedDocId(doc.id)}
-                        >
-                          <span className="row-wrap" style={{ minWidth: 0 }}>
-                            <FileText size={14} aria-hidden="true" />
-                            <span>{doc.title}</span>
-                          </span>
-                          {doc.access.viewer ? (
-                            <Unlock size={13} aria-label="Accessible" style={{ color: 'var(--ok-fg)' }} />
-                          ) : (
-                            <Lock size={13} aria-label="No access" style={{ color: 'var(--muted)' }} />
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
+                  {renderDocuments(folderDocs)}
                 </div>
               );
             })}
+
+            {sharedDocs.length > 0 && (
+              <div className="folder-group">
+                <div className="folder-row">
+                  <div className="row-wrap">
+                    <Share2 size={15} aria-hidden="true" />
+                    <span>Shared with me</span>
+                  </div>
+                </div>
+                {renderDocuments(sharedDocs)}
+              </div>
+            )}
 
             {workspace && (
               <div className="callout" style={{ fontSize: '0.78rem' }}>
@@ -536,33 +552,33 @@ function WorkspaceShell({
                 )}
               </div>
 
-              {selectedDocId && (
+              {docDetail && (
                 <div className="row-wrap">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() =>
-                      setShareTarget({
-                        namespace: 'document',
-                        id: selectedDocId,
-                        name: docDetail?.document.title || selectedSummary?.title || selectedDocId,
-                      })
-                    }
-                  >
-                    <Share2 size={14} aria-hidden="true" />
-                    Share
-                  </button>
-                  {docDetail && (
+                  {docDetail.access.owner && (
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
-                      disabled={saving}
-                      onClick={() => void handleSaveDocument()}
+                      className="btn btn-sm"
+                      onClick={() =>
+                        setShareTarget({
+                          namespace: 'document',
+                          id: docDetail.document.id,
+                          name: docDetail.document.title,
+                        })
+                      }
                     >
-                      <Save size={14} aria-hidden="true" />
-                      {saving ? 'Saving…' : 'Save changes'}
+                      <Share2 size={14} aria-hidden="true" />
+                      Share
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={saving}
+                    onClick={() => void handleSaveDocument()}
+                  >
+                    <Save size={14} aria-hidden="true" />
+                    {saving ? 'Saving…' : 'Save changes'}
+                  </button>
                 </div>
               )}
             </div>
@@ -575,8 +591,8 @@ function WorkspaceShell({
                   <strong>403 Forbidden — blocked by LumoAuth Zanzibar</strong>
                   <p style={{ margin: 0 }}>{docDenied}</p>
                   <p className="muted" style={{ margin: 0, fontSize: '0.82rem' }}>
-                    Inspect the Relationship Panel on the right to see who holds access and why, or
-                    share the parent folder from the author account.
+                    LumoAuth found no relationship between you and this document. Ask its owner to
+                    share the document or its folder with you.
                   </p>
                 </div>
               )}
@@ -685,15 +701,15 @@ function WorkspaceShell({
 
         {/* Right column: Relationship Panel + How this works */}
         <aside className="stack-md">
-          {selectedDocId && currentUserId && (
+          {docDetail && currentUserId && workspace?.canComment && (
             <RelationshipPanel
               apiUrl={config.apiUrl}
               token={accessToken}
-              documentId={selectedDocId}
-              documentTitle={docDetail?.document.title || selectedSummary?.title || selectedDocId}
+              documentId={docDetail.document.id}
+              documentTitle={docDetail.document.title}
               currentUserId={currentUserId}
               people={workspace?.people ?? []}
-              portalBase={workspace?.portalBase || config.portalBase}
+              portalBase={config.portalBase}
               onTrace={appendTrace}
             />
           )}
@@ -722,7 +738,7 @@ function WorkspaceShell({
           }
           people={workspace?.people ?? []}
           designGroupSlug={workspace?.designGroupSlug || 'design-team'}
-          portalBase={workspace?.portalBase || config.portalBase}
+          portalBase={config.portalBase}
           onClose={() => setShareTarget(null)}
           onTrace={appendTrace}
           onRefresh={() => {

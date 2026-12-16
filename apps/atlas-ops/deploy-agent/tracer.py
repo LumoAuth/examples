@@ -102,20 +102,5 @@ class FlowTracer:
         print(f"  Note: {entry.note}")
         if entry.claims:
             print(f"  Decoded token claims: {json.dumps(entry.claims)}")
-        print(f"  Docs: {entry.docs_href}")
+        print(f"  Docs: {entry.docs_href}", flush=True)
         return entry
-
-    def to_dicts(self) -> List[Dict[str, Any]]:
-        return [
-            {
-                "step": s.step,
-                "title": s.title,
-                "method": s.method,
-                "url": s.url,
-                "status": s.status,
-                "note": s.note,
-                "claims": s.claims,
-                "docs_href": s.docs_href,
-            }
-            for s in self.steps
-        ]

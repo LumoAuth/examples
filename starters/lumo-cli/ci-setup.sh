@@ -6,6 +6,9 @@
 # Required API key scopes:
 #   admin:settings:read, admin:clients:read, admin:users:read, admin:agents:read
 #
+# The output holds the email addresses of your users. Do not run this script
+# where the public can read the log.
+#
 # Usage:
 #   LUMO_ORG=acme-corp LUMO_API_KEY=lmk_... sh ci-setup.sh
 #   LUMO_ORG=acme-corp LUMO_API_KEY=lmk_... LUMO_BASE_URL=https://eu.app.lumoauth.dev sh ci-setup.sh
@@ -19,7 +22,7 @@ fi
 
 if [ -z "${LUMO_API_KEY:-}" ]; then
   echo "LUMO_API_KEY is required for non-interactive CI usage." >&2
-  echo "Create an organization API key in the portal under API keys." >&2
+  echo "Create an organization API key in the portal under Developer tools, API keys." >&2
   exit 1
 fi
 

@@ -20,7 +20,7 @@ export default function Demo() {
 
 export function States() {
   return (
-    <div className="grid w-full max-w-3xl items-start gap-4 md:grid-cols-2">
+    <div className="grid w-full grid-cols-1 max-w-3xl items-start gap-4 md:grid-cols-2">
       <BudgetMeter agentName="Triage agent" budget={{}} />
       <BudgetMeter
         agentName="Deploy agent"

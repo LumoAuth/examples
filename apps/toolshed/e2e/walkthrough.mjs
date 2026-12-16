@@ -1,280 +1,341 @@
 #!/usr/bin/env node
-// End-to-end walkthrough verifier for Toolshed.
+// Runs the walkthrough of the README.
 //
-// Modes:
-//   node e2e/walkthrough.mjs --check   Validates app manifest, files, gateway routing, unchanged legacy
-//                                      vendor server, and probes local HTTP endpoints if running.
-//   node e2e/walkthrough.mjs           Runs live checks against your LumoAuth sandbox organization and
-//                                      the running Toolshed Envoy gateway.
+//   npm run test:e2e:check
+//       Checks the files only. Needs no organization.
+//
+//   APPROVER_EMAIL='…' APPROVER_PASSWORD='…' DEVELOPER_PASSWORD='…' npm run test:e2e
+//       Needs the seed, `npm run dev`, and `npm --prefix agent install`.
+//       The approver is a portal administrator. The seed prints the password of
+//       the developer when it creates the account. The test does the portal
+//       steps for the developer's tool grants when they are missing.
 
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { api, call, loadDotEnv, org, url } from '../seed/admin.mjs';
+import { gzipSync } from 'node:zlib';
+import { call, list, loadDotEnv, org, portalUrl } from '../seed/admin.mjs';
 
 loadDotEnv();
 
-const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const checkOnly = process.argv.includes('--check');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const gatewayUrl = (process.env.GATEWAY_PUBLIC_URL || 'http://localhost:8080').replace(/\/+$/, '');
+const proxyUrl = process.env.VENDOR_PROXY_URL || 'http://localhost:3003/vendor/mcp';
+const developerEmail = process.env.DEVELOPER_EMAIL || 'alex.rivera@northwind-labs.example.com';
+const pass = (message) => console.log(`PASS  ${message}`);
 
-let failures = 0;
+checkFiles();
+if (process.argv.includes('--check')) process.exit(0);
 
-function pass(message) {
-  console.log(`PASS  ${message}`);
+for (const name of [
+  'WAREHOUSE_MCP_SERVER_ID', 'ISSUES_MCP_SERVER_ID', 'VENDOR_MCP_SERVER_ID', 'RELEASE_AGENT_CLIENT_ID', 'DEVELOPER_AGENT_CLIENT_ID',
+  'DEVELOPER_MCP_CLIENT_ID', 'APPROVER_EMAIL', 'APPROVER_PASSWORD', 'DEVELOPER_PASSWORD',
+]) {
+  assert.ok(process.env[name], `${name} is not set`);
 }
 
-function warn(message) {
-  console.log(`WARN  ${message}`);
+await challenges();
+await registrations();
+await vendorGateway();
+
+const { chromium } = await import('playwright');
+const browser = await chromium.launch();
+try {
+  const approver = await browser.newContext();
+  const portal = await approver.newPage();
+  await portal.goto(portalUrl().replace(/\/portal$/, '/login'));
+  await signIn(portal, process.env.APPROVER_EMAIL, process.env.APPROVER_PASSWORD);
+  await portal.waitForURL((address) => !address.pathname.endsWith('/login'));
+
+  await refusedDeletion(portal);
+  await approvedDeletion(portal);
+  await approvedTableDrop(portal);
+  await developerTools(portal);
+} catch (error) {
+  for (const context of browser.contexts()) {
+    for (const page of context.pages()) console.error(`FAIL  at ${page.url()}\n${(await page.locator('body').innerText()).slice(0, 600)}`);
+  }
+  throw error;
+} finally {
+  await browser.close();
+}
+console.log('\nThe walkthrough passed.');
+
+function checkFiles() {
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+  const files = ['README.md', app.envFile, app.compose, app.seed.file, app.e2e.file, ...app.parts.flatMap((part) => part.files.map((file) => file.path))];
+  const missing = files.filter((file) => !fs.existsSync(path.join(root, file)));
+  assert.deepEqual(missing, [], 'app.json names files that do not exist');
+  pass(`${files.length} files of app.json exist`);
+
+  assert.doesNotMatch(fs.readFileSync(path.join(root, 'vendor-mcp/server.mjs'), 'utf8'), /@lumoauth\/|from ['"]lumoauth['"]/);
+  pass('vendor-mcp/server.mjs imports no LumoAuth code');
 }
 
-function fail(message) {
-  failures++;
-  console.error(`FAIL  ${message}`);
-}
-
-function verifyStaticStructure() {
-  const manifestPath = path.join(ROOT_DIR, 'app.json');
-  if (!fs.existsSync(manifestPath)) {
-    fail('app.json does not exist');
-    return;
-  }
-  const app = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
-  pass('app.json parses cleanly');
-
-  const requiredFiles = [
-    'README.md',
-    app.envFile,
-    app.compose,
-    app.seed?.file,
-    app.e2e?.file,
-    ...(app.parts ?? []).flatMap((p) => (p.files ?? []).map((f) => (typeof f === 'string' ? f : f.path))),
-  ].filter(Boolean);
-
-  for (const rel of requiredFiles) {
-    if (fs.existsSync(path.join(ROOT_DIR, rel))) {
-      pass(`file exists: ${rel}`);
-    } else {
-      fail(`missing file named in app.json: ${rel}`);
-    }
-  }
-
-  // Confirm vendor-mcp/server.mjs contains no LumoAuth imports (stays completely unchanged).
-  const legacySource = fs.readFileSync(path.join(ROOT_DIR, 'vendor-mcp/server.mjs'), 'utf8');
-  if (!/@lumoauth\/|from ['"]lumoauth['"]/.test(legacySource)) {
-    pass('vendor-mcp/server.mjs has zero LumoAuth imports (unchanged legacy server)');
-  } else {
-    fail('vendor-mcp/server.mjs unexpectedly imports LumoAuth directly');
-  }
-
-  // Confirm Envoy config wires header_mutation, ext_authz, and all three routes.
-  const envoyYaml = fs.readFileSync(path.join(ROOT_DIR, 'gateway/envoy.yaml'), 'utf8');
-  for (const needle of [
-    'envoy.filters.http.header_mutation',
-    'envoy.filters.http.ext_authz',
-    'prefix: "/warehouse"',
-    'prefix: "/issues"',
-    'prefix: "/vendor/mcp"',
-    'request_headers_to_remove',
-  ]) {
-    if (envoyYaml.includes(needle)) {
-      pass(`gateway/envoy.yaml includes ${needle}`);
-    } else {
-      fail(`gateway/envoy.yaml is missing ${needle}`);
-    }
-  }
-}
-
-async function postToolsList(endpoint, headers = {}) {
-  return fetch(endpoint, {
+function post(address, message, headers = {}) {
+  return fetch(address, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json, text/event-stream',
-      ...headers,
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-    signal: AbortSignal.timeout(4000),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
+    body: typeof message === 'string' || Buffer.isBuffer(message) ? message : JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }),
   });
 }
-
-async function verifyLocalGateway() {
-  let health;
-  try {
-    health = await fetch(`${gatewayUrl}/healthz`, { signal: AbortSignal.timeout(2500) });
-  } catch {
-    warn(`Envoy gateway is not listening on ${gatewayUrl}; skipping live gateway HTTP probes`);
-    return false;
-  }
-
-  if (health.ok) {
-    pass(`GET ${gatewayUrl}/healthz returned 200`);
-  } else {
-    fail(`GET ${gatewayUrl}/healthz returned ${health.status}`);
-  }
-
-  // Probe all three MCP routes without a token and inspect their RFC 9728 metadata.
-  const routes = [
-    { name: 'warehouse', path: '/warehouse/mcp', expectDpop: false },
-    { name: 'issues', path: '/issues/mcp', expectDpop: true },
-    { name: 'vendor', path: '/vendor/mcp', expectDpop: false },
-  ];
-
-  for (const route of routes) {
-    const endpoint = `${gatewayUrl}${route.path}`;
-    const res = await postToolsList(endpoint);
-    const challenge = res.headers.get('www-authenticate') || '';
-    if (res.status === 401 && challenge.includes('resource_metadata=')) {
-      pass(`${route.name}: unauthenticated POST ${route.path} returned 401 with resource_metadata`);
-    } else {
-      fail(`${route.name}: expected 401 with resource_metadata, got ${res.status} (${challenge})`);
-      continue;
-    }
-
-    if (route.expectDpop) {
-      if (challenge.startsWith('DPoP ')) {
-        pass(`${route.name}: 401 challenge advertises DPoP scheme`);
-      } else {
-        fail(`${route.name}: expected DPoP challenge scheme, got "${challenge}"`);
-      }
-    } else if (challenge.startsWith('Bearer ')) {
-      pass(`${route.name}: 401 challenge advertises Bearer scheme (DPoP off)`);
-    } else {
-      fail(`${route.name}: expected Bearer challenge scheme, got "${challenge}"`);
-    }
-
-    const metaMatch = /resource_metadata="([^"]+)"/.exec(challenge);
-    if (metaMatch) {
-      const metaRes = await fetch(metaMatch[1], { signal: AbortSignal.timeout(3000) });
-      if (metaRes.ok) {
-        const meta = await metaRes.json();
-        const dpopFlag = Boolean(meta.dpop_bound_access_tokens_required);
-        if (dpopFlag === route.expectDpop) {
-          pass(`${route.name}: metadata dpop_bound_access_tokens_required=${dpopFlag} matches registration`);
-        } else {
-          fail(`${route.name}: metadata dpop_bound_access_tokens_required=${dpopFlag}, expected ${route.expectDpop}`);
-        }
-      } else {
-        fail(`${route.name}: metadata URL ${metaMatch[1]} returned ${metaRes.status}`);
-      }
-    }
-  }
-
-  return true;
+function callTool(name, args = {}) {
+  return { method: 'tools/call', params: { name, arguments: args } };
 }
 
-async function verifyLiveOrganization(gatewayRunning) {
-  const apiKey = process.env.LUMOAUTH_API_KEY || '';
-  const warehouseId = process.env.WAREHOUSE_MCP_SERVER_ID || '';
-  const issuesId = process.env.ISSUES_MCP_SERVER_ID || '';
-  const vendorId = process.env.VENDOR_MCP_SERVER_ID || '';
-  const releaseAgentId = process.env.RELEASE_AGENT_CLIENT_ID || '';
+/** Every server answers 401 and names its metadata. Only Issues asks for DPoP. */
+async function challenges() {
+  for (const [name, scheme] of [['warehouse', 'Bearer'], ['issues', 'DPoP'], ['vendor', 'Bearer']]) {
+    const refused = await post(`${gatewayUrl}/${name}/mcp`, { method: 'tools/list' });
+    const challenge = refused.headers.get('www-authenticate') ?? '';
+    assert.equal(refused.status, 401, `${name}: start the application with \`npm run dev\``);
+    assert.ok(challenge.startsWith(`${scheme} `), `${name}: ${challenge}`);
+    const metadata = await (await fetch(/resource_metadata="([^"]+)"/.exec(challenge)[1])).json();
+    assert.equal(metadata.resource, `${gatewayUrl}/${name}/mcp`);
+    assert.equal(Boolean(metadata.dpop_bound_access_tokens_required), scheme === 'DPoP');
+  }
+  pass('the three servers answer 401 with their metadata');
+}
 
-  if (!org || !apiKey || !warehouseId || !issuesId || !vendorId || !releaseAgentId) {
-    fail(
-      'Live mode needs LUMOAUTH_ORG_ID, LUMOAUTH_API_KEY, WAREHOUSE_MCP_SERVER_ID, ISSUES_MCP_SERVER_ID, ' +
-        'VENDOR_MCP_SERVER_ID, and RELEASE_AGENT_CLIENT_ID in .env (run `npm run seed` first).',
+async function registrations() {
+  for (const name of ['WAREHOUSE', 'ISSUES', 'VENDOR']) {
+    const id = process.env[`${name}_MCP_SERVER_ID`];
+    const server = (await call('GET', `/admin/mcp/servers/${id}`)).data;
+    assert.equal(server.require_dpop, name === 'ISSUES');
+  }
+  const names = (await list('/admin/mcp/servers')).map((server) => server.resource_uri);
+  assert.equal(new Set(names).size, names.length, 'the seed created a server twice');
+  pass('three servers are registered once, and only Issues requires DPoP');
+}
+
+/** Envoy and the check service stop what the legacy server would accept. */
+async function vendorGateway() {
+  const require = createRequire(path.join(root, 'agent/package.json'));
+  const { LumoAgent } = require('@lumoauth/agent');
+  const agent = new LumoAgent({
+    baseUrl: process.env.LUMOAUTH_URL,
+    orgId: org,
+    clientId: process.env.RELEASE_AGENT_CLIENT_ID,
+    clientSecret: process.env.RELEASE_AGENT_CLIENT_SECRET,
+  });
+  const address = `${gatewayUrl}/vendor/mcp`;
+  const { accessToken } = await agent.mcp.getTokenDetailed(address);
+  const send = (message, headers) => post(address, message, { Authorization: `Bearer ${accessToken}`, ...headers });
+
+  assert.equal((await send(callTool('get_contract', { vendor_id: 'vnd-acme' }))).status, 200);
+  const denied = JSON.stringify({ jsonrpc: '2.0', id: 1, ...callTool('check_sla', { vendor_id: 'vnd-acme' }) });
+  assert.equal((await send(denied)).status, 403);
+  pass('the gateway runs a granted vendor tool and refuses another one');
+
+  // The check service must be able to read every body that reaches the server.
+  assert.equal((await send(' '.repeat(70_000) + denied)).status, 413);
+  assert.equal((await send(gzipSync(denied), { 'Content-Encoding': 'gzip' })).status, 415);
+  assert.equal((await send(Buffer.from(denied, 'utf16le'), { 'Content-Type': 'application/json; charset=utf-16le' })).status, 415);
+  assert.equal((await send(Buffer.from(`﻿${denied}`))).status, 400);
+  pass('the gateway refuses a body that the check service cannot read');
+
+  const forged = { 'X-LumoAuth-Subject': 'user:forged', 'X-LumoAuth-Actor': 'forged', 'X-LumoAuth-Is-Jit': 'true' };
+  const identity = await (await send(callTool('whoami'), forged)).text();
+  assert.doesNotMatch(identity, /forged/);
+  assert.match(identity, new RegExp(`agent_${process.env.RELEASE_AGENT_CLIENT_ID}`));
+  assert.match(identity, /authorization_header_present\\": false/);
+  pass('the vendor server receives verified headers and no token');
+
+  const warehouse = await post(`${gatewayUrl}/warehouse/mcp`, { method: 'tools/list' }, { Authorization: `Bearer ${accessToken}` });
+  assert.equal(warehouse.status, 401);
+  pass('the Warehouse server refuses a token for the Vendor server');
+}
+
+function run(file, args = [], env = {}) {
+  const child = spawn(process.execPath, [file, ...args], { cwd: root, env: { ...process.env, ...env } });
+  const result = { output: '' };
+  process.on('exit', () => child.kill());
+  child.stdout.on('data', (data) => (result.output += data));
+  child.stderr.on('data', (data) => (result.output += data));
+  result.done = new Promise((resolve) => child.on('close', resolve));
+  return result;
+}
+
+async function releaseAgent(portal, project, answer) {
+  const trace = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'toolshed-')), 'trace.json');
+  const agent = run('agent/release-agent.mjs', ['--request-approval', `--project=${project}`], { TRACE_FILE: trace });
+  await answerRequest(portal, project, answer, agent);
+  assert.equal(await agent.done, 0, agent.output);
+  return JSON.parse(fs.readFileSync(trace, 'utf8'));
+}
+
+async function answerRequest(portal, text, answer, program) {
+  const row = portal.getByRole('row').filter({ hasText: text });
+  for (let attempt = 0; attempt < 45; attempt++) {
+    await portal.goto(portalUrl('approvals'));
+    if (await row.count()) break;
+    await portal.waitForTimeout(2000);
+  }
+  assert.ok(await row.count(), `no request for ${text}\n${program.output}`);
+  await row.getByRole('button', { name: /^Actions for request/ }).click();
+  await portal.locator('[popover]:popover-open').getByRole('button', { name: answer, exact: true }).click();
+  if (answer === 'Deny') {
+    const form = portal.locator('.modal.is-active');
+    await form.getByLabel('Reason for denial').fill('The project is still in use.');
+    await form.getByRole('button', { name: /^Deny/ }).click();
+  } else {
+    await portal.locator('dialog[open]').getByRole('button', { name: 'Confirm' }).click();
+  }
+  await portal.waitForLoadState('networkidle');
+}
+
+async function refusedDeletion(portal) {
+  const steps = await releaseAgent(portal, 'proj-analytics-v2', 'Deny');
+  assert.deepEqual(steps.at(-3).detail, { 'proj-analytics-v2': 'refused' });
+  pass('delete_project stays refused after a Deny');
+}
+
+async function approvedDeletion(portal) {
+  const steps = await releaseAgent(portal, 'proj-legacy-billing', 'Approve');
+  const step = (text) => steps.find((item) => item.title.includes(text)) ?? assert.fail(`no step "${text}"`);
+
+  assert.equal(step('Plain Bearer token refused').status, 401);
+  assert.deepEqual(step('Per-tool Zanzibar filtering').detail, {
+    warehouse: {
+      release_agent: ['describe_table', 'list_tables', 'whoami'],
+      developer_helper: ['describe_table', 'drop_staging_table', 'list_tables', 'run_query', 'whoami'],
+    },
+    issues: {
+      release_agent: ['close_issue', 'create_issue', 'delete_project', 'list_issues', 'whoami'],
+      developer_helper: ['close_issue', 'create_issue', 'list_issues', 'whoami'],
+    },
+  });
+  pass('each agent receives its own tool list');
+
+  assert.equal(step('insufficient_scope').status, 403);
+  assert.match(step('insufficient_scope').challenge, /scope="issues:read issues:write"/);
+  assert.deepEqual(step('The approval covers').detail, { 'proj-legacy-billing': 'deleted', 'proj-checkout': 'refused' });
+  pass('the approval deletes one project and no other project');
+
+  assert.deepEqual(step('lumoauth secure').detail, { release_agent: ['get_contract', 'list_vendors', 'whoami'] });
+  pass(`the proxy at ${proxyUrl} filters the vendor tools`);
+}
+
+/** The Developer Helper drops a staging table after a person approved that table. */
+async function approvedTableDrop(portal) {
+  const require = createRequire(path.join(root, 'agent/package.json'));
+  const { LumoAgent } = require('@lumoauth/agent');
+  const helper = new LumoAgent({
+    baseUrl: process.env.LUMOAUTH_URL,
+    orgId: org,
+    clientId: process.env.DEVELOPER_AGENT_CLIENT_ID,
+    clientSecret: process.env.DEVELOPER_AGENT_CLIENT_SECRET,
+  });
+  const address = `${gatewayUrl}/warehouse/mcp`;
+  const { accessToken } = await helper.mcp.getTokenDetailed(address);
+  const drop = async (table, approval) => {
+    const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+    const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+    const headers = { Authorization: `Bearer ${accessToken}`, ...(approval ? { 'X-LumoAuth-Jit-Token': approval } : {}) };
+    const client = new Client({ name: 'toolshed-e2e', version: '1.0.0' });
+    await client.connect(new StreamableHTTPClientTransport(new URL(address), { requestInit: { headers } }));
+    try {
+      return await client.callTool({ name: 'drop_staging_table', arguments: { table_name: table } });
+    } finally {
+      await client.close();
+    }
+  };
+
+  const refused = await drop('staging_events');
+  assert.ok(refused.isError);
+  assert.match(refused.content[0].text, /authorization_details_hint/);
+
+  await helper.jit.createTask({ name: 'Drop staging_events', type: 'warehouse' });
+  const request = helper.jit.requestPermission(
+    { type: 'warehouse_maintenance', actions: ['drop_table'], identifier: 'staging_events' },
+    { justification: 'Drop staging table staging_events after the replay.' },
+  );
+  await answerRequest(portal, 'staging_events', 'Approve', { output: '' });
+  const approval = await helper.jit.getToken((await request).request_id);
+  assert.ok((await drop('staging_backfill_nov', approval)).isError);
+  assert.ok(!(await drop('staging_events', approval)).isError);
+  await helper.jit.completeTask();
+  pass('the approval drops one staging table and no other table');
+}
+
+async function signIn(page, email, password) {
+  await page.locator('input[name=email]').first().fill(email);
+  await page.getByRole('button', { name: 'Continue', exact: true }).first().click();
+  const passwordField = page.locator('input[name=_password]');
+  const usePassword = page.getByRole('button', { name: 'Use password' });
+  await passwordField.or(usePassword).first().waitFor();
+  if (await usePassword.isVisible()) await usePassword.click();
+  await passwordField.fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+}
+
+/** Signs the developer in, agrees, and returns what the program printed. */
+async function developerRun() {
+  const program = run('agent/developer.mjs');
+  const address = await new Promise((resolve, reject) => {
+    const timer = setInterval(() => {
+      const found = /^\s+(https?:\S+)$/m.exec(program.output);
+      if (found) resolve(found[1]);
+      if (found) clearInterval(timer);
+    }, 200);
+    program.done.then(() => reject(new Error(program.output)));
+  });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(address);
+  await signIn(page, developerEmail, process.env.DEVELOPER_PASSWORD);
+  const agree = page.getByRole('button', { name: /^(Allow|Approve|Authorize|Continue)/ });
+  const done = page.getByText('You can close this window.');
+  await done.or(agree).first().waitFor();
+  if (await agree.isVisible()) await agree.click();
+  await done.waitFor();
+  assert.equal(await program.done, 0, program.output);
+  await context.close();
+  return program.output;
+}
+
+async function developerTools(portal) {
+  let output = await developerRun();
+  if (output.includes('server: none')) {
+    pass('a developer without grants sees no tool');
+    await portal.goto(portalUrl('zanzibar/namespaces/create'));
+    await portal.locator('[name=name]').fill('mcp_tool');
+    await portal.locator('summary', { hasText: 'Schema JSON' }).click();
+    await portal.locator('[name=schema]').fill(
+      JSON.stringify({
+        relations: {
+          parent: { _this: { relation: 'parent' } },
+          invoke: {
+            union: [
+              { _this: { relation: 'invoke' } },
+              { tuple_to_userset: { tupleset: { relation: 'parent' }, computed_userset: { relation: 'invoke' } } },
+            ],
+          },
+        },
+      }),
     );
-    return;
+    await portal.getByRole('button', { name: 'Create namespace' }).click();
+    await portal.waitForURL((address) => !address.pathname.endsWith('/create'));
+    const { id } = (await list('/admin/users')).find((user) => user.email === developerEmail);
+    for (const tool of ['whoami', 'list_tables', 'describe_table', 'run_query']) {
+      await portal.goto(portalUrl('zanzibar/tuples/create'));
+      await portal.locator('[name=namespace]').selectOption('mcp_tool');
+      await portal.locator('[name=object_id]').fill(`${process.env.WAREHOUSE_MCP_SERVER_ID}/${tool}`);
+      await portal.locator('[name=relation]').selectOption('invoke');
+      await portal.locator('[name=user_namespace]').fill('user');
+      await portal.locator('[name=user_id]').fill(String(id));
+      await portal.getByRole('button', { name: 'Add tuple' }).click();
+      await portal.waitForURL((address) => !address.pathname.endsWith('/create'));
+    }
+    // The MCP servers remember a decision for 30 seconds.
+    await portal.waitForTimeout(31_000);
+    output = await developerRun();
   }
-
-  console.log(`\nRunning live organization checks against ${api}...`);
-
-  // 1. Verify all three MCP server registrations and their DPoP switches.
-  const servers = [
-    { label: 'Warehouse', id: warehouseId, expectDpop: false },
-    { label: 'Issues', id: issuesId, expectDpop: true },
-    { label: 'Vendor Legacy', id: vendorId, expectDpop: false },
-  ];
-
-  for (const spec of servers) {
-    const res = await call('GET', `/admin/mcp/servers/${spec.id}`);
-    const server = res.data ?? res;
-    if (Boolean(server.require_dpop) === spec.expectDpop) {
-      pass(`${spec.label} (${spec.id}) registered at ${server.resource_uri} with require_dpop=${spec.expectDpop}`);
-    } else {
-      fail(`${spec.label} (${spec.id}) has require_dpop=${server.require_dpop}, expected ${spec.expectDpop}`);
-    }
-
-    // Verify Release Agent Zanzibar grants exist on the server.
-    try {
-      const grantsRes = await call('GET', `/admin/mcp/servers/${spec.id}/grants`);
-      const grants = grantsRes.data ?? grantsRes ?? [];
-      const found = Array.isArray(grants)
-        ? grants.find((g) => g.agent_id === releaseAgentId || g.agentId === releaseAgentId)
-        : null;
-      if (found) {
-        pass(`${spec.label}: Release Agent tool grants present`);
-      } else {
-        warn(`${spec.label}: no tool grants found for Release Agent ${releaseAgentId}`);
-      }
-    } catch (error) {
-      warn(`${spec.label}: skipped grants check (${error.message})`);
-    }
-  }
-
-  // 2. Verify plain Bearer token is rejected on Issues when the gateway is running.
-  if (gatewayRunning) {
-    try {
-      const tokenRes = await call('POST', `/admin/agents/${releaseAgentId}/token`, {
-        resource: `${gatewayUrl}/issues/mcp`,
-        expiresIn: 120,
-      });
-      const bearerToken = tokenRes.data?.accessToken;
-      if (bearerToken) {
-        const refused = await postToolsList(`${gatewayUrl}/issues/mcp`, {
-          Authorization: `Bearer ${bearerToken}`,
-        });
-        if (refused.status === 401) {
-          pass('Issues server refused plain Bearer token with HTTP 401 (DPoP enforced)');
-        } else {
-          fail(`Issues server accepted plain Bearer token (HTTP ${refused.status})`);
-        }
-      }
-    } catch (error) {
-      // LumoAuth itself may refuse minting an unbound token for a require_dpop=true server!
-      if (error.status === 400 || error.status === 403) {
-        pass(`LumoAuth refused issuing an unbound token for require_dpop=true Issues server (HTTP ${error.status})`);
-      } else {
-        fail(`Unexpected error checking plain Bearer refusal on Issues: ${error.message}`);
-      }
-    }
-
-    // 3. Verify Vendor server behind Envoy ext-authz accepts a valid token and strips forged headers.
-    const vendorTokenRes = await call('POST', `/admin/agents/${releaseAgentId}/token`, {
-      resource: `${gatewayUrl}/vendor/mcp`,
-      expiresIn: 120,
-    });
-    const vendorToken = vendorTokenRes.data?.accessToken;
-    if (vendorToken) {
-      const ok = await postToolsList(`${gatewayUrl}/vendor/mcp`, {
-        Authorization: `Bearer ${vendorToken}`,
-        'X-LumoAuth-Actor': 'agent_agt_forged',
-        'X-LumoAuth-Is-Jit': 'true',
-      });
-      if (ok.status === 200) {
-        pass('Vendor server behind Envoy ext-authz accepted valid Release Agent token');
-      } else {
-        fail(`Vendor server behind Envoy ext-authz returned HTTP ${ok.status}`);
-      }
-    }
-  } else {
-    warn('Start the local stack with `npm run dev` to exercise live gateway probes.');
-  }
-
-  console.log(`\nPortal links for inspecting audit logs and tool grants:`);
-  console.log(`  MCP servers: ${url}/orgs/${org}/portal/mcp`);
-  console.log(`  Agents:      ${url}/orgs/${org}/portal/agents`);
-  console.log(`  Audit logs:  ${url}/orgs/${org}/portal/audit-logs`);
+  assert.match(output, /server: describe_table, list_tables, run_query, whoami\n/);
+  assert.match(output, /v2\.14\.3/);
+  pass('the developer signed in and ran a query');
 }
-
-console.log(`Toolshed walkthrough (${checkOnly ? 'check mode' : 'live mode'})\n`);
-verifyStaticStructure();
-const gatewayRunning = await verifyLocalGateway();
-
-if (!checkOnly) {
-  await verifyLiveOrganization(gatewayRunning);
-}
-
-console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
-process.exit(failures === 0 ? 0 : 1);

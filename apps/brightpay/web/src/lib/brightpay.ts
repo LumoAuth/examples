@@ -1,4 +1,4 @@
-import { AuthModule, decodeJws } from '@lumoauth/client';
+import { decodeJws } from '@lumoauth/client';
 
 export const PAYMENTS_API_URL = (
   import.meta.env.VITE_PAYMENTS_API_URL || 'http://localhost:8080'
@@ -43,6 +43,12 @@ export interface PaymentRecord {
   createdAt: string;
 }
 
+export interface PaymentInput {
+  payee: string;
+  reference: string;
+  amountCents: number;
+}
+
 export interface SessionResponse {
   signedIn: boolean;
   subject?: string;
@@ -54,10 +60,10 @@ export interface SessionResponse {
   scope?: string;
   dpopThumbprint?: string;
   expiresAt?: string;
-  accessToken?: string;
-  claims?: Record<string, unknown>;
-  balanceCents: number;
-  payments: PaymentRecord[];
+  /** A payment that waited for the step-up. The server returns it once. */
+  pendingPayment?: PaymentInput | null;
+  balanceCents?: number;
+  payments?: PaymentRecord[];
 }
 
 export interface FlowStep {
@@ -109,19 +115,6 @@ export function decodeTokenForDisplay(compact: string): DecodedJwtView | null {
   } catch {
     return null;
   }
-}
-
-/**
- * Builds an `@lumoauth/client` AuthModule instance for the active organization
- * so the browser can construct OIDC RP-initiated end-session URLs when signing out.
- */
-export function createBrowserAuthModule(cfg: BrightpayConfig): AuthModule | null {
-  if (!cfg.lumoAuthUrl || !cfg.orgId || !cfg.fapiClientId) return null;
-  return new AuthModule({
-    baseUrl: cfg.lumoAuthUrl,
-    orgId: cfg.orgId,
-    clientId: cfg.fapiClientId,
-  });
 }
 
 export function parseWwwAuthenticate(header: string | null): Record<string, string> {
@@ -177,19 +170,15 @@ export function clearTrace(): Promise<{ cleared: boolean }> {
 export function startFapiSignIn(options?: {
   acr_values?: string;
   max_age?: number;
-  pending_payment?: { payee: string; reference: string; amountCents: number };
-}): Promise<{ authorizeUrl: string; requestUri: string; expiresIn: number; dpopThumbprint: string }> {
+  pending_payment?: PaymentInput;
+}): Promise<{ authorizeUrl: string }> {
   return apiJson('/api/auth/start', {
     method: 'POST',
     body: JSON.stringify(options ?? {}),
   });
 }
 
-export async function submitPayment(payload: {
-  payee: string;
-  reference: string;
-  amountCents: number;
-}): Promise<
+export async function submitPayment(payload: PaymentInput): Promise<
   | { ok: true; payment: PaymentRecord; balanceCents: number }
   | { ok: false; status: number; stepUp?: StepUpChallenge; error: string }
 > {
@@ -241,7 +230,15 @@ export function introspectSessionToken(): Promise<Record<string, unknown>> {
   return apiJson('/api/bff/introspect', { method: 'POST' });
 }
 
-export function logoutSession(): Promise<{ signedOut: boolean }> {
+/** The access token of the signed-in customer, for the curl command of the walkthrough. */
+export async function fetchStolenToken(): Promise<string> {
+  const { accessToken } = await apiJson<{ accessToken: string }>('/api/bff/stolen-token', {
+    method: 'POST',
+  });
+  return accessToken;
+}
+
+export function logoutSession(): Promise<{ signedOut: boolean; endSessionUrl: string }> {
   return apiJson('/api/auth/logout', { method: 'POST' });
 }
 

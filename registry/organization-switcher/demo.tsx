@@ -20,7 +20,7 @@ export default function Demo() {
           pendingInvitations={1}
           portalHref={(slug) => `#portal-${slug}`}
         />
-        <span className="pr-2 text-sm text-muted-foreground">Coretable</span>
+        <span className="px-2 text-sm text-muted-foreground">Coretable</span>
       </header>
       <p className="text-sm text-muted-foreground">
         Open the menu. Choosing an organization calls <code className="font-mono text-xs">onSwitch</code>, where your app starts sign-in again.

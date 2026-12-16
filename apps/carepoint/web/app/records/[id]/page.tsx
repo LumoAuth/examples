@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@lumoauth/nextjs/server';
 import { ConfigCheck } from '@/components/ConfigCheck';
 import { RecordDetailView } from '@/components/RecordDetailView';
-import { getConfigStatus } from '@/lib/config';
+import { getConfigStatus, getLumoConfig } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,28 +11,23 @@ export default async function PatientRecordPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ network_zone?: string; stepped_up?: string }>;
+  searchParams: Promise<{ view?: string; elevated?: string }>;
 }) {
   const status = getConfigStatus();
-  if (!status.ready) {
-    return <ConfigCheck status={status} />;
-  }
-
+  if (!status.ready) return <ConfigCheck status={status} />;
   const { id } = await params;
-  const query = await searchParams;
-  const session = await auth();
+  const { view, elevated } = await searchParams;
+  const session = await auth(getLumoConfig());
   if (!session.isSignedIn) {
-    redirect(`/api/auth/login?return_to=${encodeURIComponent(`/records/${id}`)}`);
+    redirect(
+      `/api/auth/login?return_to=${encodeURIComponent(`/records/${encodeURIComponent(id)}`)}`,
+    );
   }
-
-  const initialZone = query.network_zone === 'external' ? 'external' : 'hospital';
-  const steppedUp = query.stepped_up === '1';
-
   return (
     <RecordDetailView
       recordId={id}
-      initialZone={initialZone}
-      steppedUp={steppedUp}
+      initialOutside={view === 'outside'}
+      elevated={typeof elevated === 'string' ? elevated : null}
       orgId={status.orgId}
     />
   );

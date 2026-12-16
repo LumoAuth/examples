@@ -37,10 +37,20 @@ import { UserAvatar } from '@lumoauth/react';
 
 The picture is the `picture` claim of the UserInfo response. Without it, the component shows the initials of the name.
 
+## Examples
+
+### Nobody signed in
+
+The avatar then shows a neutral icon.
+
+<ComponentPreview code={DemoSource} auth="signed-out" minHeight={200}>
+  <Demo />
+</ComponentPreview>
+
 ## Props
 
 <PropsTable rows={[
-  {name: 'size', type: 'number', description: 'Width and height in pixels.'},
-  {name: 'shape', type: "'circle' | 'square'", description: 'The outline of the avatar.'},
+  {name: 'size', type: 'number', default: '32', description: 'Width and height in pixels.'},
+  {name: 'shape', type: "'circle' | 'square'", default: "'circle'", description: 'The outline of the avatar.'},
   {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this component. The initials use --la-primary-text on --la-primary.'},
 ]} />

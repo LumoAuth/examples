@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { PAYMENTS_API_URL, runReplayTests, type ReplayTestResult } from '../lib/brightpay';
+import { ref } from 'vue';
+import { PAYMENTS_API_URL, fetchStolenToken, runReplayTests, type ReplayTestResult } from '../lib/brightpay';
 
-const props = defineProps<{
-  accessToken: string;
+defineProps<{
   dpopThumbprint: string;
 }>();
 
@@ -16,12 +15,18 @@ const results = ref<ReplayTestResult[]>([]);
 const copied = ref(false);
 const errorMessage = ref('');
 
-const curlCommand = computed(
-  () =>
-    `curl -i -H "Authorization: Bearer ${props.accessToken}" ${PAYMENTS_API_URL}/api/payments/account`,
-);
+const curlCommand = ref('');
 
+// The token stays on the server until you ask for it here.
 async function copyCurl(): Promise<void> {
+  errorMessage.value = '';
+  try {
+    const token = await fetchStolenToken();
+    curlCommand.value = `curl -i -H "Authorization: Bearer ${token}" ${PAYMENTS_API_URL}/api/payments/account`;
+  } catch (err) {
+    errorMessage.value = err instanceof Error ? err.message : 'Could not read the token.';
+    return;
+  }
   try {
     await navigator.clipboard.writeText(curlCommand.value);
     copied.value = true;
@@ -29,7 +34,7 @@ async function copyCurl(): Promise<void> {
       copied.value = false;
     }, 2000);
   } catch {
-    copied.value = false;
+    copied.value = false; // No clipboard access: copy the command from the page.
   }
 }
 
@@ -70,7 +75,8 @@ async function executeTests(): Promise<void> {
           {{ copied ? 'Copied!' : 'Copy curl command' }}
         </button>
       </div>
-      <pre class="curl-code">{{ curlCommand }}</pre>
+      <pre v-if="curlCommand" class="curl-code">{{ curlCommand }}</pre>
+      <p v-else class="curl-code">The command contains your access token. Run it in a terminal.</p>
     </div>
 
     <p v-if="errorMessage" class="alert alert--err">{{ errorMessage }}</p>

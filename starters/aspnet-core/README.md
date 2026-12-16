@@ -1,6 +1,6 @@
 # LumoAuth ASP.NET Core Starter
 
-An ASP.NET Core (.NET 10) app with cookie sign-in through OpenID Connect, bearer authentication for its API, a live `.RequirePermission("documents.edit")` endpoint, antiforgery-protected sign-out, and a LumoAuth health check.
+An ASP.NET Core (.NET 10) app with cookie sign-in through OpenID Connect, bearer authentication for its API, a live `.RequirePermission("documents.edit")` endpoint, a protected sign-out, and a LumoAuth health check.
 
 ## Prerequisites
 
@@ -11,9 +11,9 @@ An ASP.NET Core (.NET 10) app with cookie sign-in through OpenID Connect, bearer
   dotnet dev-certs https --trust
   ```
 
-- A confidential web application in your LumoAuth organization (**Applications -> New application -> Web application**) with:
+- A confidential web application in your LumoAuth organization (**Applications**, **New application**, type **Web application**) with:
   - **Redirect URI**: `https://localhost:5001/signin-lumoauth`
-  - **Post-logout redirect URI** (under **Configuration -> Logout**): `https://localhost:5001/signout-callback-lumoauth`
+  - **Post-logout redirect URI** (in the tab **Configuration**, under **Logout**): `https://localhost:5001/signout-callback-lumoauth`
 
 ## Setup
 
@@ -59,11 +59,29 @@ dotnet user-secrets set "LumoAuth:Login:ClientSecret" "your_client_secret"
 - `GET /signin`: redirects the browser to the LumoAuth hosted sign-in page with PKCE and returns to `/dashboard`.
 - `GET /dashboard`: protected browser page behind `.RequireAuthorization()`.
 - `GET /api/me`: API route protected by `LumoAuthDefaults.BearerScheme`. Returns `401` with `WWW-Authenticate: Bearer realm="LumoAuth"` when no bearer token is sent.
-- `PUT /documents/{id}`: protected by `.RequirePermission("documents.edit")`. Checks the permission live against LumoAuth and returns `403` when the caller lacks it.
-- `POST /signout`: validates the ASP.NET Core antiforgery token, then ends both the cookie session and the LumoAuth session. Returns `403` without a valid token.
+- `PUT /documents/{id}`: API route for bearer tokens, with `.RequirePermission("documents.edit")`. Checks the permission live against LumoAuth and returns `403` when the caller lacks it.
+- `/signout`: ends both the cookie session and the LumoAuth session. A `POST` without a valid antiforgery token gets `403`. A `GET` from another site gets a page that asks for confirmation.
 - `GET /health`: runs the LumoAuth health check registered by `AddHealthChecks().AddLumoAuth()`.
 
-## Notes
+## Calling the API with a bearer token
 
-- **Short `state` values**: ASP.NET Core's default OpenID Connect `state` parameter is around 400 characters, while LumoAuth allows at most 255 characters. `ShortState` in `Program.cs` stores the sign-in properties in memory for 15 minutes and sends a 32-character key instead. For multi-instance deployments, move that state to a shared `IDistributedCache`.
-- **Sign-out protection**: `POST /signout` checks an ASP.NET Core antiforgery token so that another site cannot sign a user out, and passes both `LumoAuthDefaults.CookieScheme` and `LumoAuthDefaults.OpenIdConnectScheme` to `Results.SignOut` so that both the app session and the LumoAuth session end.
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
+```bash
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost:5001/api/me
+curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost:5001/documents/doc-1
+```
+
+## One app, two kinds of callers
+
+`RequirePermission` checks with the token of the caller that ASP.NET Core authenticates by default. The scheme `Caller` in `Program.cs` therefore selects the bearer token when the request has an `Authorization` header, and the session otherwise.
+
+## Limits
+
+- Request the tokens for this API without the `resource` parameter. A token that names an API as its audience passes `/api/me`, and `PUT /documents/{id}` answers `403` for it.
+- The app keeps the data of a sign-in that is under way in its own memory. Register a shared `IDistributedCache` when the app runs on more than one server.

@@ -15,7 +15,7 @@
         "area": "Applications",
         "level": "Read and change",
         "scope": "manage:clients:write",
-        "reason": "List and create the customer OAuth application."
+        "reason": "Find and create the customer application."
       },
       {
         "area": "Roles",
@@ -94,7 +94,7 @@
     }
   ],
   "webhook": {
-    "url": "https://hooks.acme-logistics.example.com/webhooks/lumoauth",
+    "urlSetting": "WEBHOOK_URL",
     "events": [
       "user.created",
       "organization.member.added"
@@ -115,10 +115,11 @@
       "LUMOAUTH_URL",
       "LUMOAUTH_ORG_ID",
       "LUMOAUTH_CLIENT_ID",
-      "LUMOAUTH_CLIENT_SECRET",
-      "LUMOAUTH_WEBHOOK_SECRET"
+      "LUMOAUTH_CLIENT_SECRET"
     ],
     "optionalKeys": [
+      "WEBHOOK_URL",
+      "LUMOAUTH_WEBHOOK_SECRET",
       "LUMOAUTH_API_KEY",
       "CUSTOMER_NAME",
       "CUSTOMER_DOMAIN",

@@ -8,14 +8,14 @@ A minimal Expo and React Native app that signs in with LumoAuth through the syst
 - Token storage in the iOS Keychain or Android Keystore through `expo-secure-store`.
 - Automatic session restoration on launch and token renewal with `LumoAuthSession`.
 - A signed-in profile screen with a button that sends the access token to a protected API.
-- Sign-out that revokes the refresh token and clears secure storage.
+- Sign-out that revokes the refresh token and clears secure storage. Sign-out does not end the session of the person in the system browser. The next sign-in can therefore finish without a password.
 
 ## Before you start
 
 1. Create a public OAuth application in your LumoAuth organization.
-   - Open **Applications** in the portal and select **New application**.
+   - Open **Applications** in the portal and click **New application**.
    - Choose **Single-page or mobile app**.
-   - Add `myapp://auth/callback` as a redirect URI.
+   - Enter `myapp://auth/callback` as the **Redirect URI**, and click **Create application**.
 2. Install Node.js and the native tools for an Expo development build: Android Studio (Android SDK) or Xcode for iOS.
 
 Expo Go does not register custom URL schemes from `app.json`, so you need a development build to receive the `myapp://auth/callback` redirect.

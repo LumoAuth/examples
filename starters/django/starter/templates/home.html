@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+{% if user.is_authenticated %}
+<h1>Hi {{ user.email|default:user.username }}</h1>
+<p><a href="{% url 'profile' %}">Profile</a> &middot; <a href="{% url 'editor' %}">Editor</a></p>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>
+{% else %}
+<h1>You are signed out</h1>
+<p><a href="{% url 'login' %}">Sign in</a></p>
+{% endif %}
+{% endblock %}

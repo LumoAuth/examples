@@ -1,0 +1,67 @@
+# The Job runs in its own namespace, because it can read the API key of your
+# organization. A pod in the namespace "apps" cannot mount that key.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lumoauth-registrar
+  namespace: lumoauth
+---
+# In "apps", the Job may create Secrets, and read the one that it made.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: lumoauth-registrar
+  namespace: apps
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["order-export-lumoauth"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: lumoauth-registrar
+  namespace: apps
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: lumoauth-registrar
+subjects:
+  - kind: ServiceAccount
+    name: lumoauth-registrar
+    namespace: lumoauth
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: register-order-export
+  namespace: lumoauth
+spec:
+  backoffLimit: 2
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: lumoauth-registrar
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: register
+          image: registry.example.com/lumoauth-registrar:1
+          envFrom:
+            - secretRef: { name: lumoauth-admin }
+          env:
+            - { name: APP_NAME, value: Order export }
+            - { name: APP_NAMESPACE, value: apps }
+            - { name: SECRET_NAME, value: order-export-lumoauth }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }

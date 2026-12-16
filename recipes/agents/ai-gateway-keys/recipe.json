@@ -1,6 +1,6 @@
 {
   "languages": [],
-  "steps": "no",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The names of the pages, fields and buttons were read in the portal, up to the empty AI gateway keys section of an agent. No gateway account was available, so no connection was saved and no key was created."
+  "steps": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "The steps were followed with a LiteLLM proxy and a local open model (Qwen 3.5 9B through Ollama), not with the model of a provider. The key carried the cost limit and the agent ID. A call with it was counted, the next call above the limit was refused, and after the agent was suspended the proxy answered `401`. The other gateways were not tried."
 }

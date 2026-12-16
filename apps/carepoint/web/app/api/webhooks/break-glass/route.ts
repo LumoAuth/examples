@@ -1,14 +1,9 @@
-// Webhook receiver for both Carepoint break-glass override notifications and
-// LumoAuth outbound webhooks (e.g. mfa.challenge.succeeded, threat.incident.opened).
-// Verifies the HMAC-SHA256 signature over `${t}.${id}.${rawBody}` using the
-// exact header format documented in the LumoAuth webhooks recipe.
+// Receives the alerts of the Records API, and the events of a LumoAuth webhook
+// such as `mfa.challenge.succeeded`. Both are signed with HMAC-SHA256 over
+// `${t}.${id}.${body}`, as the webhook page of the LumoAuth documentation says.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { getCarepointConfig } from '@/lib/config';
-import {
-  hasSeenDelivery,
-  listWebhookAlerts,
-  recordWebhookAlert,
-} from '@/lib/webhook-store';
+import { hasSeenDelivery, recordWebhookAlert } from '@/lib/webhook-store';
 
 const MAX_AGE_SECONDS = 300;
 
@@ -38,35 +33,19 @@ function verifySignatureHeader(
   return timingSafeEqual(given, expected) ? fields.id : null;
 }
 
-export async function GET(): Promise<Response> {
-  return Response.json({ alerts: listWebhookAlerts() });
-}
-
 export async function POST(request: Request): Promise<Response> {
   const cfg = getCarepointConfig();
   const secret = cfg.webhookSecret;
-  const allowUnsigned = process.env.ALLOW_UNSIGNED_WEBHOOKS === '1';
 
   const rawBuffer = Buffer.from(await request.arrayBuffer());
   const sigHeader = request.headers.get('x-lumoauth-signature');
   const prevSigHeader = request.headers.get('x-lumoauth-signature-previous');
-  const eventName = request.headers.get('x-lumoauth-event') || 'unknown';
 
-  let deliveryId: string | null = null;
-  let verifiedSignature = false;
-
-  if (sigHeader) {
-    deliveryId =
-      verifySignatureHeader(sigHeader, rawBuffer, secret) ??
-      verifySignatureHeader(prevSigHeader, rawBuffer, secret);
-    if (!deliveryId) {
-      return Response.json({ error: 'invalid_signature' }, { status: 401 });
-    }
-    verifiedSignature = true;
-  } else if (allowUnsigned) {
-    deliveryId = request.headers.get('x-lumoauth-delivery') || `unsigned_${Date.now()}`;
-  } else {
-    return Response.json({ error: 'missing_signature' }, { status: 401 });
+  const deliveryId =
+    verifySignatureHeader(sigHeader, rawBuffer, secret) ??
+    verifySignatureHeader(prevSigHeader, rawBuffer, secret);
+  if (!deliveryId) {
+    return Response.json({ error: 'invalid_signature' }, { status: 401 });
   }
 
   if (hasSeenDelivery(deliveryId)) {
@@ -82,6 +61,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const data = (parsed.data as Record<string, unknown> | undefined) ?? parsed;
+  // The signature covers the body, so the event name comes from there and not from a header.
+  const eventName = String(parsed.event ?? 'unknown');
   const isBreakGlass = eventName === 'carepoint.break_glass.granted';
   const summary = isBreakGlass
     ? `${String(data.clinician_name ?? 'Clinician')} invoked 1-hour break-glass on ${String(
@@ -93,10 +74,8 @@ export async function POST(request: Request): Promise<Response> {
     deliveryId,
     event: eventName,
     receivedAt: new Date().toISOString(),
-    verifiedSignature,
     source: isBreakGlass ? 'carepoint' : 'lumoauth',
     summary,
-    payload: data,
   });
 
   return Response.json({ received: true, deliveryId, event: eventName });

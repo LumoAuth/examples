@@ -56,6 +56,10 @@
     {
       "name": "TEST_USER_EMAIL",
       "text": "The employee email seeded in both organizations with a verified address (default `alex.morgan@northwind-labs.example`)."
+    },
+    {
+      "name": "TEST_USER_PASSWORD",
+      "text": "The employee's password in Organization A. When it is empty, `npm run seed` makes one and prints it once."
     }
   ],
   "envFile": ".env.example",
@@ -82,8 +86,7 @@
       "id": "assistant",
       "label": "Assistant (Next.js)",
       "dir": "assistant",
-      "checked": "compiled",
-      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/nextjs`.",
+      "checked": "run",
       "files": [
         {
           "path": "assistant/app/api/auth/[...lumoauth]/route.ts",
@@ -111,8 +114,7 @@
       "id": "wiki-api",
       "label": "Wiki API (FastAPI)",
       "dir": "wiki-api",
-      "checked": "compiled",
-      "note": "Bytecode-compiled with `python3 -m py_compile`.",
+      "checked": "run",
       "files": [
         {
           "path": "wiki-api/main.py",
@@ -129,7 +131,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Seed, launcher, and e2e scripts passed `node --check`; assistant passed `tsc --noEmit` and `next build`; Wiki API passed `python3 -m py_compile`; YAML and JSON manifests validated. Not yet run end to end against two live organizations."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Run from a clean copy against new pairs of organizations: seed twice, the portal steps, sign-in, the question and its answer, and sign-out in a browser. A paused policy and a deleted policy were refused. So were a target and a scope outside the policy, a second use of the assertion, and three wrong tokens at the Wiki API. The audit logs of both organizations showed the events. `docker compose up --build` ran the same test."
 }

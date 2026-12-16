@@ -1,6 +1,6 @@
 #!/bin/sh
-# An agent gets a Google Calendar token of one person from the Token Vault,
-# and reads the calendars of that person. Needs curl and jq.
+# An agent gets a token for the outside account of one person from the Token
+# Vault, and calls the outside API with it. Needs curl and jq.
 #
 #   sh delegation/connected-accounts/http/vault.sh
 set -eu
@@ -8,7 +8,7 @@ set -eu
 API="$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1"
 
 # The agent signs in with its own ID and secret. It never holds the
-# Google credentials of the person.
+# credentials of the person.
 AGENT_TOKEN=$(curl --silent --show-error "$API/oauth/token" \
   --user "$AGENT_CLIENT_ID:$AGENT_CLIENT_SECRET" \
   --data grant_type=client_credentials | jq -r .access_token)
@@ -31,7 +31,8 @@ if [ -z "$token" ]; then
 fi
 echo "token for $PERSON: expires $(printf '%s' "$answer" | jq -r .expires_at)"
 
-# The agent calls Google with the token of the person.
-curl --silent --show-error "https://www.googleapis.com/calendar/v3/users/me/calendarList" \
-  --header "Authorization: Bearer $token" |
-  jq -r '"calendars: \(.items | length)"'
+# The agent calls the outside API with the token of the person. Gitea answers
+# with a list. Google answers with an object that holds one.
+outside=$(curl --silent --show-error --fail "$OUTSIDE_API_URL" --header "Authorization: Bearer $token")
+path=$(printf '%s' "$OUTSIDE_API_URL" | sed 's|^https://[^/]*||; s|?.*||')
+echo "$path: $(printf '%s' "$outside" | jq 'if type == "array" then . else .items end | length') items"

@@ -171,5 +171,13 @@
     "summary": "Agent skills that teach a coding agent how to integrate LumoAuth.",
     "registryLabel": "skills",
     "url": "https://github.com/LumoAuth/agent-skills"
+  },
+  {
+    "name": "lumo-tether",
+    "registry": "other",
+    "group": "Tools",
+    "summary": "Records what coding agents do on a developer's computer, and blocks the actions that your rules do not allow.",
+    "registryLabel": "GitHub releases",
+    "url": "https://github.com/LumoAuth/tether-releases"
   }
 ]

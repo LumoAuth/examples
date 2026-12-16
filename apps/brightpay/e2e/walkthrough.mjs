@@ -3,19 +3,26 @@
 //
 // Modes:
 //   node e2e/walkthrough.mjs --check   Validates manifest, files, config, and local endpoints if running.
-//   node e2e/walkthrough.mjs           Runs live FAPI 2.0, CIBA, adaptive MFA, and PAR enforcement checks
-//                                      against your LumoAuth sandbox organization.
+//   node e2e/walkthrough.mjs           Runs the walkthrough of the README in a browser, against your
+//                                      LumoAuth sandbox organization. Start the app first (`npm run dev`).
+//
+// The live mode creates its own customer, adds an authenticator app to that account, and
+// deletes the customer at the end. It approves the call-centre payment on the hosted
+// "Sign-in requests" page. It does not test the LumoAuth app on a phone.
+// Set HEADED=1 to watch the browser.
 
 import { createPrivateKey, randomUUID, sign } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR, api, call, list, loadDotEnv, org, url } from '../seed/admin.mjs';
+import { HostedPages } from './hosted.mjs';
 
 loadDotEnv();
 
 const checkOnly = process.argv.includes('--check');
 const paymentsApiUrl = (process.env.PAYMENTS_API_URL || 'http://localhost:8080').replace(/\/+$/, '');
-const consoleUrl = (process.env.CONSOLE_URL || 'http://localhost:8082').replace(/\/+$/, '');
+const consoleUrl = (process.env.VITE_CONSOLE_URL || 'http://localhost:8082').replace(/\/+$/, '');
+const webUrl = (process.env.WEB_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
 
 let failures = 0;
 
@@ -25,6 +32,11 @@ function pass(message, docsHref) {
 
 function warn(message) {
   console.log(`WARN  ${message}`);
+}
+
+function expect(condition, message, docsHref) {
+  if (condition) pass(message, docsHref);
+  else fail(message);
 }
 
 function fail(message) {
@@ -166,7 +178,11 @@ async function verifyLiveOrganization() {
 
   // 1. Verify FAPI 2.0 Advanced client configuration.
   const clients = await list('/admin/clients');
-  const fapiClient = clients.find((c) => c.clientId === fapiClientId);
+  const detail = async (clientId) => {
+    const found = clients.find((c) => c.clientId === clientId);
+    return found ? (await call('GET', `/admin/clients/${found.id}`)).data : undefined;
+  };
+  const fapiClient = await detail(fapiClientId);
   if (
     fapiClient &&
     fapiClient.fapiMode === 'fapi2_advanced' &&
@@ -183,7 +199,7 @@ async function verifyLiveOrganization() {
   }
 
   // 2. Verify CIBA Call-Centre client configuration.
-  const cibaClient = clients.find((c) => c.clientId === cibaClientId);
+  const cibaClient = await detail(cibaClientId);
   if (cibaClient && cibaClient.cibaEnabled && cibaClient.isConfidential) {
     pass(
       `CIBA application "${cibaClient.name}" verified (confidential, cibaEnabled=true)`,
@@ -251,11 +267,153 @@ async function verifyLiveOrganization() {
   console.log(`\nPortal SIEM log export setup: ${url}/orgs/${org}/portal/integrations/log-sinks`);
 }
 
+async function runWalkthrough() {
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright'));
+  } catch {
+    fail('Playwright is not installed. Run `npm install` and `npx playwright install chromium`.');
+    return;
+  }
+
+  console.log('\nWalkthrough in the browser');
+  const email = `walkthrough-${Date.now()}@example.com`;
+  const password = `${randomUUID()}#Aa1`;
+  const created = await call('POST', '/admin/users', {
+    email,
+    password,
+    emailVerified: true,
+    name: 'Walkthrough Customer',
+  });
+  const userId = (created?.data ?? created).id;
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+  try {
+    const context = await browser.newContext();
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: webUrl });
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    const hosted = new HostedPages(page, { email, password });
+    const atWeb = new RegExp(`^${webUrl}/`);
+    const banner = page.locator('.alert').first();
+    const panel = page.locator('.htw-panel');
+    const balance = async () => (await page.locator('.balance-amount').innerText()).trim();
+
+    // Step 1: sign in and pay a small bill.
+    await page.goto(webUrl);
+    await page.getByText('Sign in to see your payments.').waitFor();
+    pass('Signed out: the page shows no balance and no payments');
+    let frontChannel = '';
+    page.on('request', (request) => {
+      if (request.url().includes('/oauth/authorize?')) frontChannel ||= request.url();
+    });
+    await page.getByRole('button', { name: 'Sign in with FAPI 2.0', exact: true }).click();
+    await page.waitForURL(/\/login/);
+    expect(
+      [...new URL(frontChannel).searchParams.keys()].sort().join() === 'client_id,request_uri',
+      'The browser carried only client_id and request_uri',
+      'https://docs.lumoauth.dev/oauth/par',
+    );
+    await hosted.signIn();
+    await hosted.continueTo(atWeb);
+    await page.getByRole('button', { name: 'Pay $85.00' }).click();
+    await banner.filter({ hasText: 'settled' }).waitFor();
+    expect((await balance()) === '$4,765.00', `Small bill settled; the balance is ${await balance()}`);
+    const trace = await panel.innerText();
+    for (const text of ['request_uri', 'cnf_jkt', 'JARM', 'Retried with LumoAuth DPoP-Nonce']) {
+      expect(trace.includes(text), `The panel shows ${text}`);
+    }
+    const traceJson = await context.request.get(`${paymentsApiUrl}/api/trace`);
+    const tokens = (await traceJson.json()).steps.map((step) => step.token).filter(Boolean);
+    expect(
+      tokens.length > 0 && tokens.every((token) => token.endsWith('.c2lnbmF0dXJlLXJlbW92ZWQ')),
+      'No token in the panel has its signature',
+    );
+
+    // Step 2: a stolen token is of no use.
+    await page.getByRole('button', { name: 'Copy curl command' }).click();
+    const command = await page.locator('pre.curl-code').innerText();
+    const stolen = await fetch(`${paymentsApiUrl}/api/payments/account`, {
+      headers: { Authorization: command.match(/Authorization: ([^"]+)"/)[1] },
+    });
+    expect(stolen.status === 401, `The copied Bearer command answers ${stolen.status}`);
+    await page.getByRole('button', { name: 'Run DPoP attack tests' }).click();
+    await page.locator('.replay-item').nth(2).waitFor();
+    const blocked = await page.locator('.replay-item .badge--ok').count();
+    expect(blocked === 3, `${blocked} of 3 DPoP attacks were blocked`);
+    await page.getByRole('button', { name: 'Introspect token' }).click();
+    await page.locator('pre.code-box', { hasText: '"active": true' }).waitFor();
+    pass('Introspection says that the token is active');
+    await page.getByRole('button', { name: 'Load audit logs' }).click();
+    await page.locator('.audit-list li').first().waitFor();
+    pass("The audit log shows the customer's own events");
+    const foreign = await context.request.post(`${paymentsApiUrl}/api/bff/pay`, {
+      headers: { Origin: 'http://localhost:4444' },
+      data: { payee: 'Mallory', reference: 'X', amountCents: 100 },
+    });
+    expect(foreign.status() === 403, `A payment from another origin answers ${foreign.status()}`);
+
+    // Step 3: a large bill needs a second factor.
+    await page.getByRole('button', { name: 'Large bill' }).click();
+    await page.getByRole('button', { name: /^Pay \$1,250\.00/ }).click();
+    await page.locator('.stepup-box').waitFor();
+    pass('The large bill got the RFC 9470 challenge', 'https://docs.lumoauth.dev/user-guide/authentication/mfa');
+    await page.getByRole('button', { name: /Complete MFA step-up/ }).click();
+    await page.getByText('Use an authenticator app').first().waitFor();
+    await hosted.enrollAuthenticator();
+    await hosted.continueTo(atWeb);
+    await banner.filter({ hasText: 'settled' }).waitFor();
+    expect((await balance()) === '$3,515.00', `Large bill settled after the step-up; the balance is ${await balance()}`);
+    expect(
+      (await page.locator('.session-strip').innerText()).includes('urn:lumoauth:acr:mfa'),
+      'The new token carries acr urn:lumoauth:acr:mfa',
+    );
+
+    // Step 4: the call centre asks, the customer answers.
+    const desk = await (await browser.newContext()).newPage();
+    desk.setDefaultTimeout(20_000);
+    const ask = async (answer, expected) => {
+      await desk.goto(consoleUrl);
+      await desk.locator('input[name=customer_email]').fill(email);
+      const message = await desk.locator('#binding-preview').innerText();
+      await desk.getByRole('button', { name: 'Ask the customer to approve' }).click();
+      await desk.locator('.badge-pending').first().waitFor();
+      await page.goto(`${url}/orgs/${org}/sign-in-requests`);
+      await page.getByText(message).waitFor();
+      pass(`The customer sees the same message: "${message}"`, 'https://docs.lumoauth.dev/oauth/ciba');
+      await page.getByRole('button', { name: answer, exact: true }).click();
+      await desk.locator(`#ciba-requests li:first-child .badge-${expected}`).waitFor();
+      return desk.locator('#ciba-requests li').first().innerText();
+    };
+    const approved = await ask('Approve', 'approved');
+    expect(/settled as pay-\d+/.test(approved), 'The console settled the approved payment');
+    await page.goto(webUrl);
+    await page.locator('.ledger tr', { hasText: 'CIBA phone' }).waitFor();
+    expect((await balance()) === '$3,330.00', `The payment by phone is in the ledger; the balance is ${await balance()}`);
+    await ask('Deny', 'denied');
+    await page.goto(webUrl);
+    await page.locator('.ledger').waitFor();
+    expect((await balance()) === '$3,330.00', 'A denied payment changes nothing');
+
+    // Sign out ends the tokens and the LumoAuth session.
+    await page.getByRole('button', { name: /Revoke/ }).click();
+    await page.getByText('Sign in to see your payments.').waitFor();
+    await page.getByRole('button', { name: 'Sign in with FAPI 2.0', exact: true }).click();
+    await page.waitForURL(/\/login/);
+    pass('After sign-out, LumoAuth asks for the credentials again');
+  } catch (error) {
+    fail(`The walkthrough stopped: ${error.message}`);
+  } finally {
+    await browser.close();
+    await call('DELETE', `/admin/users/${userId}`).catch((error) => warn(`Delete ${email} yourself: ${error.message}`));
+  }
+}
+
 console.log(`Brightpay walkthrough (${checkOnly ? 'check mode' : 'live mode'})\n`);
 verifyStaticStructure();
 await verifyLocalServices();
 if (!checkOnly) {
   await verifyLiveOrganization();
+  if (failures === 0) await runWalkthrough();
 }
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);

@@ -1,0 +1,42 @@
+---
+title: "Sign-in error pages"
+description: "The pages that stop a sign-in: a return address that is not registered, an application that LumoAuth does not know, and too many wrong passwords."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 87
+  features: ["hosted-pages", "auth-code-pkce", "rate-limiting", "email-password"]
+  standards: ["rfc6749", "oidc-core"]
+  docs: ["oauth/authorize", "user-guide/security/rate-limiting", "user-guide/authentication/email-password"]
+---
+
+<HostedPreview entry="sign-in-problems" />
+
+## What the pages do
+
+- **Wrong return address.** The application sent a `redirect_uri` that is not registered. The page shows the address that it received, so a developer can copy it into the settings of the application.
+- **Unknown application.** The `client_id` does not belong to your organization, or the application is disabled.
+- **Account locked.** Somebody typed a wrong password too many times for one address. The page asks the person to wait, and does not say whether the account exists.
+- **Network paused.** Too many sign-ins failed from one network, for any account. The page of a locked account has the same form, with its own text.
+
+LumoAuth shows the first two on its own page and does not send the browser back. An address that is not registered could belong to an attacker. Most other errors go back to the application, with `error` and `error_description` in the address.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Redirect URIs of the application | Register every address that the application returns to: production, staging and the developer's computer. | [Redirect URI rules](https://docs.lumoauth.dev/oauth/authorize#redirect-uri-rules) |
+| Other ways to sign in | The lock is for the password only. A passkey, a sign-in link, push and single sign-on still work. | [Failed sign-ins](https://docs.lumoauth.dev/user-guide/authentication/email-password#failed-login-handling) |
+| Branding | The last two pages follow your sign-in page: colours, background and footer. The first two keep the default look. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
+
+## When a person sees them
+
+- The first two: while you build an application, or after somebody changed its settings. A person who meets one cannot solve it, so test each environment before you release.
+- The last two: on `/orgs/{orgId}/login`, after 5 wrong passwords for one address, or after 10 failed sign-ins from one network in 30 minutes.
+
+## Limits
+
+- The lock of an account ends by itself after 15 minutes. The pause of a network ends when fewer than 10 failures are left in the last 30 minutes.
+- People in one office often share a network address, so a pause can stop colleagues too.
+- The limits for sign-in are fixed. The recipe [Handle rate limits](/recipes/operations/rate-limits) is about the limits of the API.

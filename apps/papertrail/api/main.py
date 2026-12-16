@@ -4,7 +4,8 @@ Every protected route verifies the incoming LumoAuth JWT access token locally
 with `lumoauth.fastapi` / `lumoauth.verify` against the organization's JWKS,
 then asks LumoAuth Zanzibar (`POST /api/v1/authz/zanzibar/check`) and OpenID
 AuthZEN (`POST /api/v1/authz/v1/evaluation`) before returning or modifying any
-folder or document.
+folder or document. A caller who may not see an object gets the same 403 as for
+an object that does not exist.
 
 Run locally:
     uvicorn main:app --reload --port 8000
@@ -14,16 +15,15 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from lumoauth.errors import LumoAuthApiError, LumoAuthTokenError
-from lumoauth.fastapi import AccessTokenClaims, parse_authorization, require_access_token
-from lumoauth.verify import AccessTokenVerifier, DpopRequest
+from lumoauth.errors import LumoAuthApiError
+from lumoauth.fastapi import AccessTokenClaims, require_access_token
 from pydantic import BaseModel, Field
 
 from rebac import (
@@ -50,6 +50,10 @@ DESIGN_GROUP_SLUG = os.environ.get("DESIGN_GROUP_SLUG", "design-team").strip() o
 ISSUER = f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/api/v1" if LUMOAUTH_ORG_ID else ""
 PORTAL_BASE = f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/portal" if LUMOAUTH_ORG_ID else ""
 
+# RBAC permissions that `npm run seed` creates.
+CAN_COMMENT = "papertrail.documents.comment"
+CAN_CREATE_FOLDERS = "papertrail.folders.create"
+
 store = DocumentStore(os.environ.get("PAPERTRAIL_DB_PATH") or None)
 rebac = RebacService(
     base_url=LUMOAUTH_URL,
@@ -58,56 +62,32 @@ rebac = RebacService(
     client_id=LUMOAUTH_CLIENT_ID,
 )
 
-# Primary verifier enforces RFC 8707 `aud = API_AUDIENCE` (requested via
-# `signInWithRedirect({ resource: API_AUDIENCE })`). A secondary verifier
-# targeting `LUMOAUTH_CLIENT_ID` handles tokens obtained after a magic-link
-# auto-redirect where `@lumoauth/react` sends no explicit `resource` parameter.
-_primary_token_dep = (
-    require_access_token(issuer=ISSUER, resource=API_AUDIENCE) if ISSUER else None
-)
-_client_aud_verifier = (
-    AccessTokenVerifier(ISSUER, LUMOAUTH_CLIENT_ID)
-    if ISSUER and LUMOAUTH_CLIENT_ID and LUMOAUTH_CLIENT_ID != API_AUDIENCE
-    else None
-)
+# The web app asks for tokens for this API with `signInWithRedirect({ resource })`
+# (RFC 8707), so a token that was issued for another API is refused.
+_token_dep = require_access_token(issuer=ISSUER, resource=API_AUDIENCE) if ISSUER else None
 
 
 async def verify_token(request: Request) -> AccessTokenClaims:
     """Verifies the caller's LumoAuth `at+jwt` access token locally via JWKS."""
-    if _primary_token_dep is None:
+    if _token_dep is None or not LUMOAUTH_CLIENT_ID:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "error": "service_unconfigured",
-                "error_description": "Set LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY in .env first.",
+                "error_description": "Set LUMOAUTH_ORG_ID, LUMOAUTH_API_KEY and LUMOAUTH_CLIENT_ID in .env first.",
             },
         )
-    try:
-        return await _primary_token_dep(request)
-    except HTTPException as primary_exc:
-        detail = primary_exc.detail if isinstance(primary_exc.detail, dict) else {}
-        if (
-            primary_exc.status_code == status.HTTP_401_UNAUTHORIZED
-            and detail.get("code") == "TOKEN_WRONG_AUDIENCE"
-            and _client_aud_verifier is not None
-        ):
-            scheme, raw_token = parse_authorization(request.headers.get("authorization"))
-            if raw_token:
-                try:
-                    claims = _client_aud_verifier.verify(
-                        raw_token,
-                        dpop=DpopRequest(
-                            method=request.method,
-                            url=str(request.url),
-                            proof=request.headers.get("dpop"),
-                            scheme=scheme or "Bearer",
-                        ),
-                    )
-                    request.state.lumoauth_claims = claims
-                    return claims
-                except LumoAuthTokenError:
-                    pass
-        raise primary_exc
+    claims = await _token_dep(request)
+    if claims.client_id != LUMOAUTH_CLIENT_ID:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={
+                "error": "invalid_token",
+                "error_description": "This token was issued to another application.",
+            },
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        )
+    return claims
 
 
 def seeded_directory() -> List[Dict[str, str]]:
@@ -144,15 +124,66 @@ def seeded_directory() -> List[Dict[str, str]]:
 def caller_summary(claims: AccessTokenClaims) -> Dict[str, Any]:
     return {
         "sub": claims.sub,
-        "iss": claims.iss,
-        "aud": list(claims.aud),
-        "client_id": claims.client_id,
-        "scopes": list(claims.scopes),
         "email": claims.claims.get("email"),
         "name": claims.claims.get("name"),
-        "iat": claims.iat,
-        "exp": claims.exp,
     }
+
+
+def forbidden(message: str, trace: TraceRecorder) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={"error": "forbidden", "message": message, "trace": trace.steps},
+    )
+
+
+def require_relation(
+    obj: str, relation: str, claims: AccessTokenClaims, trace: TraceRecorder, message: str
+) -> None:
+    """Asks LumoAuth Zanzibar and the AuthZEN endpoint, and answers 403 unless both allow."""
+    namespace, object_id = obj.split(":", 1)
+    try:
+        allowed, _ = rebac.zanzibar_check(
+            obj,
+            relation,
+            f"user:{claims.sub}",
+            trace=trace,
+            title=f"Check Zanzibar {relation} relation on {obj}",
+        )
+        decision = rebac.authzen_evaluate(
+            subject_id=claims.sub,
+            action=relation,
+            resource_type=namespace,
+            resource_id=object_id,
+            trace=trace,
+        )
+    except Exception as exc:
+        raise _handle_lumo_error(exc, trace) from exc
+    if not allowed or decision.get("decision") is not True:
+        raise forbidden(message, trace)
+
+
+def open_document(
+    doc_id: str, relation: str, claims: AccessTokenClaims, trace: TraceRecorder, message: str
+) -> Dict[str, Any]:
+    """Returns a document after the check. An unknown ID gets the same 403 as a private one."""
+    require_relation(f"document:{doc_id}", relation, claims, trace, message)
+    doc = store.get_document(doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
+    return doc
+
+
+def has_permission(permission: str, claims: AccessTokenClaims, trace: TraceRecorder) -> bool:
+    try:
+        return rebac.rbac_permission_check(permission, claims.sub, trace=trace)
+    except Exception as exc:
+        raise _handle_lumo_error(exc, trace) from exc
+
+
+def require_team_member(claims: AccessTokenClaims, trace: TraceRecorder) -> None:
+    """Only the team may see who else can open a document. Guests may not."""
+    if not has_permission(CAN_COMMENT, claims, trace):
+        raise forbidden("Only members of the team can see who has access.", trace)
 
 
 def _handle_lumo_error(exc: Exception, trace: TraceRecorder) -> HTTPException:
@@ -191,14 +222,14 @@ class CreateFolderRequest(BaseModel):
 
 
 class CreateDocumentRequest(BaseModel):
-    folder_id: str = Field(..., min_length=1)
+    folder_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")
     title: str = Field(..., min_length=1, max_length=160)
-    content: str = Field(default="")
+    content: str = Field(default="", max_length=100_000)
 
 
 class UpdateDocumentRequest(BaseModel):
     title: Optional[str] = Field(default=None, max_length=160)
-    content: Optional[str] = None
+    content: Optional[str] = Field(default=None, max_length=100_000)
 
 
 class CreateCommentRequest(BaseModel):
@@ -207,21 +238,19 @@ class CreateCommentRequest(BaseModel):
 
 class ShareRequest(BaseModel):
     object_namespace: str = Field(..., pattern="^(folder|document)$")
-    object_id: str = Field(..., min_length=1)
-    relation: str = Field(..., pattern="^(viewer|editor|owner)$")
+    object_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    relation: str = Field(..., pattern="^(viewer|editor)$")
     user_namespace: str = Field(..., pattern="^(user|group)$")
-    user_id: str = Field(..., min_length=1)
-    user_relation: str = Field(default="")
-    label: str = Field(default="")
+    # No ":" or "#": these characters would change the meaning of the tuple.
+    user_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class GuestInviteRequest(BaseModel):
     email: str = Field(..., min_length=3, max_length=200)
-    guest_user_id: Optional[str] = Field(default=None)
 
 
 class ReplayMatrixRequest(BaseModel):
-    document_id: str = Field(..., min_length=1)
+    document_id: str = Field(..., pattern=r"^[A-Za-z0-9_-]{1,64}$")
     relation: str = Field(default="viewer", pattern="^(viewer|editor|owner)$")
 
 
@@ -235,10 +264,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[WEB_URL, "http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[WEB_URL],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -256,22 +284,6 @@ def health() -> Dict[str, Any]:
         "service": "papertrail-api",
         "configured": len(missing) == 0,
         "missing": missing,
-        "lumoauthUrl": LUMOAUTH_URL,
-        "orgId": LUMOAUTH_ORG_ID or None,
-        "issuer": ISSUER or None,
-        "apiAudience": API_AUDIENCE,
-        "portal": {
-            "home": PORTAL_BASE or None,
-            "apiKeys": f"{PORTAL_BASE}/settings/api-keys" if PORTAL_BASE else None,
-            "applications": f"{PORTAL_BASE}/applications" if PORTAL_BASE else None,
-            "zanzibarOverview": f"{PORTAL_BASE}/zanzibar/" if PORTAL_BASE else None,
-            "zanzibarNamespacesCreate": f"{PORTAL_BASE}/zanzibar/namespaces/create" if PORTAL_BASE else None,
-            "zanzibarTuples": f"{PORTAL_BASE}/zanzibar/tuples" if PORTAL_BASE else None,
-            "zanzibarTuplesCreate": f"{PORTAL_BASE}/zanzibar/tuples/create" if PORTAL_BASE else None,
-            "zanzibarTester": f"{PORTAL_BASE}/zanzibar/tester" if PORTAL_BASE else None,
-        },
-        "designGroupSlug": DESIGN_GROUP_SLUG,
-        "people": seeded_directory(),
     }
 
 
@@ -281,7 +293,8 @@ def get_workspace(claims: AccessTokenClaims = Depends(verify_token)) -> Dict[str
 
     LumoAuth Zanzibar has no list-objects endpoint, so Papertrail asks AuthZEN
     in a single boxcarred batch (`POST /api/v1/authz/v1/evaluations`) which
-    folders and documents the signed-in user can view and edit.
+    folders and documents the signed-in user can view and edit. The answer
+    holds only the objects that the user can view.
     """
     trace = TraceRecorder()
     folders = store.list_folders()
@@ -316,17 +329,21 @@ def get_workspace(claims: AccessTokenClaims = Depends(verify_token)) -> Dict[str
     except Exception as exc:
         raise _handle_lumo_error(exc, trace) from exc
 
+    can_create_folders = has_permission(CAN_CREATE_FOLDERS, claims, trace)
+
     idx = 0
     enriched_folders: List[Dict[str, Any]] = []
     for folder in folders:
         can_view = bool(decisions[idx].get("decision", False)) if idx < len(decisions) else False
         can_edit = bool(decisions[idx + 1].get("decision", False)) if idx + 1 < len(decisions) else False
         idx += 2
+        if not can_view:
+            continue
         enriched_folders.append(
             {
                 **folder,
                 "access": {"viewer": can_view, "editor": can_edit},
-                "shares": store.list_shares("folder", folder["id"]),
+                "shares": store.list_shares("folder", folder["id"]) if can_edit else [],
             }
         )
 
@@ -335,12 +352,13 @@ def get_workspace(claims: AccessTokenClaims = Depends(verify_token)) -> Dict[str
         can_view = bool(decisions[idx].get("decision", False)) if idx < len(decisions) else False
         can_edit = bool(decisions[idx + 1].get("decision", False)) if idx + 1 < len(decisions) else False
         idx += 2
+        if not can_view:
+            continue
         enriched_docs.append(
             {
                 "id": doc["id"],
                 "folder_id": doc["folder_id"],
                 "title": doc["title"],
-                "owner_id": doc["owner_id"],
                 "updated_at": doc["updated_at"],
                 "access": {"viewer": can_view, "editor": can_edit},
             }
@@ -349,11 +367,12 @@ def get_workspace(claims: AccessTokenClaims = Depends(verify_token)) -> Dict[str
     return {
         "caller": caller_summary(claims),
         "canComment": can_comment,
+        "canCreateFolders": can_create_folders,
         "folders": enriched_folders,
         "documents": enriched_docs,
-        "people": seeded_directory(),
+        # Guests do not get the names and addresses of the team.
+        "people": seeded_directory() if can_comment else [],
         "designGroupSlug": DESIGN_GROUP_SLUG,
-        "portalBase": PORTAL_BASE,
         "trace": trace.steps,
     }
 
@@ -365,6 +384,8 @@ def create_folder(
 ) -> Dict[str, Any]:
     """Creates a folder and returns the `owner` tuple to record in LumoAuth."""
     trace = TraceRecorder()
+    if not has_permission(CAN_CREATE_FOLDERS, claims, trace):
+        raise forbidden(f"Creating folders requires the permission `{CAN_CREATE_FOLDERS}`.", trace)
     folder = store.create_folder(body.name, body.description, claims.sub)
     owner_tuple = format_tuple_spec(
         object_namespace="folder",
@@ -393,30 +414,16 @@ def create_document(
 ) -> Dict[str, Any]:
     """Creates a document inside a folder after checking `folder:<id>#editor`."""
     trace = TraceRecorder()
+    require_relation(
+        f"folder:{body.folder_id}",
+        "editor",
+        claims,
+        trace,
+        f"You need the editor or owner relation on folder:{body.folder_id} to add documents.",
+    )
     folder = store.get_folder(body.folder_id)
     if folder is None:
         raise HTTPException(status_code=404, detail={"error": "folder_not_found"})
-
-    try:
-        can_edit_folder, _ = rebac.zanzibar_check(
-            f"folder:{folder['id']}",
-            "editor",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Verify caller can create documents in folder:{folder['id']}",
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not can_edit_folder:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error": "forbidden",
-                "message": f"You need the editor or owner relation on folder:{folder['id']} to add documents.",
-                "trace": trace.steps,
-            },
-        )
 
     doc = store.create_document(folder["id"], body.title, body.content, claims.sub)
     required_tuples = [
@@ -456,44 +463,13 @@ def read_document(
 ) -> Dict[str, Any]:
     """Reads a document only when LumoAuth Zanzibar confirms `viewer` access."""
     trace = TraceRecorder()
-    doc = store.get_document(doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
-
-    try:
-        can_view, _ = rebac.zanzibar_check(
-            f"document:{doc_id}",
-            "viewer",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Check Zanzibar viewer relation on document:{doc_id}",
-        )
-        authzen_res = rebac.authzen_evaluate(
-            subject_id=claims.sub,
-            action="viewer",
-            resource_type="document",
-            resource_id=doc_id,
-            trace=trace,
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not can_view or not authzen_res.get("decision", False):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error": "forbidden",
-                "message": (
-                    f"Access denied: user:{claims.sub} does not hold the viewer relation "
-                    f"on document:{doc_id}."
-                ),
-                "object": f"document:{doc_id}",
-                "relation": "viewer",
-                "subject": f"user:{claims.sub}",
-                "portalTuplesUrl": f"{PORTAL_BASE}/zanzibar/tuples",
-                "trace": trace.steps,
-            },
-        )
+    doc = open_document(
+        doc_id,
+        "viewer",
+        claims,
+        trace,
+        f"Access denied: user:{claims.sub} does not hold the viewer relation on document:{doc_id}.",
+    )
 
     try:
         can_edit, _ = rebac.zanzibar_check(
@@ -515,10 +491,9 @@ def read_document(
 
     return {
         "document": doc,
-        "folder": store.get_folder(doc["folder_id"]),
-        "access": {"viewer": can_view, "editor": can_edit, "owner": can_own},
+        "access": {"viewer": True, "editor": can_edit, "owner": can_own},
         "comments": store.list_comments(doc_id),
-        "shares": store.list_shares("document", doc_id) + store.list_shares("folder", doc["folder_id"]),
+        "shares": store.list_shares("document", doc_id) if can_own else [],
         "trace": trace.steps,
     }
 
@@ -531,37 +506,13 @@ def update_document(
 ) -> Dict[str, Any]:
     """Saves document edits only when LumoAuth confirms `editor` (or `owner`) access."""
     trace = TraceRecorder()
-    doc = store.get_document(doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
-
-    try:
-        can_edit, _ = rebac.zanzibar_check(
-            f"document:{doc_id}",
-            "editor",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Check Zanzibar editor relation before saving document:{doc_id}",
-        )
-        authzen_res = rebac.authzen_evaluate(
-            subject_id=claims.sub,
-            action="editor",
-            resource_type="document",
-            resource_id=doc_id,
-            trace=trace,
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not can_edit or not authzen_res.get("decision", False):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error": "forbidden",
-                "message": f"Read-only access: user:{claims.sub} is not an editor of document:{doc_id}.",
-                "trace": trace.steps,
-            },
-        )
+    open_document(
+        doc_id,
+        "editor",
+        claims,
+        trace,
+        f"Read-only access: user:{claims.sub} is not an editor of document:{doc_id}.",
+    )
 
     updated = store.update_document(doc_id, body.title, body.content, claims.sub)
     return {"document": updated, "saved": True, "trace": trace.steps}
@@ -575,40 +526,12 @@ def add_comment(
 ) -> Dict[str, Any]:
     """Adds a review comment when the user holds both ReBAC `viewer` AND group RBAC comment permission."""
     trace = TraceRecorder()
-    doc = store.get_document(doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
-
-    try:
-        can_view, _ = rebac.zanzibar_check(
-            f"document:{doc_id}", "viewer", f"user:{claims.sub}", trace=trace
-        )
-        can_comment = rebac.rbac_permission_check(
-            "papertrail.documents.comment", claims.sub, trace=trace
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not can_view:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "forbidden",
-                "message": "You cannot comment on a document that you cannot view.",
-                "trace": trace.steps,
-            },
-        )
-    if not can_comment:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error": "forbidden",
-                "message": (
-                    "Commenting requires the RBAC permission `papertrail.documents.comment` "
-                    f"(inherited by members of `{DESIGN_GROUP_SLUG}`)."
-                ),
-                "trace": trace.steps,
-            },
+    open_document(doc_id, "viewer", claims, trace, "You cannot comment on a document that you cannot view.")
+    if not has_permission(CAN_COMMENT, claims, trace):
+        raise forbidden(
+            f"Commenting requires the RBAC permission `{CAN_COMMENT}` "
+            f"(inherited by members of `{DESIGN_GROUP_SLUG}`).",
+            trace,
         )
 
     email = str(claims.claims.get("email") or claims.sub)
@@ -619,15 +542,17 @@ def add_comment(
 @app.get("/documents/{doc_id}/explain")
 def explain_document_access(
     doc_id: str,
-    subject_id: Optional[str] = Query(default=None, description="LumoAuth user UUID to replay the check for."),
+    subject_id: Optional[str] = Query(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$", description="LumoAuth user UUID to replay the check for."),
     relation: str = Query(default="viewer", pattern="^(viewer|editor|owner)$"),
     claims: AccessTokenClaims = Depends(verify_token),
 ) -> Dict[str, Any]:
-    """Replays Zanzibar check, AuthZEN evaluation, and Zanzibar expand for ANY chosen user."""
+    """Replays check, AuthZEN evaluation, and expand for a chosen user.
+
+    The answer names other people, so only team members who can open the document get it.
+    """
     trace = TraceRecorder()
-    doc = store.get_document(doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
+    open_document(doc_id, "viewer", claims, trace, "You cannot inspect a document that you cannot view.")
+    require_team_member(claims, trace)
 
     target_user_id = (subject_id or claims.sub).strip()
     target_subject = f"user:{target_user_id}"
@@ -677,9 +602,10 @@ def replay_access_matrix(
 ) -> Dict[str, Any]:
     """Replays one AuthZEN batch evaluation across all seeded personas plus the signed-in user."""
     trace = TraceRecorder()
-    doc = store.get_document(body.document_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
+    open_document(
+        body.document_id, "viewer", claims, trace, "You cannot inspect a document that you cannot view."
+    )
+    require_team_member(claims, trace)
 
     subjects: List[Dict[str, str]] = [p for p in seeded_directory() if p["id"]]
     if all(s["id"] != claims.sub for s in subjects):
@@ -734,40 +660,21 @@ def create_share(
     """Records a folder or document share and checks whether the Zanzibar tuple is active in LumoAuth."""
     trace = TraceRecorder()
     obj = f"{body.object_namespace}:{body.object_id}"
-    try:
-        is_owner, _ = rebac.zanzibar_check(
-            obj,
-            "owner",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Verify caller owns {obj} before sharing",
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
+    require_relation(obj, "owner", claims, trace, f"Only an owner of {obj} can share it.")
 
-    if not is_owner:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "error": "forbidden",
-                "message": f"Only an owner of {obj} can share it.",
-                "trace": trace.steps,
-            },
-        )
-
-    user_relation = body.user_relation.strip()
-    if body.user_namespace == "group" and not user_relation:
+    if body.user_namespace == "group":
         user_relation = "member"
-
-    share_label = body.label.strip() or (
-        f"{body.user_namespace}:{body.user_id}" + (f"#{user_relation}" if user_relation else "")
-    )
+        share_label = f"Group {body.user_id} (#member)"
+    else:
+        user_relation = ""
+        person = next((p for p in seeded_directory() if p["id"] == body.user_id), None)
+        share_label = f"{person['name']} ({person['email']})" if person else f"user:{body.user_id}"
     share = store.add_share(
         object_namespace=body.object_namespace,
         object_id=body.object_id,
         relation=body.relation,
         user_namespace=body.user_namespace,
-        user_id=body.user_id.strip(),
+        user_id=body.user_id,
         user_relation=user_relation,
         label=share_label,
         created_by=claims.sub,
@@ -778,7 +685,7 @@ def create_share(
         object_id=body.object_id,
         relation=body.relation,
         user_namespace=body.user_namespace,
-        user_id=body.user_id.strip(),
+        user_id=body.user_id,
         user_relation=user_relation,
         portal_base=PORTAL_BASE,
     )
@@ -813,29 +720,14 @@ def revoke_share(
     share_id: str,
     claims: AccessTokenClaims = Depends(verify_token),
 ) -> Dict[str, Any]:
-    """Marks a share revoked and checks whether the tuple is still active in LumoAuth."""
+    """Marks a share for removal. The entry goes away once LumoAuth no longer has the tuple."""
     trace = TraceRecorder()
     existing = next((s for s in store.list_shares() if s["id"] == share_id), None)
     if existing is None:
         raise HTTPException(status_code=404, detail={"error": "share_not_found"})
 
     obj = f"{existing['object_namespace']}:{existing['object_id']}"
-    try:
-        is_owner, _ = rebac.zanzibar_check(
-            obj,
-            "owner",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Verify caller owns {obj} before revoking share",
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not is_owner:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error": "forbidden", "message": f"Only an owner of {obj} can revoke shares.", "trace": trace.steps},
-        )
+    require_relation(obj, "owner", claims, trace, f"Only an owner of {obj} can revoke shares.")
 
     updated = store.mark_share_revoked(share_id)
     tuple_spec = format_tuple_spec(
@@ -858,13 +750,15 @@ def revoke_share(
         )
     except Exception:
         still_active = True
+    if not still_active:
+        store.delete_share(share_id)
 
     return {
         "share": updated,
         "tuple": tuple_spec,
         "stillActiveInLumoAuth": still_active,
         "note": (
-            "Delete this tuple in the LumoAuth portal Tuples tab, then reload to observe immediate denial."
+            "Delete this tuple in the LumoAuth portal (Relationships, Tuples), then check again."
             if still_active
             else "The tuple is already removed in LumoAuth; access is revoked."
         ),
@@ -880,28 +774,9 @@ def invite_guest_with_magic_link(
 ) -> Dict[str, Any]:
     """Sends a LumoAuth magic sign-in link pointing directly to the shared document."""
     trace = TraceRecorder()
-    doc = store.get_document(doc_id)
-    if doc is None:
-        raise HTTPException(status_code=404, detail={"error": "document_not_found"})
+    open_document(doc_id, "owner", claims, trace, "Only the document owner can invite external guests.")
 
-    try:
-        is_owner, _ = rebac.zanzibar_check(
-            f"document:{doc_id}",
-            "owner",
-            f"user:{claims.sub}",
-            trace=trace,
-            title=f"Verify caller owns document:{doc_id} before inviting a guest",
-        )
-    except Exception as exc:
-        raise _handle_lumo_error(exc, trace) from exc
-
-    if not is_owner:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"error": "forbidden", "message": "Only the document owner can invite external guests.", "trace": trace.steps},
-        )
-
-    return_to = f"{WEB_URL}/?doc={doc_id}&guest=1"
+    return_to = f"{WEB_URL}/?continue=1&doc={doc_id}"
     try:
         magic_result = rebac.send_guest_magic_link(
             email=body.email.strip(), return_to=return_to, trace=trace
@@ -909,7 +784,9 @@ def invite_guest_with_magic_link(
     except Exception as exc:
         raise _handle_lumo_error(exc, trace) from exc
 
-    guest_uid = (body.guest_user_id or os.environ.get("GUEST_USER_ID", "")).strip()
+    # The tuple needs the LumoAuth user ID. Papertrail knows the IDs of its own directory.
+    address = body.email.strip().lower()
+    guest_uid = next((p["id"] for p in seeded_directory() if p["email"].lower() == address), "")
     tuple_spec = (
         format_tuple_spec(
             object_namespace="document",
@@ -949,7 +826,7 @@ def invite_guest_with_magic_link(
 if __name__ == "__main__":
     uvicorn.run(
         "main:app",
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=int(os.environ.get("API_PORT", "8000")),
         reload=False,
     )

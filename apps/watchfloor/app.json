@@ -3,53 +3,79 @@
     "LUMOAUTH_URL",
     {
       "name": "LUMOAUTH_ORG_ID",
-      "text": "Slug of a sandbox organization (recommended prefix `sandbox-`). The password-spray script refuses non-sandbox organizations unless `ALLOW_NON_SANDBOX_TEST=1`."
+      "text": "Slug of a test organization that serves no real users. The attack drill sends wrong passwords to it."
     },
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An API key (`lmk_…`) for `npm run seed`, the agent kill switch, and audit log queries with scopes `admin:users:read`, `admin:users:write`, `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:webhooks:read`, `admin:webhooks:write`, `admin:abac:write`, `admin:audit:read`, and `admin:sessions:read`."
+      "text": "API key for `npm run seed`. Scopes: read and write for `admin:users`, `admin:agents`, `admin:clients`, `admin:permissions`, `admin:roles`, `admin:webhooks` and `admin:abac`."
     },
-    "LUMOAUTH_CLIENT_ID",
-    "LUMOAUTH_CLIENT_SECRET",
     {
-      "name": "WATCHFLOOR_AGENT_ID",
-      "text": "ID of **Watchfloor Triage Agent**, printed by `npm run seed`, used for kill-switch and outbound CAEP tests."
+      "name": "RECEIVER_API_KEY",
+      "text": "A second API key for the receiver. Scopes: `authz:check`, `admin:agents:read`, `admin:agents:write` and `admin:audit:read`."
     },
     {
       "name": "RECEIVER_PUBLIC_URL",
-      "text": "Public `https://` address pointing to the Watchfloor receiver (for deployed webhooks, outbound SSF streams, Generic HTTP OCSF sinks, and inbound SSF JWKS discovery)."
+      "text": "The public `https://` address of port 3000, for example from a tunnel. LumoAuth sends webhooks, signals and audit events there."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "Client ID of the application `Watchfloor`. Printed by `npm run seed`."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "Secret of that application. Printed by `npm run seed`."
+    },
+    {
+      "name": "WATCHFLOOR_AGENT_ID",
+      "text": "ID of the agent that the kill switch suspends. Printed by `npm run seed`."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "Signs the session cookie of the console. Printed by `npm run seed`."
+    },
+    {
+      "name": "ANALYST_EMAIL",
+      "text": "The account that signs in to the console (default `maya.chen@northwind-labs.example.com`)."
+    },
+    {
+      "name": "ANALYST_PASSWORD",
+      "text": "Password of that account. Leave it blank: `npm run seed` creates one and prints it."
     },
     {
       "name": "LUMOAUTH_WEBHOOK_SECRET",
-      "text": "One-time HMAC-SHA256 signing secret returned when creating the webhook subscription, used to verify `X-LumoAuth-Signature`."
-    },
-    {
-      "name": "ALLOW_UNSIGNED_TUNNEL",
-      "text": "Set to `1` only during local laptop development with `lumo tunnel` (which forwards unsigned events). Never set to `1` in production."
+      "text": "Signing secret of the webhook. LumoAuth shows it once. Leave it blank and run the seed again to get a new one."
     },
     {
       "name": "SSF_AUDIENCE",
-      "text": "Expected `aud` claim verified on outbound CAEP SETs pushed by LumoAuth to `POST /ssf/receive`."
+      "text": "The `aud` value of the signals from LumoAuth. Enter the same value in the portal. Printed by `npm run seed`."
     },
     {
       "name": "SSF_BEARER_TOKEN",
-      "text": "Shared bearer token verified in constant time on outbound SSF deliveries to `POST /ssf/receive`."
+      "text": "Bearer token of the signals from LumoAuth. Enter the same value in the portal. Printed by `npm run seed`."
+    },
+    {
+      "name": "SIEM_BEARER_TOKEN",
+      "text": "Bearer token of the audit events, for the receiver and the collector. Printed by `npm run seed`."
     },
     {
       "name": "SSF_INBOUND_STREAM_ID",
-      "text": "Inbound SSF receiver stream ID (`ssfr_…`) copied from **Portal -> Security signals -> Receivers (inbound)**."
+      "text": "ID (`ssfr_…`) of the receiver that you add under **Security signals > Receivers (inbound)**."
     },
     {
       "name": "SSF_INBOUND_BEARER",
-      "text": "One-time push bearer (`ssfb_…`) for pushing signed CAEP SETs to `POST /orgs/{org}/hooks/ssf/{streamId}`."
+      "text": "Bearer (`ssfb_…`) of that receiver. The portal shows it once."
     },
     {
-      "name": "SLACK_WEBHOOK_URL",
-      "text": "Optional Slack incoming webhook URL (`https://hooks.slack.com/services/…`) for Slack notifications."
+      "name": "ALLOW_UNSIGNED_TUNNEL",
+      "text": "`1` accepts unsigned webhooks that `lumo tunnel` sends from the same machine. Leave it blank on a server."
+    },
+    {
+      "name": "REQUIRE_COMPLIANT_DEVICE",
+      "text": "`1` allows the kill switch only from a managed, compliant device."
     },
     {
       "name": "COLLECTOR_URL",
-      "text": "Local OpenTelemetry Collector OTLP/HTTP base URL. Default: `http://localhost:4318`."
+      "text": "Address of the collector. Default: `http://localhost:4318`."
     }
   ],
   "envFile": ".env.example",
@@ -66,68 +92,68 @@
     "git clone https://github.com/LumoAuth/examples",
     "cd examples/apps/watchfloor",
     "cp .env.example .env",
+    "npm install --prefix receiver",
     "npm run seed",
-    "cd receiver && npm install && cd ..",
     "docker compose up -d collector",
-    "npm run dev",
-    "# In a second terminal (local webhook forwarding):",
-    "lumo tunnel --to http://localhost:3000/webhooks/lumoauth",
-    "# In a third terminal (sandbox password-spray drill):",
-    "npm run attack"
+    "npm run dev"
   ],
   "parts": [
     {
       "id": "receiver",
-      "label": "SOC receiver (Express)",
+      "label": "Receiver and console (Express)",
       "dir": "receiver",
-      "checked": "compiled",
-      "note": "Verified with `node --check`, `npm install`, runtime HTTP self-tests, and `e2e/walkthrough.mjs --check`.",
+      "checked": "run",
+      "note": "Every route ran with real deliveries from LumoAuth: signed webhooks, signed signals in both directions, and audit events. The refusals ran too: no signature, a wrong or old signature, a wrong bearer token, another origin, no sign-in, and an account without the role.",
       "files": [
         {
           "path": "receiver/src/server.mjs",
-          "description": "Express 5 SOC console mounting `@lumoauth/express`, `@lumoauth/backend` device-posture checks, HMAC webhook verification, outbound CAEP SET verification, inbound CAEP push, OCSF ingestion, and agent kill switch."
+          "description": "The routes: webhooks, signals, audit events, and the console with its kill switch. Each route of the console checks the permission `watchfloor.operate`."
         },
         {
           "path": "receiver/src/verify.mjs",
-          "description": "Constant-time HMAC-SHA256 webhook verifier (with key rotation), `jose` JWKS outbound SET verifier, JWT/SET claim decoder, and OCSF 1.3 to OTLP mapper."
+          "description": "Verifies the HMAC signature of a webhook, a bearer token in constant time, and the signature, issuer, audience and type of a signal. It also reads OCSF events."
         },
         {
           "path": "receiver/src/ssf.mjs",
-          "description": "ES256 transmitter keypair store publishing `GET /ssf/jwks.json` and signing RFC 8417 / CAEP 1.0 `session-revoked` SETs for LumoAuth's inbound push endpoint."
+          "description": "Creates the ES256 key, signs a CAEP `session-revoked` event, and pushes it to LumoAuth."
         },
         {
-          "path": "receiver/src/dashboard.html",
-          "description": "Watchfloor SOC web console with first-run configuration checks, portal deep links, kill-switch and CAEP controls, and an interactive \"How this works\" decoded-token drawer."
+          "path": "receiver/src/config.mjs",
+          "description": "Reads the settings, and names the ones that have no value."
+        },
+        {
+          "path": "receiver/src/public/app.js",
+          "description": "The page of the console. It puts every value into the page as text, never as HTML."
         }
       ]
     },
     {
       "id": "collector",
-      "label": "SIEM collector (OpenTelemetry)",
+      "label": "SIEM stand-in (OpenTelemetry Collector)",
       "dir": "collector",
-      "checked": "compiled",
-      "note": "Validated YAML syntax with Python PyYAML.",
+      "checked": "run",
+      "note": "The collector ran in Docker. It received audit events from the receiver, and from LumoAuth over OTLP/HTTP at a second public address.",
       "files": [
         {
           "path": "collector/otel-collector-config.yaml",
-          "description": "OpenTelemetry Collector pipeline receiving OTLP/HTTP audit logs on port 4318 and exporting to stdout (`debug`) and JSONL (`file`) for local SIEM inspection."
+          "description": "Takes OTLP/HTTP log records with a bearer token, and writes them to standard output and to a JSONL file."
         }
       ]
     },
     {
       "id": "scripts",
-      "label": "Sandbox & signal scripts (Node.js)",
+      "label": "Drill and signal scripts (Node.js)",
       "dir": "scripts",
-      "checked": "compiled",
-      "note": "Verified with `node --check`, sandbox-org refusal tests, and `--dry-run` execution.",
+      "checked": "run",
+      "note": "The drill opened a real incident from two addresses: LumoAuth blocked one, and did not block the one that an administrator uses.",
       "files": [
         {
           "path": "scripts/attack-sandbox.mjs",
-          "description": "Sandbox-only password-spray simulator that refuses non-sandbox organizations and traces each login failure and HTTP 429 block with docs links."
+          "description": "Sends one wrong password for each of five accounts. It starts only when you repeat the slug of the organization."
         },
         {
           "path": "scripts/send-caep-signal.mjs",
-          "description": "Zero-dependency CLI sender that signs an ES256 CAEP `session-revoked` SET and pushes it to LumoAuth's inbound SSF receiver with a structured \"How this works\" trace."
+          "description": "Sends a signed `session-revoked` event about one person from a terminal."
         }
       ]
     },
@@ -135,21 +161,21 @@
       "id": "seed",
       "label": "Seed script (Admin API)",
       "dir": "seed",
-      "checked": "compiled",
-      "note": "Verified with `node --check`.",
+      "checked": "run",
+      "note": "The script ran twice on a new organization, with an API key that holds only the listed scopes. The second run created no duplicates.",
       "files": [
         {
           "path": "seed/seed.mjs",
-          "description": "Idempotently creates the spray-test accounts, Watchfloor Triage Agent, SOC OAuth client, device-posture policy, webhook subscription, and outbound SSF stream, plus portal setup checklists."
+          "description": "Creates the permission, the role, the accounts, the agent, the application, the policy and the webhook, and prints the values for `.env`."
         },
         {
           "path": "seed/admin.mjs",
-          "description": "Zero-dependency Admin API client with automatic `.env` loading, HTTP 429 `Retry-After` backoff, and first-run configuration checks."
+          "description": "A small client for the Admin API that reads every page of a list and waits after a `429`."
         }
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Receiver dependencies installed and verified with `node --check` and live local HTTP self-tests (HMAC webhook verification, ES256 CAEP SET verification against `/ssf/jwks.json`, OCSF ingestion); `scripts/attack-sandbox.mjs` non-sandbox refusal and `--dry-run` verified; `compose.yaml`, `otel-collector-config.yaml`, `package.json`, and `app.json` validated."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "A clean copy ran on a new LumoAuth organization with a public HTTPS address: the seed script twice, the five pages of the portal, `npm run dev` and the walkthrough in a browser. Docker Compose, `lumo tunnel`, the block of a second address and the device check ran on earlier test organizations. Slack and the other chat channels did not run. The device check ran only with the answer \"not compliant\", because no managed device was available."
 }

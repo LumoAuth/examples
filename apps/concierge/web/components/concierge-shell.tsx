@@ -16,30 +16,13 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Smartphone,
-  Sparkles,
-  Trash2,
   XCircle,
 } from 'lucide-react';
+import type { DecodedToken } from '@/lib/claims';
+import type { AccountUrls } from '@/lib/lumo';
 import { HowThisWorks, type FlowStep } from './how-this-works';
 
-interface AccountUrls {
-  connections: string;
-  myAgents: string;
-  security: string;
-  portalConnections: string;
-  portalApprovals: string;
-  portalAgents: string;
-  portalAudit: string;
-}
-
-interface ConciergeUser {
-  id: string;
-  name: string;
-  email: string;
-}
-
-interface FlightOffer {
+interface Flight {
   id: string;
   flightNumber: string;
   carrier: string;
@@ -49,372 +32,258 @@ interface FlightOffer {
   day: string;
   date: string;
   departureTime: string;
-  arrivalTime: string;
-  stops: number;
-  cabin: string;
   priceUsd: number;
 }
 
-interface PendingApproval {
-  approvalToken: string;
-  taskId: string;
-  status: 'pending' | 'approved' | 'denied' | 'expired';
-  delivery: string[];
-  expiresAt: string | null;
-  flight: FlightOffer;
-  meta: Record<string, string | number>;
-  completed?: {
-    booking?: Record<string, unknown> | null;
-    calendarEvent?: Record<string, unknown> | null;
-  } | null;
+interface CalendarEvent {
+  title: string;
+  day: string;
+  date: string;
+  startTime: string;
+  endTime: string;
 }
 
-interface VaultConnection {
-  connectionId: string;
-  name: string;
-  provider: string;
-  providerLabel: string;
-  scopes: string[];
-  userDelegated: boolean;
-  linkedUsers: number | null;
-}
-
-interface AgentBudget {
-  tokens_used_today?: number;
-  max_tokens_per_day?: number;
-  cost_used_today_usd?: number;
-  max_cost_per_day_usd?: number;
-  api_calls_today?: number;
-  max_api_calls_per_day?: number;
-  exhausted?: boolean;
+interface Booking {
+  id: string;
+  flight: Flight;
+  status: 'waiting' | 'booked' | 'refused' | 'expired' | 'failed';
+  message: string;
 }
 
 interface AgentState {
-  identity?: {
-    agentId?: string;
-    name?: string;
-    capabilities?: string[];
-    status?: string;
-  };
-  budget?: AgentBudget;
-  connections?: VaultConnection[];
-  cimdClientId?: string;
-  usingAiGateway?: boolean;
-  vaultEnvConfigured?: { calendar: boolean; travel: boolean };
+  capabilities?: string[];
+  budget?: { tokens_used_today?: number; max_tokens_per_day?: number };
+  connections?: Array<{ connectionId: string; name: string; scopes: string[] }>;
   error?: string;
 }
 
 interface ChatMessage {
   id: string;
-  role: 'user' | 'assistant';
+  from: 'user' | 'assistant';
   text: string;
-  revoked?: boolean;
-  flights?: FlightOffer[];
-  events?: Array<{ id?: string; title: string; day: string; startTime: string; endTime: string; location?: string }>;
-  approvalNotDelivered?: { reason: string; message: string; securityUrl: string } | null;
+  events?: CalendarEvent[];
+  flights?: Flight[];
+  linkUrl?: string | null;
 }
 
-const QUICK_PROMPTS = [
-  { label: 'Check Friday calendar', text: 'Check my calendar for Friday.' },
-  { label: 'Find Lisbon flights', text: 'Find flights to Lisbon on Friday.' },
-  {
-    label: 'Book Lisbon flight ($640)',
-    text: 'Book me a flight to Lisbon on Friday and put it in my calendar.',
-  },
-  {
-    label: 'Try Zurich upgrade ($1,280 — test Deny)',
-    text: 'Book the $1,280 business upgrade to Zurich on Friday.',
-  },
+interface ChatAnswer {
+  reply?: string;
+  error?: string;
+  events?: CalendarEvent[];
+  flights?: Flight[];
+  bookings?: Booking[];
+  linkUrl?: string | null;
+  steps?: FlowStep[];
+}
+
+const PROMPTS = [
+  'What is in my calendar on Friday?',
+  'Book flight TP-204 to Lisbon on Friday and put it in my calendar.',
+  'Book flight AC-441 to Zurich on Friday.',
 ];
 
+const BOOKING_TITLE: Record<Booking['status'], string> = {
+  waiting: 'Waiting for you',
+  booked: 'Booked',
+  refused: 'Refused',
+  expired: 'Expired',
+  failed: 'Not booked',
+};
+const BOOKING_CLASS: Record<Booking['status'], string> = {
+  waiting: 'pending',
+  booked: 'approved',
+  refused: 'denied',
+  expired: 'expired',
+  failed: 'denied',
+};
+
+let counter = 0;
+const nextId = () => `m${(counter += 1)}`;
+
+async function readJson<T>(response: Response): Promise<T> {
+  return (await response.json().catch(() => ({ error: `The app answered ${response.status}.` }))) as T;
+}
+
 export function ConciergeShell({
-  signedIn,
   user,
-  userToken,
-  orgId,
+  signInClaims,
+  signInError,
   urls,
 }: {
-  signedIn: boolean;
-  user: ConciergeUser;
-  userToken: string | null;
-  orgId: string;
+  user: { name: string; email: string } | null;
+  signInClaims?: DecodedToken;
+  signInError?: string;
   urls: AccountUrls;
 }) {
-  const [tab, setTab] = React.useState<'chat' | 'connections' | 'agents'>('chat');
+  if (!user) return <Landing signInError={signInError} />;
+  return <Workspace user={user} signInClaims={signInClaims} urls={urls} />;
+}
+
+function Landing({ signInError }: { signInError?: string }) {
+  return (
+    <main className="cg-landing-wrap">
+      <section className="cg-phone cg-landing-card">
+        <div className="cg-brand">
+          <span className="cg-brand-mark" aria-hidden="true">C</span>
+          <div>
+            <p className="cg-eyebrow">Northwind Labs</p>
+            <h1>Concierge</h1>
+          </div>
+        </div>
+        <p className="cg-lead">
+          A travel assistant that works with your own calendar and your own travel account.
+        </p>
+        {signInError && (
+          <p className="cg-inline-alert" role="alert">
+            <ShieldAlert size={15} aria-hidden="true" />
+            <span>
+              {signInError === 'access_denied'
+                ? 'You did not let Concierge use your account. Sign in again if you change your mind.'
+                : `The sign-in did not work (${signInError}). Try again.`}
+            </span>
+          </p>
+        )}
+        <ul className="cg-feature-list">
+          <li>
+            <Link2 size={16} aria-hidden="true" />
+            <span>Link your accounts once. Concierge never sees their passwords.</span>
+          </li>
+          <li>
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>Nothing is bought before you allow the flight and its price.</span>
+          </li>
+          <li>
+            <Bot size={16} aria-hidden="true" />
+            <span>Take the access back whenever you like.</span>
+          </li>
+        </ul>
+        <a href="/api/auth/login" className="cg-btn cg-btn-primary cg-btn-full">
+          <KeyRound size={16} aria-hidden="true" />
+          Sign in
+        </a>
+      </section>
+    </main>
+  );
+}
+
+function Workspace({
+  user,
+  signInClaims,
+  urls,
+}: {
+  user: { name: string; email: string };
+  signInClaims?: DecodedToken;
+  urls: AccountUrls;
+}) {
+  const [tab, setTab] = React.useState<'chat' | 'connections' | 'agent'>('chat');
   const [input, setInput] = React.useState('');
   const [sending, setSending] = React.useState(false);
-  const [revoking, setRevoking] = React.useState(false);
-  const [delegationRevoked, setDelegationRevoked] = React.useState(false);
-  const [agentState, setAgentState] = React.useState<AgentState | null>(null);
-  const [loadingState, setLoadingState] = React.useState(false);
-  const [pendingApproval, setPendingApproval] = React.useState<PendingApproval | null>(null);
-
+  const [state, setState] = React.useState<AgentState | null>(null);
+  const [bookings, setBookings] = React.useState<Booking[]>([]);
   const [messages, setMessages] = React.useState<ChatMessage[]>([
     {
       id: 'welcome',
-      role: 'assistant',
-      text: 'Hi — tell me where you want to fly and I will check your calendar, search flights, and send a push approval to your phone before buying anything.',
+      from: 'assistant',
+      text: 'Hi. Tell me where you want to fly. I look at your calendar and find flights, and I buy nothing before you allow it.',
+    },
+  ]);
+  const [steps, setSteps] = React.useState<FlowStep[]>([
+    {
+      id: 'sign-in',
+      title: 'You signed in with LumoAuth',
+      state: 'done',
+      note: 'The tokens stay in an encrypted cookie that only the server can read.',
+      claims: signInClaims,
+      docsHref: 'https://docs.lumoauth.dev/quickstarts/nextjs',
     },
   ]);
 
-  const [steps, setSteps] = React.useState<FlowStep[]>(() =>
-    signedIn
-      ? [
-          {
-            id: 'signin-session',
-            title: 'Signed in with passkey or magic link (PKCE)',
-            state: 'done',
-            request: { method: 'GET', url: `/orgs/${orgId}/api/v1/oauth/authorize` },
-            status: 200,
-            note: `Authenticated as ${user.email || user.id}. Tokens are sealed in an httpOnly cookie.`,
-            token: userToken ?? undefined,
-            docsHref: 'https://docs.lumoauth.dev/user-guide/authentication/passkeys',
-          },
-        ]
-      : [],
-  );
-
-  const appendSteps = React.useCallback((incoming: FlowStep[] | undefined) => {
-    if (!incoming || incoming.length === 0) return;
-    setSteps((prev) => [...prev, ...incoming].slice(-24));
+  const addSteps = React.useCallback((more?: FlowStep[]) => {
+    if (more?.length) setSteps((old) => [...old, ...more].slice(-30));
+  }, []);
+  const say = React.useCallback((message: Omit<ChatMessage, 'id'>) => {
+    setMessages((old) => [...old, { id: nextId(), ...message }]);
   }, []);
 
-  const refreshState = React.useCallback(async () => {
-    if (!signedIn) return;
-    setLoadingState(true);
-    try {
-      const response = await fetch('/api/concierge/state', { cache: 'no-store' });
-      const data = (await response.json()) as AgentState & { steps?: FlowStep[] };
-      setAgentState(data);
-      appendSteps(data.steps);
-    } catch (error) {
-      setAgentState({
-        error: error instanceof Error ? error.message : 'Could not load agent state.',
-      });
-    } finally {
-      setLoadingState(false);
-    }
-  }, [signedIn, appendSteps]);
-
+  const loadState = React.useCallback(async () => {
+    setState(await readJson<AgentState>(await fetch('/api/concierge/state', { cache: 'no-store' })));
+  }, []);
   React.useEffect(() => {
-    if (signedIn) {
-      void refreshState();
-    }
-  }, [signedIn, refreshState]);
+    if (tab !== 'chat') void loadState();
+  }, [tab, loadState]);
 
-  // Poll LumoAuth push approval status while a purchase waits for a tap on the phone.
+  // Ask for the decision while a booking waits. The agent buys the ticket after a yes.
+  const waiting = bookings.find((b) => b.status === 'waiting')?.id;
   React.useEffect(() => {
-    if (!pendingApproval || pendingApproval.status !== 'pending') return;
-    let cancelled = false;
-    const token = pendingApproval.approvalToken;
-
-    const timer = setInterval(async () => {
+    if (!waiting) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const check = async () => {
       try {
-        const res = await fetch(`/api/concierge/approvals/${encodeURIComponent(token)}`, {
-          cache: 'no-store',
-        });
-        const data = (await res.json()) as {
-          ok?: boolean;
-          approval?: { status: PendingApproval['status'] };
-          completed?: PendingApproval['completed'];
-          steps?: FlowStep[];
-        };
-        if (cancelled) return;
-        const nextStatus = data.approval?.status;
-        if (nextStatus && nextStatus !== 'pending') {
-          appendSteps(data.steps);
-          setPendingApproval((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  status: nextStatus,
-                  completed: data.completed ?? null,
-                }
-              : null,
-          );
-          if (nextStatus === 'approved') {
-            const bookingObj = (data.completed?.booking as { booking?: { pnr?: string; bookingId?: string } } | undefined)
-              ?.booking;
-            const pnr = bookingObj?.pnr ? ` Confirmation ${bookingObj.pnr}.` : '';
-            const calAdded =
-              data.completed?.calendarEvent &&
-              (data.completed.calendarEvent as { ok?: boolean }).ok !== false
-                ? ' I also added the flight to your Friday calendar.'
-                : '';
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `approved-${Date.now()}`,
-                role: 'assistant',
-                text: `Approved on your phone! Booked ${pendingApproval.flight.carrier} ${pendingApproval.flight.flightNumber} ($${pendingApproval.flight.priceUsd} USD).${pnr}${calAdded}`,
-              },
-            ]);
-          } else {
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: `denied-${Date.now()}`,
-                role: 'assistant',
-                text: `Purchase stopped (${nextStatus}). I did not charge your travel account or modify your calendar.`,
-              },
-            ]);
-          }
+        const response = await fetch(`/api/concierge/bookings/${encodeURIComponent(waiting)}`, { method: 'POST' });
+        const data = await readJson<{ booking?: Booking; error?: string; steps?: FlowStep[] }>(response);
+        if (stopped) return;
+        addSteps(data.steps);
+        const booking = data.booking;
+        if (booking && booking.status !== 'waiting') {
+          setBookings((old) => old.map((b) => (b.id === booking.id ? booking : b)));
+          say({ from: 'assistant', text: booking.message });
+          return;
+        }
+        if (!booking && response.status < 500) {
+          const message = data.error ?? 'The booking is gone. Ask again.';
+          setBookings((old) => old.map((b) => (b.id === waiting ? { ...b, status: 'failed', message } : b)));
+          say({ from: 'assistant', text: message });
+          return;
         }
       } catch {
-        // Keep polling until timeout or terminal status.
+        // The app is not reachable right now. Try again below.
       }
-    }, 2000);
-
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
+      if (!stopped) timer = setTimeout(() => void check(), 3000);
     };
-  }, [pendingApproval, appendSteps]);
+    timer = setTimeout(() => void check(), 3000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [waiting, addSteps, say]);
 
-  async function sendMessage(text: string) {
-    const trimmed = text.trim();
-    if (!trimmed || sending) return;
-
-    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: trimmed }]);
+  async function send(text: string) {
+    const message = text.trim();
+    if (!message || sending) return;
+    say({ from: 'user', text: message });
     setInput('');
     setSending(true);
-
     try {
       const response = await fetch('/api/concierge/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({ message }),
       });
-      const data = (await response.json()) as {
-        ok?: boolean;
-        revoked?: boolean;
-        reply?: string;
-        error?: string;
-        calendar?: { events?: ChatMessage['events'] };
-        flights?: { flights?: FlightOffer[] };
-        pendingApproval?: PendingApproval | null;
-        approvalNotDelivered?: ChatMessage['approvalNotDelivered'];
-        budget?: AgentBudget | null;
-        steps?: FlowStep[];
-      };
-
-      appendSteps(data.steps);
-      if (data.budget) {
-        setAgentState((prev) => (prev ? { ...prev, budget: data.budget ?? prev.budget } : prev));
-      }
-      if (data.pendingApproval) {
-        setPendingApproval(data.pendingApproval);
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: data.reply || data.error || 'Concierge could not finish that request.',
-          revoked: Boolean(data.revoked),
-          flights: Array.isArray(data.flights?.flights) ? data.flights.flights : undefined,
-          events: Array.isArray(data.calendar?.events) ? data.calendar.events : undefined,
-          approvalNotDelivered: data.approvalNotDelivered ?? null,
-        },
-      ]);
-    } catch (error) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          text: error instanceof Error ? error.message : 'Request failed.',
-        },
-      ]);
+      const data = await readJson<ChatAnswer>(response);
+      addSteps(data.steps);
+      const added = data.bookings ?? [];
+      setBookings((old) => [...added, ...old.filter((b) => !added.some((a) => a.id === b.id))].slice(0, 4));
+      say({
+        from: 'assistant',
+        text: data.reply || data.error || 'Concierge has no answer.',
+        events: data.events,
+        flights: data.flights,
+        linkUrl: data.linkUrl,
+      });
+    } catch {
+      say({ from: 'assistant', text: 'The app does not answer. Try again.' });
     } finally {
       setSending(false);
     }
   }
 
-  async function handleRevokeDelegation() {
-    setRevoking(true);
-    try {
-      const response = await fetch('/api/concierge/revoke', { method: 'POST' });
-      const data = (await response.json()) as { ok?: boolean; message?: string; steps?: FlowStep[] };
-      appendSteps(data.steps);
-      if (data.ok) {
-        setDelegationRevoked(true);
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `revoked-${Date.now()}`,
-            role: 'assistant',
-            revoked: true,
-            text:
-              data.message ||
-              'You revoked my delegation token. Ask me anything now to see LumoAuth refuse the exchange.',
-          },
-        ]);
-      }
-    } finally {
-      setRevoking(false);
-    }
-  }
-
-  // Signed-out mobile-first landing view
-  if (!signedIn) {
-    return (
-      <main className="cg-landing-wrap">
-        <section className="cg-phone cg-landing-card">
-          <div className="cg-brand">
-            <span className="cg-brand-mark" aria-hidden="true">C</span>
-            <div>
-              <p className="cg-eyebrow">Northwind Labs</p>
-              <h1>Concierge</h1>
-            </div>
-          </div>
-
-          <p className="cg-lead">
-            Book travel and manage your calendar through your own accounts, without ever giving the
-            assistant your passwords or refresh tokens.
-          </p>
-
-          <ul className="cg-feature-list">
-            <li>
-              <KeyRound size={16} aria-hidden="true" />
-              <span>Passkey sign-in with magic-link fallback via LumoAuth.</span>
-            </li>
-            <li>
-              <Link2 size={16} aria-hidden="true" />
-              <span>Calendar and Travel linked once in LumoAuth Token Vault.</span>
-            </li>
-            <li>
-              <Smartphone size={16} aria-hidden="true" />
-              <span>Every flight purchase requires a signed tap on your phone.</span>
-            </li>
-            <li>
-              <ShieldCheck size={16} aria-hidden="true" />
-              <span>Revoke the assistant at any time from &ldquo;My agents&rdquo;.</span>
-            </li>
-          </ul>
-
-          <a href="/api/auth/login" className="cg-btn cg-btn-primary cg-btn-full">
-            <KeyRound size={16} aria-hidden="true" />
-            Sign in with passkey or magic link
-          </a>
-
-          <p className="cg-muted cg-small cg-center">
-            Organization: <code>{orgId}</code>
-          </p>
-        </section>
-      </main>
-    );
-  }
-
-  const budget = agentState?.budget;
-  const tokensUsed = budget?.tokens_used_today ?? 0;
-  const tokensMax = budget?.max_tokens_per_day ?? 50000;
-  const budgetPct = Math.min(100, Math.round((tokensUsed / Math.max(1, tokensMax)) * 100));
+  const used = state?.budget?.tokens_used_today ?? 0;
+  const limit = state?.budget?.max_tokens_per_day;
 
   return (
     <div className="cg-workspace">
-      <div className="cg-phone" role="application" aria-label="Concierge mobile app">
+      <div className="cg-phone">
         <header className="cg-topbar">
           <div className="cg-brand">
             <span className="cg-brand-mark" aria-hidden="true">C</span>
@@ -423,151 +292,35 @@ export function ConciergeShell({
               <p className="cg-muted cg-tiny">{user.email || user.name}</p>
             </div>
           </div>
-          <div className="cg-topbar-actions">
-            {delegationRevoked ? (
-              <a href="/api/auth/login" className="cg-pill cg-pill-warn">
-                Re-authorize
-              </a>
-            ) : (
-              <span className="cg-pill cg-pill-ok">Delegated</span>
-            )}
-            <a href="/api/auth/logout" className="cg-icon-btn" aria-label="Sign out" title="Sign out">
+          <form method="post" action="/api/auth/logout">
+            <button type="submit" className="cg-icon-btn" aria-label="Sign out" title="Sign out">
               <LogOut size={16} aria-hidden="true" />
-            </a>
-          </div>
+            </button>
+          </form>
         </header>
 
         <main className="cg-phone-body">
           {tab === 'chat' && (
-            <section className="cg-chat">
-              {pendingApproval && (
-                <div
-                  className={`cg-approval-card cg-approval-${pendingApproval.status}`}
-                  aria-live="polite"
-                >
-                  <div className="cg-approval-head">
-                    <span className="cg-approval-title">
-                      {pendingApproval.status === 'pending' && (
-                        <>
-                          <Loader2 size={15} className="cg-spin" aria-hidden="true" />
-                          Waiting for your phone
-                        </>
-                      )}
-                      {pendingApproval.status === 'approved' && (
-                        <>
-                          <CheckCircle2 size={15} aria-hidden="true" />
-                          Approved on phone
-                        </>
-                      )}
-                      {(pendingApproval.status === 'denied' || pendingApproval.status === 'expired') && (
-                        <>
-                          <XCircle size={15} aria-hidden="true" />
-                          Purchase {pendingApproval.status}
-                        </>
-                      )}
-                    </span>
-                    <strong className="cg-price">${pendingApproval.flight.priceUsd} USD</strong>
-                  </div>
-                  <p className="cg-small">
-                    {pendingApproval.flight.carrier} {pendingApproval.flight.flightNumber} ·{' '}
-                    {pendingApproval.flight.origin} → {pendingApproval.flight.destination} (
-                    {pendingApproval.flight.day} {pendingApproval.flight.departureTime})
-                  </p>
-                  {pendingApproval.status === 'pending' && (
-                    <p className="cg-muted cg-tiny">
-                      Open the LumoAuth mobile app to tap <strong>Approve</strong> or{' '}
-                      <strong>Deny</strong>. Delivered via{' '}
-                      {pendingApproval.delivery.length ? pendingApproval.delivery.join(', ') : 'push'}.
-                    </p>
-                  )}
-                </div>
-              )}
+            <section className="cg-chat" aria-label="Chat">
+              {bookings.map((booking) => (
+                <BookingCard key={booking.id} booking={booking} answerUrl={urls.myAgents} />
+              ))}
 
-              <div className="cg-messages">
-                {messages.map((msg) => (
-                  <article
-                    key={msg.id}
-                    className={`cg-bubble cg-bubble-${msg.role} ${msg.revoked ? 'is-revoked' : ''}`}
-                  >
-                    <p>{msg.text}</p>
-
-                    {msg.events && msg.events.length > 0 && (
-                      <ul className="cg-mini-cards">
-                        {msg.events.map((evt, idx) => (
-                          <li key={evt.id ?? idx} className="cg-mini-card">
-                            <Calendar size={14} aria-hidden="true" />
-                            <div>
-                              <strong>{evt.title}</strong>
-                              <span className="cg-muted cg-tiny">
-                                {evt.day} · {evt.startTime}–{evt.endTime}
-                                {evt.location ? ` · ${evt.location}` : ''}
-                              </span>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {msg.flights && msg.flights.length > 0 && (
-                      <ul className="cg-mini-cards">
-                        {msg.flights.map((flt) => (
-                          <li key={flt.id} className="cg-mini-card">
-                            <Plane size={14} aria-hidden="true" />
-                            <div className="cg-mini-flight">
-                              <div>
-                                <strong>
-                                  {flt.carrier} {flt.flightNumber}
-                                </strong>
-                                <span className="cg-muted cg-tiny">
-                                  {flt.origin} → {flt.destination} · {flt.departureTime} ·{' '}
-                                  {flt.stops === 0 ? 'Non-stop' : `${flt.stops} stop`}
-                                </span>
-                              </div>
-                              <button
-                                type="button"
-                                className="cg-btn cg-btn-small"
-                                disabled={sending}
-                                onClick={() =>
-                                  void sendMessage(
-                                    `Book ${flt.flightNumber} to ${flt.destinationCity} on ${flt.day} and add it to my calendar.`,
-                                  )
-                                }
-                              >
-                                ${flt.priceUsd}
-                              </button>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    {msg.approvalNotDelivered && (
-                      <div className="cg-inline-alert">
-                        <Smartphone size={14} aria-hidden="true" />
-                        <span>
-                          Enroll the LumoAuth mobile app first under{' '}
-                          <a href={msg.approvalNotDelivered.securityUrl} target="_blank" rel="noreferrer">
-                            Sign-in &amp; security
-                          </a>
-                          .
-                        </span>
-                      </div>
-                    )}
-                  </article>
+              <div className="cg-messages" aria-live="polite">
+                {messages.map((message) => (
+                  <Message key={message.id} message={message} />
                 ))}
+                {sending && (
+                  <p className="cg-muted cg-small">
+                    <Loader2 size={13} className="cg-spin" aria-hidden="true" /> Concierge works on it...
+                  </p>
+                )}
               </div>
 
-              <div className="cg-chips" aria-label="Walkthrough prompts">
-                {QUICK_PROMPTS.map((chip) => (
-                  <button
-                    key={chip.label}
-                    type="button"
-                    className="cg-chip"
-                    disabled={sending}
-                    onClick={() => void sendMessage(chip.text)}
-                  >
-                    <Sparkles size={12} aria-hidden="true" />
-                    {chip.label}
+              <div className="cg-chips" aria-label="Examples">
+                {PROMPTS.map((text) => (
+                  <button key={text} type="button" className="cg-chip" disabled={sending} onClick={() => void send(text)}>
+                    {text}
                   </button>
                 ))}
               </div>
@@ -576,19 +329,19 @@ export function ConciergeShell({
                 className="cg-composer"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void sendMessage(input);
+                  void send(input);
                 }}
               >
                 <input
                   type="text"
                   value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="Ask Concierge to check calendar or book a flight..."
-                  aria-label="Message Concierge"
-                  disabled={sending}
+                  maxLength={500}
+                  onChange={(event) => setInput(event.target.value)}
+                  placeholder="Where do you want to go?"
+                  aria-label="Message to Concierge"
                 />
-                <button type="submit" className="cg-btn cg-btn-primary" disabled={sending || !input.trim()}>
-                  {sending ? <Loader2 size={15} className="cg-spin" /> : <Send size={15} />}
+                <button type="submit" className="cg-btn cg-btn-primary" aria-label="Send" disabled={sending || !input.trim()}>
+                  <Send size={15} aria-hidden="true" />
                 </button>
               </form>
             </section>
@@ -598,221 +351,189 @@ export function ConciergeShell({
             <section className="cg-panel">
               <div className="cg-panel-head">
                 <div>
-                  <h2>Connected accounts</h2>
+                  <h2>Your accounts</h2>
                   <p className="cg-muted cg-small">
-                    LumoAuth Token Vault holds your refresh tokens encrypted at rest. Concierge
-                    only receives short-lived access tokens when a tool runs.
+                    You link an account in LumoAuth and choose there which agents may use it. LumoAuth keeps the
+                    long-lived token. The travel tools get a short-lived one for each call.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="cg-icon-btn"
-                  onClick={() => void refreshState()}
-                  disabled={loadingState}
-                  aria-label="Refresh connections"
-                >
-                  <RefreshCw size={15} className={loadingState ? 'cg-spin' : ''} />
+                <button type="button" className="cg-icon-btn" onClick={() => void loadState()} aria-label="Load again">
+                  <RefreshCw size={15} aria-hidden="true" />
                 </button>
               </div>
-
-              <a
-                href={urls.connections}
-                target="_blank"
-                rel="noreferrer"
-                className="cg-btn cg-btn-primary cg-btn-full"
-              >
+              <a href={urls.connections} target="_blank" rel="noreferrer" className="cg-btn cg-btn-primary cg-btn-full">
                 <Link2 size={15} aria-hidden="true" />
-                Open &ldquo;Accounts agents can use&rdquo;
+                Link accounts in LumoAuth
                 <ExternalLink size={14} aria-hidden="true" />
               </a>
-
-              {agentState?.error && (
-                <p className="cg-inline-alert">
-                  <ShieldAlert size={15} aria-hidden="true" />
-                  <span>{agentState.error}</span>
-                </p>
-              )}
-
+              <StateError state={state} />
               <ul className="cg-list">
-                {(agentState?.connections ?? []).length === 0 ? (
-                  <li className="cg-list-empty">
-                    <p>No Token Vault connections are visible to Concierge yet.</p>
-                    <p className="cg-muted cg-small">
-                      Add <strong>Northwind Calendar</strong> and <strong>Globex Travel</strong> in
-                      the{' '}
-                      <a href={urls.portalConnections} target="_blank" rel="noreferrer">
-                        Token Vault portal
-                      </a>
-                      , allow Concierge on both, then link them from{' '}
-                      <strong>Accounts agents can use</strong> above.
-                    </p>
+                {state?.connections?.map((connection) => (
+                  <li key={connection.connectionId} className="cg-list-item">
+                    <div>
+                      <strong>{connection.name}</strong>
+                      <p className="cg-muted cg-tiny">Concierge may ask for: {connection.scopes.join(', ')}</p>
+                    </div>
                   </li>
-                ) : (
-                  (agentState?.connections ?? []).map((conn) => (
-                    <li key={conn.connectionId} className="cg-list-item">
-                      <div>
-                        <strong>{conn.name}</strong>
-                        <p className="cg-muted cg-tiny">
-                          {conn.providerLabel} · <code>{conn.connectionId}</code>
-                        </p>
-                        <p className="cg-muted cg-tiny">
-                          Scopes: {conn.scopes.join(', ') || 'provider default'}
-                        </p>
-                      </div>
-                      <span className={`cg-pill ${(conn.linkedUsers ?? 0) > 0 ? 'cg-pill-ok' : ''}`}>
-                        {conn.linkedUsers ?? 0} linked
-                      </span>
-                    </li>
-                  ))
+                ))}
+                {state?.connections?.length === 0 && (
+                  <li className="cg-list-empty">
+                    <p>Your organization has no connection for Concierge yet. README.md shows how to make the two.</p>
+                  </li>
                 )}
               </ul>
-
-              <div className="cg-note-box">
-                <p className="cg-small">
-                  <strong>Phone push approvals:</strong> enroll the LumoAuth app under{' '}
-                  <a href={urls.security} target="_blank" rel="noreferrer">
-                    My account → Sign-in &amp; security
-                  </a>{' '}
-                  so flight booking prompts ring your phone.
-                </p>
-              </div>
             </section>
           )}
 
-          {tab === 'agents' && (
+          {tab === 'agent' && (
             <section className="cg-panel">
               <div className="cg-panel-head">
                 <div>
-                  <h2>My agents</h2>
+                  <h2>What Concierge may do</h2>
                   <p className="cg-muted cg-small">
-                    Inspect what Concierge is allowed to do for you, track its daily budget, or
-                    revoke its access immediately.
+                    LumoAuth shows you what Concierge holds for you now. There you also end its access.
                   </p>
                 </div>
               </div>
-
-              <div className="cg-agent-card">
-                <div className="cg-agent-top">
-                  <div className="cg-brand">
-                    <Bot size={18} aria-hidden="true" />
-                    <div>
-                      <strong>{agentState?.identity?.name || 'Concierge'}</strong>
-                      <p className="cg-muted cg-tiny cg-mono">
-                        {agentState?.identity?.agentId || 'Registered LumoAuth Agent'}
-                      </p>
+              <a href={urls.myAgents} target="_blank" rel="noreferrer" className="cg-btn cg-btn-primary cg-btn-full">
+                <ShieldCheck size={15} aria-hidden="true" />
+                Open your agents in LumoAuth
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+              <StateError state={state} />
+              {state?.capabilities && (
+                <div className="cg-agent-card">
+                  <strong>Concierge</strong>
+                  <div className="cg-caps">
+                    {state.capabilities.map((capability) => (
+                      <code key={capability} className="cg-pill">
+                        {capability}
+                      </code>
+                    ))}
+                  </div>
+                  {limit !== undefined && (
+                    <div className="cg-budget">
+                      <div className="cg-budget-row">
+                        <span className="cg-small">Model tokens today</span>
+                        <span className="cg-mono cg-tiny">
+                          {used.toLocaleString('en-US')} / {limit.toLocaleString('en-US')}
+                        </span>
+                      </div>
+                      <div className="cg-meter">
+                        <div className="cg-meter-fill" style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
+                      </div>
                     </div>
-                  </div>
-                  <span className={`cg-pill ${delegationRevoked ? 'cg-pill-warn' : 'cg-pill-ok'}`}>
-                    {delegationRevoked ? 'Revoked' : 'Active'}
-                  </span>
+                  )}
                 </div>
-
-                <div className="cg-caps">
-                  {(
-                    agentState?.identity?.capabilities ?? [
-                      'calendar:read',
-                      'calendar:write',
-                      'travel:search',
-                      'travel:book',
-                    ]
-                  ).map((cap) => (
-                    <code key={cap} className="cg-pill">
-                      {cap}
-                    </code>
-                  ))}
-                </div>
-
-                <div className="cg-budget">
-                  <div className="cg-budget-row">
-                    <span className="cg-small">Daily model token budget</span>
-                    <span className="cg-mono cg-tiny">
-                      {tokensUsed.toLocaleString()} / {tokensMax.toLocaleString()}
-                    </span>
-                  </div>
-                  <div className="cg-meter" role="progressbar" aria-valuenow={budgetPct} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="cg-meter-fill" style={{ width: `${budgetPct}%` }} />
-                  </div>
-                  <p className="cg-muted cg-tiny">
-                    {agentState?.usingAiGateway
-                      ? 'Using an agent-specific AI Gateway key issued by LumoAuth.'
-                      : 'Reporting token and cost usage via POST /agents/me/usage.'}
-                  </p>
-                </div>
-
-                {agentState?.cimdClientId && (
-                  <p className="cg-muted cg-tiny cg-break">
-                    CIMD identity: <code>{agentState.cimdClientId}</code>
-                  </p>
-                )}
-              </div>
-
-              <div className="cg-stack">
-                <a
-                  href={urls.myAgents}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="cg-btn cg-btn-primary cg-btn-full"
-                >
-                  <ShieldCheck size={15} aria-hidden="true" />
-                  Open &ldquo;AI agents acting for you&rdquo;
-                  <ExternalLink size={14} aria-hidden="true" />
-                </a>
-
-                <button
-                  type="button"
-                  className="cg-btn cg-btn-danger cg-btn-full"
-                  disabled={revoking || delegationRevoked}
-                  onClick={() => void handleRevokeDelegation()}
-                >
-                  {revoking ? <Loader2 size={15} className="cg-spin" /> : <Trash2 size={15} />}
-                  {delegationRevoked
-                    ? 'Delegation token revoked'
-                    : 'Remove assistant (revoke delegation token)'}
-                </button>
-
-                {delegationRevoked && (
-                  <p className="cg-small cg-muted">
-                    Switch back to <strong>Chat</strong> and ask Concierge for a flight — LumoAuth
-                    will refuse the token exchange. Click <strong>Re-authorize</strong> in the top
-                    bar when you are ready to grant access again.
-                  </p>
-                )}
-              </div>
+              )}
             </section>
           )}
         </main>
 
-        <nav className="cg-bottom-nav" aria-label="Concierge sections">
-          <button
-            type="button"
-            className={tab === 'chat' ? 'is-active' : ''}
-            onClick={() => setTab('chat')}
-          >
-            <MessageSquare size={17} aria-hidden="true" />
-            <span>Chat</span>
-          </button>
-          <button
-            type="button"
-            className={tab === 'connections' ? 'is-active' : ''}
-            onClick={() => setTab('connections')}
-          >
-            <Link2 size={17} aria-hidden="true" />
-            <span>Connections</span>
-          </button>
-          <button
-            type="button"
-            className={tab === 'agents' ? 'is-active' : ''}
-            onClick={() => setTab('agents')}
-          >
-            <Bot size={17} aria-hidden="true" />
-            <span>My agents</span>
-          </button>
+        <nav className="cg-bottom-nav" aria-label="Sections">
+          {(
+            [
+              ['chat', 'Chat', MessageSquare],
+              ['connections', 'Accounts', Link2],
+              ['agent', 'Concierge', Bot],
+            ] as const
+          ).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              className={tab === key ? 'is-active' : ''}
+              aria-current={tab === key ? 'page' : undefined}
+              onClick={() => setTab(key)}
+            >
+              <Icon size={17} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
         </nav>
       </div>
 
       <div className="cg-htw-col">
-        <HowThisWorks steps={steps} defaultOpen />
+        <HowThisWorks steps={steps} />
       </div>
     </div>
+  );
+}
+
+function StateError({ state }: { state: AgentState | null }) {
+  if (!state?.error) return null;
+  return (
+    <p className="cg-inline-alert" role="alert">
+      <ShieldAlert size={15} aria-hidden="true" />
+      <span>{state.error}</span>
+    </p>
+  );
+}
+
+function BookingCard({ booking, answerUrl }: { booking: Booking; answerUrl: string }) {
+  const { flight, status } = booking;
+  const Icon = status === 'waiting' ? Loader2 : status === 'booked' ? CheckCircle2 : XCircle;
+  return (
+    <div className={`cg-approval-card cg-approval-${BOOKING_CLASS[status]}`} data-booking={status}>
+      <div className="cg-approval-head">
+        <span className="cg-approval-title">
+          <Icon size={15} className={status === 'waiting' ? 'cg-spin' : ''} aria-hidden="true" />
+          {BOOKING_TITLE[status]}
+        </span>
+        <strong className="cg-price">{flight.priceUsd} USD</strong>
+      </div>
+      <p className="cg-small">
+        {flight.carrier} {flight.flightNumber}, {flight.origin} to {flight.destination}, {flight.day} {flight.date}{' '}
+        {flight.departureTime}
+      </p>
+      {status === 'waiting' && (
+        <a href={answerUrl} target="_blank" rel="noreferrer" className="cg-btn cg-btn-primary cg-btn-full">
+          Answer in LumoAuth
+          <ExternalLink size={14} aria-hidden="true" />
+        </a>
+      )}
+    </div>
+  );
+}
+
+function Message({ message }: { message: ChatMessage }) {
+  return (
+    <article className={`cg-bubble cg-bubble-${message.from}`}>
+      <p>{message.text}</p>
+      {message.linkUrl && (
+        <a href={message.linkUrl} target="_blank" rel="noreferrer" className="cg-link-inline">
+          Accounts agents can use
+          <ExternalLink size={13} aria-hidden="true" />
+        </a>
+      )}
+      {Boolean(message.events?.length || message.flights?.length) && (
+        <ul className="cg-mini-cards">
+          {message.events?.map((event, index) => (
+            <li key={index} className="cg-mini-card">
+              <Calendar size={14} aria-hidden="true" />
+              <div>
+                <strong>{event.title}</strong>{' '}
+                <span className="cg-muted cg-tiny">
+                  {event.day} {event.date}, {event.startTime} to {event.endTime}
+                </span>
+              </div>
+            </li>
+          ))}
+          {message.flights?.map((flight) => (
+            <li key={flight.id} className="cg-mini-card">
+              <Plane size={14} aria-hidden="true" />
+              <div>
+                <strong>
+                  {flight.carrier} {flight.flightNumber}
+                </strong>{' '}
+                <span className="cg-muted cg-tiny">
+                  {flight.origin} to {flight.destination}, {flight.day} {flight.date} {flight.departureTime},{' '}
+                  {flight.priceUsd} USD
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </article>
   );
 }

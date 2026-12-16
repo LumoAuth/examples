@@ -1,6 +1,6 @@
 # Northwind Labs — Sidekick Workspace Notes
 
-Owner: Maya Chen (maya.chen@example.com)
+Owner: Maya Chen (maya.chen@northwind-labs.example.com)
 Project: Checkout API v2.4 release checklist
 
 ## Open items

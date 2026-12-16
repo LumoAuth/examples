@@ -3,20 +3,15 @@ import { AlertTriangle, ExternalLink } from 'lucide-react';
 export interface MissingSetting {
   name: string;
   reason: string;
-  portalPath: string;
-  portalLabel: string;
+  href: string;
+  linkLabel: string;
 }
 
 interface MissingConfigProps {
-  domain: string;
-  orgId?: string;
   missing: MissingSetting[];
 }
 
-export function MissingConfig({ domain, orgId, missing }: MissingConfigProps) {
-  const base = domain.replace(/\/+$/, '');
-  const slug = orgId || '<org>';
-
+export function MissingConfig({ missing }: MissingConfigProps) {
   return (
     <main style={{ maxWidth: 740, margin: '3rem auto', padding: '0 1.5rem' }}>
       <section className="card">
@@ -29,14 +24,11 @@ export function MissingConfig({ domain, orgId, missing }: MissingConfigProps) {
         </div>
 
         <p className="muted" style={{ marginTop: 0 }}>
-          Copy <code>.env.example</code> to <code>.env</code>, run <code>npm run seed</code> at the app root, and
-          restart the Fleet Console. Every missing setting below links to the LumoAuth portal page that creates it.
+          These settings are missing in <code>.env</code>. Add them, then start the application again.
         </p>
 
         <ul style={{ listStyle: 'none', padding: 0, margin: '1rem 0', display: 'grid', gap: '0.75rem' }}>
-          {missing.map((item) => {
-            const href = `${base}/orgs/${slug}/portal/${item.portalPath.replace(/^\/+/, '')}`;
-            return (
+          {missing.map((item) => (
               <li
                 key={item.name}
                 style={{
@@ -49,12 +41,12 @@ export function MissingConfig({ domain, orgId, missing }: MissingConfigProps) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}>
                   <code>{item.name}</code>
                   <a
-                    href={href}
+                    href={item.href}
                     target="_blank"
                     rel="noreferrer"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.84rem' }}
                   >
-                    {item.portalLabel}
+                    {item.linkLabel}
                     <ExternalLink size={14} aria-hidden="true" />
                   </a>
                 </div>
@@ -62,8 +54,7 @@ export function MissingConfig({ domain, orgId, missing }: MissingConfigProps) {
                   {item.reason}
                 </p>
               </li>
-            );
-          })}
+          ))}
         </ul>
 
         <pre

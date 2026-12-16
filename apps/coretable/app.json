@@ -22,20 +22,20 @@
       "text": "At least 32 characters used by `@lumoauth/nextjs` to encrypt the httpOnly session cookie. The seed script generates one."
     },
     {
+      "name": "DEMO_PASSWORD",
+      "text": "Password of the demo accounts. The seed script generates and prints it. `e2e/walkthrough.mjs` uses it."
+    },
+    {
       "name": "SCIM_TOKEN",
       "text": "Inbound SCIM 2.0 bearer token used by `mock-idp/scim-sync.mjs`. The seed script generates and prints it."
     },
     {
       "name": "WEBHOOK_PUBLIC_URL",
-      "text": "Optional public `https://` address for persistent LumoAuth webhooks. Leave empty locally and use `lumo tunnel --to http://localhost:4000/webhooks`."
+      "text": "Optional public `https://` address for persistent LumoAuth webhooks. Leave empty to run without webhooks."
     },
     {
       "name": "LUMOAUTH_WEBHOOK_SECRET",
       "text": "HMAC-SHA256 signing secret used by `api/src/webhooks.mjs` to verify `X-LumoAuth-Signature` headers."
-    },
-    {
-      "name": "ALLOW_UNSIGNED_WEBHOOKS",
-      "text": "Set to `1` only when forwarding local events with `lumo tunnel`. Leave `0` on deployed receivers."
     },
     {
       "name": "CORETABLE_API_URL",
@@ -66,8 +66,8 @@
       "id": "web",
       "label": "App (Next.js)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/nextjs`.",
+      "checked": "run",
+      "note": "Ran with `npm run dev` and as the Compose container; every step of the walkthrough was done in a browser.",
       "files": [
         {
           "path": "web/app/api/auth/[...lumoauth]/route.ts",
@@ -88,6 +88,10 @@
         {
           "path": "web/components/HowThisWorks.tsx",
           "description": "Displays live HTTP requests, status codes, decoded `org_slug` and `org_role` JWT claims, and docs links."
+        },
+        {
+          "path": "web/lib/same-origin.ts",
+          "description": "Refuses a state-changing request that another site sent."
         }
       ]
     },
@@ -95,8 +99,8 @@
       "id": "api",
       "label": "API (Express)",
       "dir": "api",
-      "checked": "compiled",
-      "note": "Checked with `node --check` and installed against published `@lumoauth/express`, `@lumoauth/backend`, and `@lumoauth/agent`.",
+      "checked": "run",
+      "note": "Ran with `npm run dev` and as the Compose container, with the 403, 401, and 409 refusals, and signed webhooks.",
       "files": [
         {
           "path": "api/src/server.mjs",
@@ -104,11 +108,11 @@
         },
         {
           "path": "api/src/webhooks.mjs",
-          "description": "Verifies HMAC-SHA256 `X-LumoAuth-Signature` headers (including rotation grace signatures), deduplicates deliveries, and syncs `organization.*` and `user.*` events."
+          "description": "Verifies `X-LumoAuth-Signature` headers (including rotation grace signatures), ignores repeated deliveries, and ends access when a `user.blocked` or `session.revoked` event arrives."
         },
         {
           "path": "api/src/store.mjs",
-          "description": "Stores isolated project boards per customer organization alongside webhook logs and offboarded user revocations."
+          "description": "Stores one project board for each customer organization, the webhook log, and the users whose access has ended."
         }
       ]
     },
@@ -116,12 +120,12 @@
       "id": "mock-idp",
       "label": "Sample identity provider (SAML + SCIM)",
       "dir": "mock-idp",
-      "checked": "compiled",
-      "note": "Checked `scim-sync.mjs` with `node --check` and validated `idp-config.json` and SimpleSAMLphp configs.",
+      "checked": "run",
+      "note": "The SimpleSAMLphp container signed Jordan in, and the SCIM script provisioned, deactivated, and reactivated the account.",
       "files": [
         {
           "path": "mock-idp/idp-config.json",
-          "description": "Declares Acme's local SAML 2.0 endpoints, `acme.test` test users, Globex OIDC reference settings, and SCIM group-to-role mapping."
+          "description": "Declares Acme's local SAML 2.0 endpoints, the `acme.test` test users, the Globex OIDC reference settings, and the SCIM group that sets a role."
         },
         {
           "path": "mock-idp/scim-sync.mjs",
@@ -138,7 +142,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Seed, launcher, SCIM pusher, Express API, and e2e scripts passed `node --check`; Next.js app passed `tsc --noEmit` and `next build`; YAML, JSON, and PHP configs validated; `e2e/walkthrough.mjs --check` passed. Not yet run end to end against a live LumoAuth organization."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Seeded twice on a new organization, then every step of the walkthrough was done in a browser: password and SAML sign-in, organization switch, invitation, company sign-up, SCIM provisioning and offboarding, and signed webhooks. Globex ran with a second LumoAuth organization as the OpenID Connect issuer. `npm run test:e2e` and `docker compose up --build` passed."
 }

@@ -46,7 +46,7 @@ export function requireAdminConfig() {
   if (missing.length > 0) {
     console.error(`Missing required setting(s): ${missing.join(', ')}`);
     console.error('Copy .env.example to .env and create an API key in the portal:');
-    console.error(`  ${portalUrl('api-keys')}`);
+    console.error(`  ${portalUrl('settings/api-keys')}`);
     process.exit(1);
   }
 }

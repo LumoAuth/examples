@@ -65,6 +65,7 @@ export function requireSeedConfig() {
       name: 'LUMOAUTH_API_KEY',
       help:
         'An API key (lmk_...) with scopes admin:agents:read, admin:agents:write, ' +
+        'admin:clients:read, admin:clients:write, ' +
         'admin:roles:read, admin:roles:write, admin:users:read, admin:users:write. ' +
         `Create one at ${portalUrl('settings/api-keys')}`,
     });

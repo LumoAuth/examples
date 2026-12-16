@@ -6,7 +6,7 @@ catalog:
   status: "ready"
   group: "Agent patterns"
   order: 140
-  packages: ["@lumoauth/client"]
+  packages: ["@lumoauth/nextjs"]
   frameworks: ["react", "shadcn"]
   features: ["device-flow", "agent-enrollment"]
   standards: ["rfc8628"]
@@ -25,38 +25,103 @@ The screen of a TV app, of a CLI in a browser tab, or of an agent that enrolls i
 
 ## Usage
 
-`fromDeviceAuthorization` maps the answer of the device authorization endpoint. Your code polls the token endpoint and sets the status.
+`fromDeviceAuthorization` maps the answer of the device authorization endpoint. Your server keeps the device code in an httpOnly cookie, so only this browser can finish the sign-in.
+
+```ts title="lib/device.ts"
+import 'server-only';
+
+const domain = process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN ?? 'https://app.lumoauth.dev';
+const api = `${domain}/orgs/${process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID}/api/v1`;
+
+/** Calls a form endpoint of LumoAuth. A refused poll is an answer too, so this does not throw. */
+export async function oauthForm(path: string, fields: Record<string, string>): Promise<Record<string, any>> {
+  const body = new URLSearchParams({ client_id: process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID!, ...fields });
+  const response = await fetch(`${api}/oauth/${path}`, { method: 'POST', body, cache: 'no-store' });
+  return response.json();
+}
+
+// Only this browser can poll with the code, because the cookie is httpOnly.
+export const cookie = { httpOnly: true, secure: true, sameSite: 'strict', path: '/api/device' } as const;
+```
+
+```ts title="app/api/device/start/route.ts"
+import { cookies } from 'next/headers';
+
+import { cookie, oauthForm } from '@/lib/device';
+import { route } from '@/lib/lumo';
+
+export const POST = route(async () => {
+  const { device_code, ...shown } = await oauthForm('device_authorization', { scope: 'openid profile email' });
+  (await cookies()).set('device_code', device_code, { ...cookie, maxAge: shown.expires_in });
+  return shown;
+});
+```
+
+```ts title="app/api/device/poll/route.ts"
+import { cookies } from 'next/headers';
+
+import { cookie, oauthForm } from '@/lib/device';
+import { route } from '@/lib/lumo';
+
+export const POST = route(async () => {
+  const jar = await cookies();
+  const code = jar.get('device_code')?.value;
+  if (!code) return { state: 'expired_token' };
+  const answer = await oauthForm('token', { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code });
+  if (answer.error) return { state: answer.error };
+  jar.delete({ name: 'device_code', path: cookie.path });
+  // Start the session of your own app here with answer.access_token. Do not send the token to the page.
+  return { state: 'connected' };
+});
+```
+
+The page waits as long as `interval` says, and 5 seconds longer after each `slow_down`.
 
 ```tsx title="app/tv/sign-in.tsx"
 'use client';
 
 import * as React from 'react';
+
 import { DeviceCode, fromDeviceAuthorization, type DeviceCodeData, type DeviceCodeStatus } from '@/components/device-code';
+import { send } from '@/lib/send';
+
+const STATUS: Record<string, DeviceCodeStatus> = {
+  authorization_pending: 'waiting',
+  slow_down: 'slow_down',
+  connected: 'connected',
+  access_denied: 'denied',
+};
 
 export function TvSignIn() {
-  const [code, setCode] = React.useState<DeviceCodeData | null>(null);
+  const [flow, setFlow] = React.useState<{ code: DeviceCodeData; interval: number } | null>(null);
   const [status, setStatus] = React.useState<DeviceCodeStatus>('waiting');
 
   const start = React.useCallback(async () => {
-    const response = await fetch('/api/device/start', { method: 'POST' }).then((r) => r.json());
-    setCode(fromDeviceAuthorization(response));
+    const answer = await send('/api/device/start', 'POST');
+    setFlow({ code: fromDeviceAuthorization(answer), interval: answer.interval ?? 5 });
     setStatus('waiting');
   }, []);
   React.useEffect(() => void start(), [start]);
 
-  // Poll your backend, which polls the token endpoint with the device code.
   React.useEffect(() => {
-    if (!code || (status !== 'waiting' && status !== 'slow_down')) return;
-    const timer = setInterval(async () => {
-      const { state } = await fetch('/api/device/poll').then((r) => r.json());
-      if (state !== 'authorization_pending') setStatus(state === 'access_denied' ? 'denied' : state === 'expired_token' ? 'expired' : state);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [code, status]);
+    if (!flow) return;
+    let seconds = flow.interval;
+    let timer = setTimeout(poll, seconds * 1000);
+    async function poll() {
+      const { state } = await send('/api/device/poll', 'POST').catch(() => ({ state: 'authorization_pending' }));
+      const next = STATUS[state] ?? 'expired';
+      setStatus(next);
+      if (next === 'slow_down') seconds += 5; // RFC 8628: wait 5 seconds longer from now on.
+      if (next === 'waiting' || next === 'slow_down') timer = setTimeout(poll, seconds * 1000);
+    }
+    return () => clearTimeout(timer);
+  }, [flow]);
 
-  return code ? <DeviceCode code={code} status={status} deviceName="this TV" onRestart={start} /> : null;
+  return flow ? <DeviceCode code={flow.code} status={status} deviceName="this TV" onRestart={start} /> : null;
 }
 ```
+
+`route` and `send` are on the page [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth). Allow the device grant for the application in LumoAuth.
 
 The pattern has no QR library of its own. Pass a QR code of `verificationUriComplete` as `qr`, drawn with the library that your project uses. The page that the person opens is the hosted [device activation page](/components/hosted/device-activation).
 

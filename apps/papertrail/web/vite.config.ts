@@ -38,14 +38,21 @@ const env = (key: string, fallback = ''): string =>
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: '0.0.0.0',
+    // Only this computer can open the development server.
+    host: '127.0.0.1',
     port: Number(env('WEB_PORT', '5173')),
+    // The redirect URI names this port, so do not move to another one.
+    strictPort: true,
   },
   define: {
     'import.meta.env.LUMOAUTH_URL': JSON.stringify(env('LUMOAUTH_URL', 'https://app.lumoauth.dev')),
     'import.meta.env.LUMOAUTH_ORG_ID': JSON.stringify(env('LUMOAUTH_ORG_ID', '')),
     'import.meta.env.LUMOAUTH_CLIENT_ID': JSON.stringify(env('LUMOAUTH_CLIENT_ID', '')),
     'import.meta.env.API_URL': JSON.stringify(env('API_URL', 'http://localhost:8000')),
+    // Buttons on the sign-in page that fill in the address of a seeded person.
+    'import.meta.env.DEMO_EMAILS': JSON.stringify(
+      [env('AUTHOR_EMAIL'), env('TEAMMATE_EMAIL'), env('GUEST_EMAIL')].filter(Boolean).join(','),
+    ),
     'import.meta.env.API_AUDIENCE': JSON.stringify(env('API_AUDIENCE', env('API_URL', 'http://localhost:8000'))),
   },
 });

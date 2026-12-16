@@ -1,0 +1,5 @@
+Django>=6.1
+lumoauth>=1.8.0
+PyJWT[crypto]>=2.15
+python-dotenv>=1.0.0
+gunicorn>=27.0

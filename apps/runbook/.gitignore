@@ -6,3 +6,12 @@ sample-app/.env.local
 node_modules/
 sample-app/node_modules/
 *.log
+
+# Written by client-config/install-skill.sh for your coding agent
+.mcp.json
+.cursor/
+.vscode/
+.claude/
+.agents/
+.github/
+skills-lock.json

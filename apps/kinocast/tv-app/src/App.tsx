@@ -17,6 +17,7 @@ import {
   getOrCreateTvDeviceId,
   registerTvDevice,
   revokeHouseholdDevice,
+  signOutTvDevice,
   startTitleStream,
   type CatalogTitle,
   type FlowStep,
@@ -114,7 +115,13 @@ export function App() {
     };
   }, [config.apiUrl]);
 
+  const reconnectTimerRef = React.useRef<number | null>(null);
+
   const disconnectSse = React.useCallback(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
@@ -143,7 +150,84 @@ export function App() {
     [disconnectSse, pushSteps, runtime],
   );
 
-  // Register TV with streaming API, attach SSE listener, and load Zanzibar profiles.
+  /**
+   * Registers the TV with its current access token and opens the sign-out stream.
+   * A stream ticket works once, so every reconnect registers again.
+   */
+  const connectTv = React.useCallback(
+    async (token: string) => {
+      const reg = await registerTvDevice(config.apiUrl, token, deviceId, deviceName);
+      pushSteps(reg.traces);
+      disconnectSse();
+
+      const streamUrl = `${config.apiUrl}/api/devices/${encodeURIComponent(reg.device.deviceId)}/events`;
+      const es = new EventSource(`${streamUrl}?ticket=${encodeURIComponent(reg.streamTicket)}`);
+      eventSourceRef.current = es;
+
+      const reconnect = async () => {
+        const fresh = await runtime?.session.getToken();
+        if (!fresh) {
+          await handleForcedSignOut('The refresh token of this TV no longer works. Sign in again to watch.');
+          return;
+        }
+        try {
+          await connectTv(fresh);
+        } catch (err) {
+          if (err instanceof ApiRequestError && err.status === 401) {
+            await handleForcedSignOut('LumoAuth no longer accepts the token of this TV. Sign in again to watch.');
+            return;
+          }
+          // The API is down or restarting. Try again.
+          reconnectTimerRef.current = window.setTimeout(() => void reconnect(), 3000);
+        }
+      };
+
+      es.addEventListener('connected', () => {
+        setSseConnected(true);
+        pushSteps({
+          id: crypto.randomUUID(),
+          title: 'Opened the sign-out stream of this TV',
+          state: 'done',
+          request: { method: 'GET', url: streamUrl },
+          status: 200,
+          note: 'The streaming API asks LumoAuth every few seconds whether the token of this TV still works, and sends a logout event here when it does not.',
+          docsHref: 'https://docs.lumoauth.dev/oauth/token-management',
+        });
+      });
+
+      // The access token is about to expire: rotate, and register the new one.
+      es.addEventListener('refresh', () => void reconnect());
+
+      es.addEventListener('logout', (ev) => {
+        let detail: Record<string, unknown> = {};
+        try {
+          detail = JSON.parse((ev as MessageEvent).data) as Record<string, unknown>;
+        } catch {
+          // Keep the default message.
+        }
+        const msg = typeof detail.message === 'string' ? detail.message : 'This TV was signed out.';
+        void handleForcedSignOut(msg, {
+          id: crypto.randomUUID(),
+          title: 'Received a logout event: the TV signed out',
+          state: 'done',
+          request: { method: 'GET', url: streamUrl },
+          status: 200,
+          note: msg,
+          payload: detail,
+          docsHref: typeof detail.docsHref === 'string' ? detail.docsHref : 'https://docs.lumoauth.dev/oauth/logout',
+        });
+      });
+
+      es.onerror = () => {
+        if (eventSourceRef.current !== es) return;
+        disconnectSse();
+        reconnectTimerRef.current = window.setTimeout(() => void reconnect(), 3000);
+      };
+    },
+    [config.apiUrl, deviceId, deviceName, disconnectSse, handleForcedSignOut, pushSteps, runtime],
+  );
+
+  // Register the TV, open its sign-out stream, and load the profiles.
   const hydrateSignedInTv = React.useCallback(
     async (token: string, currentIdToken: string | null) => {
       setLoadingProfiles(true);
@@ -152,60 +236,7 @@ export function App() {
       setIdToken(currentIdToken);
 
       try {
-        const reg = await registerTvDevice(config.apiUrl, token, deviceId, deviceName);
-        pushSteps(reg.traces);
-
-        // Connect live SSE channel so Back-Channel Logout signs the TV out immediately.
-        disconnectSse();
-        const sseUrl = `${config.apiUrl}/api/devices/${encodeURIComponent(
-          reg.device.deviceId,
-        )}/events?ticket=${encodeURIComponent(reg.streamTicket)}`;
-        const es = new EventSource(sseUrl);
-        eventSourceRef.current = es;
-
-        es.addEventListener('connected', () => {
-          setSseConnected(true);
-          pushSteps({
-            id: `sse-connected-${Date.now()}`,
-            title: 'Opened live Back-Channel Logout SSE stream for this TV',
-            state: 'done',
-            request: {
-              method: 'GET',
-              url: `${config.apiUrl}/api/devices/${reg.device.deviceId}/events`,
-            },
-            status: 200,
-            note: 'Listening for OIDC Back-Channel Logout tokens posted to /auth/backchannel-logout.',
-            docsHref: 'https://docs.lumoauth.dev/oauth/logout',
-          });
-        });
-
-        es.addEventListener('logout', (ev) => {
-          let detail: Record<string, unknown> = {};
-          try {
-            detail = JSON.parse((ev as MessageEvent).data) as Record<string, unknown>;
-          } catch {
-            // Keep default message.
-          }
-          const msg =
-            typeof detail.message === 'string'
-              ? detail.message
-              : 'This TV was signed out via OIDC Back-Channel Logout.';
-          void handleForcedSignOut(msg, {
-            id: `sse-logout-${Date.now()}`,
-            title: 'Received live Back-Channel Logout push — TV signed out immediately',
-            state: 'done',
-            request: { method: 'POST', url: `${config.apiUrl}/auth/backchannel-logout` },
-            status: 200,
-            note: msg,
-            payload: detail,
-            docsHref: 'https://docs.lumoauth.dev/oauth/logout',
-          });
-        });
-
-        es.onerror = () => {
-          setSseConnected(false);
-        };
-
+        await connectTv(token);
         const profData = await fetchHouseholdProfiles(config.apiUrl, token, deviceId);
         pushSteps(profData.traces);
         setViewer(profData.viewer);
@@ -213,20 +244,16 @@ export function App() {
         setProfiles(profData.profiles);
         setSignedIn(true);
       } catch (err) {
-        if (err instanceof ApiRequestError && err.status === 401) {
-          await handleForcedSignOut(
-            err.code === 'session_revoked'
-              ? 'Your TV session was revoked at the streaming API. Sign in again to continue.'
-              : 'Your TV session expired. Sign in again with a fresh device code.',
-          );
-          return;
-        }
-        setDeniedBanner(err instanceof Error ? err.message : String(err));
+        await handleForcedSignOut(
+          err instanceof ApiRequestError && err.status === 401
+            ? 'The session of this TV ended. Sign in again to watch.'
+            : `The streaming API did not accept this TV: ${err instanceof Error ? err.message : String(err)}`,
+        );
       } finally {
         setLoadingProfiles(false);
       }
     },
-    [config.apiUrl, deviceId, deviceName, disconnectSse, handleForcedSignOut, pushSteps],
+    [config.apiUrl, connectTv, deviceId, handleForcedSignOut, pushSteps],
   );
 
   // Hydrate persisted `@lumoauth/client` LumoAuthSession on boot.
@@ -249,8 +276,10 @@ export function App() {
       }
     }
 
-    void restoreSession();
+    // A task later, so that React StrictMode's first mount does not register the TV twice.
+    const start = window.setTimeout(() => void restoreSession(), 0);
     return () => {
+      window.clearTimeout(start);
       active = false;
       disconnectSse();
     };
@@ -408,6 +437,12 @@ export function App() {
         const refreshed = await fetchHouseholdDevices(config.apiUrl, token, deviceId);
         setDevicesData(refreshed);
       }
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        if (err.traces.length) pushSteps(err.traces);
+        if (err.status === 401) return; // The logout event signs this TV out.
+      }
+      setDeniedBanner(err instanceof Error ? err.message : String(err));
     } finally {
       setRemovingDeviceId(null);
     }
@@ -416,6 +451,7 @@ export function App() {
   const handleLocalSignOut = async () => {
     if (!runtime) return;
     const stored = runtime.session.getTokens();
+    if (stored.accessToken) await signOutTvDevice(config.apiUrl, stored.accessToken, deviceId);
     const revocable = stored.refreshToken || stored.accessToken;
     if (revocable) {
       await runtime.auth.revokeToken(revocable, stored.accessToken ?? undefined, {
@@ -453,7 +489,7 @@ export function App() {
             <>
               <span className={`badge ${sseConnected ? 'badge-ok' : 'badge-warn'}`}>
                 <Radio size={12} aria-hidden="true" />
-                {sseConnected ? 'Logout push live' : 'Reconnecting'}
+                {sseConnected ? 'Sign-out stream live' : 'Reconnecting'}
               </span>
               <span className="badge">
                 <ShieldCheck size={13} aria-hidden="true" />
@@ -489,7 +525,7 @@ export function App() {
               loading={loadingProfiles}
               deniedBanner={deniedBanner}
               portalBase={config.portalBase}
-              accountSessionsUrl={config.accountSessionsUrl}
+              accountAppsUrl={config.accountAppsUrl}
               onSelectProfile={handleSelectProfile}
               onRefreshProfiles={handleRefreshProfiles}
               onOpenDevices={handleOpenDevices}
@@ -505,7 +541,7 @@ export function App() {
               rotationCount={rotationCount}
               rotating={rotating}
               rotationNote={rotationNote}
-              accountSessionsUrl={config.accountSessionsUrl}
+              accountAppsUrl={config.accountAppsUrl}
               onPlayTitle={handlePlayTitle}
               onRotateRefreshToken={handleRotateRefreshToken}
               onBackToProfiles={() => {
@@ -521,7 +557,7 @@ export function App() {
               <div className="card-header">
                 <div className="row-wrap">
                   <Tv size={17} aria-hidden="true" />
-                  <strong>Connected TVs &amp; LumoAuth Sessions</strong>
+                  <strong>Connected TVs</strong>
                   {devicesData.isOwner && <span className="badge badge-ok">Household owner</span>}
                 </div>
                 <button
@@ -536,18 +572,20 @@ export function App() {
               <div className="card-body stack-md">
                 <div className="callout row-between">
                   <span>
-                    Remove a TV here (revokes LumoAuth sessions + broadcasts SSE logout) or manage
-                    active sessions on LumoAuth&apos;s hosted account page.
+                    Removing a TV ends every LumoAuth session and token of the account on it. You can
+                    also remove a TV from your phone, or remove the access of the Kinocast TV
+                    application under Authorized apps in your LumoAuth account.
                   </span>
-                  <a
-                    href={devicesData.accountSessionsUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-sm"
-                  >
-                    <ExternalLink size={13} aria-hidden="true" />
-                    Open /account/sessions
-                  </a>
+                  <div className="row-wrap">
+                    <a href={devicesData.householdUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+                      <ExternalLink size={13} aria-hidden="true" />
+                      Phone page
+                    </a>
+                    <a href={devicesData.accountAppsUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
+                      <ExternalLink size={13} aria-hidden="true" />
+                      Authorized apps
+                    </a>
+                  </div>
                 </div>
 
                 <div className="stack-sm">
@@ -563,8 +601,7 @@ export function App() {
                           {dev.deviceId === deviceId && <span className="badge">This TV</span>}
                         </div>
                         <span className="muted" style={{ fontSize: '0.82rem' }}>
-                          Account: {dev.email || dev.sub} &middot; Live SSE streams:{' '}
-                          {dev.liveSseConnections}
+                          Account: {dev.email || dev.sub} &middot; Screen: {dev.liveSseConnections > 0 ? 'on' : 'off'}
                         </span>
                       </div>
 

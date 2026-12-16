@@ -3,19 +3,19 @@
  * End-to-end walkthrough and self-check script for Concierge.
  *
  * Modes:
- *   node e2e/walkthrough.mjs --check   Validates app.json, referenced files,
- *                                      .env.example coverage, mock OAuth 2.0 +
- *                                      PKCE + revocation flow, and optional
- *                                      local service health endpoints.
- *   node e2e/walkthrough.mjs           Runs the live Concierge verification
- *                                      against your configured sandbox org and
- *                                      running local services.
+ *   npm run check      Offline: checks the manifest, the files, .env.example and the two
+ *                      sample services, and says which parts answer. It never calls LumoAuth.
+ *   npm run test:e2e   Live: does every step of the walkthrough in a browser against your
+ *                      organization. It unlinks the two accounts of the demo person first.
+ *                      It needs a filled .env, `npm run dev`, the HTTPS tunnel to the sample
+ *                      services, `npm install` and `npx playwright install firefox`.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { APP_ROOT, loadDotEnv } from '../seed/admin.mjs';
 
 loadDotEnv();
@@ -26,6 +26,8 @@ const agentUrl = (process.env.CONCIERGE_AGENT_URL || 'http://localhost:4101').re
 const mcpUrl = (process.env.TRAVEL_MCP_URL || 'http://localhost:4102/mcp').replace(/\/+$/, '');
 const calendarUrl = (process.env.CALENDAR_API_URL || 'http://localhost:4103').replace(/\/+$/, '');
 const travelUrl = (process.env.TRAVEL_API_URL || 'http://localhost:4104').replace(/\/+$/, '');
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function originOf(rawUrl) {
   return new URL(rawUrl).origin;
@@ -46,128 +48,71 @@ async function probe(url, init) {
 }
 
 /**
- * Verifies the sample Northwind Calendar and Globex Travel OAuth 2.0 servers
- * end to end on temporary local ports (authorization code + PKCE S256,
- * token exchange, API read/write, refresh rotation, and RFC 7009 revocation).
+ * Links an account at the sample calendar the way LumoAuth does it (authorization code with
+ * PKCE), uses the tokens, and checks what the service refuses.
  */
-async function verifyMockOAuthFlow() {
-  const calPort = 44103;
-  const trvPort = 44104;
-  const child = spawn('node', ['server.mjs'], {
-    cwd: resolve(APP_ROOT, 'mock-services'),
+async function checkSampleServices() {
+  const callback = 'https://lumoauth.example/account/connections/1/callback';
+  // A copy in a temporary folder, so that the tokens of your own links stay as they are.
+  const folder = mkdtempSync(join(tmpdir(), 'concierge-'));
+  cpSync(resolve(APP_ROOT, 'mock-services/server.mjs'), join(folder, 'server.mjs'));
+  const child = spawn(process.execPath, ['server.mjs'], {
+    cwd: folder,
     env: {
-      ...process.env,
-      CALENDAR_PORT: String(calPort),
-      TRAVEL_PORT: String(trvPort),
+      PATH: process.env.PATH,
+      LUMOAUTH_URL: 'https://lumoauth.example',
+      CALENDAR_PORT: '44103',
+      TRAVEL_PORT: '44104',
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: 'ignore',
   });
+  const base = 'http://127.0.0.1:44103';
+  const client = { client_id: 'northwind-calendar-client', client_secret: 'northwind-calendar-secret' };
+  const post = (path, form) =>
+    fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', body: new URLSearchParams(form) });
 
   try {
-    // Wait up to 4 seconds for both mock servers to start.
-    for (let attempt = 0; attempt < 40; attempt++) {
-      const health = await probe(`http://127.0.0.1:${calPort}/healthz`);
-      if (health.reachable && health.status === 200) break;
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    for (let i = 0; i < 40 && !(await probe(`${base}/healthz`)).reachable; i += 1) await sleep(100);
 
-    const calBase = `http://127.0.0.1:${calPort}`;
-    const trvBase = `http://127.0.0.1:${trvPort}`;
-
-    // Exercise Authorization Code + PKCE S256 on Northwind Calendar.
     const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const redirectUri = 'https://app.lumoauth.dev/account/connections/1/callback';
-
-    const consentForm = new URLSearchParams({
-      client_id: 'northwind-calendar-client',
-      redirect_uri: redirectUri,
+    const consent = {
+      client_id: client.client_id,
+      redirect_uri: callback,
       response_type: 'code',
       scope: 'calendar:read calendar:write',
-      state: 'check-state-1',
-      code_challenge: challenge,
+      state: 'check',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
-      subject: 'jordan@northwind-labs.example',
+      subject: 'jordan.patel@northwind-labs.example',
       decision: 'allow',
-    });
-    const authorizeRes = await fetch(`${calBase}/oauth/authorize`, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: consentForm,
-    });
-    assert.equal(authorizeRes.status, 302, 'Calendar authorize must redirect back with code');
-    const location = new URL(authorizeRes.headers.get('location') || '');
-    const code = location.searchParams.get('code');
-    assert.ok(code, 'Authorize redirect must include code');
-    assert.equal(location.searchParams.get('state'), 'check-state-1');
+    };
+    const foreign = await post('/oauth/authorize', { ...consent, redirect_uri: 'https://attacker.example/callback' });
+    assert.equal(foreign.status, 400, 'The calendar must refuse a foreign redirect address');
 
-    // Exchange authorization code with PKCE verifier.
-    const tokenRes = await fetch(`${calBase}/oauth/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: redirectUri,
-        client_id: 'northwind-calendar-client',
-        client_secret: 'northwind-calendar-secret',
-        code_verifier: verifier,
-      }),
-    });
-    assert.equal(tokenRes.status, 200, 'Calendar token endpoint must issue tokens');
-    const tokens = await tokenRes.json();
-    assert.ok(tokens.access_token && tokens.refresh_token, 'Expected access_token and refresh_token');
+    const allowed = await post('/oauth/authorize', consent);
+    assert.equal(allowed.status, 302, 'The calendar must send the browser back with a code');
+    const code = new URL(allowed.headers.get('location')).searchParams.get('code');
+    const exchange = { ...client, grant_type: 'authorization_code', code, redirect_uri: callback };
+    assert.equal((await post('/oauth/token', { ...exchange, code_verifier: 'wrong' })).status, 400);
 
-    // Read Friday events using the issued access token.
-    const eventsRes = await fetch(`${calBase}/v1/events?day=Friday`, {
-      headers: { Authorization: `Bearer ${tokens.access_token}` },
-    });
-    assert.equal(eventsRes.status, 200);
-    const eventsBody = await eventsRes.json();
-    assert.ok(Array.isArray(eventsBody.events) && eventsBody.events.length >= 2);
+    const second = new URL((await post('/oauth/authorize', consent)).headers.get('location')).searchParams.get('code');
+    const issued = await post('/oauth/token', { ...exchange, code: second, code_verifier: verifier });
+    assert.equal(issued.status, 200, 'The calendar must exchange the code for tokens');
+    const tokens = await issued.json();
 
-    // Refresh token rotation.
-    const refreshRes = await fetch(`${calBase}/oauth/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: tokens.refresh_token,
-        client_id: 'northwind-calendar-client',
-        client_secret: 'northwind-calendar-secret',
-      }),
-    });
-    assert.equal(refreshRes.status, 200);
-    const refreshed = await refreshRes.json();
-    assert.notEqual(refreshed.access_token, tokens.access_token);
+    const refresh = { ...client, grant_type: 'refresh_token', refresh_token: tokens.refresh_token };
+    const refreshed = await (await post('/oauth/token', refresh)).json();
+    assert.ok(refreshed.access_token, 'The calendar must refresh a token');
+    assert.equal((await post('/oauth/token', refresh)).status, 400, 'A refresh token must work once');
 
-    // Revoke token and verify API rejects it.
-    const revokeRes = await fetch(`${calBase}/oauth/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        token: refreshed.access_token,
-        client_id: 'northwind-calendar-client',
-        client_secret: 'northwind-calendar-secret',
-      }),
-    });
-    assert.equal(revokeRes.status, 200);
-    const afterRevoke = await fetch(`${calBase}/v1/events`, {
-      headers: { Authorization: `Bearer ${refreshed.access_token}` },
-    });
-    assert.equal(afterRevoke.status, 401, 'Revoked token must be rejected by Calendar API');
-
-    // Verify Travel service health too.
-    const travelHealth = await fetch(`${trvBase}/healthz`);
-    assert.equal(travelHealth.status, 200);
-    logStep(
-      'ok',
-      'Sample OAuth 2.0 + API services',
-      'verified PKCE auth code, Calendar read, refresh rotation, RFC 7009 revoke, and Travel health',
-    );
+    const read = () => probe(`${base}/v1/events`, { headers: { Authorization: `Bearer ${refreshed.access_token}` } });
+    assert.equal((await read()).status, 200);
+    await post('/oauth/revoke', { ...client, token: refreshed.access_token });
+    assert.equal((await read()).status, 401, 'A revoked token must stop working');
+    logStep('ok', 'Sample services', 'PKCE, redirect address, one-time refresh token and revocation');
   } finally {
     child.kill('SIGTERM');
+    rmSync(folder, { recursive: true, force: true });
   }
 }
 
@@ -199,8 +144,8 @@ async function runCheckMode() {
   }
   logStep('ok', '.env.example coverage', `all ${(manifest.env ?? []).length} manifest settings documented`);
 
-  // 3. Exercise the sample Calendar & Travel OAuth 2.0 + PKCE + revocation servers locally.
-  await verifyMockOAuthFlow();
+  // 3. Run the two sample services on their own ports.
+  await checkSampleServices();
 
   // 4. Report .env readiness without failing when unconfigured.
   const requiredEnv = [
@@ -212,6 +157,8 @@ async function runCheckMode() {
     'AGENT_CLIENT_ID',
     'AGENT_CLIENT_SECRET',
     'TRAVEL_MCP_SERVER_ID',
+    'CALENDAR_CONNECTION_ID',
+    'TRAVEL_CONNECTION_ID',
   ];
   const missingEnv = requiredEnv.filter((key) => !process.env[key]);
   if (missingEnv.length === 0) {
@@ -226,9 +173,9 @@ async function runCheckMode() {
 
   // 5. Probe local services if they are running.
   for (const [label, target] of [
-    ['Next.js mobile app', webUrl],
-    ['Concierge agent CIMD', `${agentUrl}/oauth/client-metadata.json`],
-    ['Travel MCP metadata', `${originOf(mcpUrl)}/.well-known/oauth-protected-resource/mcp`],
+    ['App', webUrl],
+    ['Agent', `${agentUrl}/healthz`],
+    ['Travel tools', `${originOf(mcpUrl)}/.well-known/oauth-protected-resource/mcp`],
     ['Northwind Calendar', `${calendarUrl}/healthz`],
     ['Globex Travel', `${travelUrl}/healthz`],
   ]) {
@@ -243,86 +190,194 @@ async function runCheckMode() {
   console.log('\nCheck complete.');
 }
 
-async function runLiveWalkthrough() {
-  console.log('Running live Concierge walkthrough...\n');
+const email = process.env.DEMO_USER_EMAIL || 'jordan.patel@northwind-labs.example';
+const password = process.env.DEMO_USER_PASSWORD;
+const lumoUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
+// A local model can need minutes for an answer. Without a model it takes a second or two.
+const ANSWER_TIMEOUT_MS = process.env.OPENAI_API_KEY ? 600_000 : 45_000;
 
-  const requiredEnv = [
-    'LUMOAUTH_ORG_ID',
-    'LUMOAUTH_API_KEY',
-    'AGENT_CLIENT_ID',
-    'AGENT_CLIENT_SECRET',
-    'TRAVEL_MCP_SERVER_ID',
-  ];
-  const missing = requiredEnv.filter((key) => !process.env[key]);
+/** Types the email address and the password on the hosted sign-in page. */
+async function fillSignIn(page) {
+  const cookies = page.getByRole('button', { name: 'Necessary only' });
+  if (await cookies.count()) await cookies.first().click();
+  await page.locator('input[name=email]').first().fill(email);
+  await page.getByRole('button', { name: 'Continue', exact: true }).first().click();
+  const passwordField = page.locator('input[name=_password]');
+  const usePassword = page.getByRole('button', { name: 'Use password' });
+  await passwordField.or(usePassword).first().waitFor();
+  if (!(await passwordField.isVisible())) await usePassword.click();
+  await passwordField.fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+}
+
+/** Signs the person in to Concierge. LumoAuth asks for the consent the first time only. */
+async function signInToApp(page) {
+  await page.goto(webUrl);
+  await page.getByRole('link', { name: 'Sign in' }).click();
+  await fillSignIn(page);
+  const consent = page.getByRole('button', { name: /^Authorize/ });
+  const chat = page.getByLabel('Message to Concierge');
+  await consent.or(chat).first().waitFor();
+  if (await consent.isVisible()) await consent.click();
+  await chat.waitFor();
+  // Before its scripts run, the page ignores what somebody types.
+  await page.waitForLoadState('networkidle');
+}
+
+/** Sends a message in the chat and returns the new answer. */
+async function ask(page, text) {
+  const answers = page.locator('.cg-bubble-assistant');
+  const before = await answers.count();
+  await page.getByLabel('Message to Concierge').fill(text);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await answers.nth(before).waitFor({ timeout: ANSWER_TIMEOUT_MS });
+  return (await answers.nth(before).innerText()).trim();
+}
+
+/** Asks for the calendar and counts the flights in it. Earlier runs leave theirs there. */
+async function flightsInCalendar(page) {
+  const answer = await ask(page, 'What is in my calendar on Friday?');
+  assert.match(answer, /standup/, `Concierge must read the calendar: ${answer}`);
+  return answer.split('\n').filter((line) => line.startsWith('Flight TP-204')).length;
+}
+
+async function openAccountPage(page, path) {
+  await page.goto(`${lumoUrl}${path}`);
+  await page.waitForLoadState('networkidle');
+}
+
+const accountCard = (page, name, button) =>
+  page.locator('article, section', { hasText: name }).filter({ has: page.getByRole('button', { name: button }) }).last();
+
+async function unlink(page, name) {
+  await openAccountPage(page, '/account/connections');
+  const card = accountCard(page, name, 'Unlink');
+  if ((await card.count()) === 0) return;
+  await card.getByRole('button', { name: 'Unlink' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await accountCard(page, name, 'Link account').waitFor();
+}
+
+/** Links one account, with Concierge as the agent that may use it. */
+async function link(page, name, decision) {
+  await openAccountPage(page, '/account/connections');
+  const card = accountCard(page, name, 'Link account');
+  await card.locator('input[type=checkbox]').first().check();
+  await card.getByRole('button', { name: 'Link account' }).click();
+  await page.getByRole('heading', { name: `Link ${name}` }).waitFor();
+  await page.getByRole('button', { name: decision }).click();
+  await page.waitForURL((url) => url.origin === new URL(lumoUrl).origin);
+  await page.waitForLoadState('networkidle');
+}
+
+/** Answers the request of Concierge on the LumoAuth page "AI agents acting for you". */
+async function decide(page, details, button) {
+  await openAccountPage(page, '/account/my-agents');
+  const request = page.locator('article', { hasText: 'asks to act for you' }).filter({ hasText: details }).first();
+  await request.getByRole('button', { name: button, exact: true }).click();
+  await page.waitForLoadState('networkidle');
+}
+
+async function runLiveWalkthrough() {
+  console.log('Running the live Concierge walkthrough...\n');
+  const missing = ['LUMOAUTH_ORG_ID', 'AGENT_CLIENT_ID', 'DEMO_USER_PASSWORD', 'CALENDAR_CONNECTION_ID', 'TRAVEL_CONNECTION_ID'].filter(
+    (key) => !process.env[key],
+  );
   if (missing.length > 0) {
     console.error(`Missing settings in .env: ${missing.join(', ')}`);
-    console.error('Run `npm run seed` first, or pass `--check` for offline validation.');
+    console.error('README.md shows where they come from. `npm run check` works without them.');
     process.exit(1);
   }
+  const { firefox } = await import('playwright');
 
-  // Step 1: Sample outside OAuth services are reachable.
-  for (const [label, base] of [
-    ['Northwind Calendar API', calendarUrl],
-    ['Globex Travel API', travelUrl],
-  ]) {
-    const res = await probe(`${base}/healthz`);
-    assert.ok(res.reachable && res.status === 200, `${label} not reachable at ${base}`);
-    logStep('ok', label, `healthy at ${base}`);
-  }
+  // 1. The travel tools say who protects them, and refuse a call without a token.
+  const metadata = await probe(`${originOf(mcpUrl)}/.well-known/oauth-protected-resource/mcp`);
+  assert.equal(metadata.status, 200, 'The travel tools do not answer. Is `npm run dev` running?');
+  const call = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const json = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  assert.equal((await probe(mcpUrl, { method: 'POST', headers: json, body: call })).status, 401);
+  // The app refuses a message without a session, and one that another site sends.
+  const message = { method: 'POST', body: JSON.stringify({ message: 'Hi' }) };
+  const chatUrl = `${webUrl}/api/concierge/chat`;
+  assert.equal((await probe(chatUrl, { ...message, headers: { ...json, 'Sec-Fetch-Site': 'same-origin' } })).status, 401);
+  assert.equal((await probe(chatUrl, { ...message, headers: { ...json, Origin: 'https://attacker.example' } })).status, 403);
+  logStep('ok', 'Refusals', 'no token, no session, and a request from another site');
 
-  // Step 2: Travel MCP server serves RFC 9728 metadata and challenges unauthenticated requests.
-  const metaUrl = `${originOf(mcpUrl)}/.well-known/oauth-protected-resource/mcp`;
-  const meta = await probe(metaUrl);
-  assert.ok(meta.reachable && meta.status === 200, `Travel MCP metadata failed at ${metaUrl}`);
-  const unauth = await probe(mcpUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
-  });
-  assert.ok(unauth.reachable && unauth.status === 401, 'Travel MCP must challenge unauthenticated calls with 401');
-  logStep('ok', 'Travel MCP protection', 'RFC 9728 metadata 200 and unauthenticated challenge 401');
-
-  // Step 3: Concierge agent serves CIMD metadata and loads its live LumoAuth identity, budget, and connections.
-  const cimdRes = await probe(`${agentUrl}/oauth/client-metadata.json`);
-  assert.ok(cimdRes.reachable && cimdRes.status === 200, `CIMD metadata unreachable at ${agentUrl}`);
-  const cimdDoc = JSON.parse(cimdRes.body);
-  assert.ok(cimdDoc.client_id && cimdDoc.client_name, 'CIMD document must include client_id and client_name');
-  logStep('ok', 'CIMD metadata document', `${cimdDoc.client_id} (${cimdDoc.token_endpoint_auth_method})`);
-
-  const stateRes = await probe(`${agentUrl}/state`);
-  assert.ok(stateRes.reachable && stateRes.status === 200, `Agent /state failed: ${stateRes.body}`);
-  const state = JSON.parse(stateRes.body);
-  assert.equal(state.ok, true);
-  logStep(
-    'ok',
-    'Concierge agent state',
-    `${state.identity?.name} (${state.identity?.agentId}), ${state.connections?.length ?? 0} vault connection(s)`,
-  );
-
-  // Step 4: Optional delegated chat turn when USER_ACCESS_TOKEN is provided.
-  if (process.env.USER_ACCESS_TOKEN) {
-    const chatRes = await fetch(`${agentUrl}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: 'Check my calendar for Friday and find flights to Lisbon.',
-        userAccessToken: process.env.USER_ACCESS_TOKEN,
-        userEmail: process.env.APPROVER_EMAIL || 'jordan@northwind-labs.example',
-        sessionId: 'e2e-concierge',
-      }),
+  const browser = await firefox.launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    context.setDefaultTimeout(20_000);
+    const page = await context.newPage();
+    const account = await context.newPage();
+    const leaked = [];
+    page.on('response', async (response) => {
+      if (!response.url().startsWith(webUrl)) return;
+      if (/eyJ[\w-]+\.eyJ/.test(await response.text().catch(() => ''))) leaked.push(response.url());
     });
-    const chat = await chatRes.json();
-    assert.equal(chatRes.status, 200, `Delegated chat failed: ${JSON.stringify(chat)}`);
-    logStep('ok', 'Delegated chat turn', chat.reply?.slice(0, 90) || 'completed');
-  } else {
-    logStep('warn', 'Delegated chat turn', 'set USER_ACCESS_TOKEN or test interactively in the browser at ' + webUrl);
+
+    // 2. Sign-in.
+    await signInToApp(page);
+    logStep('ok', 'Sign-in', email);
+
+    // 3. Without linked accounts, Concierge can do nothing.
+    await unlink(account, 'Northwind Calendar');
+    await unlink(account, 'Globex Travel');
+    await ask(page, 'What is in my calendar on Friday?');
+    const hint = page.getByRole('link', { name: 'Accounts agents can use' });
+    assert.ok(await hint.count(), 'Concierge must point to the page that links accounts');
+    logStep('ok', 'No linked account', 'LumoAuth gives no token, and Concierge says what to do');
+
+    // 4. Link both accounts. A "no" at the outside service links nothing.
+    await link(account, 'Northwind Calendar', 'Deny');
+    assert.ok(await accountCard(account, 'Northwind Calendar', 'Link account').count(), 'Nothing may be linked after a no');
+    await link(account, 'Northwind Calendar', 'Allow access');
+    await link(account, 'Globex Travel', 'Allow access');
+    logStep('ok', 'Linked accounts', 'Northwind Calendar and Globex Travel, after a refused first try');
+
+    // 5. A booking waits for the person, also when somebody asks twice.
+    const before = await flightsInCalendar(page);
+    const lisbon = page.locator('[data-booking]', { hasText: 'TP-204' }).first();
+    const request = 'Book flight TP-204 to Lisbon on Friday and put it in my calendar.';
+    await ask(page, request);
+    await lisbon.getByText('Waiting for you').waitFor();
+    await ask(page, request);
+    assert.equal(await page.locator('[data-booking]').count(), 1, 'The same request must not wait twice');
+    assert.equal(await flightsInCalendar(page), before, 'Nothing may be booked yet');
+    logStep('ok', 'Booking waits', '640 USD for TP-204');
+
+    // 6. The person allows it.
+    await decide(account, /TP-204 BOS-LIS .* 640 USD/, 'Allow');
+    await lisbon.getByText('Booked', { exact: true }).waitFor();
+    assert.equal(await flightsInCalendar(page), before + 1, 'The flight must be in the calendar');
+    logStep('ok', 'Allowed', 'TP-204 is booked and in the calendar');
+
+    // 7. The person refuses the next one.
+    const zurich = page.locator('[data-booking]', { hasText: 'AC-441' }).first();
+    await ask(page, 'Book flight AC-441 to Zurich on Friday.');
+    await zurich.getByText('Waiting for you').waitFor();
+    await decide(account, /AC-441 BOS-ZRH .* 1280 USD/, 'Refuse');
+    await zurich.getByText('Refused', { exact: true }).waitFor();
+    logStep('ok', 'Refused', 'AC-441 for 1280 USD is not booked');
+
+    // 8. The claims in the panel name the person and the agent.
+    const exchange = page.locator('li', { hasText: 'LumoAuth gave Concierge a token to act for you' }).first();
+    await exchange.getByText('Show the claims').click();
+    await exchange.getByText(`agent_${process.env.AGENT_CLIENT_ID}`).first().waitFor();
+    assert.deepEqual(leaked, [], 'No token may reach the page');
+    logStep('ok', 'Delegated token', 'sub is the person, act.sub is Concierge, and no token is in the page');
+
+    // 9. The person ends the access of Concierge.
+    await openAccountPage(account, '/account/my-agents');
+    await account.getByRole('button', { name: 'Revoke' }).first().click();
+    await account.getByRole('button', { name: 'Confirm' }).click();
+    await account.waitForLoadState('networkidle');
+    const after = await ask(page, 'What is in my calendar on Friday?');
+    assert.doesNotMatch(after, /standup/, 'Concierge must not read the calendar after the access ended');
+    logStep('ok', 'Access ended', after.split('\n')[0]);
+  } finally {
+    await browser.close();
   }
-
-  console.log('\nLive walkthrough checks passed.');
+  console.log('\nThe walkthrough passed.');
 }
 
-if (checkOnly) {
-  await runCheckMode();
-} else {
-  await runLiveWalkthrough();
-}
+await (checkOnly ? runCheckMode() : runLiveWalkthrough());

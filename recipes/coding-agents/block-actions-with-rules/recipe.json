@@ -1,0 +1,15 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:tether:read` and `admin:tether:write`." }
+  ],
+  "languages": [
+    { "key": "js", "files": ["js/rules.mjs", "rules.json", "computer/try-rules.sh"], "run": "node coding-agents/block-actions-with-rules/js/rules.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/rules.py", "rules.json", "computer/try-rules.sh"], "run": "python coding-agents/block-actions-with-rules/python/rules.py", "checked": "run" },
+    { "key": "http", "files": ["http/rules.sh", "rules.json", "computer/try-rules.sh"], "run": "sh coding-agents/block-actions-with-rules/http/rules.sh", "checked": "run" }
+  ],
+  "output": "rules: 3\n  deny: No force push\n  deny: Files with secrets\n  deny: No destructive tools",
+  "checkedOn": "2026-12-15",
+  "checkNote": "The rules were tried on a Linux container with the released Lumo Tether. A script sent the events that Claude Code sends to its hook. No coding agent ran."
+}

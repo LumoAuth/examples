@@ -41,7 +41,7 @@ function portalLink(subpath: string): string {
 function requireConfig(): void {
   const missing: Array<[string, string]> = [];
   if (!ORG_ID) missing.push(['LUMOAUTH_ORG_ID', portalLink('')]);
-  if (!SERVER_ID) missing.push(['ISSUES_MCP_SERVER_ID', portalLink('mcp')]);
+  if (!SERVER_ID) missing.push(['ISSUES_MCP_SERVER_ID', portalLink('mcp-servers')]);
   if (missing.length > 0) {
     console.error('Issues MCP server is missing required LumoAuth settings.');
     console.error('Run `npm run seed` from the Toolshed root directory, or configure them in the portal:');
@@ -259,7 +259,7 @@ function buildServer(): McpServer {
     async ({ project_id, title }, extra) => {
       const caller = getCaller(extra);
       if (!projects.has(project_id)) {
-        return textResult({ error: `Unknown project '${project_id}'.`, projects: [...projects.keys()] });
+        throw new Error(`Unknown project '${project_id}'. Known projects: ${[...projects.keys()].join(', ')}`);
       }
       const id = `NWL-${nextIssueNumber++}`;
       const created: Issue = {
@@ -289,7 +289,7 @@ function buildServer(): McpServer {
       const caller = getCaller(extra);
       const issue = issues.get(issue_id);
       if (!issue) {
-        return textResult({ error: `Unknown issue '${issue_id}'.`, known_issues: [...issues.keys()] });
+        throw new Error(`Unknown issue '${issue_id}'. Known issues: ${[...issues.keys()].join(', ')}`);
       }
       issue.status = 'closed';
       issue.resolution = resolution || 'Closed via Toolshed Issues MCP server.';
@@ -310,7 +310,7 @@ function buildServer(): McpServer {
     async ({ project_id }, extra) => {
       const caller = getCaller(extra);
       if (!projects.has(project_id)) {
-        return textResult({ error: `Unknown project '${project_id}'.`, projects: [...projects.keys()] });
+        throw new Error(`Unknown project '${project_id}'. Known projects: ${[...projects.keys()].join(', ')}`);
       }
       // Enforces an RFC 9396 JIT approval bound to this exact project_id.
       // Without it, throws InsufficientAuthorizationDetailsError with authorization_details_hint.

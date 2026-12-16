@@ -149,8 +149,11 @@ export function DeviceCodeScreen({
       }
     }
 
-    void runDeviceFlow();
+    // A task later, so that the first of the two mounts that React StrictMode makes in
+    // development is already cancelled and only one code is requested.
+    const start = window.setTimeout(() => void runDeviceFlow(), 0);
     return () => {
+      window.clearTimeout(start);
       active = false;
       controller.abort();
       runtime.setPollObserver(null);
@@ -266,7 +269,7 @@ export function DeviceCodeScreen({
                   1. Open <strong style={{ color: 'var(--text)' }}>{displayAddress}</strong> on your
                   phone or laptop.
                   <br />
-                  2. Enter this code and sign in with Google or your household account.
+                  2. Enter this code and sign in with your account.
                 </p>
               </div>
 

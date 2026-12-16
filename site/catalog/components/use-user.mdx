@@ -39,7 +39,8 @@ Do not decide access from `user.roles` in the browser alone. Use [`Protect`](/co
 ## The user object
 
 <PropsTable kind="return" rows={[
-  {name: 'id', type: 'string', description: 'The subject of the person (the sub claim).'},
+  {name: 'id', type: 'string | number', description: 'The subject of the person (the sub claim).'},
+  {name: 'sub', type: 'string | undefined', description: 'The sub claim, always as text.'},
   {name: 'email', type: 'string', description: 'The email address.'},
   {name: 'emailVerified', type: 'boolean', description: 'True when the address is verified.'},
   {name: 'displayName', type: 'string', description: 'The name claim, or the first and last name, or the email address.'},

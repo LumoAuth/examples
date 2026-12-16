@@ -4,35 +4,43 @@
     "LUMOAUTH_ORG_ID",
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An API key (`lmk_…`) with `admin:abac:read`, `admin:abac:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, `admin:users:write`, `admin:settings:read`, `admin:settings:write`, `admin:webhooks:read`, `admin:webhooks:write`, and `admin:audit:read`."
+      "text": "The Records API needs `admin:abac:read`, `admin:abac:write`, `admin:users:read`, and `admin:audit:read`. The seed script also needs write access to users, and read and write access to permissions, roles, and clients. `.env.example` has the complete list."
     },
     {
-      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
-      "text": "The LumoAuth region URL read by `@lumoauth/nextjs`, for example `https://eu.app.lumoauth.dev` for EU data residency."
-    },
-    {
-      "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
-      "text": "Your organization slug for `@lumoauth/nextjs`."
-    },
-    {
-      "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
-      "text": "The confidential OAuth client ID for the Carepoint Clinical Portal. Printed by `npm run seed`."
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of the application Carepoint Clinical Portal. The seed script prints it."
     },
     {
       "name": "LUMOAUTH_CLIENT_SECRET",
-      "text": "The confidential OAuth client secret used by the Next.js callback and RFC 9470 step-up routes. Printed by `npm run seed`."
+      "text": "The client secret of the same application. Only the Next.js server reads it. The seed script prints it."
     },
     {
       "name": "LUMOAUTH_SECRET",
-      "text": "A 32+ character secret used by `@lumoauth/nextjs` to encrypt the httpOnly session cookie. Printed by `npm run seed`."
+      "text": "Encrypts the cookies of the portal. The seed script generates it."
+    },
+    {
+      "name": "PORTAL_KEY",
+      "text": "Proves to the Records API that a request comes from the portal, so that the API can trust the browser address in it. The seed script generates it."
     },
     {
       "name": "BREAK_GLASS_WEBHOOK_SECRET",
-      "text": "The HMAC-SHA256 signing secret used to verify break-glass override notifications and LumoAuth webhook deliveries. Printed by `npm run seed`."
+      "text": "Signs the alerts to the privacy officer, and the events of the LumoAuth webhook. The seed script prints it."
+    },
+    {
+      "name": "HOSPITAL_NETWORKS",
+      "text": "The networks of the hospital in CIDR notation. A browser with another address gets the zone `external`. The default is your own computer."
+    },
+    {
+      "name": "STEP_UP_MAX_AGE",
+      "text": "The oldest second factor, in seconds, that an override accepts. The default is 300."
     },
     {
       "name": "BREAK_GLASS_WEBHOOK_URL",
-      "text": "Optional public HTTPS URL pointing to `/api/webhooks/break-glass` for registering LumoAuth outbound webhooks."
+      "text": "Optional. A public HTTPS address that reaches `/api/webhooks/break-glass`. With it, the seed script creates a LumoAuth webhook."
+    },
+    {
+      "name": "SIEM_COLLECTOR_URL",
+      "text": "The OpenTelemetry Collector that receives a log record for every override. The default is `http://localhost:4318`."
     }
   ],
   "envFile": ".env.example",
@@ -49,36 +57,36 @@
     "git clone https://github.com/LumoAuth/examples",
     "cd examples/apps/carepoint",
     "cp .env.example .env",
+    "npm run setup",
     "npm run seed",
     "npm run dev"
   ],
   "parts": [
     {
       "id": "portal",
-      "label": "Clinical Portal (Next.js)",
+      "label": "Clinical portal (Next.js)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "Verified with npm install, tsc --noEmit, and next build.",
+      "checked": "run",
       "files": [
         {
-          "path": "web/app/records/[id]/page.tsx",
-          "description": "Server-protected patient record route rendering the ABAC deny explainer, clinical record, break-glass modal, and HowThisWorks panel."
+          "path": "web/lib/server-session.ts",
+          "description": "Calls the Records API with the token from the sealed cookie, adds the address of the browser, and refuses POST requests from other sites."
         },
         {
-          "path": "web/components/BreakGlassDialog.tsx",
-          "description": "Emergency override dialog collecting clinical justification and driving RFC 9470 MFA step-up challenges."
+          "path": "web/app/api/auth/elevate/route.ts",
+          "description": "Starts a second sign-in: a recent second factor for an override, or the scope `abac:write` for the roster."
+        },
+        {
+          "path": "web/app/api/auth/elevate/callback/route.ts",
+          "description": "Exchanges the code, checks that the same person signed in, and keeps the new token in a cookie of its own."
         },
         {
           "path": "web/app/api/webhooks/break-glass/route.ts",
-          "description": "HMAC-SHA256 webhook receiver verifying break-glass override alerts and LumoAuth event deliveries."
+          "description": "Checks the signature and the age of an alert, and takes each delivery once."
         },
         {
-          "path": "web/components/ConfigCheck.tsx",
-          "description": "First-run setup guard listing every missing environment variable with direct links to the LumoAuth portal."
-        },
-        {
-          "path": "web/components/HowThisWorks.tsx",
-          "description": "Interactive panel showing live HTTP requests, status codes, decoded JWT header and claims, and docs links."
+          "path": "web/components/RecordDetailView.tsx",
+          "description": "Shows the record, or the attributes that LumoAuth refused."
         }
       ]
     },
@@ -86,29 +94,32 @@
       "id": "records-api",
       "label": "Records API (FastAPI)",
       "dir": "api",
-      "checked": "compiled",
-      "note": "Verified with python3 -m py_compile on main.py, abac.py, and gdpr.py.",
+      "checked": "run",
       "files": [
         {
           "path": "api/main.py",
-          "description": "FastAPI service verifying JWT access tokens with lumoauth.fastapi.require_access_token and enforcing ABAC on clinical reads, writes, break-glass, and GDPR routes."
+          "description": "The routes for records, notes, the override, the roster, and the privacy console."
+        },
+        {
+          "path": "api/access.py",
+          "description": "Verifies the access token, works out the network zone, and checks the permission of the privacy officer."
         },
         {
           "path": "api/abac.py",
-          "description": "Evaluates LumoAuth ABAC policies, reports exact failing attributes on deny, verifies RFC 9470 MFA step-up, dispatches signed webhooks and OTLP SIEM logs, and drafts plain-language ABAC policies."
+          "description": "Asks LumoAuth for a decision, names the attributes that failed, checks the second factor, and reports an override."
+        },
+        {
+          "path": "api/roster.py",
+          "description": "Stores the attributes of clinicians and records in LumoAuth with the token of an administrator."
         },
         {
           "path": "api/gdpr.py",
-          "description": "Implements GDPR Art. 15 and Art. 20 patient data exports and Art. 17 clinical anonymization with LumoAuth account and audit checks."
-        },
-        {
-          "path": "api/requirements.txt",
-          "description": "Published Python dependencies pinning lumoauth[verify,fastapi]>=1.7.0, fastapi, uvicorn, and httpx."
+          "description": "Exports the data of a patient, and makes a clinical record anonymous."
         }
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Next.js portal type-checked with tsc --noEmit and built with next build; FastAPI Records API bytecode-compiled with python3 -m py_compile; Node.js seed and walkthrough scripts, YAML manifests, and JSON files validated."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "A clean copy ran against a new organization: npm run setup, the seed script twice, npm run dev, and the complete walkthrough in a browser with its refusals, including the second factor for an override. docker compose up --build passed the same walkthrough. A LumoAuth webhook, the export of the audit log to the collector, SAML sign-in with the sample identity provider, and a subject request of the patient also ran. The EU region itself was not tested."
 }

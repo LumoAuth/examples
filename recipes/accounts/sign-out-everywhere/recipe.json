@@ -12,18 +12,16 @@
       "key": "js",
       "files": ["js/apps.mjs"],
       "run": "node accounts/sign-out-everywhere/js/apps.mjs",
-      "checked": "compiled",
-      "note": "Sign-in and the sign-out at LumoAuth ran against an organization. No logout token arrived: LumoAuth sends it only to a public HTTPS address, and the test had none."
+      "checked": "run"
     },
     {
       "key": "python",
       "files": ["python/apps.py"],
       "run": "python accounts/sign-out-everywhere/python/apps.py",
-      "checked": "compiled",
-      "note": "Sign-in and the sign-out at LumoAuth ran against an organization. No logout token arrived: LumoAuth sends it only to a public HTTPS address, and the test had none."
+      "checked": "run"
     }
   ],
   "output": "Acme Store: http://localhost:3001\nAcme Help Center: http://localhost:3002\nAcme Store: logout token accepted, session ended\nAcme Help Center: logout token accepted, session ended",
-  "checkedOn": "2026-11-28",
-  "checkNote": "Both programs signed a person in to the two applications and ended the session at LumoAuth. A link and a form on another site did not sign the person out. The route for the logout token refused a wrong token, and it was not called by LumoAuth in the test."
+  "checkedOn": "2026-12-15",
+  "checkNote": "Each program signed a person in to the two applications. After the sign-out in the store, LumoAuth delivered a logout token to both. A session of the same person in another browser stayed, and a wrong token got `400`."
 }

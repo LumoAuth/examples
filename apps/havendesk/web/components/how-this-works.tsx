@@ -10,6 +10,7 @@ import {
   PanelRightOpen,
   X,
 } from 'lucide-react';
+import type { DecodedToken } from '@/lib/claims';
 import { TokenInspector } from './token-inspector';
 
 export interface FlowStep {
@@ -20,7 +21,7 @@ export interface FlowStep {
   status?: number;
   note?: string;
   error?: string;
-  token?: string;
+  claims?: DecodedToken;
   docsHref?: string;
 }
 
@@ -63,7 +64,7 @@ export function HowThisWorks({
           <h2>{title}</h2>
           {traceId && (
             <p className="hd-muted hd-small hd-mono">
-              traceparent: {traceId}
+              Trace ID: {traceId}
             </p>
           )}
         </div>
@@ -114,14 +115,14 @@ export function HowThisWorks({
                     {step.note && <p className="hd-muted hd-small">{step.note}</p>}
                     {step.error && <p className="hd-text-danger hd-small">{step.error}</p>}
                     <div className="hd-htw-links">
-                      {step.token && (
+                      {step.claims && (
                         <button
                           type="button"
                           className="hd-link-inline"
                           aria-expanded={expanded}
                           onClick={() => setShown(expanded ? null : step.id)}
                         >
-                          {expanded ? 'Hide the token' : 'Show the token'}
+                          {expanded ? 'Hide the claims' : 'Show the claims'}
                         </button>
                       )}
                       {step.docsHref && (
@@ -138,7 +139,7 @@ export function HowThisWorks({
                     </div>
                   </div>
                 </div>
-                {expanded && step.token && <TokenInspector token={step.token} />}
+                {expanded && step.claims && <TokenInspector decoded={step.claims} />}
               </li>
             );
           })}

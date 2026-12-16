@@ -1,7 +1,7 @@
 {
   "env": [
     { "name": "LUMOAUTH_WEBHOOK_SECRET", "text": "The receiver reads it: the signing secret printed by `lumo tunnel`, or the secret that `webhook.sh` saves (`export LUMOAUTH_WEBHOOK_SECRET=$(jq -r .data.secret ~/lumoauth-webhook.json)`)." },
-    { "name": "ALLOW_UNSIGNED", "text": "Optional. Set it to `1` only on your laptop when using an older CLI whose tunnel forwards unsigned events. Never set it on a deployed receiver." },
+    { "name": "ALLOW_UNSIGNED", "text": "Set it to `1` only on your laptop, for the tunnel of CLI 1.2.0 and earlier, which forwards unsigned events. Never set it on a deployed receiver." },
     { "name": "PORT", "text": "Optional. The port of the receiver. Default: `3000`." },
     "LUMOAUTH_URL",
     "LUMOAUTH_ORG_ID",
@@ -37,6 +37,6 @@
     }
   ],
   "output": "listening on http://localhost:3000/webhooks\nwebhook.test 269139cb28c54a5100db88f853c9a586 accepted\nwebhook.test 269139cb28c54a5100db88f853c9a586 repeat, ignored\nrejected: the signature does not match",
-  "checkedOn": "2026-11-29",
-  "checkNote": "All three receivers verified real signed `user.created` and `webhook.test` deliveries from LumoAuth through `lumo tunnel` with `LUMOAUTH_WEBHOOK_SECRET`, ignored a repeated delivery ID, and returned 401 on an invalid signature. `webhook.sh` and `rotate.sh` also created, read and rotated a webhook on the organization."
+  "checkedOn": "2026-12-16",
+  "checkNote": "All three receivers verified real signed `user.created` and `webhook.test` deliveries from LumoAuth through `lumo tunnel` with `LUMOAUTH_WEBHOOK_SECRET`, ignored a repeated delivery ID, and returned 401 on an invalid signature. On 2026-12-16 the three receivers also took a `user.created` event from the tunnel of CLI 1.2.0 with `ALLOW_UNSIGNED=1`. `webhook.sh` and `rotate.sh` also created, read and rotated a webhook on the organization."
 }

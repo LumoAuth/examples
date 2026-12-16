@@ -8,3 +8,5 @@ mcp-travel/node_modules/
 mcp-travel/dist/
 keys/
 *.log
+mock-services/.data/
+web/AGENTS.md

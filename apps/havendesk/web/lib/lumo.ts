@@ -1,6 +1,6 @@
 /**
- * Server-side helpers for talking to the LumoAuth organization API and the
- * local Haven LangGraph runner. Never imported in browser bundles.
+ * Server-side helpers for talking to the LumoAuth organization API. Never
+ * imported in browser bundles.
  */
 import 'server-only';
 
@@ -22,10 +22,7 @@ export function lumoApiBase(): string {
   return `${lumoBaseUrl()}/orgs/${lumoOrgId()}/api/v1`;
 }
 
-export function havenAgentUrl(): string {
-  return (process.env.HAVEN_AGENT_URL || 'http://localhost:8003').replace(/\/+$/, '');
-}
-
+/** The seed registers the same list on the application. */
 export const HAVENDESK_SCOPES = [
   'openid',
   'profile',

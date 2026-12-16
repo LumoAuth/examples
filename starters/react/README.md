@@ -7,16 +7,17 @@ A minimal Vite, React, and TypeScript app that signs people in through the hoste
 - `LumoAuthProvider` and `BrowserRouter` around the app in `src/main.tsx`.
 - A header that changes with the session using `SignedIn`, `SignedOut`, `SignInButton`, and `UserButton`.
 - A callback route at `/auth/callback` that exchanges the authorization code with `AuthCallback`.
-- A protected `/dashboard` route that reads the profile with `useUser` and checks a permission with `Protect`.
+- A protected `/dashboard` route that reads the profile with `useUser` and checks the permission `documents.edit` with `Protect`.
 
 ## Before you start
 
 In the LumoAuth portal for your organization:
 
-1. Open **Applications** and create a **Single-page or mobile app** (or use the built-in **Starter App**).
-2. Add `http://localhost:5173/auth/callback` under **Redirect URIs**.
-3. Add `http://localhost:5173` under **Browser CORS origins** on the **Configuration** tab, then click **Save configuration**.
-4. Note your **Organization ID** and **Client ID**.
+1. Open **Applications**, click **New application**, and choose **Single-page or mobile app**.
+2. Enter `http://localhost:5173/auth/callback` as the **Redirect URI**, and click **Create application**.
+3. On the **Configuration** tab, add `http://localhost:5173` under **Browser CORS origins**.
+4. Add `http://localhost:5173/` under **Logout**, **Post-logout redirect URIs**, with the slash at the end.
+5. Click **Save configuration**, and copy the client ID.
 
 ## Environment variables
 
@@ -42,6 +43,9 @@ Open `http://localhost:5173` in your browser.
 ## Typecheck and build
 
 ```bash
-npx tsc --noEmit
+npm run typecheck
 npm run build
+npm run preview
 ```
+
+`npm run preview` serves the production build on `http://localhost:5173`.

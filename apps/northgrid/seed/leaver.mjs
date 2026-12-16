@@ -105,7 +105,7 @@ async function pushLocalScimState(user, active) {
       method: 'PATCH',
       url: `${scimBase}/Users/${remote.id}`,
       status: patchRes.status,
-      note: `userName=${patched.userName}, active=${patched.active} (ERP sessions revoked immediately)`,
+      note: `userName=${patched.userName}, active=${patched.active}${active ? "" : " (the ERP ended its sessions)"}`,
       docs: DOCS_SCIM,
     });
   } catch (err) {

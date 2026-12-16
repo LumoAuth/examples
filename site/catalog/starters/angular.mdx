@@ -3,7 +3,7 @@ title: "Angular"
 description: "An Angular app with sign-in through the hosted page, built on the browser client."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Web applications"
   order: 40
   packages: ["@lumoauth/client"]
@@ -20,31 +20,51 @@ import starter from '@site/src/generated/starters/angular.json';
 ## What you get
 
 - An injectable Angular service around `LumoAuth`, `AuthModule` and `LumoAuthSession` with signals for session state and the user profile.
-- Sign-in with PKCE, callback handling on `/auth/callback` and OIDC end-session sign-out.
+- Sign-in with PKCE, callback handling on `/auth/callback` and sign-out that revokes the refresh token and ends the LumoAuth session.
 - A functional route guard (`authGuard`) that protects `/dashboard`.
-- A permission check (`document.edit`) for one button on the dashboard.
+- A permission check (`documents.edit`) for one button on the dashboard.
 
 ## Create it
 
-Create an Angular standalone project with routing, then install `@lumoauth/client`:
+You need Node.js 22.22, 24.15 or later. Create an Angular project with routing, then install `@lumoauth/client`:
 
 ```bash
-npx @angular/cli@19 new my-app --standalone --routing
+npx @angular/cli@22 new my-app --routing
 cd my-app
 npm install @lumoauth/client
 ```
 
-You can also run the complete starter directly from `examples/starters/angular`.
+Add the files below. You can also run the complete starter from `examples/starters/angular`.
+
+In the portal of your organization, open **Applications** and click **New application**. Choose **Single-page or mobile app**, and enter `http://localhost:4200/auth/callback` as the **Redirect URI**. Click **Create application**. On the **Configuration** tab of the application, fill in two more settings and click **Save configuration**:
+
+- **Browser CORS origins**: `http://localhost:4200`. The browser exchanges the code for tokens, so LumoAuth must accept calls from this address.
+- **Post-logout redirect URIs** under **Logout**: `http://localhost:4200/`, with the slash at the end. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Put your three values in `src/environments/environment.ts`, and start the app:
+
+```bash
+npm install
+npm start
+```
+
+Open `http://localhost:4200` and click **Sign in**. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The dashboard then shows your name and email address.
 
 ## Settings
 
-Copy these three values into `src/environments/environment.ts` before you start the app. In the LumoAuth portal, register `http://localhost:4200/auth/callback` as a redirect URI and add `http://localhost:4200` under **Browser CORS origins**.
+Angular has no `.env` file for the browser. Put these three values in `src/environments/environment.ts`. Angular copies the file into the browser code, so never put a client secret or an API key there.
 
 <StarterEnv starter={starter} />
 
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Try the permission
+
+A new organization has no permission `documents.edit`, so the dashboard first says that you do not have it. The setup script of [Check a permission](/recipes/authorization/check-a-permission) creates the permission and the role **Editor**. Run it, then open your user under **Identity**, **Users** in the portal. Select **Editor** under **Roles**, and click **Save changes**. Reload the dashboard, and the button **Edit document** appears.
+
+The check hides a part of the page. It does not protect data: your API must check the permission again.
 
 ## Next steps
 

@@ -9,7 +9,8 @@
 #   Variables: LUMOAUTH_ORG_ID   (parent organization slug, e.g. acme-corp)
 #              LUMOAUTH_URL      (optional; defaults to https://app.lumoauth.dev)
 #
-# Note: pull requests from forks do not receive repository secrets.
+# GitHub gives no repository secrets to pull requests from forks, so both jobs
+# skip them.
 name: Sandbox preview
 
 on:
@@ -26,7 +27,7 @@ permissions:
 
 jobs:
   preview:
-    if: github.event.action != 'closed'
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +113,7 @@ jobs:
           echo "Sandbox $LUMOAUTH_ORG_ID verified (Starter App client ID: $LUMOAUTH_CLIENT_ID)."
 
   teardown:
-    if: github.event.action == 'closed'
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Install the lumo CLI

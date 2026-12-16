@@ -3,8 +3,8 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Terminal } from 'lucide-reac
 import type { ConfigStatus } from '@/lib/config';
 
 export function ConfigCheck({ status }: { status: ConfigStatus }) {
-  const orgSlug = status.orgId || '<org>';
-  const portalBase = `${status.baseUrl}/orgs/${orgSlug}/portal`;
+  const portal = (path: string) =>
+    status.orgId ? `${status.baseUrl}/orgs/${status.orgId}/portal${path}` : status.baseUrl;
 
   return (
     <main className="cp-guard-wrap">
@@ -80,12 +80,7 @@ export function ConfigCheck({ status }: { status: ConfigStatus }) {
                   {item.description}
                 </p>
               </div>
-              <a
-                href={item.portalHref}
-                target="_blank"
-                rel="noreferrer"
-                className="cp-btn"
-              >
+              <a href={item.portalHref} target="_blank" rel="noreferrer" className="cp-btn">
                 {item.portalLabel}
                 <ExternalLink size={13} aria-hidden="true" />
               </a>
@@ -93,25 +88,18 @@ export function ConfigCheck({ status }: { status: ConfigStatus }) {
           ))}
         </ul>
 
-        <div className="cp-row" style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+        <div
+          className="cp-row"
+          style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}
+        >
           <span className="cp-muted cp-small">
             EU data residency &amp; GDPR subject requests live in your organization portal:
           </span>
           <div className="cp-inline">
-            <a
-              href={`${portalBase}/abac/policies`}
-              target="_blank"
-              rel="noreferrer"
-              className="cp-btn"
-            >
+            <a href={portal('/abac/policies')} target="_blank" rel="noreferrer" className="cp-btn">
               ABAC policies <ExternalLink size={12} aria-hidden="true" />
             </a>
-            <a
-              href={`${portalBase}/gdpr/dsr`}
-              target="_blank"
-              rel="noreferrer"
-              className="cp-btn"
-            >
+            <a href={portal('/gdpr/dsr')} target="_blank" rel="noreferrer" className="cp-btn">
               GDPR Subject Requests <ExternalLink size={12} aria-hidden="true" />
             </a>
           </div>

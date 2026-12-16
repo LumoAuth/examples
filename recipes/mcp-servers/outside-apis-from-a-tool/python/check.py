@@ -26,7 +26,7 @@ API = f"{LUMOAUTH_URL}/orgs/{os.environ['LUMOAUTH_ORG_ID']}/api/v1"
 async def call(auth) -> str:
     async with Client(StreamableHttpTransport(MCP_URL, auth=auth)) as client:
         try:
-            result = await client.call_tool("my_github_issues")
+            result = await client.call_tool("my_issues")
             return result.content[0].text
         except ToolError as error:
             return f"refused: {error}"

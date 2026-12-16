@@ -4,7 +4,7 @@
 // Creates every LumoAuth resource that Toolshed needs via the Admin API:
 //   - Two fictional Northwind Labs users (agent owner and developer)
 //   - One confidential OAuth client (`mcp:authorize`) shared by the MCP servers
-//   - One public OAuth client (PKCE) for local coding-agent / CLI walkthroughs
+//   - One public OAuth client (PKCE) for `npm run developer`
 //   - Three registered MCP servers behind the single gateway address:
 //       1. Toolshed Warehouse       (DPoP off — Claude Code / Cursor friendly)
 //       2. Toolshed Issues          (DPoP required — scope step-up + JIT + Vault)
@@ -19,7 +19,7 @@
 //
 // Pass --rotate-secrets to force rotating existing client/agent secrets.
 
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { ApiError, call, ensure, org, portalUrl, printEnv, requireAdminConfig, url } from './admin.mjs';
 
 requireAdminConfig();
@@ -36,23 +36,11 @@ const vendorUri = `${gatewayUrl}/vendor/mcp`;
 console.log(`Seeding Toolshed in organization "${org}" (${url})...`);
 console.log(`Gateway entry address: ${gatewayUrl}\n`);
 
-// 1. Fictional Northwind Labs users.
-//    Assigning the Release Agent to a fictional owner lets you approve its
-//    just-in-time requests yourself in the portal (an agent's owner cannot
-//    decide its requests).
-const { item: owner } = await ensure('/admin/users', (u) => u.email === ownerEmail, {
-  email: ownerEmail,
-  name: 'Priya Patel',
-  password: `${randomBytes(18).toString('base64url')}#Aa1`,
-  emailVerified: true,
-});
-const { item: developer } = await ensure('/admin/users', (u) => u.email === developerEmail, {
-  email: developerEmail,
-  name: 'Alex Rivera',
-  password: `${randomBytes(18).toString('base64url')}#Aa1`,
-  emailVerified: true,
-});
-console.log(`Users ready: owner=${owner.email}, developer=${developer.email}`);
+// 1. Two fictional people. Priya owns the agents: the owner of an agent cannot
+//    approve its requests, so you can approve them in the portal yourself.
+//    Alex signs in to the Warehouse server with `npm run developer`.
+const owner = await person('Priya Patel', ownerEmail);
+const developer = await person('Alex Rivera', developerEmail);
 
 // 2. Confidential OAuth client for per-tool Zanzibar checks (mcp:authorize).
 //    The MCP servers ask LumoAuth as themselves, never forwarding the caller's token.
@@ -325,24 +313,36 @@ if (fgaUnavailable) {
   console.warn('  https://docs.lumoauth.dev/pricing-matrix');
 }
 
-// 8. Generate a starter ES256 DPoP key PEM if one is not already configured.
-//    The Release Agent uses this key to sign RFC 9449 DPoP proofs when calling Issues.
-let dpopPem = process.env.RELEASE_AGENT_DPOP_PRIVATE_KEY_PEM || '';
-if (!dpopPem) {
-  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  dpopPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().trim().replace(/\n/g, '\\n');
+// 8. Print the portal steps for resources that have no Admin API: tool grants
+//    of people and Token Vault connections.
+//    The schema is the one that LumoAuth uses for MCP tools. `parent` keeps a
+//    grant for a whole server working.
+const mcpToolNamespace = {
+  relations: {
+    parent: { _this: { relation: 'parent' } },
+    invoke: {
+      union: [
+        { _this: { relation: 'invoke' } },
+        { tuple_to_userset: { tupleset: { relation: 'parent' }, computed_userset: { relation: 'invoke' } } },
+      ],
+    },
+  },
+};
+console.log('\nPortal steps:');
+console.log('1. Let people receive tool grants. Create one namespace at');
+console.log(`   ${portalUrl('zanzibar/namespaces/create')}`);
+console.log('   Namespace name: mcp_tool');
+console.log(`   Schema JSON (open this section): ${JSON.stringify(mcpToolNamespace)}`);
+console.log('\n2. Give Alex Rivera access to four Warehouse tools. Add one relationship for each object ID at');
+console.log(`   ${portalUrl('zanzibar/tuples/create')}`);
+console.log('   Object namespace: mcp_tool, relation: invoke, user namespace: user');
+console.log(`   User ID: ${developer.id}`);
+for (const tool of ['whoami', 'list_tables', 'describe_table', 'run_query']) {
+  console.log(`   Object ID: ${warehouseServer.server_id}/${tool}`);
 }
 
-// 9. Print portal steps for resources that have no Admin API (user Zanzibar tuples
-//    and Token Vault connections).
-console.log('\nPortal setup notes:');
-console.log('1. Human developer tool grants (for Claude Code / Cursor):');
-console.log(`   Open ${portalUrl('zanzibar')} and add user tuples for your own account on`);
-console.log(`   mcp_tool:${warehouseServer.server_id}/list_tables, describe_table, run_query, drop_staging_table`);
-console.log('   (relation: invoke, subject: user:<your-user-id>).');
-
 if (!process.env.TRACKER_CONNECTION_ID) {
-  console.log('\n2. Issue tracker Token Vault connection (optional — built-in sample tracker works without it):');
+  console.log('\n3. Optional: connect your own issue tracker through Token Vault. The built-in sample tracker works without it.');
   console.log('   LumoAuth has no Admin API endpoint to create Token Vault connections.');
   console.log(`   Create one in the portal at: ${portalUrl('agents')} -> Connections -> Add connection`);
   console.log('   - Provider template: GitHub (or your custom OAuth tracker)');
@@ -351,7 +351,7 @@ if (!process.env.TRACKER_CONNECTION_ID) {
   console.log('   - Paste the resulting conn_... ID into TRACKER_CONNECTION_ID in .env');
   console.log(`   - Link your account at ${url}/account/connections`);
 } else {
-  console.log(`\n2. Issue tracker Token Vault connection configured: ${process.env.TRACKER_CONNECTION_ID}`);
+  console.log(`\n3. Issue tracker Token Vault connection configured: ${process.env.TRACKER_CONNECTION_ID}`);
 }
 
 printEnv({
@@ -363,9 +363,20 @@ printEnv({
   DEVELOPER_MCP_CLIENT_ID: devClient.clientId,
   RELEASE_AGENT_CLIENT_ID: releaseAgent.agentId,
   RELEASE_AGENT_CLIENT_SECRET: releaseSecret,
-  RELEASE_AGENT_DPOP_PRIVATE_KEY_PEM: `"${dpopPem}"`,
   DEVELOPER_AGENT_CLIENT_ID: devAgent.agentId,
   DEVELOPER_AGENT_CLIENT_SECRET: devAgentSecret,
   ISSUES_AGENT_CLIENT_ID: issuesVaultAgent.agentId,
   ISSUES_AGENT_CLIENT_SECRET: issuesVaultSecret,
 });
+
+async function person(name, email) {
+  const password = `${randomBytes(12).toString('base64url')}-Aa1`;
+  const { item, created } = await ensure('/admin/users', (u) => u.email === email, {
+    email,
+    name,
+    password,
+    emailVerified: true,
+  });
+  console.log(created ? `${name} (created): ${email}  password, shown once: ${password}` : `${name} (found): ${email}`);
+  return item;
+}

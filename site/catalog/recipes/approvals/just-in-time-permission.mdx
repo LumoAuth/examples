@@ -59,6 +59,7 @@ Each program stops at "waiting for a person" until somebody decides:
 
 - The token is valid for 300 seconds here. A request can ask for up to 900 seconds, and a token never lives longer than its task.
 - The detail has a fixed form: `type`, `identifier`, and the lists `actions`, `privileges`, `locations` and `datatypes`. LumoAuth refuses any other member, so an amount cannot be part of the detail.
+- The **Approvals** page shows the type and the actions, but not the `identifier`. Name the record in the reason, as the code does. The reason is text that the agent writes, so your API must compare the `identifier` of the token with the record that it changes.
 - A request inside the capabilities of the agent, with read-only actions, is approved at once and no person sees it. [Approve routine requests by rule](/recipes/approvals/auto-approve-rules) shows which requests a rule can approve.
 - The token says what was approved. The API that receives it must still compare the detail with the call: see [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).
 - A token of the agent cannot approve a request. The decision needs a person: in the portal, or in your own app with [an approvals inbox](/recipes/approvals/inbox-in-your-app).

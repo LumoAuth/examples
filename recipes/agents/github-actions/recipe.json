@@ -27,6 +27,6 @@
     }
   ],
   "output": "workload: github:acme/release-notes:refs/heads/main\ntoken: Bearer, valid for 900 seconds\nscope: pull-requests:read release-notes:write\nagent: agt_971841c8f97061c5 (active)",
-  "checkedOn": "2026-11-27",
+  "checkedOn": "2026-12-15",
   "checkNote": "The setup script and the refusal of a wrong token were run against an organization. The accepted exchange was not run: it needs a workflow job on GitHub. The output below follows the response format of the docs."
 }

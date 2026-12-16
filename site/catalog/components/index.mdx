@@ -8,6 +8,10 @@ catalog:
 Each page shows a component running, then the install command, the code, and a table of its props.
 The components come from [`@lumoauth/react`](https://www.npmjs.com/package/@lumoauth/react), and Next.js apps get the same components from `@lumoauth/nextjs`.
 
+## Get started
+
+<CatalogGrid section="components" group="Get started" />
+
 ## Authentication
 
 <CatalogGrid section="components" group="Authentication" />
@@ -27,10 +31,16 @@ The components come from [`@lumoauth/react`](https://www.npmjs.com/package/@lumo
 
 ## Agent patterns
 
-Patterns are larger pieces for applications in which an AI agent acts for a person: an approval request, the list of things that an agent may do, the chain of agents behind a token.
-You add a pattern to your project with the shadcn CLI and change it there: it is built from shadcn/ui components and works with both the Base UI and the Radix style. Each pattern names the calls that give it its data.
+Patterns are larger pieces for applications in which an AI agent acts for a person, such as an approval request or a list of the agent's actions.
+You add a pattern to your project with the shadcn CLI and change it there: it is built from shadcn/ui components and works with both the Base UI and the Radix style. Each pattern names the calls that give it its data, and [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth) holds the server code that they share.
 
 <CatalogGrid section="components" group="Agent patterns" />
+
+## Account and admin patterns
+
+These patterns are for the account and admin pages of any app, for example the members of a customer organization and the audit log. You add and connect them in the same way.
+
+<CatalogGrid section="components" group="Account and admin patterns" />
 
 ## Hosted pages
 

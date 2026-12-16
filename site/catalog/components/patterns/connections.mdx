@@ -24,7 +24,7 @@ The place where a person decides which of their accounts an agent may use. The a
 
 ## Usage
 
-`fromAgentConnection` maps a row of the connections list. Whether the person linked the account is a fact of your own app, so set `linked` yourself.
+`fromAgentConnection` maps a row of the connections list, and an item of `agent.listConnections()`. The list belongs to the agent, so it does not say whether this person linked their account. Set `linked` from your own data.
 
 ```tsx title="app/settings/connections.tsx"
 'use client';
@@ -45,11 +45,13 @@ export function ConnectedAccounts({ rows, linkedIds, accountUrl }: {
 
 LumoAuth runs the consent of each outside service on its hosted page "Accounts agents can use" (`/account/connections`). Send the person there for both actions. The [account pages](/components/hosted/account) entry shows that page.
 
+To learn whether a person linked an account, let the agent ask for a token. Without a link, the answer is `404 grant_not_found`.
+
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| The connections that an agent can use | `GET /agents/me/connections`: `connection_id`, `name`, `provider`, `provider_label`, `scopes` |
+| The connections that an agent can use | `agent.listConnections()`, or `GET /agents/me/connections` |
 | A token for one connection and one person | `POST /agents/me/connections/{connection_id}/token` with `user_id` |
 | Link and unlink an account | The hosted page `/account/connections` |
 

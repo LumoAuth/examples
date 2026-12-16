@@ -20,7 +20,7 @@ export interface ToolCallData {
   decision: ToolDecision;
   /** The reason that LumoAuth gave for the decision. */
   reason?: string | null;
-  /** What decided: `capability`, `pdp` (a policy) or `deny_override`. */
+  /** What decided: `capability`, `pdp` (a policy), `deny_override` or `agent_status`. */
   decidedBy?: string | null;
   /** Set while the tool runs, and when it is done. */
   status?: 'running' | 'done' | 'error';
@@ -45,11 +45,12 @@ const DECIDED_BY: Record<string, string> = {
   capability: 'a capability of the agent',
   pdp: 'a policy',
   deny_override: 'a deny rule',
+  agent_status: 'the status of the agent',
 };
 
 const DECISION = {
   allowed: { icon: Check, label: 'Allowed', tone: 'text-emerald-700 dark:text-emerald-400', badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' },
-  needs_approval: { icon: Hand, label: 'Needs approval', tone: 'text-amber-700 dark:text-amber-400', badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400' },
+  needs_approval: { icon: Hand, label: 'Needs approval', tone: 'text-amber-800 dark:text-amber-400', badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-400' },
   refused: { icon: Ban, label: 'Refused', tone: 'text-red-700 dark:text-red-400', badge: 'bg-red-500/15 text-red-700 dark:text-red-400' },
   budget_exceeded: { icon: CircleDollarSign, label: 'Budget spent', tone: 'text-red-700 dark:text-red-400', badge: 'bg-red-500/15 text-red-700 dark:text-red-400' },
 } as const;
@@ -83,8 +84,10 @@ export function ToolCall({ call, onRequestApproval, auditHref, defaultOpen = fal
             aria-hidden="true"
           />
           <Wrench className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate font-mono text-[0.8125rem]">{call.tool}</span>
-          {call.server && <span className="truncate text-xs text-muted-foreground">{call.server}</span>}
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="font-mono text-[0.8125rem] break-all">{call.tool}</span>
+            {call.server && <span className="text-xs text-muted-foreground">{call.server}</span>}
+          </span>
         </CollapsibleTrigger>
         <Badge className={cn('border-transparent', decision.badge)}>
           <DecisionIcon aria-hidden="true" />

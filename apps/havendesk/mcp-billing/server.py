@@ -1,25 +1,25 @@
 """Havendesk Billing MCP server (FastMCP + lumoauth-fastmcp).
 
-Protects customer billing tools with LumoAuth JWT verification, per-tool
-authorization, and RFC 9396 just-in-time (JIT) permission checks:
+It checks four things before it returns money:
 
-- Refunds under $100 require ``billing_refund`` with action ``write`` (medium
-  risk), which LumoAuth's auto-approve rule approves immediately without
-  waiting for a human while recording the rule in the audit log.
-- Refunds of $100 or more require ``billing_refund`` with action ``transfer``
-  (high risk), which can never be auto-approved and always requires a support
-  representative to approve via the dashboard inbox or phone push prompt.
+1. The access token: issued by the organization, for this server, with the scope.
+2. Haven's signature on the request (signature.py).
+3. The tool grant: LumoAuth says whether Haven may call this tool.
+4. The approval: a just-in-time token for this invoice and this amount.
 
-Run locally:
-    PORT=8002 python server.py
+`npm run dev` starts it with its settings from .env.
 """
 
 from __future__ import annotations
 
 import os
+from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_http_headers
+from lumoauth import AccessTokenClaims
 from lumoauth_fastmcp import (
     LumoAuthProvider,
     current_caller,
@@ -27,26 +27,36 @@ from lumoauth_fastmcp import (
     ensure_jit,
     require_scopes,
 )
+from lumoauth_fastmcp.policy import LumoToolPolicy
+from starlette.middleware import Middleware
 
 from data import BillingStore
+from signature import RequireHavenSignature, SignatureVerifier, load_public_key
 
-AUTO_APPROVE_LIMIT_USD = 100.0
+APPROVAL_LIMIT_USD = 100.0
 
-server_id = os.environ.get("BILLING_MCP_SERVER_ID") or os.environ.get("LUMOAUTH_MCP_SERVER_ID")
-client_id = os.environ.get("BILLING_MCP_CLIENT_ID") or os.environ.get("LUMOAUTH_MCP_CLIENT_ID")
-client_secret = os.environ.get("BILLING_MCP_CLIENT_SECRET") or os.environ.get(
-    "LUMOAUTH_MCP_CLIENT_SECRET"
+
+class ToolPolicy(LumoToolPolicy):
+    """Ask LumoAuth about the agent that makes the call.
+
+    A delegated token names the person as its subject and Haven as its actor. The
+    tool grants that `npm run seed` writes belong to Haven, so ask about Haven. The
+    person's side of the delegation is the scope list of the token.
+    """
+
+    async def is_allowed(self, caller: AccessTokenClaims, tool: str) -> bool:
+        if caller.is_delegated and caller.actor:
+            caller = replace(caller, sub=caller.actor, is_agent=True)
+        return await super().is_allowed(caller, tool)
+
+
+# The LUMOAUTH_MCP_* variables name this server and its own OAuth client.
+# scripts/dev.mjs and compose.yaml set them from BILLING_MCP_* in .env.
+auth = LumoAuthProvider()
+mcp = FastMCP("Havendesk Billing", auth=auth, middleware=[ToolPolicy(provider=auth)])
+haven_key = load_public_key(
+    Path(os.environ.get("HAVEN_AAUTH_PUBLIC_KEY_FILE") or Path(__file__).parent.parent / "keys/haven-aauth.pub.json")
 )
-
-auth = LumoAuthProvider(
-    server_id=server_id,
-    client_id=client_id,
-    client_secret=client_secret,
-)
-
-middleware = [auth.tool_policy()] if client_id and client_secret else []
-
-mcp = FastMCP("Havendesk Billing", auth=auth, middleware=middleware)
 store = BillingStore()
 
 
@@ -93,28 +103,31 @@ def get_billing_history(customer_email: str) -> dict[str, Any]:
 
 
 @mcp.tool(auth=require_scopes("billing:refund"))
-def issue_refund(invoice_id: str, amount_usd: float, reason: str) -> dict[str, Any]:
-    """Issue a refund for an invoice after verifying the required JIT permission.
+def issue_refund(invoice_id: str, amount_usd: float, reason: str, requested_by: str) -> dict[str, Any]:
+    """Issue a refund after LumoAuth approved this invoice and this amount.
 
-    Amounts below $100 require ``billing_refund`` / ``write`` (covered by the
-    auto-approve rule in LumoAuth). Amounts of $100 or more require
-    ``billing_refund`` / ``transfer`` (always requires human approval).
+    The action is `write` while the refunds of the invoice stay under $100 in total.
+    An auto-approve rule can cover it. From $100 on it is `transfer`, which LumoAuth
+    grades as high risk, so a person must decide.
     """
-    # Validate the invoice before checking JIT so an unknown invoice fails cleanly.
-    store.get_invoice(invoice_id)
+    # Find a wrong invoice or amount before anyone is asked to approve it.
+    already_refunded = store.check_refund(invoice_id, amount_usd)
+    small = already_refunded + amount_usd < APPROVAL_LIMIT_USD
 
-    if amount_usd < AUTO_APPROVE_LIMIT_USD:
-        ensure_jit("billing_refund", actions=["write"], identifier=invoice_id)
-        approval_mode = "auto_approve_rule"
-    else:
-        ensure_jit("billing_refund", actions=["transfer"], identifier=invoice_id)
-        approval_mode = "human_jit_approval"
+    # The identifier holds the amount, so an approval for $400 cannot pay out $500.
+    ensure_jit(
+        "billing_refund",
+        actions=["write" if small else "transfer"],
+        identifier=f"{invoice_id}/usd-{amount_usd:.2f}",
+    )
+    store.use_approval(get_http_headers().get("x-lumoauth-jit-token", ""))
 
     return store.record_refund(
         invoice_id=invoice_id,
         amount_usd=amount_usd,
         reason=reason,
-        approval_mode=approval_mode,
+        requested_by=requested_by,
+        approval_mode="auto_approve_rule" if small else "human_jit_approval",
         attribution=_caller_attribution(),
     )
 
@@ -122,4 +135,9 @@ def issue_refund(invoice_id: str, amount_usd: float, reason: str) -> dict[str, A
 if __name__ == "__main__":
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8002"))
-    mcp.run(transport="http", host=host, port=port)
+    mcp.run(
+        transport="http",
+        host=host,
+        port=port,
+        middleware=[Middleware(RequireHavenSignature, verifier=SignatureVerifier(haven_key))],
+    )

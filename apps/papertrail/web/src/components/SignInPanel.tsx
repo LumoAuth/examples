@@ -1,11 +1,10 @@
 import * as React from 'react';
 import { KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth, useEmailFirst, useMagicLink } from '@lumoauth/react';
-import type { PersonDirectoryEntry } from '../lib/api';
 
 interface SignInPanelProps {
   apiAudience: string;
-  people: PersonDirectoryEntry[];
+  demoEmails: string[];
   guestDocId?: string | null;
 }
 
@@ -14,7 +13,7 @@ interface SignInPanelProps {
  * magic links (`useMagicLink`), and hosted PKCE sign-in with passkeys & social
  * providers (`signInWithRedirect({ resource })`).
  */
-export function SignInPanel({ apiAudience, people, guestDocId }: SignInPanelProps) {
+export function SignInPanel({ apiAudience, demoEmails, guestDocId }: SignInPanelProps) {
   const [email, setEmail] = React.useState('');
   const { signInWithRedirect } = useAuth();
   const { checkEmail, result, isLoading: checkingEmail, reset: resetEmail } = useEmailFirst();
@@ -40,9 +39,19 @@ export function SignInPanel({ apiAudience, people, guestDocId }: SignInPanelProp
     resetMagic();
   }
 
-  const returnTarget = guestDocId
-    ? `${window.location.origin}/?doc=${encodeURIComponent(guestDocId)}&guest=1`
-    : undefined;
+  // A sign-in link signs the person in at LumoAuth and returns here with
+  // `continue=1`. The application still needs its tokens, so it starts the
+  // normal PKCE flow, which needs no further input.
+  const returnTarget = `${window.location.origin}/?continue=1${
+    guestDocId ? `&doc=${encodeURIComponent(guestDocId)}` : ''
+  }`;
+  const continued = React.useRef(false);
+  React.useEffect(() => {
+    if (continued.current || !new URLSearchParams(window.location.search).has('continue')) return;
+    continued.current = true;
+    window.history.replaceState(null, '', '/');
+    signInWithRedirect({ resource: apiAudience });
+  }, [apiAudience, signInWithRedirect]);
 
   return (
     <main className="center-shell">
@@ -60,8 +69,8 @@ export function SignInPanel({ apiAudience, people, guestDocId }: SignInPanelProp
         <div className="card-body stack-md">
           {guestDocId && (
             <div className="callout callout-ok">
-              <strong>Shared document link:</strong> Sign in with your guest email magic link below
-              to open <code>document:{guestDocId}</code>.
+              <strong>Shared document link:</strong> Sign in to open{' '}
+              <code>document:{guestDocId}</code>.
             </div>
           )}
 
@@ -167,27 +176,27 @@ export function SignInPanel({ apiAudience, people, guestDocId }: SignInPanelProp
             )}
           </div>
 
-          {people.length > 0 && (
+          {demoEmails.length > 0 && (
             <div className="callout" style={{ display: 'grid', gap: '0.4rem' }}>
               <strong style={{ fontSize: '0.84rem' }}>Seeded walkthrough personas</strong>
               <div className="row-wrap">
-                {people.map((person) => (
+                {demoEmails.map((address) => (
                   <button
-                    key={person.key}
+                    key={address}
                     type="button"
                     className="btn btn-sm"
                     onClick={() => {
                       handleReset();
-                      setEmail(person.email);
+                      setEmail(address);
                     }}
                   >
-                    {person.name} ({person.role})
+                    {address}
                   </button>
                 ))}
               </div>
               <span className="muted" style={{ fontSize: '0.78rem' }}>
-                Click a persona to pre-fill their email address. To try passkey sign-in, enroll a
-                passkey on your LumoAuth Account Security page after signing in.
+                Select an address to fill it in. The passwords are in <code>.env</code>. To try a
+                passkey, sign in and add one on your LumoAuth Security page.
               </span>
             </div>
           )}

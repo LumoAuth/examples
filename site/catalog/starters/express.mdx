@@ -3,7 +3,7 @@ title: "Express"
 description: "An Express service with sign-in routes and one protected route."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 10
   packages: ["@lumoauth/express"]
@@ -19,27 +19,51 @@ import starter from '@site/src/generated/starters/express.json';
 
 ## What you get
 
-- `lumoAuthMiddleware()` with `/auth/login`, `/auth/callback`, and `/auth/logout` routes.
-- A CSRF guard in front of `/auth/logout` that blocks cross-site sign-out requests.
-- A home route that redirects signed-out visitors to `/auth/login`.
-- A protected `/api/me` route behind `requireAuth()`.
-- A `.env.example` template for your organization, client, and session settings.
+- `lumoAuthMiddleware()` with the routes `/auth/login`, `/auth/callback` and `/auth/logout`.
+- A home route that sends a signed-out visitor to `/auth/login` and greets a signed-in person.
+- A protected route `/api/me` behind `requireAuth()`. It answers `401` without a session.
+- An access token that the server renews before it expires.
 
 ## Create it
 
-Install the [lumo CLI](/starters/lumo-cli), then run:
+Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback`. Copy its client ID from **Applications** in the portal. It has no client secret.
+
+The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Install the [lumo CLI](/starters/lumo-cli), sign in to your organization, and create the project:
 
 ```bash
-lumo init --framework express
+lumo login --org acme-corp --scope openid,profile,email
+lumo init --framework express --dir my-app --client-id YOUR_CLIENT_ID
 ```
 
-The command prompts you for your organization and client ID, and writes the project and its `.env` file.
+`lumo init` takes the organization from your `lumo login` session. It writes the project and an `.env` file with your values and a new `SESSION_SECRET`.
 
-Register `http://localhost:3000/` as a post-logout redirect URI on the client in the portal. Without that entry, sign-out ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page.
+You can also copy `starters/express` from the examples repository and fill in `.env` yourself. Start the app:
+
+```bash
+cd my-app
+npm install
+npm start
+```
+
+Open `http://localhost:3000`. The app sends you to the sign-in page of your organization. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The app then shows your email address, and `http://localhost:3000/api/me` returns your profile.
+
+### Differences from `lumo init`
+
+The files below are the files that `lumo init` creates, with these changes:
+
+- `server.js` escapes the email address before it goes into the page. An email address can contain `<` and `>`.
+- `server.js` trusts one proxy when `NODE_ENV` is `production`. Behind a proxy that ends HTTPS, the redirect URI otherwise starts with `http:`.
+- `package.json` asks for a newer `@lumoauth/express`, and `.env.example` lists the settings.
+
+## Sign out
+
+Sign-out clears the session of the app, revokes the refresh token and ends the LumoAuth session. The person must sign in again afterwards.
+
+Another site cannot sign the person out. A link on another site leads to a page that asks first, and a form on another site gets `403`.
 
 ## Settings
-
-`server.js` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
 
 <StarterEnv starter={starter} />
 
@@ -47,8 +71,13 @@ Register `http://localhost:3000/` as a post-logout redirect URI on the client in
 
 <StarterFiles starter={starter} />
 
+## In production
+
+Set `NODE_ENV=production` behind one proxy that ends HTTPS. The proxy must set `X-Forwarded-Proto` and `X-Forwarded-Host` itself, and the browser then sends the session cookie over HTTPS only. Register `https://app.example.com/auth/callback` as a redirect URI and `https://app.example.com/` as a post-logout redirect URI, with your own address.
+
+`express-session` keeps the sessions in memory, so they are gone after a restart. Choose a [session store](https://expressjs.com/en/resources/middleware/session.html#compatible-session-stores) before you go live.
+
 ## Next steps
 
-- Add Express sign-in to an existing app: [Sign-in for an Express app](/recipes/sign-in/express).
+- Add sign-in to an app that you already have: [Sign-in for an Express app](/recipes/sign-in/express).
 - Protect your API: [Protect routes in each framework](/recipes/authorization/protect-routes).
-- Every new organization includes a Starter App that allows `http://localhost:3000/auth/callback`, so sign-in works without portal setup.

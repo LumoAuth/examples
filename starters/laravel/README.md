@@ -20,7 +20,7 @@ Or run it from the root of the examples repository:
 cd starters/laravel && cp .env.example .env && composer install && php artisan serve --port=3001
 ```
 
-To add LumoAuth to an existing Laravel 11 or 12 project instead:
+To add LumoAuth to a Laravel 11 or 12 project that you have, use these commands. The package does not support Laravel 13 yet.
 
 ```bash
 composer require lumoauth/laravel
@@ -45,12 +45,23 @@ php artisan vendor:publish --tag=lumoauth-config
 
 ## Try it
 
-Call the public route without a token, then call the protected routes with a bearer access token from your organization:
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
 
 ```bash
+export ACCESS_TOKEN="eyJ..."
 curl -i http://localhost:3001/public
 curl -i http://localhost:3001/me
 curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:3001/me
 curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:3001/documents/doc-1
 curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:3001/documents/doc-1
 ```
+
+## Limits
+
+- Without `LUMOAUTH_AUDIENCE`, the API accepts every valid token of your organization, also one that names another API. Set it in production, and request tokens with that address as `resource`.
+- With `LUMOAUTH_AUDIENCE`, a token from **Test login** gets `401`, because it names no API.

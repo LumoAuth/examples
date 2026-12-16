@@ -4,39 +4,39 @@
     "LUMOAUTH_ORG_ID",
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An organization API key (`lmk_…`) with `authz:check` for runtime checks and `expand` (plus `admin:*:read/write` scopes for `npm run seed`). The administrator behind this key must hold `policies.view`."
+      "text": "Organization API key (`lmk_…`). The API needs only `authz:check`. `npm run seed` also needs the read and write scopes of `admin:clients`, `admin:users`, `admin:groups`, `admin:permissions`, `admin:roles` and `admin:settings`. The administrator who creates the key must hold `policies.view`."
     },
     {
       "name": "LUMOAUTH_CLIENT_ID",
-      "text": "The client ID of the public PKCE application \"Papertrail Web\" (`accessTokenFormat: \"jwt\"`). Created by `npm run seed`."
+      "text": "Client ID of the public PKCE application `Papertrail Web`. Printed by `npm run seed`."
     },
     {
       "name": "WEB_URL",
-      "text": "Public URL of the React + Vite frontend (`http://localhost:5173`). Registered as the allowed origin and callback host."
+      "text": "Address of the web app. `npm run seed` registers it as the callback and the allowed origin."
     },
     {
       "name": "API_URL",
-      "text": "Address of the FastAPI documents API (`http://localhost:8000`)."
+      "text": "Address of the FastAPI documents API."
     },
     {
       "name": "API_AUDIENCE",
-      "text": "Expected RFC 8707 `aud` claim verified locally by `lumoauth.fastapi.require_access_token` (`http://localhost:8000`)."
+      "text": "The `aud` value (RFC 8707) that the web app requests and that the API accepts."
     },
     {
-      "name": "AUTHOR_USER_ID",
-      "text": "LumoAuth user ID for Author Maya Chen (`maya.chen@northwind-labs.example`). Printed by `npm run seed`."
+      "name": "AUTHOR_PASSWORD",
+      "text": "Password of Maya Chen, the author. Printed once when `npm run seed` creates her, or with `npm run seed -- --new-passwords`."
     },
     {
-      "name": "TEAMMATE_USER_ID",
-      "text": "LumoAuth user ID for Teammate Liam Patel (`liam.patel@northwind-labs.example`), member of `design-team`. Printed by `npm run seed`."
+      "name": "TEAMMATE_PASSWORD",
+      "text": "Password of Liam Patel, the teammate. Printed in the same way."
     },
     {
-      "name": "GUEST_USER_ID",
-      "text": "LumoAuth user ID for External Guest Samira Reyes (`samira.reyes@partner-studio.example`). Printed by `npm run seed`."
+      "name": "GUEST_EMAIL",
+      "text": "Email address of the guest. Use an address that you can read, because the guest signs in with a link from an email."
     },
     {
       "name": "DESIGN_GROUP_SLUG",
-      "text": "Slug of the seeded teammate group used in folder share usersets (default `design-team`)."
+      "text": "Slug of the group that gets access to shared folders (default `design-team`)."
     }
   ],
   "envFile": ".env.example",
@@ -63,8 +63,8 @@
       "id": "web",
       "label": "App (React + Vite)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "Type-checked with `npx tsc --noEmit` and built with `npm run build` against published `@lumoauth/react`.",
+      "checked": "run",
+      "note": "Ran in a browser from a clean copy: sign-in with password, passkey and magic link, sharing, comments, new folders and documents, removal of a share, and sign-out.",
       "files": [
         {
           "path": "web/src/main.tsx",
@@ -92,8 +92,8 @@
       "id": "api",
       "label": "API (FastAPI)",
       "dir": "api",
-      "checked": "compiled",
-      "note": "Bytecode-compiled with `python3 -m py_compile`.",
+      "checked": "run",
+      "note": "Ran from a clean copy: every document route for an author, a teammate and a guest, with token verification, checks, `expand`, AuthZEN batches, and the refusals.",
       "files": [
         {
           "path": "api/main.py",
@@ -114,7 +114,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Seed, launcher, and e2e scripts passed `node --check`; web app passed `tsc --noEmit` and `vite build`; FastAPI service passed `python3 -m py_compile`; YAML and JSON manifests validated. Not yet run end to end against a live organization."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from clean copies against new organizations, with `npm run dev` and with Docker Compose: two seed runs, the namespaces and tuples in the portal, and every step of the walkthrough in a browser for Maya, Liam and the guest, with each refusal. A passkey was added and used with a virtual authenticator."
 }

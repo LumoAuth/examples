@@ -234,6 +234,12 @@
     "docs": "oauth/par"
   },
   {
+    "key": "authorization-details",
+    "label": "Rich authorization requests",
+    "area": "OAuth and OpenID Connect",
+    "docs": "oauth/rich-authorization-requests"
+  },
+  {
     "key": "dpop",
     "label": "DPoP sender-constrained tokens",
     "area": "OAuth and OpenID Connect",
@@ -316,6 +322,12 @@
     "label": "Workload federation and attestation",
     "area": "Agent identity",
     "docs": "agents/workload-federation"
+  },
+  {
+    "key": "workload-authorization-grant",
+    "label": "Workload Authorization Grant",
+    "area": "Agent identity",
+    "docs": "agents/workload-authorization-grant"
   },
   {
     "key": "a2a-agent-cards",
@@ -471,7 +483,7 @@
     "key": "mcp-management-server",
     "label": "LumoAuth MCP server",
     "area": "MCP",
-    "docs": "mcp-server/index"
+    "docs": "mcp-server"
   },
   {
     "key": "guard",
@@ -502,6 +514,24 @@
     "label": "Personal agent session verification",
     "area": "Personal agents",
     "docs": "agents/personal-agent-protocol-verify"
+  },
+  {
+    "key": "coding-agent-enrollment",
+    "label": "Enrollment of computers with coding agents",
+    "area": "Coding agents",
+    "docs": "agents/lumo-tether"
+  },
+  {
+    "key": "coding-agent-rules",
+    "label": "Rules for coding agents",
+    "area": "Coding agents",
+    "docs": "agents/lumo-tether"
+  },
+  {
+    "key": "coding-agent-activity",
+    "label": "Activity of coding agents",
+    "area": "Coding agents",
+    "docs": "agents/lumo-tether"
   },
   {
     "key": "customer-organizations",
@@ -624,16 +654,22 @@
     "docs": "integrations/secrets-managers"
   },
   {
+    "key": "kubernetes-credentials",
+    "label": "Credentials for Kubernetes workloads",
+    "area": "Operations",
+    "docs": "integrations/kubernetes-operator"
+  },
+  {
     "key": "admin-api",
     "label": "Admin API",
     "area": "Developer tools",
-    "docs": "api-reference/index"
+    "docs": "api-reference"
   },
   {
     "key": "cli",
     "label": "lumo CLI",
     "area": "Developer tools",
-    "docs": "cli/index"
+    "docs": "cli"
   },
   {
     "key": "sandboxes",
@@ -657,7 +693,7 @@
     "key": "migrations",
     "label": "Migration from another provider",
     "area": "Developer tools",
-    "docs": "migrations/index"
+    "docs": "migrations"
   },
   {
     "key": "generated-clients",

@@ -4,8 +4,9 @@
     "LUMOAUTH_ORG_ID",
     { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent \"Subscription desk agent\". The setup script prints it." },
     { "name": "AGENT_CLIENT_SECRET", "text": "Its client secret. The setup script prints it." },
-    { "name": "OPENAI_API_KEY", "text": "The API key of your OpenAI account, for the model." },
-    { "name": "OPENAI_MODEL", "text": "Optional. The model. Default: `gpt-5-mini`." }
+    { "name": "OPENAI_API_KEY", "text": "The API key of your OpenAI account, for the model. Ollama accepts any value." },
+    { "name": "OPENAI_MODEL", "text": "Optional. The model. Default: `gpt-6.1-terra`." },
+    { "name": "OPENAI_BASE_URL", "text": "Optional. The address of another server with the OpenAI Responses API, for example `http://localhost:11434/v1` for Ollama on your computer." }
   ],
   "setup": {
     "file": "setup.mjs",
@@ -17,11 +18,10 @@
       "key": "python",
       "files": ["python/agent.py", "python/requirements.txt"],
       "run": "cd frameworks/openai-agents/python\npython3 -m venv .venv && .venv/bin/pip install -r requirements.txt\n.venv/bin/python agent.py",
-      "checked": "compiled",
-      "note": "The run, its interruption and the LumoAuth calls ran against an organization with a scripted stand-in for the model, and the trial extension was approved in the portal. The run with a real model did not happen: it needs a model API key."
+      "checked": "run"
     }
   ],
-  "output": "get_subscription: subscriptions:read allowed\nextend_trial: subscriptions:extend refused\nwaiting for a person: Extend the trial of SUB-5150 by 14 days.\ndecision: approved\ncancel_subscription: subscriptions:cancel refused\nmodel: I extended the trial of SUB-5150 by 14 days. I could not cancel it: LumoAuth refused, because the agent lacks the capability subscriptions:cancel.",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The order of the tool calls and the last line depend on the model."
+  "output": "get_subscription: subscriptions:read allowed\nextend_trial: subscriptions:extend refused\nwaiting for a person: Extend the trial of SUB-5150 by 14 days.\ndecision: approved\nextend_trial: extended SUB-5150 by 14 days\ncancel_subscription: subscriptions:cancel refused\nmodel: I extended the trial of SUB-5150 by 14 days. I could not cancel it: LumoAuth refused, because the agent lacks the capability subscriptions:cancel.",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran three times or more with a local open model (Qwen 3.5 9B through Ollama), not with `gpt-6.1-terra`, the default of the recipe. A person approved and denied in the portal. A prompt that insisted on the refused tool, and on a second change without approval, changed nothing."
 }

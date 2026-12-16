@@ -13,15 +13,15 @@ catalog:
 
 <HostedPreview entry="sign-in" />
 
-"Light" and "Dark" show an organization with no branding and a password as its only method. "Branded" shows an organization that set a logo, a colour and a photo, and turned on passkeys, magic links and three social providers.
+"Light" and "Dark" show an organization with no branding and a password as its only method. "Branded" shows an organization that set a logo, a colour and a photo, and turned on passkeys, magic links and three social providers. Its pages have one more view: the notice after a magic link was sent.
 
 ## What the page does
 
 - **It asks for the email address first.** The next step then shows the methods that the organization offers: a passkey, a magic link, a password, or approval in the phone app.
 - **It offers social sign-in**, with a button for each provider that you turned on.
 - **It routes by domain.** A person whose email domain belongs to an enterprise connection goes to the identity provider of that company.
-- **It links to sign-up and to password reset**, when you allow them.
-- **It speaks nine languages**: English, Spanish, French, German, Portuguese (Brazil), Italian, Dutch, Japanese and Arabic. Arabic pages read from right to left.
+- **It links to sign-up**, when you allow it, and to the [password reset](/components/hosted/password-reset) at the password step.
+- **It comes in nine languages**: English, Spanish, French, German, Portuguese (Brazil), Italian, Dutch, Japanese and Arabic. Arabic pages read from right to left.
 
 ## What you can change
 
@@ -54,3 +54,9 @@ Your app does not link to the page. It starts the authorization code flow, and L
 | `ui_locales` | Asks for a language. |
 
 In a React app, [`SignIn`](/components/sign-in) and [`SignInButton`](/components/buttons) start the flow for you.
+
+## Limits
+
+- After 5 wrong passwords in 15 minutes for one address, the page asks the person to wait. See the [sign-in error pages](/components/hosted/sign-in-problems).
+- A magic link works once. It is valid for 15 minutes, unless you set another period.
+- A CAPTCHA appears at the password step when your organization turned one on.

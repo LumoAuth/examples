@@ -29,29 +29,49 @@ The card takes one request and two callbacks. `fromJitRequest` maps a row of the
 ```tsx title="app/approvals/[id]/approval.tsx"
 'use client';
 
+import { useRouter } from 'next/navigation';
+
 import { ApprovalRequest, fromJitRequest } from '@/components/approval-request';
+import { send } from '@/lib/send';
 
 export function Approval({ row }: { row: Record<string, unknown> }) {
+  const router = useRouter();
   const decide = (decision: 'approve' | 'deny') => async (id: string, note: string) => {
-    await fetch(`/api/approvals/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ note }) });
+    await send(`/api/approvals/${id}/${decision}`, 'POST', { note });
+    router.refresh();
   };
-
   return <ApprovalRequest request={fromJitRequest(row)} onApprove={decide('approve')} onDeny={decide('deny')} />;
 }
 ```
 
-Your API route makes the call to LumoAuth with the access token of the approver. Never call LumoAuth from the browser with a secret.
+Your API route makes the call to LumoAuth with the access token of the approver. The helpers are on the page [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth).
+
+```ts title="app/api/approvals/[id]/[decision]/route.ts"
+import { CallError, asPerson, part, route } from '@/lib/lumo';
+
+export const POST = route(async ({ id, decision }, request) => {
+  const { note } = await request.json();
+  if (decision === 'approve') return asPerson('POST', `/jit/approve/${part(id)}`, { notes: note || undefined });
+  if (decision === 'deny') return asPerson('POST', `/jit/deny/${part(id)}`, { reason: note || undefined });
+  throw new CallError(404, { message: 'Unknown decision.' });
+});
+```
+
+The approver needs the permission `jit.approve`, and the session needs the scope `jit:approve`. An API key cannot decide. When LumoAuth refuses a decision, `send` throws the message and the card shows it: a second decision answers "Request is not pending approval".
+
+`notes` and `reason` are for your records. To tell the agent something, send `agent_message` in the same body.
 
 ## Where the data comes from
 
-| What the card shows | Call |
+| What the pattern shows | Call |
 |---|---|
-| The pending requests | `GET /jit/pending`, or `lumo.jit.listPendingRequests()` |
+| The pending requests | `GET /jit/pending` |
 | A request as it arrives | The webhook `jit.approval_required` |
-| Approve or deny | `POST /jit/approve/{id}`, `POST /jit/deny/{id}` |
-| The state of one request | `GET /jit/request/{id}/status`, or `lumo.jit.getRequestStatus()` |
+| Approve | `POST /jit/approve/{id}` with `notes`, `ttl` and `agent_message` |
+| Deny | `POST /jit/deny/{id}` with `reason` and `agent_message` |
+| The state of one request, for the agent | `agent.jit.getRequestStatus(id)` |
 
-The card shows the fields of the request as LumoAuth sends them: `justification`, `risk_level`, `authorization_details` (one object), `requested_ttl`, `expires_at` and `on_behalf_of`. The webhook also sends a `summary`, such as "Invoice Copilot wants to refund on payment_initiation INV-4471". The pending list has none, so `fromJitRequest` builds the same words from `authorization_details`.
+A row holds `justification`, `risk_level`, `authorization_details` (one object), `requested_ttl`, `expires_at` and `on_behalf_of`. A request waits for 5 minutes. The webhook also sends a `summary`, such as "Invoice Copilot wants to send on invoice INV-9". The pending list has none, so `fromJitRequest` builds similar words from `authorization_details`.
 
 ## States
 
@@ -60,13 +80,14 @@ The card shows the fields of the request as LumoAuth sends them: `justification`
 - **Approved** and **denied**, with who decided and when.
 - **Approved by a rule.** Pass the name of the rule as `decidedBy`.
 - **Expired.** A pending request whose time ran out shows this state by itself.
+- **Decided by somebody else.** The refused call leaves its message on the card.
 - **Not yours to decide.** `disabledReason` disables the buttons and says why.
 
 ## Props
 
 <PropsTable rows={[
   {name: 'request', type: 'ApprovalRequestData', required: true, description: 'The request. Its state is pending unless you set state.'},
-  {name: 'onApprove', type: '(id: string, note: string) => void | Promise<void>', description: 'Called when the person approves. Return a promise, and the button shows progress until it settles.'},
+  {name: 'onApprove', type: '(id: string, note: string) => void | Promise<void>', description: 'Called when the person approves. Return a promise, and the button shows progress until it settles. Throw an Error when the decision was refused: its message appears on the card.'},
   {name: 'onDeny', type: '(id: string, note: string) => void | Promise<void>', description: 'Called when the person denies.'},
   {name: 'disabledReason', type: 'string', description: 'Why this person cannot decide. The buttons are disabled and the note field gives way to this text.'},
   {name: 'className', type: 'string', description: 'Class name for the card.'},

@@ -1,0 +1,6 @@
+{
+  "title": "Payment consent",
+  "description": "A review of one exact payment before the person approves it at sign-in, and the result when they come back.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "card"]
+}

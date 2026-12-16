@@ -134,14 +134,19 @@ export async function handleCallback(search: string = window.location.search): P
 }
 
 export async function signOut(): Promise<void> {
-  const { accessToken, idToken } = session.getTokens();
+  const { accessToken, refreshToken, idToken } = session.getTokens();
   const logoutUrl = authModule.buildEndSessionUrl({
     idTokenHint: idToken ?? undefined,
+    // Register this address under Post-logout redirect URIs, with the slash.
     postLogoutRedirectUri: `${window.location.origin}/`,
   });
 
-  if (accessToken) {
-    await authModule.revokeToken(accessToken, accessToken);
+  // Revoking the refresh token also revokes the access tokens issued with it.
+  const revocable = refreshToken ?? accessToken;
+  if (revocable) {
+    await authModule.revokeToken(revocable, undefined, {
+      tokenTypeHint: refreshToken ? 'refresh_token' : 'access_token',
+    });
   }
   lumoClient.clearCache();
   state.user = null;

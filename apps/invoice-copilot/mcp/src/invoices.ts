@@ -8,7 +8,8 @@ export interface RefundRecord {
   refundedBy: string;
   authorizationMethod: 'jit_approval' | 'invoices_refund_scope';
   reason: string;
-  jitRequestId?: string;
+  /** The LumoAuth task of the approval. Search the audit log for it. */
+  taskId?: string;
 }
 
 export interface Invoice {
@@ -80,7 +81,7 @@ export class InvoiceStore {
       refundedBy: string;
       authorizationMethod: 'jit_approval' | 'invoices_refund_scope';
       reason?: string;
-      jitRequestId?: string;
+      taskId?: string;
     },
   ): { ok: true; invoice: Invoice } | { ok: false; code: 'not_found' | 'not_paid' | 'already_refunded'; message: string } {
     const invoice = this.records.get(invoiceId);
@@ -108,7 +109,7 @@ export class InvoiceStore {
       refundedBy: params.refundedBy,
       authorizationMethod: params.authorizationMethod,
       reason: params.reason?.trim() || 'Approved customer refund.',
-      ...(params.jitRequestId ? { jitRequestId: params.jitRequestId } : {}),
+      ...(params.taskId ? { taskId: params.taskId } : {}),
     };
 
     invoice.status = 'refunded';

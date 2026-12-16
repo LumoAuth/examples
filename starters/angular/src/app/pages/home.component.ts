@@ -4,7 +4,6 @@ import { LumoAuthService } from '../auth/lumo-auth.service';
 
 @Component({
   selector: 'app-home',
-  standalone: true,
   imports: [RouterLink],
   template: `
     @if (!auth.isLoaded()) {

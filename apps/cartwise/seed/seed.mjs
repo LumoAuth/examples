@@ -12,7 +12,8 @@
 // Running this script twice creates no duplicates.
 //
 // Required API key scopes:
-//   admin:settings:write, admin:clients:write, admin:users:write
+//   admin:settings:read, admin:settings:write, admin:clients:read,
+//   admin:clients:write, admin:users:read, admin:users:write
 
 import { randomBytes } from 'node:crypto';
 import { call, customDomain, ensure, orgId, portalUrl, printEnv, requireAdminConfig } from './admin.mjs';
@@ -128,7 +129,7 @@ console.log(
   `[ok] Test customer ${customer.email} (${customer.id}) ${customerCreated ? 'created' : 'already exists'}`,
 );
 if (customerCreated && !configuredPassword) {
-  console.log(`     Generated initial password (shown once): ${generatedPassword}`);
+  console.log('     The script made a password. It is shown once, with the values below.');
 }
 
 printEnv({
@@ -136,6 +137,7 @@ printEnv({
   LUMOAUTH_CLIENT_ID: shopClient.clientId,
   ...(shopClient.secret ? { LUMOAUTH_CLIENT_SECRET: shopClient.secret } : {}),
   CARTWISE_CUSTOMER_EMAIL: customerEmail,
+  ...(customerCreated && !configuredPassword ? { CARTWISE_CUSTOMER_PASSWORD: generatedPassword } : {}),
 });
 
 if (!shopClient.secret) {

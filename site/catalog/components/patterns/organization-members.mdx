@@ -1,0 +1,254 @@
+---
+title: "Members and invitations"
+description: "The people of a customer organization, with their role, the invitations that wait, and a form to invite someone."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 230
+  packages: ["@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["customer-organizations", "invitations", "rbac"]
+  docs: ["user-guide/user-management/organizations", "api-reference/customer-organizations"]
+  source: "examples/registry/organization-members"
+---
+
+<PatternPreview name="organization-members" minHeight={560} />
+
+The team page of a business app. An owner or an admin of a customer organization invites people, changes roles and removes members. Everybody else sees the list.
+
+## Installation
+
+<PatternInstall name="organization-members" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+LumoAuth serves the same page in the hosted [customer admin portal](/components/hosted/customer-portal). Use the pattern when the page belongs inside your app.
+
+The calls use the API key of your app, which can change every customer organization. So your server checks the role of the person in this organization before each call.
+
+```ts title="lib/organization.ts"
+import 'server-only';
+import { currentUser } from '@lumoauth/nextjs/server';
+
+import { CallError, asApp, part } from '@/lib/lumo';
+
+/** The role of the signed-in person in a customer organization. Throws when the person is not a member. */
+export async function myRole(organizationId: string): Promise<{ userId: string; canManage: boolean }> {
+  const user = await currentUser();
+  if (!user?.email) throw new CallError(401, { message: 'Sign in first.' });
+  const { data } = await asApp('GET', `/admin/organizations/${part(organizationId)}/members?status=active&search=${part(user.email)}`);
+  const member = data.find((row: { user: { id: string } }) => row.user.id === user.sub);
+  if (!member) throw new CallError(404, { message: 'Organization not found.' });
+  return { userId: user.sub, canManage: ['owner', 'admin'].includes(member.role?.slug) };
+}
+
+export async function requireManager(organizationId: string) {
+  const me = await myRole(organizationId);
+  if (!me.canManage) throw new CallError(403, { message: 'Only an owner or an admin can change members.' });
+  return me;
+}
+
+/** An admin must not change an owner, or make somebody an owner. */
+export async function requireNotOwner(organizationId: string, change: { userId?: string; roleId?: string }) {
+  const base = `/admin/organizations/${part(organizationId)}`;
+  const { data: roles } = await asApp('GET', `${base}/roles`);
+  const owner = roles.find((role: { isOwner: boolean }) => role.isOwner);
+  const { data: members } = await asApp('GET', `${base}/members?limit=100`);
+  const target = members.find((row: { user: { id: string } }) => row.user.id === change.userId);
+  if (change.userId && !target) throw new CallError(404, { message: 'This person is not a member.' });
+  if (owner && (String(owner.id) === change.roleId || (target && target.role?.id === owner.id))) {
+    throw new CallError(403, { message: 'The owner cannot be changed here.' });
+  }
+}
+```
+
+```ts title="app/api/organizations/[org]/members/[user]/route.ts"
+import { asApp, part, route } from '@/lib/lumo';
+import { requireManager, requireNotOwner } from '@/lib/organization';
+
+const path = (p: Record<string, string>) => `/admin/organizations/${part(p.org)}/members/${part(p.user)}`;
+
+export const PATCH = route(async (params, request) => {
+  const { roleId } = await request.json();
+  await requireManager(params.org);
+  await requireNotOwner(params.org, { userId: params.user, roleId: String(roleId) });
+  return asApp('PATCH', path(params), { roleId });
+});
+
+export const DELETE = route(async (params) => {
+  await requireManager(params.org);
+  await requireNotOwner(params.org, { userId: params.user });
+  return asApp('DELETE', path(params));
+});
+```
+
+```ts title="app/api/organizations/[org]/invitations/route.ts"
+import { asApp, part, route } from '@/lib/lumo';
+import { requireManager, requireNotOwner } from '@/lib/organization';
+
+export const POST = route(async ({ org }, request) => {
+  const { email, roleId } = await request.json();
+  await requireManager(org);
+  await requireNotOwner(org, { roleId: String(roleId) });
+  return asApp('POST', `/admin/organizations/${part(org)}/invitations`, { email, roleId });
+});
+```
+
+```ts title="app/api/organizations/[org]/invitations/[invitation]/route.ts"
+import { asApp, part, route } from '@/lib/lumo';
+import { requireManager } from '@/lib/organization';
+
+const path = (p: Record<string, string>) => `/admin/organizations/${part(p.org)}/invitations/${part(p.invitation)}`;
+
+export const POST = route(async (params) => {
+  await requireManager(params.org);
+  return asApp('POST', `${path(params)}/resend`, {});
+});
+
+export const DELETE = route(async (params) => {
+  await requireManager(params.org);
+  return asApp('DELETE', path(params));
+});
+```
+
+```tsx title="app/organizations/[org]/members.tsx"
+'use client';
+
+import { useRouter } from 'next/navigation';
+
+import { OrganizationMembers, fromInvitations, fromMember, fromRole } from '@/components/organization-members';
+import { send } from '@/lib/send';
+
+type Rows = Array<Record<string, any>>;
+
+export function Members({ org, members, roles: roleRows, invitations, currentUserId, canManage }: {
+  org: string;
+  members: Rows;
+  roles: Rows;
+  invitations: Rows;
+  currentUserId: string;
+  canManage: boolean;
+}) {
+  const router = useRouter();
+  const roles = roleRows.map(fromRole);
+  const call = async (path: string, method: string, body?: unknown) => {
+    await send(`/api/organizations/${org}${path}`, method, body);
+    router.refresh();
+  };
+  return (
+    <OrganizationMembers
+      members={members.map(fromMember)}
+      roles={roles}
+      invitations={fromInvitations(invitations, roles)}
+      currentUserId={currentUserId}
+      canManage={canManage}
+      onInvite={(email, roleId) => call('/invitations', 'POST', { email, roleId })}
+      onResend={(id) => call(`/invitations/${id}`, 'POST')}
+      onRevoke={(id) => call(`/invitations/${id}`, 'DELETE')}
+      onChangeRole={(userId, roleId) => call(`/members/${userId}`, 'PATCH', { roleId })}
+      onRemove={(userId) => call(`/members/${userId}`, 'DELETE')}
+    />
+  );
+}
+```
+
+```tsx title="app/organizations/[org]/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asApp, part } from '@/lib/lumo';
+import { myRole } from '@/lib/organization';
+import { Members } from './members';
+
+export default async function MembersPage({ params }: { params: Promise<{ org: string }> }) {
+  const { org } = await params;
+  await protectPage({ returnTo: `/organizations/${part(org)}` });
+  const me = await myRole(org);
+  const base = `/admin/organizations/${part(org)}`;
+  const [members, roles, invitations] = await Promise.all([
+    asApp('GET', `${base}/members?limit=100`),
+    asApp('GET', `${base}/roles`),
+    asApp('GET', `${base}/invitations?status=pending`),
+  ]);
+  return (
+    <main className="p-6">
+      <Members
+        org={org}
+        members={members.data}
+        roles={roles.data}
+        invitations={invitations.data}
+        currentUserId={me.userId}
+        canManage={me.canManage}
+      />
+    </main>
+  );
+}
+```
+
+A second invitation to the same address replaces the first one.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The members | `GET /admin/organizations/{id}/members`, with `search` and `status` |
+| The roles | `GET /admin/organizations/{id}/roles` |
+| Change a role, remove a member | `PATCH` and `DELETE /admin/organizations/{id}/members/{userId}` |
+| The invitations | `GET /admin/organizations/{id}/invitations?status=pending` |
+| Invite, send again, cancel | `POST …/invitations`, `POST …/invitations/{id}/resend`, `DELETE …/invitations/{id}` |
+| A change that somebody else made | The webhooks `organization.member.added`, `organization.member.updated` and `organization.member.removed` |
+
+## States
+
+<PatternPreview name="organization-members" story="States" minHeight={460} />
+
+- **May only look.** A member without a management role sees no form and no buttons.
+- **Suspended.** The badge marks a member who cannot sign in to this organization.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "members", "type": "OrganizationMember[]", "description": "The people of the organization.", "required": true},
+  {"name": "roles", "type": "OrganizationRole[]", "description": "The roles of the organization. The owner role is never offered.", "required": true},
+  {"name": "invitations", "type": "OrganizationInvitation[]", "description": "The invitations that wait."},
+  {"name": "currentUserId", "type": "string", "description": "The signed-in person, who cannot change their own row."},
+  {"name": "canManage", "type": "boolean", "description": "False for a person who may only see the list.", "default": "true"},
+  {"name": "onInvite", "type": "(email: string, roleId: string) => void | Promise<void>", "description": "Sends an invitation."},
+  {"name": "onChangeRole", "type": "(userId: string, roleId: string) => void | Promise<void>", "description": "Changes the role of a member."},
+  {"name": "onRemove", "type": "(userId: string) => void | Promise<void>", "description": "Removes a member, after a confirmation."},
+  {"name": "onResend", "type": "(id: string) => void | Promise<void>", "description": "Sends an invitation again."},
+  {"name": "onRevoke", "type": "(id: string) => void | Promise<void>", "description": "Cancels an invitation."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### OrganizationMember
+
+<PropsTable kind="option" rows={[
+  {"name": "userId", "type": "string", "description": "The ID of the person. The API addresses a member by it.", "required": true},
+  {"name": "email", "type": "string", "description": "The email address.", "required": true},
+  {"name": "name", "type": "string | null", "description": "The name."},
+  {"name": "roleId", "type": "string | null", "description": "The ID of the role."},
+  {"name": "roleName", "type": "string | null", "description": "The name of the role."},
+  {"name": "status", "type": "'active' | 'suspended'", "description": "The state of the membership."},
+  {"name": "joinedAt", "type": "string | null", "description": "When the person joined."},
+]} />
+
+### OrganizationRole
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The role ID.", "required": true},
+  {"name": "name", "type": "string", "description": "The name of the role.", "required": true},
+  {"name": "isOwner", "type": "boolean", "description": "True for the role of the owner."},
+  {"name": "isDefault", "type": "boolean", "description": "True for the role that a new member gets by default."},
+]} />
+
+### OrganizationInvitation
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The invitation ID.", "required": true},
+  {"name": "email", "type": "string", "description": "The invited address.", "required": true},
+  {"name": "roleName", "type": "string | null", "description": "The role that the person gets."},
+  {"name": "expiresAt", "type": "string | null", "description": "When the invitation ends."},
+]} />

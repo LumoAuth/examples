@@ -20,7 +20,7 @@ import DemoSource from '!!raw-loader!@site/src/previews/protect';
   <Demo />
 </ComponentPreview>
 
-In this preview the sample person holds `documents.edit` and is a viewer of the Q3 report, and does not hold `billing.manage`.
+In this preview the sample person holds `documents.edit` and is a viewer of the Q3 report and may read documents, and does not hold `billing.manage`.
 
 ## Installation
 
@@ -46,7 +46,7 @@ A person can change what a browser shows. Check the same permission again in you
 
 ## Three kinds of check
 
-Give exactly one of the three props.
+Give one of the three props. With none of them, `Protect` shows its children to every signed-in person.
 
 | Prop | Model | Question |
 |---|---|---|

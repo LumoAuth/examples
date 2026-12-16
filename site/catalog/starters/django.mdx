@@ -1,0 +1,88 @@
+---
+title: "Django"
+description: "A Django project with LumoAuth sign-in, Django users, and a permission check."
+catalog:
+  type: "starter"
+  status: "ready"
+  group: "APIs and services"
+  order: 100
+  packages: ["lumoauth"]
+  sdks: ["python"]
+  frameworks: ["django"]
+  features: ["auth-code-pkce", "sessions", "refresh-tokens", "logout", "authz-check"]
+  standards: ["rfc7636", "oidc-core", "oidc-logout"]
+  docs: ["quickstarts/app-security", "oauth/logout", "authorization/check"]
+  source: "examples/starters/django"
+---
+
+import starter from '@site/src/generated/starters/django.json';
+
+## What you get
+
+- Sign-in on the server with the authorization code flow, PKCE, `state` and `nonce`.
+- A Django user for each person, so `request.user` and `LoginRequiredMiddleware` work as usual. Every view needs a sign-in unless it has `@login_not_required`.
+- Tokens in Django's session in the database. The browser holds only a random session key.
+- A protected page, `/profile`, and a page with `@permission_required("documents.edit")`, `/editor`.
+- Token refresh in a middleware. A database lock lets only one request refresh, also with several processes.
+- A sign-out that also ends the LumoAuth session. Django's CSRF protection stops other sites from starting it.
+
+## Create it
+
+In the portal of your organization:
+
+1. Open **Applications** and click **New application**. Choose **Web application**, enter `http://localhost:3000/auth/callback` as the **Redirect URI**, and click **Create application**.
+2. Copy the client ID and the client secret. The portal shows the secret only once.
+3. Click **Open application**. On the **Configuration** tab, open **Logout**. Enter `http://localhost:3000/` under **Post-logout redirect URIs**, with the slash at the end, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Then get the starter:
+
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples/starters/django
+cp .env.example .env
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver localhost:3000
+```
+
+Put the values in `.env` before you start the app. The comments in `.env.example` show how to generate `SECRET_KEY`.
+
+Open `http://localhost:3000` and click **Sign in**. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The start page then shows your email address.
+
+## Try the permission
+
+A new organization has no permission `documents.edit`, so `/editor` first answers `403`. To open it for yourself:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**, and click **Create custom permission**. Enter the resource `documents`, the action `edit` and a display name, and click **Create Permission**.
+2. Open **Roles** and click **Create role**. Give the role a name, select the permission, and click **Create role**.
+3. Open your user under **Identity**, **Users**. Select the role on the **Roles** tab, and click **Save changes**.
+
+Open `/editor` again. You do not need to sign in again, because LumoAuth answers for each request.
+
+## Settings
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
+
+## Run it in production
+
+```bash
+gunicorn starter.wsgi --bind localhost:3000 --workers 2 --threads 4
+```
+
+Set `APP_URL` to the public `https` address of the app, and register its redirect URI and post-logout redirect URI on the application. The cookies then get the `Secure` attribute. Leave `DEBUG` empty.
+
+## Limits
+
+- The starter uses SQLite, which locks the whole file during a refresh. Use PostgreSQL in production: the same code then locks one session.
+- Run `python manage.py clearsessions` from time to time. It deletes expired sessions.
+- Give gunicorn threads, as in the command above. A browser opens spare connections, and each of them can block a worker that has no threads.
+
+## Next steps
+
+- Ask for permissions in other languages: [Check a permission](/recipes/authorization/check-a-permission).
+- Protect an API that this app calls: [Protect routes in each framework](/recipes/authorization/protect-routes).

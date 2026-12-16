@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+{% if g.user %}
+<h1>Hi {{ g.user.email or g.user.id }}</h1>
+<p><a href="{{ url_for('profile') }}">Profile</a> &middot; <a href="{{ url_for('editor') }}">Editor</a></p>
+<form method="post" action="{{ url_for('logout') }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button>Sign out</button>
+</form>
+{% else %}
+<h1>You are signed out</h1>
+<p><a href="{{ url_for('login') }}">Sign in</a></p>
+{% endif %}
+{% endblock %}

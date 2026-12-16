@@ -58,7 +58,7 @@
       "description": "Mounts the React application into the `#root` element."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `npm install`, `npx tsc --noEmit`, and `npm run build`."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from a clean copy on a new organization, with the application made in the portal as the page says. Development server: consent, sign-in, the dashboard signed in and signed out, reload, refresh of an expired token and before expiry, sign-out back to the app, a wrong `state` and `access_denied` on the callback, and the permission denied and then allowed. Production build (`npm run build` and `npm run preview`): the same without the role. No console errors. The files of the page also build in a project from the `create` command. Known: after `signOut()` of the SDK the refresh token still works."
 }

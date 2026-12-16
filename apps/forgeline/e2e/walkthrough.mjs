@@ -1,17 +1,10 @@
 #!/usr/bin/env node
-// Automated end-to-end walkthrough verifier for Forgeline.
-//
-// Modes:
-//   node e2e/walkthrough.mjs --check   Validates app.json, .env.example,
-//                                      compose.yaml, GitHub Actions workflow,
-//                                      source syntax across Go/Python/Node, and
-//                                      local Express deploy-service endpoints
-//                                      (if deploy-service/node_modules exists).
-//   node e2e/walkthrough.mjs           Runs all --check validations PLUS live
-//                                      checks against a running Forgeline stack
-//                                      and populated .env (discovery, M2M
-//                                      client_credentials cleanup, scope refusal,
-//                                      and gateway/service health checks).
+//   node e2e/walkthrough.mjs --check   Offline: files, settings, syntax, and the
+//                                      refusals of deploy-service.
+//   node e2e/walkthrough.mjs           Also plays the walkthrough of the page. It
+//                                      needs a filled .env, `npm run dev` in another
+//                                      terminal, Go, and Playwright
+//                                      (npm install && npx playwright install chromium).
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,7 +49,7 @@ await step(
   'Validate app.json manifest and every referenced file',
   () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'app.json'), 'utf8'));
-    assert.ok(Array.isArray(manifest.parts) && manifest.parts.length >= 5, 'app.json should list all Forgeline parts');
+    assert.ok(Array.isArray(manifest.parts) && manifest.parts.length === 5, 'app.json should list all Forgeline parts');
     for (const rel of [manifest.envFile, manifest.compose, manifest.seed?.file, manifest.e2e?.file, 'README.md']) {
       if (!rel) continue;
       assert.ok(fs.existsSync(path.join(APP_ROOT, rel)), `Missing file referenced in app.json: ${rel}`);
@@ -83,19 +76,19 @@ await step(
       'LUMOAUTH_URL',
       'LUMOAUTH_ORG_ID',
       'LUMOAUTH_API_KEY',
-      'FORGE_CLI_CLIENT_ID',
+      'DEPLOY_SERVICE_API_KEY',
       'GATEWAY_CLIENT_ID',
       'GATEWAY_CLIENT_SECRET',
-      'BUILD_SERVICE_CLIENT_ID',
-      'BUILD_SERVICE_CLIENT_SECRET',
-      'ARTIFACT_SERVICE_CLIENT_ID',
-      'ARTIFACT_SERVICE_CLIENT_SECRET',
       'CLEANUP_CLIENT_ID',
       'CLEANUP_CLIENT_SECRET',
       'BUILD_SERVICE_RESOURCE',
       'ARTIFACT_SERVICE_RESOURCE',
       'DEPLOY_SERVICE_RESOURCE',
     ];
+    // The template must not carry a value that a reader has to fill in.
+    for (const name of expectedVars.slice(1, 8)) {
+      assert.match(envText, new RegExp(`^${name}=$`, 'm'), `${name} must be blank in .env.example`);
+    }
     for (const name of expectedVars) {
       assert.ok(envText.includes(`${name}=`), `.env.example is missing ${name}`);
     }
@@ -114,6 +107,7 @@ await step(
       'deploy-service/src/server.mjs',
       'deploy-service/src/ci-sync.mjs',
       'e2e/walkthrough.mjs',
+      'e2e/live.mjs',
     ]) {
       execFileSync(process.execPath, ['--check', path.join(APP_ROOT, rel)]);
     }
@@ -122,24 +116,6 @@ await step(
     return { note: 'Passed node --check on all JS/MJS files and python3 -m py_compile on artifact-service/main.py.' };
   },
   { docsHref: 'https://docs.lumoauth.dev/oauth/resource-indicators' },
-);
-
-await step(
-  'Validate compose.yaml and .github/workflows/sandbox-config.yml',
-  () => {
-    execFileSync('python3', [
-      '-c',
-      `import yaml, sys
-c = yaml.safe_load(open(sys.argv[1]))
-assert set(c['services'].keys()) == {'gateway', 'build-service', 'artifact-service', 'deploy-service'}
-w = yaml.safe_load(open(sys.argv[2]))
-assert 'sandbox-check' in w['jobs'] and 'apply-main' in w['jobs']`,
-      path.join(APP_ROOT, 'compose.yaml'),
-      path.join(APP_ROOT, '.github', 'workflows', 'sandbox-config.yml'),
-    ]);
-    return { note: 'Both compose.yaml (4 services) and sandbox-config.yml (2 CI jobs) parsed cleanly.' };
-  },
-  { docsHref: 'https://docs.lumoauth.dev/cli/dev' },
 );
 
 // ---------------------------------------------------------------------------
@@ -155,7 +131,7 @@ if (hasDeployDeps) {
       const { app } = createApp({
         LUMOAUTH_URL: 'https://app.lumoauth.dev',
         LUMOAUTH_ORG_ID: '',
-        LUMOAUTH_API_KEY: '',
+        DEPLOY_SERVICE_API_KEY: '',
         PORT: '0',
       });
       const server = await new Promise((resolve) => {
@@ -195,7 +171,7 @@ if (hasDeployDeps) {
       const { app } = createApp({
         LUMOAUTH_URL: 'https://app.lumoauth.dev',
         LUMOAUTH_ORG_ID: 'northwind-sandbox',
-        LUMOAUTH_API_KEY: 'lmk_test_placeholder',
+        DEPLOY_SERVICE_API_KEY: 'lmk_test_placeholder',
         PORT: '0',
       });
       const server = await new Promise((resolve) => {
@@ -226,110 +202,12 @@ if (hasDeployDeps) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Live checks (skipped when --check is passed)
+// 3. The walkthrough
 // ---------------------------------------------------------------------------
 if (!checkOnly) {
-  const baseUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
-  const orgId = (process.env.LUMOAUTH_ORG_ID || '').trim();
-  const cleanupClientId = (process.env.CLEANUP_CLIENT_ID || '').trim();
-  const cleanupClientSecret = (process.env.CLEANUP_CLIENT_SECRET || '').trim();
-  const buildResource = process.env.BUILD_SERVICE_RESOURCE || 'https://build.forgeline.example.com';
-
-  await step(
-    'Verify OIDC discovery metadata for your sandbox organization',
-    async () => {
-      assert.ok(orgId, 'Set LUMOAUTH_ORG_ID in .env for live walkthrough checks.');
-      const discoveryUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/api/v1/.well-known/openid-configuration`;
-      const res = await fetch(discoveryUrl);
-      assert.equal(res.status, 200, `Discovery returned ${res.status}`);
-      const doc = await res.json();
-      assert.ok(doc.device_authorization_endpoint, 'Discovery document missing device_authorization_endpoint');
-      assert.ok(doc.introspection_endpoint, 'Discovery document missing introspection_endpoint');
-      assert.equal(doc.resource_indicators_supported, true);
-      return {
-        method: 'GET',
-        url: discoveryUrl,
-        status: res.status,
-        note: `Confirmed issuer ${doc.issuer} advertises device flow, introspection, and resource indicators.`,
-      };
-    },
-    { docsHref: 'https://docs.lumoauth.dev/oauth/resource-indicators' },
-  );
-
-  await step(
-    'Verify local Forgeline services are reachable (/healthz)',
-    async () => {
-      const urls = [
-        process.env.GATEWAY_URL || 'http://localhost:4100',
-        process.env.BUILD_SERVICE_URL || 'http://localhost:4101',
-        process.env.ARTIFACT_SERVICE_URL || 'http://localhost:4102',
-        process.env.DEPLOY_SERVICE_URL || 'http://localhost:4103',
-      ];
-      for (const u of urls) {
-        const res = await fetch(`${u.replace(/\/+$/, '')}/healthz`);
-        assert.equal(res.status, 200, `${u}/healthz answered ${res.status}`);
-      }
-      return {
-        method: 'GET',
-        url: urls.map((u) => `${u}/healthz`).join(', '),
-        status: 200,
-        note: 'All 4 services answered 200 OK on /healthz.',
-      };
-    },
-  );
-
-  await step(
-    'Run nightly M2M cleanup flow (client_credentials + builds:prune + scope refusal)',
-    async () => {
-      assert.ok(cleanupClientId && cleanupClientSecret, 'Set CLEANUP_CLIENT_ID and CLEANUP_CLIENT_SECRET in .env.');
-      const tokenUrl = `${baseUrl}/orgs/${encodeURIComponent(orgId)}/api/v1/oauth/token`;
-      const authHeader = `Basic ${Buffer.from(`${cleanupClientId}:${cleanupClientSecret}`).toString('base64')}`;
-
-      // 1. Authorized scope (`builds:prune`)
-      const okRes = await fetch(tokenUrl, {
-        method: 'POST',
-        headers: { Authorization: authHeader, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'client_credentials',
-          scope: 'builds:prune',
-          resource: buildResource,
-        }),
-      });
-      assert.equal(okRes.status, 200, `client_credentials failed: ${await okRes.text()}`);
-      const { access_token: token } = await okRes.json();
-
-      // 2. Call POST /v1/cleanup on the gateway
-      const gatewayUrl = (process.env.GATEWAY_URL || 'http://localhost:4100').replace(/\/+$/, '');
-      const pruneRes = await fetch(`${gatewayUrl}/v1/cleanup`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ older_than: '14d' }),
-      });
-      assert.equal(pruneRes.status, 200, `POST /v1/cleanup returned ${pruneRes.status}: ${await pruneRes.text()}`);
-
-      // 3. Disallowed scope (`deployments:write`) must be refused
-      const badRes = await fetch(tokenUrl, {
-        method: 'POST',
-        headers: { Authorization: authHeader, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'client_credentials',
-          scope: 'deployments:write',
-          resource: buildResource,
-        }),
-      });
-      assert.equal(badRes.status, 400, `Expected 400 invalid_scope, got ${badRes.status}`);
-      return {
-        method: 'POST',
-        url: `${gatewayUrl}/v1/cleanup`,
-        status: pruneRes.status,
-        note: 'M2M token pruned builds with builds:prune and was refused deployments:write with HTTP 400.',
-      };
-    },
-    { docsHref: 'https://docs.lumoauth.dev/oauth/token#client-credentials-grant' },
-  );
+  const { runLiveWalkthrough } = await import('./live.mjs');
+  await runLiveWalkthrough(step);
 }
 
 const summary = tracer.summary();
-if (failed > 0 || summary.failed > 0) {
-  process.exit(1);
-}
+process.exit(failed > 0 || summary.failed > 0 ? 1 : 0);

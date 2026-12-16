@@ -1,0 +1,52 @@
+---
+title: "Invitation pages"
+description: "The pages that a person opens from an invitation email: to join your organization, or to join one of your business customers."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 22
+  features: ["invitations", "customer-organizations", "hosted-pages", "branding"]
+  docs: ["user-guide/user-management/invitations", "user-guide/user-management/organizations"]
+---
+
+<HostedPreview entry="invitation" />
+
+The second view is the invitation of a customer: "Acme Retail Group" is a business customer of "Northwind Labs".
+
+## What the pages do
+
+- **They name the organization** that the person joins, and the address that was invited. The person cannot change that address.
+- **They create the account.** The person sets a name and a password. The password is checked against your password policy and against known breaches.
+- **They give the roles of the invitation.** The new account has the roles that the administrator chose.
+- **The invitation of a customer** also shows who sent it and the personal message. A person who has an account with you already signs in first, and then confirms with "Join".
+- **A link that no longer works** gets one answer, whether it was used, revoked or has expired: ask the administrator for a new invitation.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Roles and the personal message | What the new account may do, and the words in the email. | [Sending invitations](https://docs.lumoauth.dev/user-guide/user-management/invitations#sending-invitations) |
+| Who can be invited by a customer | By default, an administrator of a customer can invite only people who already have an account with you. One switch lets them invite any address. | [Invitations from the customer portal](https://docs.lumoauth.dev/user-guide/user-management/organizations#invitations-from-the-customer-portal) |
+| Branding of the registration page | Whether the forms use the layout, background, colours and footer of your sign-in page. On by default. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
+| Legal links | The terms and the privacy policy that the forms name. | [Legal links](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#legal-links) |
+| Invitations only | Turn off self-registration, and an invitation is the only way for a person to create an account with a password. | [Requiring invitations](https://docs.lumoauth.dev/user-guide/user-management/invitations#requiring-invitations-disabling-self-registration) |
+| The message | The email that carries the link. | [Email messages](/components/hosted/email) |
+
+## When a person sees them
+
+From the link in an invitation email:
+
+| Invitation to | Address |
+|---|---|
+| Your organization | `/orgs/{orgId}/invite/{token}` |
+| A customer organization | `/orgs/{orgId}/org-invite/{token}` |
+
+You send the first kind in the portal. The second kind is sent by you, or by an administrator of the customer in the [customer admin portal](/components/hosted/customer-portal). The recipe [Invite people](/recipes/accounts/invitations) has the steps.
+
+## Limits
+
+- A link is valid for 7 days and works once. The period is fixed.
+- A new invitation to the same address replaces the earlier one.
+- You choose roles in an invitation to your organization, not groups. Add the person to a group after they joined.
+- The page for a link that no longer works has the default look, also when your organization has branding.

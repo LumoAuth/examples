@@ -1,0 +1,80 @@
+---
+title: "Enroll developer computers"
+description: "Connect the computers on which coding agents work, with a token or a sign-in, and approve only the computers that are in your inventory."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Coding agents"
+  order: 10
+  packages: ["lumo-tether"]
+  sdks: ["js", "python", "http"]
+  features: ["coding-agent-enrollment", "admin-api"]
+  docs: ["agents/lumo-tether", "api-reference/lumo-tether"]
+  source: "examples/recipes/coding-agents/enroll-computers"
+---
+
+import recipe from '@site/src/generated/recipes/coding-agents/enroll-computers.json';
+
+## What it shows
+
+Lumo Tether runs on a developer's computer. It records what coding agents such as Claude Code, Codex or Cursor do there, and it blocks the actions that your rules do not allow.
+
+1. A script creates an enrollment token that works for one day and for two computers.
+2. Two computers install Lumo Tether and enroll with the token. Nobody signs in on them.
+3. Both computers wait for approval. They follow your rules while they wait, and their records stay on the computer.
+4. A program compares the waiting computers with your inventory. It approves the one that is in the inventory, and the other one keeps waiting.
+
+## Before you start
+
+- Check that your plan includes the **Lumo Tether** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing). Each active computer uses one seat.
+- An API key with the scopes `admin:tether:read` and `admin:tether:write`. The setup script also needs `admin:roles:read` and `admin:roles:write`.
+- Docker. Two Linux containers play the computers, so nothing is installed on your own computer.
+
+<RecipeSetup recipe={recipe} />
+
+Start the two computers, and run the install script on each of them:
+
+```bash
+for NAME in ada-laptop box-7; do
+  docker run --detach --name $NAME --hostname $NAME \
+    --env ORG_URL --env TETHER_TOKEN \
+    --volume "$PWD/coding-agents:/recipes:ro" ubuntu:24.04 sleep infinity
+  docker exec $NAME sh /recipes/enroll-computers/computer/install.sh
+done
+```
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+`install.sh` is short, so that you can read what happens. For real computers, take the script from the portal: open **AI Agents**, **Coding agents**, **Enrollment**, and select **New enrollment token**. You get a script for macOS, Windows and Linux that also adds a scheduled job, which sends the records every 5 minutes. Run it once on each computer with your device management tool.
+
+## Let a developer enroll by signing in
+
+A developer can connect their own computer without a token. Give them the role "Developer" that the setup script created. They install Lumo Tether and run one command, with the address of your organization:
+
+```bash
+lumo-tether enroll --url https://app.lumoauth.dev/orgs/acme-corp
+lumo-tether install-hooks
+```
+
+The first command prints an address and a code. The developer opens the address, signs in, compares the code and selects **Authorize**. The computer is then linked to that person, which an enrollment token cannot do. A person without the permission `tether.enroll` is refused after the sign-in.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+- Open **Devices** under **Coding agents** in the portal. `ada-laptop` is connected, and `box-7` waits for approval.
+- Run the install script a second time on a computer. It keeps the enrollment, and the token is not used again.
+- Enroll a third computer with the same token. LumoAuth refuses it, because the token was for two.
+- Open **Audit logs** under **Security**. You find `tether.enrollment_token.created`, `tether.device.enrolled` and `tether.device.approved`.
+
+Keep `ada-laptop` for the next two recipes. Then remove the containers with `docker rm --force ada-laptop box-7`, and select **Revoke** for each device in the portal.
+
+## Limits
+
+- A computer reports its own name, so a person who has the token can use a name from your inventory. Compare the serial number too when your computers report one, and keep the token as you keep a password.
+- A computer that was enrolled with a token is not linked to a person. Its records show the name of the OS account as not proven, until the person runs `lumo-tether login` and signs in.
+- Approval is for the whole organization. When you turn it off, the computers that already wait are not approved.
+- Tell your developers before you record what they type. In some countries, the law or a works council requires it.
+- Next, [block actions with rules](/recipes/coding-agents/block-actions-with-rules) and [read the activity](/recipes/coding-agents/read-the-activity).

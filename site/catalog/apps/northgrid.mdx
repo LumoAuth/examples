@@ -10,7 +10,7 @@ catalog:
   packages: ["@lumoauth/nextjs"]
   sdks: ["js"]
   frameworks: ["nextjs", "express", "docker-compose"]
-  features: ["saml-idp", "ldap", "signing-keys", "key-storage", "logout", "sessions", "mfa", "scim-outbound", "hris-sync", "groups", "auth-code-pkce"]
+  features: ["saml-idp", "ldap", "signing-keys", "logout", "sessions", "mfa", "scim-outbound", "groups", "auth-code-pkce"]
   standards: ["saml2", "ldap", "oidc-core", "oidc-logout", "rfc8414", "rfc7517", "scim"]
   docs: ["saml/idp", "saml/metadata", "user-guide/applications/saml", "user-guide/applications/signing-keys", "federation"]
   source: "examples/apps/northgrid"
@@ -20,7 +20,7 @@ import app from '@site/src/generated/apps/northgrid.json';
 
 ## Scenario
 
-Northgrid keeps its employees in an LDAP directory. An older ERP speaks SAML 2.0, while a newer internal wiki speaks OpenID Connect. Each employee signs in once and opens both applications with no second password prompt. When HR marks an employee as a leaver, both applications drop access on the same day. The security team also rotates the signing key with no downtime.
+Northgrid keeps its employees in an LDAP directory. An older ERP speaks SAML 2.0, while a newer internal wiki speaks OpenID Connect. Each employee signs in once and opens both applications with no second password prompt. When an employee leaves, both applications drop access at once. The security team also rotates the signing key with no downtime.
 
 ## People and agents
 
@@ -38,9 +38,9 @@ Northgrid keeps its employees in an LDAP directory. An older ERP speaks SAML 2.0
 | Directory sign-in | An employee types the directory password on the hosted sign-in page. | Checks the password against LDAP over TLS, then applies the MFA policy. |
 | SAML | The employee opens the ERP and starts sign-in. | Receives a signed AuthnRequest and posts an RSA-SHA256 signed assertion with email and name attributes. |
 | OpenID Connect | The employee opens the internal wiki. | Reuses the existing browser session and issues tokens with no second password prompt. |
-| Single logout | The employee signs out of the wiki or the ERP. | Ends the central session, answers SAML Single Logout, and sends OIDC logout tokens over the back channel. |
+| Single logout | The employee signs out of the ERP. | Ends the central session, answers the SAML logout request, and sends the wiki an OIDC logout token. |
 | Rotation | The administrator rotates the signing key in the Portal. | Publishes both the retiring key and the new key in JWKS during the grace period. |
-| Leaver | HR or an administrator blocks a departing employee. | Ends active sessions and pushes SCIM `active: false` to the ERP immediately. |
+| Leaver | An administrator blocks a departing employee. | Ends the sessions, sends the wiki a logout token, and pushes SCIM `active: false` to the ERP. |
 
 ## Architecture
 
@@ -51,7 +51,7 @@ flowchart LR
   erp["Northgrid ERP (SAML 2.0 SP and SCIM receiver)"]
   lumo["LumoAuth Organization (IdP)"]
   ldap["OpenLDAP Directory (LDAPS)"]
-  kms["Signing Keys and KMS (JWKS)"]
+  kms["Signing Keys (JWKS)"]
 
   browser -->|"1. Sign in with PKCE"| wiki
   wiki -->|"2. Redirect to hosted login"| lumo
@@ -68,9 +68,9 @@ flowchart LR
 
 | Part | Built with | Job |
 |---|---|---|
-| Wiki | Next.js, `@lumoauth/nextjs`, `jose` | Runs OpenID Connect sign-in, RP-initiated and back-channel Single Logout, and live JWKS key inspection. It checks missing settings on first run and displays decoded JWT claims in **How this works**. |
-| ERP | Express, `xml-crypto`, `@xmldom/xmldom` | Acts as a SAML 2.0 service provider that verifies RSA-SHA256 signatures against LumoAuth IdP metadata XML and handles SAML Single Logout. It also hosts the `/scim/v2` receiver so leavers appear immediately. |
-| Directory | OpenLDAP in Docker Compose | Loads `directory/users.ldif` with three fictional employees (Ada Lindholm, Omar Hassan, and Tessa Brooks), a bind account, and three groups. |
+| Wiki | Next.js, `@lumoauth/nextjs`, `jose` | Runs the OpenID Connect sign-in, receives logout tokens, and lists the published signing keys. It checks missing settings on first run and displays decoded JWT claims in **How this works**. |
+| ERP | Express, `xml-crypto`, `@xmldom/xmldom` | Acts as a SAML 2.0 service provider. It checks signature, audience, recipient, and expiry, and accepts one answer for each of its requests. It also hosts the `/scim/v2` receiver, which ends the session of a leaver. |
+| Directory | OpenLDAP in Docker Compose | Loads `directory/users.ldif` with three fictional employees (Ada Lindholm, Omar Hassan, and Tessa Brooks) and three groups. The container creates the read-only bind account. |
 | Seed and ops scripts | Node.js 20+ | Creates the Wiki application, MFA policy, groups, employees, and outbound SCIM target idempotently. Includes helpers to watch key rotation and run leaver offboarding. |
 
 ## What the seed script creates
@@ -80,15 +80,14 @@ Running `npm run seed` configures your LumoAuth organization through the Admin A
 - One confidential OpenID Connect application named **Northgrid Wiki** with PKCE, JWT access tokens, and sign-out redirect URIs. When `WIKI_PUBLIC_URL` holds a public `https://` address, it also sets the back-channel logout URI.
 - An organization MFA policy that requires a passkey or TOTP authenticator with a 14-day grace period for enrollment.
 - Three department groups (`engineering`, `finance`, and `it-admins`).
-- Two sample employees (`ada.lindholm@northgrid.example.com` and `omar.hassan@northgrid.example.com`). A third directory user (`tessa.brooks@northgrid.example.com`) stays in OpenLDAP only so her first sign-in demonstrates Just-In-Time provisioning.
-- An outbound SCIM 2.0 target pointing at `<ERP_PUBLIC_URL>/scim/v2` when `ERP_PUBLIC_URL` holds a public `https://` address.
+- Two sample employees (`ada.lindholm@northgrid.example.com` and `omar.hassan@northgrid.example.com`) with a generated password, printed as `DEMO_PASSWORD`. A third directory user (`tessa.brooks@northgrid.example.com`) stays in OpenLDAP only, and LumoAuth creates her account at her first sign-in.
+- An outbound SCIM 2.0 target pointing at `<ERP_PUBLIC_URL>/scim/v2` when `ERP_PUBLIC_URL` holds a public `https://` address. A sync each hour repairs what the ERP missed.
 
-LumoAuth manages LDAP connections, SAML 2.0 applications, key rotation, and HRIS sync in the Portal rather than through the Admin API. After running `npm run seed`, finish these steps in the Portal:
+LumoAuth manages LDAP connections, SAML 2.0 applications, and key rotation in the Portal rather than through the Admin API. After running `npm run seed`, finish these steps in the Portal:
 
-- **SAML 2.0 application (Northgrid ERP)**: open `/orgs/<org>/portal/applications/saml/create`. Enter the `ERP_ENTITY_ID`, your public `https://` ACS and SLO URLs, and paste the SP certificate from `http://localhost:4100/saml/cert.pem`.
-- **LDAP directory**: expose OpenLDAP on a public hostname with a certificate from a public authority. Then add it at `/orgs/<org>/portal/ldap/create` with Base DN `dc=northgrid,dc=example,dc=com` and search filter `(uid={username})`.
-- **Signing keys**: open `/orgs/<org>/portal/signing-keys` to rotate keys or create a key in AWS KMS, Google Cloud KMS, or Azure Key Vault.
-- **HRIS sync (optional)**: connect an HR system at `/orgs/<org>/portal/integrations/hris` to automate leaver deactivation.
+- **SAML 2.0 application (Northgrid ERP)**: open `/orgs/<org>/portal/applications/saml/create`. Enter the `ERP_ENTITY_ID`, your public `https://` ACS and SLO URLs, and the SP certificate from `http://localhost:4100/saml/cert.pem`. Turn on **Require signed AuthnRequests**.
+- **LDAP directory**: expose OpenLDAP on a public hostname with a certificate from a public authority. Then add it at `/orgs/<org>/portal/ldap/create` with the base DN `dc=northgrid,dc=example,dc=com`, the bind account from `.env`, the user filter `(uid={username})`, and the name attribute `displayName`. Choose **Test and save**.
+- **Signing keys**: open `/orgs/<org>/portal/signing-keys` to rotate keys.
 
 ## Settings
 
@@ -104,15 +103,24 @@ LumoAuth manages LDAP connections, SAML 2.0 applications, key rotation, and HRIS
 
 ## Walkthrough
 
-1. Open `http://localhost:3000` and sign in as Ada Lindholm (or sign in as `tessa` against LDAP to test Just-In-Time account creation). Complete the MFA prompt when asked.
-2. Inspect the decoded JWT access token and its `header.kid` in **How this works**. Confirm that the **Active Signing Keys (JWKS)** panel marks that key as active.
-3. Click **Open Northgrid ERP (SAML 2.0)** and start SAML sign-in. LumoAuth reuses your session with no second password prompt and posts a signed assertion that displays your decoded SAML attributes.
-4. Click **Sign out everywhere (SLO)** in either the wiki or the ERP. Confirm that LumoAuth ends the central session and signs you out across applications.
-5. Run `npm run keys:watch`, open `/orgs/<org>/portal/signing-keys`, and click **Rotate** on the primary key. Watch both keys appear in JWKS during the grace period, then sign in again and compare the new `kid`.
-6. Run `npm run leaver:deactivate` to block Omar Hassan and revoke his sessions. Open the ERP to see Omar marked **Deactivated (Leaver)** via outbound SCIM.
+Use the public addresses of the wiki and the ERP for these steps. SAML, logout tokens, and outbound SCIM need them.
+
+1. Open the wiki and sign in as Ada Lindholm with `DEMO_PASSWORD`. LumoAuth asks for a second factor, and **Remind me later** postpones it.
+2. Choose **Inspect decoded JWT** in **How this works** and look at its `kid`. The **Active Signing Keys (JWKS)** panel marks the same key.
+3. Choose **Open Northgrid ERP (SAML 2.0)**, and then **Sign in via LumoAuth (SAML 2.0)**. LumoAuth asks for no password and posts a signed assertion. The ERP shows its attributes.
+4. Sign out in the ERP. LumoAuth ends its session and sends the wiki a logout token. Reload the wiki, which reports **Signed out via Back-Channel Logout**.
+5. Run `npm run keys:watch`, open `/orgs/<org>/portal/signing-keys`, and choose **Rotate** on the primary key. The script prints both keys. Refresh the wiki: its session still works. Sign in again and compare the `kid`.
+6. Run `npm run leaver:deactivate`. LumoAuth blocks Omar Hassan, ends his sessions, and informs the ERP. Ada sees him in the wiki as **Deactivated (Leaver)**, and his next sign-in is refused. `npm run leaver:rehire` restores him.
+7. In a private window, sign in to the wiki as `tessa` with the password from `directory/users.ldif`. LumoAuth checks it against the directory and creates her account. Set up an authenticator app there. Her next sign-in in another browser then asks for a code.
 
 ## Before you run it
 
-- LumoAuth requires a public address with a certificate from a public authority for LDAP connections. It also requires public `https://` URLs for SAML ACS/SLO endpoints, OIDC back-channel logout, and outbound SCIM targets.
-- LumoAuth starts SAML sign-in only when the service provider sends an AuthnRequest (SP-initiated sign-in). The sample ERP also parses unsolicited assertions for local testing, while LumoAuth itself does not start IdP-initiated SAML flows.
-- Check that your plan includes LDAP, SAML identity provider, outbound SCIM, HRIS sync, and Bring-your-own signing keys in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- LumoAuth requires public `https://` addresses for the SAML, back-channel logout, and outbound SCIM endpoints. Open one HTTPS tunnel to port 3000 and one to port 4100.
+- The directory needs a public host name and a certificate from a public authority. Put the certificate files into `directory/certs`, and change the directory passwords in `.env` first.
+- The passwords in `directory/users.ldif` are public. Remove the directory connection from your organization after the walkthrough.
+- LumoAuth sends no logout request to a SAML application. After a sign-out in the wiki, the ERP keeps its own session for at most 15 minutes.
+- LumoAuth starts SAML sign-in only when the service provider sends an AuthnRequest. The ERP refuses every assertion that it did not ask for.
+- Ada and Omar have a LumoAuth password from the seed script, so LumoAuth does not ask the directory about them.
+- The MFA policy applies to the whole organization. Employees can postpone the setup for 14 days.
+- LumoAuth pauses sign-ins from a network after several wrong passwords. Wait about 30 minutes when the sign-in page reports this.
+- Check that your plan includes LDAP, the SAML identity provider, and outbound SCIM in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

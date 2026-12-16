@@ -1,0 +1,121 @@
+---
+title: "Audit log table"
+description: "The audit log of your organization in a table, with filters, pages and the details of each event."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 240
+  packages: ["@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["audit-logs", "tracing"]
+  standards: ["trace-context"]
+  docs: ["user-guide/compliance/audit-logs", "api-reference/audit-logs"]
+  source: "examples/registry/audit-log-table"
+---
+
+<PatternPreview name="audit-log-table" minHeight={480} />
+
+The audit log for the administrators of your own back office. LumoAuth filters and counts the events, and the table shows one page at a time. For the story of one agent, use [Agent activity](/components/patterns/agent-activity).
+
+## Installation
+
+<PatternInstall name="audit-log-table" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+The route passes only the filters of the table on to LumoAuth. It uses the token of the signed-in person, so LumoAuth checks the permission `audit.view`.
+
+```ts title="app/api/audit/route.ts"
+import { asPerson, route } from '@/lib/lumo';
+
+const ALLOWED = ['page', 'limit', 'search', 'status', 'severity'];
+
+export const GET = route(async (_, request) => {
+  const query = new URLSearchParams([...new URL(request.url).searchParams].filter(([name]) => ALLOWED.includes(name)));
+  return asPerson('GET', `/admin/audit-logs?${query}`);
+});
+```
+
+```tsx title="app/audit/audit.tsx"
+'use client';
+
+import * as React from 'react';
+
+import { AuditLogTable, EMPTY_FILTER, fromAuditRow, toAuditQuery, type AuditEvent, type AuditPage } from '@/components/audit-log-table';
+import { send } from '@/lib/send';
+
+export function Audit() {
+  const [filter, setFilter] = React.useState(EMPTY_FILTER);
+  const [events, setEvents] = React.useState<AuditEvent[]>([]);
+  const [page, setPage] = React.useState<AuditPage>();
+  const [loading, setLoading] = React.useState(true);
+  const [problem, setProblem] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    let current = true; // An old answer must not replace a new one.
+    setLoading(true);
+    send(`/api/audit?${toAuditQuery(filter)}`)
+      .then(({ data, pagination }) => {
+        if (!current) return;
+        setEvents(data.map(fromAuditRow));
+        setPage(pagination);
+        setProblem(null);
+      })
+      .catch((error) => current && setProblem(error.message))
+      .finally(() => current && setLoading(false));
+    return () => { current = false; };
+  }, [filter]);
+
+  return <AuditLogTable events={events} filter={filter} onFilter={setFilter} page={page} loading={loading} problem={problem} />;
+}
+```
+
+The session needs the scope `admin:audit:read`.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| One page of events | `GET /admin/audit-logs` with `page`, `limit`, `search`, `status` and `severity` |
+| More filters | `eventType`, `action`, `actorId`, `targetType`, `targetId`, `traceId`, `from` and `to` |
+| One event with its context | `GET /admin/audit-logs/{id}` |
+| The event types of your organization | `GET /admin/audit-logs/actions` |
+
+## States
+
+<PatternPreview name="audit-log-table" story="States" minHeight={640} />
+
+- **No match**, with a button that clears the filters.
+- **Loading.**
+- **No permission.** Pass the message of the refused call as `problem`.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "events", "type": "AuditEvent[]", "description": "The events of this page.", "required": true},
+  {"name": "filter", "type": "AuditFilter", "description": "The filter in use: search, status, severity and page.", "required": true},
+  {"name": "onFilter", "type": "(filter: AuditFilter) => void", "description": "Called with the new filter. Load the events again.", "required": true},
+  {"name": "page", "type": "AuditPage", "description": "The page number, the number of pages and the number of events."},
+  {"name": "loading", "type": "boolean", "description": "True while the events load."},
+  {"name": "problem", "type": "string | null", "description": "Why the events cannot be shown."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### AuditEvent
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The event ID.", "required": true},
+  {"name": "time", "type": "string", "description": "When it happened.", "required": true},
+  {"name": "type", "type": "string", "description": "The type of the event.", "required": true},
+  {"name": "succeeded", "type": "boolean", "description": "False for a refused or failed action.", "required": true},
+  {"name": "message", "type": "string | null", "description": "The message of the event."},
+  {"name": "severity", "type": "string", "description": "info, notice, warning or error."},
+  {"name": "actor", "type": "string | null", "description": "Who did it."},
+  {"name": "actorType", "type": "string | null", "description": "user, agent, api_key or system."},
+  {"name": "target", "type": "string | null", "description": "What it was done to."},
+  {"name": "ipAddress", "type": "string | null", "description": "The network of the caller. LumoAuth shortens the address."},
+  {"name": "traceId", "type": "string | null", "description": "The trace ID of the request."},
+]} />

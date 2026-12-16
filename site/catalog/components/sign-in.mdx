@@ -38,22 +38,17 @@ The component needs a [`LumoAuthProvider`](/components/installation) above it.
 import { SignIn } from '@lumoauth/react';
 
 export default function SignInPage() {
-  return <SignIn afterSignInUrl="/dashboard" signUpUrl="/sign-up" />;
+  return <SignIn signUpUrl="/sign-up" />;
 }
 ```
 
-When the person is already signed in, the component renders nothing.
+When the person is already signed in, the component renders nothing. After sign-in, the person goes to the page that [`AuthCallback`](/components/auth-callback) or the provider names as `afterSignInUrl`.
 
 ## How it signs in
 
-The provider decides, with its `authStrategy` prop.
+The button starts the authorization code flow with PKCE and opens the hosted sign-in page of your organization. The person signs in there with any method that you turned on: a password, a passkey, a magic link, social sign-in or MFA. A method that you turn on later appears without a change to your app.
 
-| Strategy | What the card shows | Where the password is typed |
-|---|---|---|
-| `pkce` (default) | One button. It starts the authorization code flow with PKCE. | On the hosted sign-in page of your organization, with every method that you turned on: passkeys, magic links, social sign-in, MFA. |
-| `password` | An email field and a password field. | In your app. The form calls the OAuth password grant, which LumoAuth does not offer, so a sign-in from it fails. |
-
-Keep the default, `pkce`. A method that you turn on in the portal then appears for your users without a change to your app.
+The provider also accepts `authStrategy="password"`, which shows an email field and a password field in the card. That value is deprecated: LumoAuth refuses such a sign-in.
 
 A program that is not a web page can sign a person in without the hosted page. The recipe [Sign in with a form in your app](/recipes/sign-in/form-in-your-app) shows how, and why a web page cannot do it.
 
@@ -70,8 +65,8 @@ Each button goes straight to that provider. A provider that your organization ha
 ## Props
 
 <PropsTable rows={[
-  {name: 'afterSignInUrl', type: 'string', description: 'Where to go after sign-in. Defaults to the afterSignInUrl of the provider.'},
-  {name: 'signUpUrl', type: 'string', description: 'The address of your sign-up page, for the link under the card.'},
+  {name: 'afterSignInUrl', type: 'string', description: 'Has no effect with the hosted sign-in page. Set afterSignInUrl on AuthCallback or on the provider.'},
+  {name: 'signUpUrl', type: 'string', description: 'The address of your sign-up page, for the link under the card. Defaults to the afterSignUpUrl of the provider, then to /sign-up.'},
   {name: 'socialProviders', type: 'string[]', default: '[]', description: "Providers to offer as buttons, for example ['google', 'apple']. There is no default list, because the card cannot read which providers your organization turned on. Icons exist for google, github, microsoft and apple. Any other value gets a label and no icon."},
   {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this card. See Theming.'},
 ]} />

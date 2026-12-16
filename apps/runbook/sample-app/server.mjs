@@ -37,6 +37,7 @@ function readConfig(env = process.env) {
   const orgId = (env.LUMOAUTH_ORG_ID || '').trim();
   const clientId = (env.LUMOAUTH_CLIENT_ID || '').trim();
   const clientSecret = (env.LUMOAUTH_CLIENT_SECRET || '').trim();
+  const webhookUrl = (env.WEBHOOK_URL || '').trim();
   const webhookSecret = (env.LUMOAUTH_WEBHOOK_SECRET || '').trim();
   const apiKey = (env.LUMOAUTH_API_KEY || '').trim();
   const appUrl = (env.APP_URL || `http://localhost:${port}`).replace(/\/+$/, '');
@@ -44,7 +45,6 @@ function readConfig(env = process.env) {
   const customerDomain = (env.CUSTOMER_DOMAIN || spec.customer.domain).trim();
   const rawSessionSecret = (env.SESSION_SECRET || '').trim();
   const hasRealSessionSecret = Boolean(rawSessionSecret && !rawSessionSecret.startsWith('replace-with-'));
-  const allowUnsignedWebhooks = env.ALLOW_UNSIGNED_WEBHOOKS === '1';
 
   const portalBase = orgId
     ? `${baseUrl}/orgs/${encodeURIComponent(orgId)}/portal`
@@ -92,13 +92,23 @@ function readConfig(env = process.env) {
       description: 'One-time client secret for the confidential customer application.',
     },
     {
+      name: 'WEBHOOK_URL',
+      required: false,
+      present: Boolean(webhookUrl),
+      valuePreview: webhookUrl || null,
+      source: 'Developer (.env)',
+      portalLabel: 'Webhooks',
+      portalUrl: `${portalBase}/integrations?section=webhooks`,
+      description: 'Public HTTPS address of POST /webhooks/lumoauth, for example through a tunnel. Without it, the agent creates no webhook.',
+    },
+    {
       name: 'LUMOAUTH_WEBHOOK_SECRET',
-      required: true,
+      required: Boolean(webhookUrl),
       present: Boolean(webhookSecret),
       valuePreview: webhookSecret ? `set (${webhookSecret.length} chars, hidden)` : null,
       source: 'Coding agent (create_webhook)',
       portalLabel: 'Webhooks',
-      portalUrl: `${portalBase}/integrations/webhooks`,
+      portalUrl: `${portalBase}/integrations?section=webhooks`,
       description: 'One-time signing secret used to verify X-LumoAuth-Signature on webhook deliveries.',
     },
     {
@@ -109,7 +119,7 @@ function readConfig(env = process.env) {
       source: 'Optional (portal API key)',
       portalLabel: 'API keys',
       portalUrl: `${portalBase}/settings/api-keys`,
-      description: 'Optional read-only key (admin:audit:read, admin:clients:read, admin:roles:read, admin:webhooks:read) for GET /audit and live verification.',
+      description: 'Optional read-only key (admin:audit:read, admin:clients:read, admin:roles:read, admin:webhooks:read, admin:users:read) for GET /audit and live verification.',
     },
     {
       name: 'SESSION_SECRET',
@@ -132,13 +142,13 @@ function readConfig(env = process.env) {
     orgId,
     clientId,
     clientSecret,
+    webhookUrl,
     webhookSecret,
     apiKey,
     appUrl,
     customerName,
     customerDomain,
     sessionSecret: hasRealSessionSecret ? rawSessionSecret : FALLBACK_SESSION_SECRET,
-    allowUnsignedWebhooks,
     portalBase,
     envItems,
     missingRequired,
@@ -214,6 +224,14 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+function isLoopback(url) {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function createApp(env = process.env) {
   const config = readConfig(env);
   const app = express();
@@ -255,8 +273,6 @@ export function createApp(env = process.env) {
         });
         return res.status(401).json({ error: 'invalid_signature' });
       }
-    } else if (config.allowUnsignedWebhooks) {
-      deliveryId = req.get('X-LumoAuth-Delivery') || `unsigned_${Date.now()}`;
     } else {
       pushRuntimeStep({
         title: `Rejected unsigned webhook (${eventName})`,
@@ -271,6 +287,7 @@ export function createApp(env = process.env) {
 
     const duplicate = seenDeliveries.has(deliveryId);
     seenDeliveries.add(deliveryId);
+    if (seenDeliveries.size > 1000) seenDeliveries.delete(seenDeliveries.values().next().value);
 
     let payload = {};
     try {
@@ -301,6 +318,21 @@ export function createApp(env = process.env) {
     });
 
     return res.json({ received: true, deliveryId, duplicate, event: eventName });
+  });
+
+  // Everything below shows organization data (client ID, audit entries, deliveries) to the
+  // developer, so it answers only on this computer. Only the webhook receiver above may be
+  // published. The Host check also stops DNS rebinding from a website in the same browser.
+  app.use((req, res, next) => {
+    // A tunnel can rewrite the Host header, but it adds a forwarding header.
+    const forwarded = ['forwarded', 'x-forwarded-for', 'x-forwarded-host'].some((name) => req.get(name));
+    const local = !forwarded && isLoopback(config.appUrl) && isLoopback(`http://${req.get('host')}`);
+    if (!local) return res.status(404).json({ error: 'not_found' });
+    const origin = req.get('origin');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && origin !== new URL(config.appUrl).origin) {
+      return res.status(403).json({ error: 'wrong_origin' });
+    }
+    next();
   });
 
   app.use(cookieParser());
@@ -393,7 +425,7 @@ export function createApp(env = process.env) {
       return res.status(400).json({
         error: 'missing_webhook_secret',
         message: 'Set LUMOAUTH_WEBHOOK_SECRET first (created by create_webhook via MCP).',
-        portalUrl: `${config.portalBase}/integrations/webhooks`,
+        portalUrl: `${config.portalBase}/integrations?section=webhooks`,
       });
     }
     const event = req.body?.event === 'organization.member.added' ? 'organization.member.added' : 'user.created';
@@ -625,7 +657,7 @@ export function createApp(env = process.env) {
       }
 
       if (config.orgId) {
-        const oidcUrl = `${config.baseUrl}/orgs/${encodeURIComponent(config.orgId)}/.well-known/openid-configuration`;
+        const oidcUrl = `${config.baseUrl}/orgs/${encodeURIComponent(config.orgId)}/api/v1/.well-known/openid-configuration`;
         try {
           const r = await fetch(oidcUrl, { headers: { Accept: 'application/json' } });
           const data = r.ok ? await r.json() : null;
@@ -658,7 +690,7 @@ export function createApp(env = process.env) {
 
         try {
           const clients = await admin.list('/admin/clients');
-          const matched = clients.find((c) => c.clientId === config.clientId || c.name === spec.application.name);
+          const matched = clients.find((c) => config.clientId ? c.clientId === config.clientId : c.name === spec.application.name);
           checks.application = matched
             ? { ok: true, clientId: matched.clientId, name: matched.name, isConfidential: matched.isConfidential }
             : { ok: false, expected: spec.application.name };
@@ -714,12 +746,10 @@ export function createApp(env = process.env) {
           });
         }
 
-        try {
+        if (config.webhookUrl) try {
           const webhooks = await admin.list('/admin/webhooks');
           const matched = webhooks.find(
-            (w) =>
-              w.url === spec.webhook.url ||
-              spec.webhook.events.every((ev) => (w.events ?? []).includes(ev)),
+            (w) => w.url === config.webhookUrl && spec.webhook.events.every((ev) => (w.events ?? []).includes(ev)),
           );
           checks.webhook = matched
             ? { ok: true, id: matched.id, url: matched.url, events: matched.events }
@@ -731,7 +761,7 @@ export function createApp(env = process.env) {
             request: { method: 'GET', url: `${admin.api}/admin/webhooks` },
             status: 200,
             note: matched ? `Webhook #${matched.id} subscribed to ${(matched.events ?? []).join(', ')}.` : undefined,
-            error: matched ? undefined : `No webhook subscribed to ${spec.webhook.events.join(', ')}.`,
+            error: matched ? undefined : `No webhook for ${config.webhookUrl} with the events ${spec.webhook.events.join(', ')}.`,
             docsHref: 'https://docs.lumoauth.dev/user-guide/integrations/webhooks',
           });
         } catch (err) {
@@ -758,7 +788,7 @@ export function createApp(env = process.env) {
         title: `Signed in as ${req.user.email ?? req.user.sub}`,
         state: 'done',
         request: { method: 'GET', url: '/auth/callback' },
-        status: 200,
+        status: 302,
         note: 'Verified sign-in through the OAuth application created by the coding agent.',
         decodedToken,
         docsHref: 'https://docs.lumoauth.dev/mcp-server',
@@ -828,7 +858,7 @@ export function createApp(env = process.env) {
           title: 'Connect the coding agent to the LumoAuth MCP server',
           state: config.fullyConfigured ? 'done' : 'active',
           request: { method: 'GET', url: `${config.baseUrl}/.well-known/oauth-protected-resource/mcp` },
-          note: 'The developer signs in and chooses None, Read, or Read and change for each area.',
+          note: 'This app marks the first three steps from .env only. The developer signs in and chooses None, Read, or Read and change for each area.',
           docsHref: 'https://docs.lumoauth.dev/mcp-server',
         },
         {
@@ -850,9 +880,8 @@ export function createApp(env = process.env) {
         {
           id: 'refuse',
           title: 'Refuse changes outside granted areas or sign-in settings',
-          state: 'done',
+          state: 'pending',
           request: { method: 'POST', url: config.mcpUrl },
-          status: 403,
           note: 'Sign-in settings have no write tool. A write call outside chosen areas returns 403 insufficient_scope and writes a failure audit row.',
           docsHref: 'https://docs.lumoauth.dev/mcp-server/access#refused-calls',
         },
@@ -861,7 +890,7 @@ export function createApp(env = process.env) {
           title: req.user ? `Signed in as ${req.user.email ?? req.user.sub}` : 'Verify sign-in on this sample application',
           state: req.user ? 'done' : 'pending',
           request: { method: 'GET', url: req.user ? '/auth/callback' : '/auth/login' },
-          status: req.user ? 200 : undefined,
+          status: req.user ? 302 : undefined,
           note: req.user
             ? 'Session established via @lumoauth/express using the credentials written by the agent.'
             : 'Sign in after the agent writes LUMOAUTH_CLIENT_ID and LUMOAUTH_CLIENT_SECRET into .env.',
@@ -998,7 +1027,7 @@ export function createApp(env = process.env) {
                    <strong>Ready to verify.</strong> Every setting required by <code>checklist/ONBOARDING_CHECKLIST.md</code> is present in <code>.env</code>. Sign in above, run live verification, or inspect the MCP audit log below.
                  </div>`
               : `<div class="banner banner-warn">
-                   <strong>First run: hand the checklist to your coding agent.</strong> Connect <code>${escapeHtml(config.mcpUrl)}</code>, choose access per area, and pass <code>checklist/ONBOARDING_CHECKLIST.md</code> to your agent so it creates the application, three roles and webhook and writes <code>.env</code>. You can also view or create any missing item in the portal links below.
+                   <strong>First run: hand the checklist to your coding agent.</strong> Connect <code>${escapeHtml(config.mcpUrl)}</code>, choose access per area, and pass <code>checklist/ONBOARDING_CHECKLIST.md</code> to your agent so it creates the application and three roles (and the webhook, when <code>WEBHOOK_URL</code> is set) and writes <code>.env</code>. You can also view or create any missing item in the portal links below.
                  </div>`
           }
           <table style="margin-top: 12px;">
@@ -1062,7 +1091,7 @@ export function createApp(env = process.env) {
           <h2 id="webhook-heading">4. Webhook Receiver (<code>POST /webhooks/lumoauth</code>)</h2>
           <div class="toolbar">
             <button type="button" class="btn" id="btn-webhook-test" ${config.webhookSecret ? '' : 'disabled'}>Send local signed test</button>
-            <a class="btn" href="${escapeHtml(config.portalBase)}/integrations/webhooks" target="_blank" rel="noreferrer">Portal webhooks</a>
+            <a class="btn" href="${escapeHtml(config.portalBase)}/integrations?section=webhooks" target="_blank" rel="noreferrer">Portal webhooks</a>
           </div>
         </div>
         <div class="card-bd" id="webhook-body"></div>
@@ -1306,7 +1335,7 @@ export function createApp(env = process.env) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const { app, config } = createApp();
-  const server = app.listen(config.port, () => {
+  const server = app.listen(config.port, process.env.HOST || '127.0.0.1', () => {
     console.log(`Runbook sample app listening on ${config.appUrl} (org: ${config.orgId || 'not set'})`);
     if (!config.fullyConfigured) {
       console.log(`Missing .env settings: ${config.missingRequired.map((m) => m.name).join(', ')}`);

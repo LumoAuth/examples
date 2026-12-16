@@ -1,0 +1,108 @@
+{
+  "create": null,
+  "run": "cd starters/nuxt && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    {
+      "name": "NUXT_LUMOAUTH_URL",
+      "text": "The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region."
+    },
+    {
+      "name": "NUXT_LUMOAUTH_ORG_ID",
+      "text": "Your organization, for example `acme-corp`."
+    },
+    {
+      "name": "NUXT_LUMOAUTH_CLIENT_ID",
+      "text": "The client ID of your application."
+    },
+    {
+      "name": "NUXT_LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of your application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "NUXT_SESSION_PASSWORD",
+      "text": "The key material of the encrypted session cookie: at least 32 random characters."
+    },
+    {
+      "name": "NUXT_APP_URL",
+      "text": "The address of the app, for example `http://localhost:3000`."
+    },
+    {
+      "name": "PORT",
+      "text": "The port of the production server."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "server/utils/lumoauth.ts",
+      "description": "The SDK client, the check of the ID token, and the guards `requireSession()` and `requirePermission()`."
+    },
+    {
+      "path": "server/utils/session.ts",
+      "description": "The encrypted cookies and the token refresh."
+    },
+    {
+      "path": "server/middleware/session.ts",
+      "description": "Reads the session for each request."
+    },
+    {
+      "path": "server/routes/auth/login.get.ts",
+      "description": "Starts the sign-in."
+    },
+    {
+      "path": "server/routes/auth/callback.get.ts",
+      "description": "Checks `state`, exchanges the code, checks the ID token and creates the session."
+    },
+    {
+      "path": "server/routes/auth/logout.post.ts",
+      "description": "Ends the session of the app and the LumoAuth session."
+    },
+    {
+      "path": "server/api/me.get.ts",
+      "description": "The signed-in person, or `null`."
+    },
+    {
+      "path": "server/api/profile.get.ts",
+      "description": "The protected route."
+    },
+    {
+      "path": "server/api/editor.get.ts",
+      "description": "The route that checks `documents.edit`."
+    },
+    {
+      "path": "app/composables/useProtected.ts",
+      "description": "Loads a protected API route, and sends a signed-out visitor to the sign-in."
+    },
+    {
+      "path": "app/pages/index.vue",
+      "description": "The start page."
+    },
+    {
+      "path": "app/pages/profile.vue",
+      "description": "The profile page."
+    },
+    {
+      "path": "app/pages/editor.vue",
+      "description": "The editor page."
+    },
+    {
+      "path": "app/error.vue",
+      "description": "The error page."
+    },
+    {
+      "path": "app/app.vue",
+      "description": "Shows the page of the address."
+    },
+    {
+      "path": "nuxt.config.ts",
+      "description": "Declares the settings that only the server can read."
+    },
+    {
+      "path": "package.json",
+      "description": "The packages and the scripts."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: `npm install`, `npm run dev`, then `npm run build` and `npm start`. In a browser: sign-in, the signed-in start page, `/profile`, `/editor` with and without the permission, and sign-out that also ends the LumoAuth session. Refused as documented: a wrong `state`, the `nonce` of another sign-in, a cancelled consent, a changed cookie, and sign-out requests from another site. The production server also ran with access tokens of five minutes: eight parallel requests at each of two refreshes stayed signed in. Also run with the Starter App, which has no client secret."
+}

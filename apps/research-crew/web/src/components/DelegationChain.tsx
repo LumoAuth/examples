@@ -14,10 +14,11 @@ import type { ChainEvent } from '../types';
 
 interface DelegationChainProps {
   event: ChainEvent;
+  auditLogsUrl: string;
   maxDepth?: number;
 }
 
-export function DelegationChain({ event, maxDepth = 5 }: DelegationChainProps) {
+export function DelegationChain({ event, auditLogsUrl, maxDepth = 5 }: DelegationChainProps) {
   const [copiedTrace, setCopiedTrace] = useState(false);
 
   const copyTrace = async () => {
@@ -77,10 +78,18 @@ export function DelegationChain({ event, maxDepth = 5 }: DelegationChainProps) {
             {copiedTrace ? 'Copied' : 'Copy'}
           </button>
           <a
-            href={`http://localhost:16686/trace/${event.traceId}`}
+            href={`${auditLogsUrl}?search=${event.traceId}`}
             target="_blank"
             rel="noreferrer"
             style={{ marginLeft: 'auto', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
+            Open in Audit logs <ExternalLink size={12} aria-hidden="true" />
+          </a>
+          <a
+            href={`http://localhost:16686/trace/${event.traceId}`}
+            target="_blank"
+            rel="noreferrer"
+            style={{ fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
             Open in Jaeger <ExternalLink size={12} aria-hidden="true" />
           </a>

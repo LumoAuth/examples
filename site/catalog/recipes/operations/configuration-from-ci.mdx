@@ -10,7 +10,7 @@ catalog:
   sdks: ["cli", "http"]
   frameworks: ["github-actions"]
   features: ["config-as-code", "cli", "admin-api", "sandboxes"]
-  docs: ["integrations/terraform-provider", "cli/index", "cli/auth", "cli/dev"]
+  docs: ["integrations/terraform-provider", "cli", "cli/auth", "cli/dev"]
   source: "examples/recipes/operations/configuration-from-ci"
 ---
 
@@ -40,6 +40,8 @@ To use the workflow, copy the files into your repository:
 2. In GitHub, open **Settings**, **Secrets and variables**, **Actions**. Add the secret `LUMOAUTH_API_KEY`, and the variables `LUMOAUTH_URL` and `LUMOAUTH_ORG_ID`.
 3. The job for `main` uses the environment `lumoauth`. Give that environment a required reviewer if a person must approve each change to your organization.
 
+Gitea Actions reads the same file. There, add the secret and the variables under **Settings**, **Actions** of the repository.
+
 <RecipeSetup recipe={recipe} />
 
 ## Code
@@ -52,7 +54,7 @@ To use the workflow, copy the files into your repository:
 
 - The first run creates the three entries. The second run reports `0 created, 0 updated, 3 unchanged`.
 - Run it with `DRY_RUN=1` to see what would change. The pull-request job uses it as a test: the step fails when a second run would still change something.
-- The portal shows the role under **Roles & permissions**, the application under **Applications**, and the webhook under **Integrations**, **Webhooks**.
+- The portal shows the role under **Roles & permissions**, the application under **Applications**, and the webhook under **Settings**, **Integrations**, **Webhooks**.
 - Change a permission in `config/roles.json` and run the script again. It reports `role support-desk: updated`.
 
 ## Limits

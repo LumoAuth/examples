@@ -1,31 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { ChevronRight, CircleAlert, Clock, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
+import type { DecodedToken } from '@/lib/claims';
 
 type Json = Record<string, unknown>;
-
-function decodeBase64Url(part: string): Json | null {
-  try {
-    const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const json = new TextDecoder().decode(bytes);
-    return JSON.parse(json) as Json;
-  } catch {
-    return null;
-  }
-}
-
-/** Decodes JWT header and payload for display. Signatures are always verified server-side. */
-export function decodeToken(token: string): { header: Json; payload: Json } | null {
-  const parts = token.trim().split('.');
-  if (parts.length !== 3) return null;
-  const header = decodeBase64Url(parts[0]);
-  const payload = decodeBase64Url(parts[1]);
-  return header && payload ? { header, payload } : null;
-}
 
 const formatTime = (value: unknown) =>
   typeof value === 'number'
@@ -50,43 +29,52 @@ const CLAIMS: Array<{
   text: (payload: Json) => string;
   format?: (value: unknown) => string;
 }> = [
-  { key: 'iss', label: 'Issuer', text: () => 'The LumoAuth organization that issued this token.' },
+  { key: 'iss', label: 'Issuer', text: () => 'The organization that issued the token.' },
   {
     key: 'sub',
     label: 'Subject',
-    text: (p) => (p.act ? 'The person whom Concierge is acting for.' : 'Who the token is about.'),
+    text: (p) => (p.act ? 'The person for whom Concierge acts.' : 'Who the token is about.'),
   },
   {
     key: 'act',
     label: 'Actor',
-    text: () => 'Concierge acting for the person in an RFC 8693 delegated token.',
+    text: () => 'The agent acting for the subject in an RFC 8693 delegated token.',
     format: formatActorChain,
   },
   {
     key: 'aud',
     label: 'Audience',
-    text: () => 'The Travel MCP server or API that may accept this token.',
+    text: () => 'The MCP server or API that may accept this token.',
     format: formatList,
   },
   {
     key: 'scope',
     label: 'Scopes',
-    text: () => 'Permissions carried by this token.',
+    text: () => 'What this token allows.',
     format: (v) => String(v).split(' ').join(', '),
+  },
+  {
+    key: 'authorization_details',
+    label: 'Approved detail',
+    text: () => 'The flight and the price that the person allowed.',
+    format: (v) => JSON.stringify(v),
+  },
+  {
+    key: 'cnf',
+    label: 'Key binding',
+    text: () => 'Cryptographic key bound to this token.',
+    format: (v) => {
+      const obj = v as { jkt?: string } | null;
+      return obj?.jkt ?? JSON.stringify(v);
+    },
   },
   { key: 'client_id', label: 'Client', text: () => 'The application or agent that requested the token.' },
   { key: 'exp', label: 'Expires', text: () => 'The token is refused after this time.', format: formatTime },
   { key: 'iat', label: 'Issued', text: () => 'When LumoAuth issued the token.', format: formatTime },
 ];
 
-export interface TokenInspectorProps {
-  token: string;
-  verified?: boolean;
-  title?: string;
-}
-
-export function TokenInspector({ token, verified, title = 'Decoded JWT' }: TokenInspectorProps) {
-  const decoded = React.useMemo(() => decodeToken(token), [token]);
+/** Shows the claims of a token. The server decoded them and kept the token. */
+export function TokenInspector({ decoded }: { decoded: DecodedToken }) {
   const [rawOpen, setRawOpen] = React.useState(false);
   const [now, setNow] = React.useState<number | null>(null);
 
@@ -96,32 +84,19 @@ export function TokenInspector({ token, verified, title = 'Decoded JWT' }: Token
     return () => clearInterval(timer);
   }, []);
 
-  if (!decoded) {
-    return (
-      <div className="cg-token-empty">
-        <CircleAlert size={15} aria-hidden="true" />
-        <span>This token is opaque; check it through LumoAuth token introspection.</span>
-      </div>
-    );
-  }
-
   const { header, payload } = decoded;
   const exp = typeof payload.exp === 'number' ? payload.exp : null;
   const left = exp !== null && now !== null ? exp - now : null;
   const expired = left !== null && left <= 0;
-  const VerifiedIcon = verified ? ShieldCheck : ShieldQuestion;
 
   return (
-    <section className="cg-token" aria-label={title}>
+    <section className="cg-token" aria-label="Token claims">
       <header className="cg-token-head">
-        <strong>{title}</strong>
+        <strong>Token claims</strong>
         <div className="cg-token-badges">
           {Boolean(header.typ) && <span className="cg-pill cg-mono">{String(header.typ)}</span>}
           {Boolean(payload.act) && <span className="cg-pill cg-pill-accent">Delegated</span>}
-          <span className={`cg-pill ${verified ? 'cg-pill-ok' : ''}`}>
-            <VerifiedIcon size={12} aria-hidden="true" />
-            {verified ? 'Verified' : 'Decoded locally'}
-          </span>
+          {Boolean(payload.authorization_details) && <span className="cg-pill cg-pill-accent">Approval</span>}
         </div>
       </header>
 
@@ -133,10 +108,7 @@ export function TokenInspector({ token, verified, title = 'Decoded JWT' }: Token
               <code className="cg-muted">{c.key}</code>
             </dt>
             <dd>
-              <div
-                className={`cg-mono cg-break ${c.key === 'exp' && expired ? 'cg-text-danger' : ''}`}
-                suppressHydrationWarning
-              >
+              <div className={`cg-mono cg-break ${c.key === 'exp' && expired ? 'cg-text-danger' : ''}`} suppressHydrationWarning>
                 {c.format ? c.format(payload[c.key]) : String(payload[c.key])}
               </div>
               <p className="cg-muted cg-small">{c.text(payload)}</p>

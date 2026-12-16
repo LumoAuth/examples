@@ -43,7 +43,7 @@ You can also connect the target in the portal, and test it there:
 
 ## Code
 
-`connect.sh` saves the target through the Admin API. `changes.sh` makes three changes that LumoAuth pushes: a new person, a group, and a block.
+`connect.sh` saves the target through the Admin API. `changes.sh` makes two changes that LumoAuth pushes: a new person, and a group with that person. Look at the target, and run `leave.sh` when the person is there. It blocks the account.
 
 <RecipeCode recipe={recipe} />
 
@@ -51,11 +51,11 @@ You can also connect the target in the portal, and test it there:
 
 <RecipeOutput recipe={recipe} />
 
-- In the admin console of the target, Jordan Lee has an account, and it is deactivated. The group **Support** lists Jordan Lee.
+- After `changes.sh`, Jordan Lee has an account in the admin console of the target, and the group **Support** lists Jordan Lee. After `leave.sh`, the account is deactivated.
 - The portal page **Outbound SCIM provisioning** shows the preset and the address that `connect.sh` saved.
 - A push that the target refuses is listed on the **Audit logs** page as `scim_outbound.push_failed`, with the status that the target answered.
 
-LumoAuth sends each change in the background, usually within seconds. The request that made the change never waits for the target.
+LumoAuth sends each change in the background, usually within seconds. The request that made the change never waits for the target. A push carries the state that the account has when the push runs, so a person whom you block at once is not created on the target.
 
 ## Limits
 

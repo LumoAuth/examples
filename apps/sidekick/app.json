@@ -4,31 +4,27 @@
     "LUMOAUTH_ORG_ID",
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An API key of your organization (`lmk_…`) with `admin:organization:read`, `admin:agents:read`, `admin:agents:write`, `admin:audit-logs:read`, `admin:webhooks:read`, and `admin:webhooks:write`."
+      "text": "An API key of your organization (`lmk_…`) with `admin:organization:read`, `admin:agents:read` and `admin:audit-logs:read`. Only the seed script and the test use it."
     },
     {
-      "name": "SIDEKICK_PRESET",
-      "text": "The Guard preset sent during device-code enrollment: `observer`, `assistant` (default), or `builder`."
+      "name": "OPENCLAW_GATEWAY_TOKEN",
+      "text": "The secret of OpenClaw's Control UI. The seed script prints a new one while the setting is empty."
     },
     {
       "name": "SIDEKICK_APPROVALS",
-      "text": "Where approval requests go: `auto` (default), `lumoauth`, `host`, or `off`."
+      "text": "Where LumoAuth Guard asks the owner: `auto` (default), `lumoauth`, `host`, or `off`."
     },
     {
-      "name": "SLACK_CHANNEL_ID",
-      "text": "Optional Slack channel ID hint for the local inspector. Connect the channel in the portal under Integrations -> Approval channels."
+      "name": "OPENAI_BASE_URL",
+      "text": "Optional. The address of a server with the OpenAI Chat Completions API. An empty value uses the scripted stand-in."
     },
     {
-      "name": "DISCORD_CHANNEL_ID",
-      "text": "Optional Discord channel ID hint for the local inspector. Connect the channel in the portal under Integrations -> Approval channels."
+      "name": "OPENAI_API_KEY",
+      "text": "Optional. The key for that server."
     },
     {
-      "name": "SIDEKICK_WEBHOOK_URL",
-      "text": "Optional public `https://` URL registered idempotently by `npm run seed` for agent lifecycle webhooks."
-    },
-    {
-      "name": "MOCK_CHAT_PORT",
-      "text": "Local port for the Slack/Discord approval inspector and How this works UI. Defaults to `4310`."
+      "name": "OPENAI_MODEL",
+      "text": "Optional. The model name. The model needs a context of 64,000 tokens or more."
     }
   ],
   "envFile": ".env.example",
@@ -46,82 +42,67 @@
     "cd examples/apps/sidekick",
     "cp .env.example .env",
     "npm run seed",
-    "npm run dev"
+    "docker compose up --build -d openclaw",
+    "docker compose exec openclaw /app/setup.sh"
   ],
   "parts": [
     {
       "id": "openclaw-host",
-      "label": "OpenClaw host (@lumoauth/openclaw)",
+      "label": "OpenClaw with LumoAuth Guard",
       "dir": "openclaw-host",
-      "checked": "compiled",
-      "note": "Checked with `node --check` on `demo-tasks.mjs` and `mock-llm.mjs`, `bash -n setup.sh`, JSON validation on `openclaw.config.json`, and local `--demo` execution against `mock-chat`.",
+      "checked": "run",
+      "note": "Run with OpenClaw 2026.11.5 and the published plugin against a LumoAuth organization: registration, allowed calls, a blocked call, Deny and Allow once in the Control UI, lock, receipts, and Suspend. It ran with the scripted model only.",
       "files": [
         {
           "path": "openclaw-host/Dockerfile",
-          "description": "Builds the Node 24 container with OpenClaw, the published `@lumoauth/openclaw` Guard plugin, and a local git workspace."
+          "description": "Installs OpenClaw and the published `@lumoauth/openclaw` plugin, and creates the workspace."
         },
         {
-          "path": "openclaw-host/openclaw.config.json",
-          "description": "Enables the `lumoauth` plugin with a 180-second `before_tool_call` hook timeout for Slack and Discord approvals."
+          "path": "openclaw-host/openclaw.json",
+          "description": "Enables the `lumoauth` plugin with a hook timeout of 180 seconds, and reads the model and the secret from the environment."
         },
         {
           "path": "openclaw-host/setup.sh",
-          "description": "Runs `openclaw lumoauth setup` with the Personal assistant preset and verifies that tool-call receipts are enabled."
-        },
-        {
-          "path": "openclaw-host/tasks/demo-tasks.mjs",
-          "description": "Runs the read, write, `git push` approval, credential-store block, and kill-switch tasks with a structured trace."
+          "description": "Registers the agent with `openclaw lumoauth setup` and the Personal assistant preset."
         }
       ]
     },
     {
       "id": "hermes-host",
-      "label": "Hermes host (lumoauth-hermes)",
+      "label": "Hermes with LumoAuth Guard",
       "dir": "hermes-host",
-      "checked": "compiled",
-      "note": "Checked with `python3 -m py_compile tasks/run_tasks.py`, `bash -n setup.sh`, YAML validation on `config.yaml`, and local `--demo` execution against `mock-chat`.",
+      "checked": "run",
+      "note": "Run with the published Hermes image and plugin against a LumoAuth organization: the same steps, with the answers given in the terminal. It also ran with a local open model.",
       "files": [
         {
           "path": "hermes-host/Dockerfile",
-          "description": "Builds the Python 3.12 container with `lumoauth-hermes` and the same Northwind Labs workspace as OpenClaw."
+          "description": "Adds the `lumoauth/hermes` plugin and the workspace to the published Hermes image."
         },
         {
           "path": "hermes-host/config.yaml",
-          "description": "Enables the `lumoauth` Hermes plugin with manual approvals and a 180-second hook timeout."
+          "description": "Sets the model from the environment and keeps Hermes's own approvals on."
         },
         {
           "path": "hermes-host/setup.sh",
-          "description": "Enrolls the Hermes agent with `--preset assistant`, `--approvals auto`, `--receipts`, and `--report-usage`."
-        },
-        {
-          "path": "hermes-host/tasks/run_tasks.py",
-          "description": "Python twin of the OpenClaw walkthrough demonstrating local capability checks, chat approvals, integrity rules, and lock."
+          "description": "Registers the agent with `hermes lumoauth setup`, and turns on receipts and the usage report."
         }
       ]
     },
     {
-      "id": "mock-chat",
-      "label": "Approval inspector (Node.js)",
-      "dir": "mock-chat",
-      "checked": "compiled",
-      "note": "Checked with `node --check server.mjs` and verified end to end by `node e2e/walkthrough.mjs --check`.",
+      "id": "scripted-model",
+      "label": "Scripted stand-in for a model (Node.js)",
+      "dir": "scripted-model",
+      "checked": "run",
+      "note": "Run as the model of both hosts.",
       "files": [
         {
-          "path": "mock-chat/server.mjs",
-          "description": "Zero-dependency HTTP server simulating Slack/Discord approval cards, owner-only enforcement, SHA-256 receipts, and ES256 DPoP proofs."
-        },
-        {
-          "path": "mock-chat/public/index.html",
-          "description": "Browser UI showing the configuration checklist, interactive approval cards, receipts ledger, and collapsible How this works panel."
-        },
-        {
-          "path": "mock-chat/package.json",
-          "description": "Package manifest for the local approval inspector."
+          "path": "scripted-model/server.mjs",
+          "description": "Answers four requests with fixed tool calls, so the walkthrough needs no model account."
         }
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified all JS/MJS files with `node --check`, Python with `python3 -m py_compile`, shell scripts with `bash -n`, YAML/JSON parsing, and ran `node e2e/walkthrough.mjs --check` locally. Not run against a live LumoAuth organization or Slack workspace."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Ran the whole walkthrough with both hosts from a clean copy on a new organization, with `npm run test:e2e` and the scripted model. Hermes also ran with a local open model (Qwen 3.5 9B through Ollama) and with one group of tools at a time: it read and wrote files, and its `git push` ran only after Allow once. OpenClaw did not run with a real model, because its instructions did not fit in the context of that model. Approvals on a phone, in Slack, and in Discord were not run."
 }

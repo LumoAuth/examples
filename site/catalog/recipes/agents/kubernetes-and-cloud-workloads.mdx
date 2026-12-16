@@ -3,13 +3,14 @@ title: "Agents in Kubernetes and the cloud"
 description: "Use the identity that a platform already gives a workload: a Kubernetes service account, AWS, Google Cloud, Azure or SPIFFE."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent identity"
   order: 60
   packages: ["@lumoauth/agent"]
   sdks: ["js", "python", "go", "http"]
   frameworks: ["kubernetes"]
   features: ["workload-identity"]
+  standards: ["spiffe"]
   docs: ["agents/workload-federation", "agents/attestation"]
   source: "examples/recipes/agents/kubernetes-and-cloud-workloads"
 ---
@@ -36,17 +37,24 @@ The same program runs on the other platforms. Only the source of the platform to
 
 ## Before you start
 
-- A Kubernetes cluster whose OIDC issuer LumoAuth can reach over `https`.
+- A Kubernetes cluster whose OIDC issuer LumoAuth can reach over `https`. The issuer must serve `/.well-known/openid-configuration` and the key set with no sign-in, as Amazon EKS and Google GKE clusters do. On Azure AKS, turn on the OIDC issuer of the cluster first. `kubectl get --raw /.well-known/openid-configuration` prints the address of the issuer.
 - An API key with the scopes `admin:agents:read` and `admin:agents:write`, for the setup script.
 - Check that your plan includes workload identity for your platform in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
 <RecipeSetup recipe={recipe} />
 
-Then put the agent ID and the audience into the manifest, build an image with the program, and apply the manifest.
+Then bring the program into the cluster:
 
-To try the program from your own computer first, ask the cluster for a token of the service account and run the program with that file:
+1. Put your organization, the agent ID and the audience into `manifest.yaml`.
+2. Build an image with the program, push it to your registry, and put its name into the manifest. The Node.js tab has a `Dockerfile`.
+3. Run `kubectl apply -f agents/kubernetes-and-cloud-workloads/manifest.yaml`. It creates the namespace, the service account and the pod.
+4. Run `kubectl logs order-sync --namespace agents`. The log shows the output of the program.
+
+To try the program from your own computer first, create the service account, ask the cluster for a token and run the program with that file:
 
 ```bash
+kubectl create namespace agents
+kubectl create serviceaccount order-sync --namespace agents
 kubectl create token order-sync --namespace agents --duration 10m \
   --audience "https://app.lumoauth.dev/orgs/acme-corp/api/v1/agents/$AGENT_ID" > workload-token
 export WORKLOAD_TOKEN_FILE="$PWD/workload-token"
@@ -61,7 +69,7 @@ export WORKLOAD_TOKEN_FILE="$PWD/workload-token"
 <RecipeOutput recipe={recipe} />
 
 - Run a pod with another service account, or in another namespace. The program prints `refused: attestation_rejected`.
-- The answer never says which check failed. In the portal, open **Audit logs** under **Security** and filter for the event `agent.attestation.rejected`. The `reason` of the entry names the check.
+- The answer never says which check failed. In the portal, open **Audit logs** under **Security** and choose **Agent / Attestation / Rejected** under **Event type**. The entry names the check, for example "ServiceAccount mismatch".
 - Run the program twice with the same token file. The second run is refused, because LumoAuth accepts each platform token once.
 
 ## Limits

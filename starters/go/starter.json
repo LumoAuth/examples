@@ -1,5 +1,5 @@
 {
-  "create": "lumo init --framework go",
+  "create": null,
   "run": "cd starters/go && cp .env.example .env && go mod tidy && go run .",
   "env": [
     "LUMO_BASE_URL",
@@ -41,7 +41,7 @@
       "description": "Protects `/signout` and `/auth/logout` against cross-site sign-out requests (logout CSRF)."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `go mod tidy`, `go build ./...`, `go vet ./...`, and an HTTP boot smoke test covering `/`, `/api/me`, `/auth/login`, `/signout`, and `/auth/logout`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization: sign-in with consent, `/api/me`, the session cookies, the cross-site sign-out refusals, and sign-out with a return to the app. The project of `lumo init --framework go` also signs in, after the SDK update on the page."
 }

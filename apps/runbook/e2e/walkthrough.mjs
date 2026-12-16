@@ -6,9 +6,10 @@
 //                                      app.json, .env.example, webhook HMAC
 //                                      verification, setup screen and local
 //                                      Express endpoints without calling LumoAuth.
-//   node e2e/walkthrough.mjs           Runs all local checks PLUS live checks
-//                                      against your LumoAuth sandbox organization
-//                                      (requires .env populated by the coding agent).
+//   node e2e/walkthrough.mjs           Runs the local checks, then the checklist
+//                                      against your sandbox organization with a
+//                                      scripted MCP client (e2e/live.mjs), and the
+//                                      sample app in a browser. No model runs.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -135,7 +136,7 @@ if (!hasSampleDeps) {
       const health = await healthRes.json();
       assert.equal(health.ok, true);
       assert.equal(health.fullyConfigured, false);
-      assert.ok(health.missingCount >= 3);
+      assert.ok(health.missingCount >= 2);
 
       const pageRes = await fetch(`${base}/`);
       assert.equal(pageRes.status, 200);
@@ -261,34 +262,18 @@ if (!hasSampleDeps) {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Live mode against the target LumoAuth sandbox organization
+// 3. Live mode against your LumoAuth sandbox organization
 // ---------------------------------------------------------------------------
 if (!checkOnly) {
-  const baseUrl = (process.env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
-  const orgId = (process.env.LUMOAUTH_ORG_ID || '').trim();
-
-  await step('Verify live RFC 9728 MCP protected resource metadata', async () => {
-    const prmUrl = `${baseUrl}/.well-known/oauth-protected-resource/mcp`;
-    const res = await fetch(prmUrl, { headers: { Accept: 'application/json' } });
-    assert.equal(res.status, 200, `Expected 200 from ${prmUrl}, got ${res.status}`);
-    const data = await res.json();
-    assert.ok(data.resource, 'Protected resource metadata missing "resource"');
-    return {
-      method: 'GET',
-      url: prmUrl,
-      status: res.status,
-      note: `Confirmed MCP resource ${data.resource}.`,
-    };
-  }, { docsHref: 'https://docs.lumoauth.dev/mcp-server/access#for-client-developers' });
-
-  await step('Run live sample-app/verify-env.mjs against sandbox organization', () => {
-    assert.ok(orgId, 'Set LUMOAUTH_ORG_ID in .env before running live walkthrough.');
-    execFileSync(process.execPath, [path.join(APP_ROOT, 'sample-app', 'verify-env.mjs')], {
-      stdio: 'inherit',
-      env: process.env,
-    });
-    return { note: `Live onboarding verification passed for organization "${orgId}".` };
-  }, { docsHref: 'https://docs.lumoauth.dev/mcp-server/access#audit-log' });
+  const envFile = path.join(APP_ROOT, '.env');
+  const installed = ['playwright', '@modelcontextprotocol/sdk'].every((name) => fs.existsSync(path.join(APP_ROOT, 'node_modules', name)));
+  if (!fs.existsSync(envFile) || !process.env.LUMOAUTH_ORG_ID || !hasSampleDeps || !installed) {
+    console.error('\nThe live walkthrough needs .env with LUMOAUTH_ORG_ID, and the packages:');
+    console.error('  npm install && npm --prefix sample-app install && npx playwright install chromium');
+    process.exit(1);
+  }
+  const { runLiveWalkthrough } = await import('./live.mjs');
+  await runLiveWalkthrough({ step, spec });
 }
 
 const summary = tracer.summary();

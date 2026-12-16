@@ -1,7 +1,7 @@
-# Local OpenTelemetry Collector representing Northwind General Hospital's SIEM.
-# LumoAuth posts audit events to /v1/logs as OTLP/HTTP JSON once you register a
-# public HTTPS proxy to this collector under Settings -> Integrations -> SIEM & log export.
-# Carepoint's Records API also forwards break-glass audit records here.
+# The OpenTelemetry Collector that stands for the SIEM of Northwind General Hospital.
+# The Records API sends a log record for every override to /v1/logs. LumoAuth can
+# send its audit events to the same collector when a public HTTPS address reaches it:
+# Integrations > SIEM & log export in the LumoAuth portal.
 
 receivers:
   otlp:
@@ -10,7 +10,7 @@ receivers:
         endpoint: 0.0.0.0:4318
 
 exporters:
-  # Replace debug with your hospital SIEM exporter (Splunk, Sentinel, Datadog, S3).
+  # Use the exporter of your SIEM in the place of `debug`, which only prints.
   debug:
     verbosity: detailed
 

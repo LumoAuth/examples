@@ -35,7 +35,7 @@ const bot = new Client({ name: 'triage-bot', version: '1.0.0' });
 await bot.connect(
   new StreamableHTTPClientTransport(new URL(mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${agentToken}` } } }),
 );
-const forBot = await bot.callTool({ name: 'my_github_issues' }).catch((error) => ({ isError: true, content: [{ text: error.message }] }));
+const forBot = await bot.callTool({ name: 'my_issues' }).catch((error) => ({ isError: true, content: [{ text: error.message }] }));
 console.log(`agent: ${forBot.isError ? 'refused' : 'allowed'}: ${forBot.content[0].text}`);
 await bot.close();
 
@@ -76,7 +76,7 @@ try {
   transport = new StreamableHTTPClientTransport(new URL(mcpUrl), { authProvider: provider });
   await person.connect(transport);
 }
-const forPerson = await person.callTool({ name: 'my_github_issues' });
+const forPerson = await person.callTool({ name: 'my_issues' });
 console.log(`person: ${forPerson.content[0].text}`);
 
 await person.close();

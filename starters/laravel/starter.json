@@ -28,6 +28,10 @@
       "description": "Sets `lumoauth` as the default guard for the API."
     },
     {
+      "path": "config/cache.php",
+      "description": "Keeps the cache in files. The SDK stores the signing keys of your organization there."
+    },
+    {
       "path": "app/Providers/AppServiceProvider.php",
       "description": "Service provider of the app, where you can customize how `lumoauth.permission` resolves the user's subject."
     },
@@ -52,7 +56,7 @@
       "description": "Command-line entry point for Artisan commands such as `php artisan serve` and `php artisan route:list`."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `composer validate --strict`, `composer install --no-interaction`, `php -l` on every PHP file, `php artisan route:list`, and an HTTP smoke test of `/public`, `/me`, `GET /documents/{id}`, and `PUT /documents/{id}`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization, with and without `LUMOAUTH_AUDIENCE`: a user with the permission, one without it, no token, an expired token, and a token of another organization."
 }

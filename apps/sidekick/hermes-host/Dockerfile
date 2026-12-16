@@ -1,34 +1,32 @@
-FROM python:3.12-slim
+FROM nousresearch/hermes-agent:v1.0.4
 
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends git curl ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
-
-# Install the published LumoAuth Guard plugin for Hermes Agent (exposes `lumoauth-hermes`).
-RUN pip install --no-cache-dir "lumoauth-hermes>=0.1.3"
-
+# The image has its own supervisor for servers. This container only waits for
+# `docker compose exec`, so it starts without it.
+ENTRYPOINT []
+USER root
 RUN useradd --create-home --shell /bin/bash sidekick
-
 USER sidekick
-WORKDIR /app
+WORKDIR /home/sidekick/workspace
 
-COPY --chown=sidekick:sidekick config.yaml /home/sidekick/.hermes/config.yaml
-COPY --chown=sidekick:sidekick setup.sh /app/setup.sh
-COPY --chown=sidekick:sidekick tasks/ /app/tasks/
-COPY --chown=sidekick:sidekick workspace/ /home/sidekick/workspace/
+ENV HOME=/home/sidekick \
+    HERMES_HOME=/home/sidekick/.hermes \
+    HERMES_WRITE_SAFE_ROOT=/home/sidekick/workspace
 
-RUN chmod +x /app/setup.sh \
-  && mkdir -p /home/sidekick/.lumoauth/guard/hermes \
-  && chmod 0700 /home/sidekick/.lumoauth /home/sidekick/.lumoauth/guard /home/sidekick/.lumoauth/guard/hermes \
-  && git -C /home/sidekick/workspace init -q \
-  && git -C /home/sidekick/workspace config user.name "Maya Chen" \
-  && git -C /home/sidekick/workspace config user.email "maya.chen@example.com" \
-  && git -C /home/sidekick/workspace add notes.md report.txt \
-  && git -C /home/sidekick/workspace commit -q -m "Initial Northwind Labs workspace"
+COPY --chown=sidekick config.yaml /home/sidekick/.hermes/config.yaml
+COPY --chown=sidekick workspace/ /home/sidekick/workspace/
+COPY setup.sh /app/setup.sh
 
-ENV HERMES_HOME=/home/sidekick/.hermes
-ENV LUMOAUTH_GUARD_HOME=/home/sidekick/.lumoauth/guard/hermes
-ENV WORKSPACE_DIR=/home/sidekick/workspace
-ENV PYTHONDONTWRITEBYTECODE=1
+# LumoAuth Guard. It blocks every tool call until `hermes lumoauth setup` ends.
+RUN hermes plugins install lumoauth/hermes --enable --yes-deps --force
+
+# A bare repository stands in for the server that `git push` sends to.
+RUN mkdir -m 0700 ../.lumoauth \
+  && git init -q --bare ../origin.git \
+  && git init -q -b main \
+  && git config user.name "Maya Chen" \
+  && git config user.email "maya.chen@northwind-labs.example.com" \
+  && git remote add origin /home/sidekick/origin.git \
+  && git add notes.md report.txt \
+  && git commit -q -m "Add the release notes"
 
 CMD ["sleep", "infinity"]

@@ -10,6 +10,8 @@ catalog:
 
 import ThemedDemo from '@site/src/previews/sign-in-themed';
 import ThemedDemoSource from '!!raw-loader!@site/src/previews/sign-in-themed';
+import DarkDemo from '@site/src/previews/sign-in-dark';
+import DarkDemoSource from '!!raw-loader!@site/src/previews/sign-in-dark';
 
 <ComponentPreview code={ThemedDemoSource} auth="signed-out" minHeight={420}>
   <ThemedDemo />
@@ -31,6 +33,14 @@ Every component reads CSS variables that start with `--la-`. You can set them in
   {name: 'className', type: 'string', description: 'A class name to add to the root element of the component.'},
 ]} />
 
+### One theme for one component
+
+This card stays dark when the page around it is light.
+
+<ComponentPreview code={DarkDemoSource} auth="signed-out" minHeight={380}>
+  <DarkDemo />
+</ComponentPreview>
+
 ## Set the variables in CSS
 
 ```css title="app.css"
@@ -38,17 +48,23 @@ Every component reads CSS variables that start with `--la-`. You can set them in
   --la-primary: #4f46e5;
   --la-primary-hover: #4338ca;
   --la-primary-text: #ffffff;
+  --la-link: #4338ca;
   --la-radius-md: 10px;
   --la-font-family: 'Inter', sans-serif;
 }
 
 /* Follow the theme switch of your own app */
 [data-theme='dark'] {
+  --la-link: #a5b4fc;
   --la-bg: #0b0b0f;
   --la-text: #f4f4f5;
   --la-border: #27272a;
 }
 ```
+
+### Contrast
+
+White text on the default purple has a contrast of 4.4 to 1, and WCAG AA asks for 4.5 to 1. The colours above pass. Check your own pair before you use it.
 
 ## Variables
 

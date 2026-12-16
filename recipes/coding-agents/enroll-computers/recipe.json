@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "An API key with the scopes `admin:tether:read` and `admin:tether:write`. The setup script also needs `admin:roles:read` and `admin:roles:write`." },
+    { "name": "ORG_URL", "text": "The address of your organization, which a computer enrolls in. The setup script prints it." },
+    { "name": "TETHER_TOKEN", "text": "The enrollment token (`lce_…`). The setup script prints it once." },
+    { "name": "INVENTORY", "text": "The names of the computers that you expect, with commas. The setup script prints an example." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node coding-agents/enroll-computers/setup.mjs",
+    "text": "The setup script turns device approval on, creates the role \"Developer\" with the permission `tether.enroll`, and creates an enrollment token for two computers. Each run revokes the token of the last run and prints a new one."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/approve.mjs", "computer/install.sh"], "run": "node coding-agents/enroll-computers/js/approve.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/approve.py", "computer/install.sh"], "run": "python coding-agents/enroll-computers/python/approve.py", "checked": "run" },
+    { "key": "http", "files": ["http/approve.sh", "computer/install.sh"], "run": "sh coding-agents/enroll-computers/http/approve.sh", "checked": "run" }
+  ],
+  "output": "2 waiting for approval\nbox-7 (linux): not in the inventory, still waits\nada-laptop (linux): active, connected tools: claude-code",
+  "checkedOn": "2026-12-15",
+  "checkNote": "The computers were Linux containers with the released Lumo Tether. The install script of the portal ran on one of them, and a person with and a person without the role signed in to enroll. macOS and Windows were not tried."
+}

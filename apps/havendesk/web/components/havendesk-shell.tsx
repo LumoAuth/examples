@@ -14,13 +14,11 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Smartphone,
   Sparkles,
   Ticket,
   Webhook,
   XCircle,
 } from 'lucide-react';
-import { UserButton } from '@lumoauth/react';
 import { HowThisWorks, type FlowStep } from './how-this-works';
 import type { InvoiceRecord, TicketRecord } from '@/lib/tickets';
 
@@ -28,13 +26,13 @@ export interface SignedInProfile {
   userId: string;
   email: string;
   name: string;
-  roles: string[];
-  accessTokenPreview?: string;
+  /** The LumoAuth permissions that decide which tabs work. The server checks them again. */
+  canApprove: boolean;
+  canLead: boolean;
 }
 
 interface PendingApproval {
-  request_id?: string;
-  id?: string;
+  request_id: string;
   agent_name?: string;
   agent_id?: string;
   justification?: string;
@@ -74,16 +72,30 @@ interface WebhookEvent {
   id: string;
   receivedAt: string;
   event: string;
-  verified: boolean;
   summary: string;
 }
 
 interface PausedRefund {
-  threadId: string;
-  requestId: string;
-  ticketId: string;
-  invoiceId: string;
-  amountUsd: number;
+  request_id: string;
+  ticket_id: string;
+  invoice_id: string;
+  amount_usd: number;
+}
+
+interface RefundOutcome {
+  status?: string;
+  request_id?: string;
+  trace_id?: string;
+  explanation?: string;
+  steps?: FlowStep[];
+  detail?: unknown;
+  error?: string;
+}
+
+/** Reads the reason from an answer of a route or of Haven. */
+function problem(data: { detail?: unknown; error?: string }, fallback: string): string {
+  if (data.error) return data.error;
+  return typeof data.detail === 'string' ? data.detail : fallback;
 }
 
 type TabKey = 'queue' | 'approvals' | 'lead';
@@ -107,12 +119,11 @@ export function HavendeskShell({
   const [invoices, setInvoices] = React.useState<InvoiceRecord[]>([]);
   const [draftText, setDraftText] = React.useState<string>('');
   const [havenEnabled, setHavenEnabled] = React.useState<boolean>(true);
-  const [usePush, setUsePush] = React.useState<boolean>(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [banner, setBanner] = React.useState<{ tone: 'info' | 'ok' | 'err'; text: string } | null>(null);
   const [steps, setSteps] = React.useState<FlowStep[]>(initialSteps);
   const [traceId, setTraceId] = React.useState<string | null>(null);
-  const [pausedRefunds, setPausedRefunds] = React.useState<Record<string, PausedRefund>>({});
+  const [pausedRefunds, setPausedRefunds] = React.useState<PausedRefund[]>([]);
 
   // Approvals inbox state
   const [approvals, setApprovals] = React.useState<PendingApproval[]>([]);
@@ -129,6 +140,7 @@ export function HavendeskShell({
   const [traceFilter, setTraceFilter] = React.useState<string>('');
 
   const selectedTicket = tickets.find((t) => t.id === selectedId) ?? tickets[0];
+  const pausedHere = pausedRefunds.find((refund) => refund.ticket_id === selectedTicket?.id);
 
   const appendSteps = React.useCallback((incoming: FlowStep[], nextTrace?: string | null) => {
     setSteps((prev) => [...prev.slice(-14), ...incoming]);
@@ -136,22 +148,22 @@ export function HavendeskShell({
   }, []);
 
   const loadApprovals = React.useCallback(async () => {
+    if (!profile.canApprove) return;
     setApprovalsError(null);
     const res = await fetch('/api/approvals', { cache: 'no-store' });
     const data = (await res.json().catch(() => ({}))) as {
       pending_requests?: PendingApproval[];
-      data?: PendingApproval[];
       error?: string;
-      message?: string;
     };
     if (!res.ok) {
-      setApprovalsError(data.error || data.message || `Approvals inbox answered HTTP ${res.status}.`);
+      setApprovalsError(data.error || `The approvals inbox answered HTTP ${res.status}.`);
       return;
     }
-    setApprovals(data.pending_requests ?? data.data ?? []);
-  }, []);
+    setApprovals(data.pending_requests ?? []);
+  }, [profile.canApprove]);
 
   const loadLeadData = React.useCallback(async (filterTrace = '') => {
+    if (!profile.canLead) return;
     const [agentRes, auditRes] = await Promise.all([
       fetch('/api/agents/haven', { cache: 'no-store' }),
       fetch(`/api/audit${filterTrace ? `?traceId=${encodeURIComponent(filterTrace)}` : ''}`, {
@@ -168,18 +180,44 @@ export function HavendeskShell({
       setAuditEvents(parsed.events ?? []);
       setWebhookEvents(parsed.webhooks ?? []);
     }
-  }, []);
+  }, [profile.canLead]);
+
+  // Ask Haven what became of the refunds of this person. Haven looks at LumoAuth's
+  // decisions and finishes or stops the refunds that have one.
+  const syncRefunds = React.useCallback(async () => {
+    const res = await fetch('/api/haven/refunds', { method: 'POST' });
+    if (!res.ok) return;
+    const data = (await res.json()) as { pending: PausedRefund[]; finished: RefundOutcome[] };
+    setPausedRefunds(data.pending);
+    for (const refund of data.finished) {
+      if (refund.steps) appendSteps(refund.steps, refund.trace_id);
+      setBanner({ tone: refund.status === 'completed' ? 'ok' : 'err', text: refund.explanation ?? '' });
+    }
+  }, [appendSteps]);
 
   React.useEffect(() => {
     void loadApprovals();
     void loadLeadData();
-  }, [loadApprovals, loadLeadData]);
+    void syncRefunds();
+  }, [loadApprovals, loadLeadData, syncRefunds]);
+
+  const waiting = pausedRefunds.length > 0;
+  React.useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void syncRefunds(), 4000);
+    return () => clearInterval(timer);
+  }, [waiting, syncRefunds]);
 
   React.useEffect(() => {
     if (selectedTicket) {
       setDraftText(selectedTicket.draft?.body ?? '');
     }
   }, [selectedTicket?.id, selectedTicket?.draft?.body]);
+
+  function selectTicket(id: string) {
+    setSelectedId(id);
+    setInvoices([]);
+  }
 
   async function runTriage() {
     if (!selectedTicket) return;
@@ -189,7 +227,7 @@ export function HavendeskShell({
       const res = await fetch('/api/haven/triage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticketId: selectedTicket.id, delegated: havenEnabled }),
+        body: JSON.stringify({ ticketId: selectedTicket.id }),
       });
       const data = (await res.json()) as {
         ticket?: TicketRecord;
@@ -197,11 +235,11 @@ export function HavendeskShell({
         draft?: TicketRecord['draft'];
         trace_id?: string;
         steps?: FlowStep[];
-        detail?: string;
+        detail?: unknown;
         error?: string;
       };
       if (!res.ok) {
-        const msg = data.detail || data.error || `Triage failed with HTTP ${res.status}.`;
+        const msg = problem(data, `Triage failed with HTTP ${res.status}.`);
         setBanner({ tone: 'err', text: msg });
         appendSteps([
           {
@@ -249,11 +287,11 @@ export function HavendeskShell({
         result?: { message: TicketRecord['messages'][number] };
         trace_id?: string;
         steps?: FlowStep[];
-        detail?: string;
+        detail?: unknown;
         error?: string;
       };
       if (!res.ok) {
-        setBanner({ tone: 'err', text: data.detail || data.error || 'Could not post reply.' });
+        setBanner({ tone: 'err', text: problem(data, 'Could not post the reply.') });
         return;
       }
       if (data.result?.message) {
@@ -269,7 +307,7 @@ export function HavendeskShell({
       if (data.steps) appendSteps(data.steps, data.trace_id);
       setBanner({
         tone: 'ok',
-        text: `Reply posted to ${selectedTicket.customer_company} with both Haven and your user ID recorded.`,
+        text: `Reply posted to ${selectedTicket.customer_company}. The record names you and Haven.`,
       });
     } finally {
       setBusy(null);
@@ -288,49 +326,20 @@ export function HavendeskShell({
           ticketId: selectedTicket.id,
           invoiceId: selectedTicket.invoice_id,
           amountUsd,
-          reason: `Support ticket ${selectedTicket.id} (${selectedTicket.customer_company})`,
-          usePush,
         }),
       });
-      const data = (await res.json()) as {
-        status?: string;
-        thread_id?: string;
-        request_id?: string;
-        trace_id?: string;
-        explanation?: string;
-        steps?: FlowStep[];
-        detail?: string;
-        error?: string;
-      };
+      const data = (await res.json()) as RefundOutcome;
       if (data.steps) appendSteps(data.steps, data.trace_id);
       if (!res.ok) {
-        setBanner({ tone: 'err', text: data.detail || data.error || 'Refund call failed.' });
+        setBanner({ tone: 'err', text: problem(data, 'The refund call failed.') });
         return;
       }
-      if (data.status === 'awaiting_approval' && data.request_id && data.thread_id) {
-        setPausedRefunds((prev) => ({
-          ...prev,
-          [data.request_id!]: {
-            threadId: data.thread_id!,
-            requestId: data.request_id!,
-            ticketId: selectedTicket.id,
-            invoiceId: selectedTicket.invoice_id,
-            amountUsd,
-          },
-        }));
-        setBanner({
-          tone: 'info',
-          text:
-            data.explanation ||
-            `Refund of $${amountUsd} is waiting in the Approvals inbox${usePush ? ' and on your phone' : ''}.`,
-        });
-        await loadApprovals();
-        setTab('approvals');
-      } else if (data.status === 'completed') {
-        setBanner({ tone: 'ok', text: data.explanation || `Refund of $${amountUsd} completed.` });
-      } else {
-        setBanner({ tone: 'err', text: data.explanation || 'Haven stopped the refund.' });
-      }
+      setBanner({
+        tone: data.status === 'completed' ? 'ok' : data.status === 'awaiting_approval' ? 'info' : 'err',
+        text: data.explanation ?? '',
+      });
+      await syncRefunds();
+      await loadApprovals();
     } finally {
       setBusy(null);
     }
@@ -340,52 +349,35 @@ export function HavendeskShell({
     setBusy(`${decision}-${requestId}`);
     setBanner(null);
     try {
-      const paused = pausedRefunds[requestId];
       const res = await fetch(`/api/approvals/${encodeURIComponent(requestId)}/${decision}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          note: decisionNotes[requestId] || '',
-          threadId: paused?.threadId,
-        }),
+        body: JSON.stringify({ note: decisionNotes[requestId] || '' }),
       });
-      const data = (await res.json()) as {
-        agent?: { explanation?: string; steps?: FlowStep[]; trace_id?: string; status?: string };
-        error?: string;
-        message?: string;
-      };
+      const data = (await res.json()) as { refund?: string | null; error?: string };
       if (!res.ok) {
-        setBanner({
-          tone: 'err',
-          text: data.error || data.message || `Decision failed (HTTP ${res.status}).`,
-        });
+        setBanner({ tone: 'err', text: data.error || `The decision failed (HTTP ${res.status}).` });
         return;
       }
-      appendSteps(
-        [
-          {
-            id: `jit-decision-${requestId}`,
-            title: `Representative ${decision === 'approve' ? 'approved' : 'denied'} ${requestId}`,
-            state: decision === 'approve' ? 'done' : 'failed',
-            request: { method: 'POST', url: `/orgs/${orgId}/api/v1/jit/${decision}/${requestId}` },
-            status: 200,
-            note: `Decision recorded under ${profile.email} using the representative's own bearer token.`,
-            docsHref: 'https://docs.lumoauth.dev/agents/jit',
-          },
-          ...(data.agent?.steps ?? []),
-        ],
-        data.agent?.trace_id,
-      );
-      setPausedRefunds((prev) => {
-        const copy = { ...prev };
-        delete copy[requestId];
-        return copy;
-      });
+      const approved = decision === 'approve';
+      appendSteps([
+        {
+          id: `jit-decision-${requestId}`,
+          title: `You ${approved ? 'approved' : 'denied'} the refund request`,
+          state: 'done',
+          request: { method: 'POST', url: `/orgs/${orgId}/api/v1/jit/${decision}/${requestId}` },
+          status: 200,
+          note: `LumoAuth recorded the decision for ${profile.email}. The call used your own access token.`,
+          docsHref: 'https://docs.lumoauth.dev/agents/jit',
+        },
+      ]);
       setBanner({
-        tone: decision === 'approve' ? 'ok' : 'info',
-        text:
-          data.agent?.explanation ||
-          `Request ${requestId} ${decision === 'approve' ? 'approved' : 'denied'}.`,
+        tone: 'ok',
+        text: approved
+          ? data.refund === 'completed'
+            ? 'Approved. Haven issued the refund.'
+            : 'Approved, but Haven did not issue the refund. Ask the representative to try again.'
+          : 'Denied. Haven stopped the refund and told the representative.',
       });
       await loadApprovals();
       await loadLeadData(traceFilter);
@@ -422,16 +414,16 @@ export function HavendeskShell({
           status: 200,
           note:
             action === 'suspend'
-              ? 'LumoAuth immediately revoked every active token and open approval for Haven.'
+              ? 'LumoAuth refuses new tokens for Haven, and its tokens and open approvals no longer work.'
               : 'Haven is active again and can request fresh tokens.',
-          docsHref: 'https://docs.lumoauth.dev/tracks/agents',
+          docsHref: 'https://docs.lumoauth.dev/agents/registry',
         },
       ]);
       setBanner({
         tone: action === 'suspend' ? 'info' : 'ok',
         text:
           action === 'suspend'
-            ? 'Haven is suspended. Every active token and pending approval was revoked.'
+            ? 'Haven is suspended. Its tokens and open approvals no longer work.'
             : 'Haven is active again.',
       });
       await loadLeadData(traceFilter);
@@ -489,14 +481,9 @@ export function HavendeskShell({
           <div className="hd-user-meta">
             <span className="hd-small">{profile.email}</span>
             <div className="hd-roles">
-              {(profile.roles.length > 0 ? profile.roles : ['support-rep']).map((role) => (
-                <span key={role} className="hd-pill">
-                  {role}
-                </span>
-              ))}
+              <span className="hd-pill">{profile.canLead ? 'support lead' : 'representative'}</span>
             </div>
           </div>
-          <UserButton afterSignOutUrl="/" />
           <form method="post" action="/api/auth/logout">
             <button type="submit" className="hd-btn hd-btn-ghost" title="Sign out">
               <LogOut size={14} aria-hidden="true" />
@@ -530,7 +517,7 @@ export function HavendeskShell({
                       <button
                         type="button"
                         className={`hd-ticket-item ${t.id === selectedTicket.id ? 'is-selected' : ''}`}
-                        onClick={() => setSelectedId(t.id)}
+                        onClick={() => selectTicket(t.id)}
                       >
                         <div className="hd-ticket-row-top">
                           <span className="hd-mono hd-small">{t.id}</span>
@@ -572,7 +559,11 @@ export function HavendeskShell({
                       className={`hd-msg ${msg.role === 'agent' ? 'hd-msg-agent' : ''}`}
                     >
                       <div className="hd-msg-head">
-                        <strong>{msg.author}</strong>
+                        <strong>
+                          {msg.attribution?.actor && msg.attribution.subject === profile.userId
+                            ? `Haven for ${profile.email}`
+                            : msg.author}
+                        </strong>
                         <span className="hd-muted hd-small">
                           {new Date(msg.created_at).toLocaleString()}
                         </span>
@@ -595,7 +586,13 @@ export function HavendeskShell({
                       <div>
                         <h3>Haven copilot</h3>
                         <p className="hd-muted hd-small">
-                          Acts for <strong>{profile.email}</strong> using RFC 8693 token exchange.
+                          {havenEnabled ? (
+                            <>
+                              Acts for <strong>{profile.email}</strong> (RFC 8693 token exchange).
+                            </>
+                          ) : (
+                            'Off. Haven does not get your session.'
+                          )}
                         </p>
                       </div>
                     </div>
@@ -608,13 +605,6 @@ export function HavendeskShell({
                         />
                         <span>Delegate my session</span>
                       </label>
-                      <a
-                        href={`/api/auth/login?return_to=${encodeURIComponent('/')}`}
-                        className="hd-btn hd-btn-outline"
-                      >
-                        <ShieldCheck size={14} aria-hidden="true" />
-                        Consent screen
-                      </a>
                     </div>
                   </div>
 
@@ -622,51 +612,40 @@ export function HavendeskShell({
                     <button
                       type="button"
                       className="hd-btn hd-btn-primary"
-                      disabled={busy !== null}
+                      disabled={busy !== null || !havenEnabled}
                       onClick={() => void runTriage()}
                     >
                       <Sparkles size={14} aria-hidden="true" />
                       {busy === 'triage' ? 'Haven is reading ticket & billing...' : 'Ask Haven to triage & draft'}
                     </button>
 
-                    <button
-                      type="button"
-                      className="hd-btn hd-btn-outline"
-                      disabled={busy !== null}
-                      onClick={() => void requestRefund(20)}
-                    >
-                      <CreditCard size={14} aria-hidden="true" />
-                      {busy === 'refund-20' ? 'Running $20 refund...' : 'Refund $20 (auto-approve rule)'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="hd-btn hd-btn-warn"
-                      disabled={busy !== null}
-                      onClick={() =>
-                        void requestRefund(
-                          selectedTicket.requested_refund_usd >= 100
-                            ? selectedTicket.requested_refund_usd
-                            : 400,
-                        )
-                      }
-                    >
-                      <ShieldAlert size={14} aria-hidden="true" />
-                      {busy?.startsWith('refund-') && busy !== 'refund-20'
-                        ? 'Requesting approval...'
-                        : `Refund $${selectedTicket.requested_refund_usd >= 100 ? selectedTicket.requested_refund_usd : 400} (needs approval)`}
-                    </button>
+                    {selectedTicket.requested_refund_usd > 0 && (
+                      <button
+                        type="button"
+                        className={`hd-btn ${selectedTicket.requested_refund_usd >= 100 ? 'hd-btn-warn' : 'hd-btn-outline'}`}
+                        disabled={busy !== null || !havenEnabled || Boolean(pausedHere)}
+                        onClick={() => void requestRefund(selectedTicket.requested_refund_usd)}
+                      >
+                        {selectedTicket.requested_refund_usd >= 100 ? (
+                          <ShieldAlert size={14} aria-hidden="true" />
+                        ) : (
+                          <CreditCard size={14} aria-hidden="true" />
+                        )}
+                        {busy?.startsWith('refund-')
+                          ? 'Haven is asking...'
+                          : `Refund $${selectedTicket.requested_refund_usd}${
+                              selectedTicket.requested_refund_usd >= 100 ? ' (a lead must approve)' : ''
+                            }`}
+                      </button>
+                    )}
                   </div>
 
-                  <label className="hd-toggle hd-small hd-muted">
-                    <input
-                      type="checkbox"
-                      checked={usePush}
-                      onChange={(e) => setUsePush(e.target.checked)}
-                    />
-                    <Smartphone size={14} aria-hidden="true" />
-                    <span>Also send push approval prompt to my phone for $100+ refunds</span>
-                  </label>
+                  {pausedHere && (
+                    <p className="hd-small" role="note">
+                      Haven waits for a support lead to decide on ${pausedHere.amount_usd.toFixed(2)} for{' '}
+                      {pausedHere.invoice_id}. The request expires after five minutes.
+                    </p>
+                  )}
 
                   {invoices.length > 0 && (
                     <div className="hd-invoices">
@@ -697,7 +676,7 @@ export function HavendeskShell({
                       <button
                         type="button"
                         className="hd-btn hd-btn-primary"
-                        disabled={busy !== null || !draftText.trim()}
+                        disabled={busy !== null || !havenEnabled || !draftText.trim()}
                         onClick={() => void acceptDraft()}
                       >
                         <Send size={14} aria-hidden="true" />
@@ -716,7 +695,7 @@ export function HavendeskShell({
                 <div>
                   <h2>Approvals inbox</h2>
                   <p className="hd-muted hd-small">
-                    Pending JIT requests fetched with your representative bearer token (<code>jit:approve</code>).
+                    Refund requests that wait for a support lead (permission <code>jit.approve</code>).
                   </p>
                 </div>
                 <button
@@ -729,21 +708,24 @@ export function HavendeskShell({
                 </button>
               </header>
 
-              {approvalsError ? (
+              {!profile.canApprove ? (
+                <p className="hd-pad hd-muted">
+                  Only a support lead can decide refund requests. Haven tells you in the ticket when a lead decided.
+                </p>
+              ) : approvalsError ? (
                 <p className="hd-text-danger hd-pad">{approvalsError}</p>
               ) : approvals.length === 0 ? (
                 <div className="hd-empty">
                   <Inbox size={24} aria-hidden="true" />
                   <p>No refund requests are waiting for your decision.</p>
                   <p className="hd-muted hd-small">
-                    Trigger a $400 refund in the Tickets tab to watch Haven pause and open a JIT request here.
+                    A request appears here when a representative asks Haven for a refund of $100 or more.
                   </p>
                 </div>
               ) : (
                 <ul className="hd-approval-list">
                   {approvals.map((req) => {
-                    const id = req.request_id ?? req.id ?? '';
-                    const paused = pausedRefunds[id];
+                    const id = req.request_id;
                     return (
                       <li key={id} className="hd-approval-card">
                         <div className="hd-approval-top">
@@ -752,11 +734,6 @@ export function HavendeskShell({
                             <span className="hd-mono hd-small hd-muted">{id}</span>
                             <h3>{req.justification || 'Refund approval request'}</h3>
                           </div>
-                          {paused && (
-                            <span className="hd-pill hd-pill-accent">
-                              LangGraph thread paused (${paused.amountUsd})
-                            </span>
-                          )}
                         </div>
                         {req.authorization_details && (
                           <p className="hd-mono hd-small hd-muted">
@@ -802,7 +779,20 @@ export function HavendeskShell({
             </section>
           )}
 
-          {tab === 'lead' && (
+          {tab === 'lead' && !profile.canLead && (
+            <section className="hd-card">
+              <p className="hd-pad hd-muted">
+                Only a support lead can suspend Haven and read the audit timeline. An administrator gives you the{' '}
+                <code>support-lead</code> role in the{' '}
+                <a href={`${portalUrl}/roles`} target="_blank" rel="noreferrer">
+                  LumoAuth portal
+                </a>
+                .
+              </p>
+            </section>
+          )}
+
+          {tab === 'lead' && profile.canLead && (
             <div className="hd-lead-stack">
               <section className="hd-card">
                 <header className="hd-card-head">
@@ -828,12 +818,7 @@ export function HavendeskShell({
                 <div className="hd-pad">
                   {!canManageAgent ? (
                     <p className="hd-muted hd-small">
-                      Your current user lacks the <code>agents.edit</code> permission. Sign in as a
-                      support lead or assign the <code>support-lead</code> role in the{' '}
-                      <a href={`${portalUrl}/roles`} target="_blank" rel="noreferrer">
-                        LumoAuth portal
-                      </a>
-                      .
+                      Your role has no <code>agents.edit</code> permission, so you can only look.
                     </p>
                   ) : agentInfo?.status === 'suspended' ? (
                     <div className="hd-actions-row">
@@ -899,7 +884,7 @@ export function HavendeskShell({
                   <div>
                     <h2>Haven audit timeline</h2>
                     <p className="hd-muted hd-small">
-                      LumoAuth audit events correlated by OpenTelemetry W3C <code>traceId</code>.
+                      What LumoAuth recorded about Haven. Select a trace ID to see one refund.
                     </p>
                   </div>
                   <div className="hd-actions-row">
@@ -964,14 +949,14 @@ export function HavendeskShell({
                       <Webhook size={15} aria-hidden="true" /> Approval &amp; agent webhooks
                     </h2>
                     <p className="hd-muted hd-small">
-                      Live deliveries received at <code>POST /api/webhooks/lumoauth</code>.
+                      Deliveries that arrived at <code>POST /api/webhooks/lumoauth</code>.
                     </p>
                   </div>
                 </header>
                 {webhookEvents.length === 0 ? (
                   <p className="hd-pad hd-muted hd-small">
-                    No webhook deliveries received yet. Forward local webhooks with{' '}
-                    <code>lumo tunnel http://localhost:3000/api/webhooks/lumoauth</code>.
+                    No deliveries yet. LumoAuth delivers to a public <code>https://</code> address only. Set{' '}
+                    <code>WEBHOOK_URL</code> in <code>.env</code> and run <code>npm run seed</code> again.
                   </p>
                 ) : (
                   <ul className="hd-audit-list">
@@ -979,9 +964,7 @@ export function HavendeskShell({
                       <li key={hook.id} className="hd-audit-row">
                         <div>
                           <span className="hd-mono hd-small">{hook.event}</span>{' '}
-                          <span className={`hd-pill ${hook.verified ? 'hd-pill-ok' : ''}`}>
-                            {hook.verified ? 'HMAC verified' : 'unsigned local'}
-                          </span>
+                          <span className="hd-pill hd-pill-ok">signature checked</span>
                           <p className="hd-muted hd-small">{hook.summary}</p>
                         </div>
                         <span className="hd-muted hd-small">

@@ -47,7 +47,7 @@ export default function Demo() {
 export function States() {
   const code = { userCode: 'WDJB-MJHT', verificationUri: 'https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/device' };
   return (
-    <div className="grid w-full max-w-3xl items-start gap-4 md:grid-cols-2">
+    <div className="grid w-full grid-cols-1 max-w-3xl items-start gap-4 md:grid-cols-2">
       <DeviceCode code={code} status="slow_down" deviceName="the forge CLI" />
       <DeviceCode code={code} status="connected" deviceName="the forge CLI" />
       <DeviceCode code={code} status="denied" deviceName="the forge CLI" onRestart={() => {}} />

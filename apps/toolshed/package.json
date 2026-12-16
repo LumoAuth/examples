@@ -12,7 +12,11 @@
     "dev": "docker compose up --build",
     "agent": "node agent/release-agent.mjs",
     "agent:approve": "node agent/release-agent.mjs --request-approval",
+    "developer": "node agent/developer.mjs",
     "test:e2e": "node e2e/walkthrough.mjs",
     "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "^1.60.0"
   }
 }

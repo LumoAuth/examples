@@ -17,6 +17,8 @@ RUN npm install --omit=dev
 
 COPY --from=build /app/dist ./dist
 
+USER node
+
 ENV HOST=0.0.0.0
 ENV PORT=3002
 

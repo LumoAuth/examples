@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="LumoAuth.AspNetCore" Version="1.7.0" />
+    <PackageReference Include="LumoAuth.AspNetCore" Version="1.8.0" />
   </ItemGroup>
 
 </Project>

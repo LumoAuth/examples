@@ -1,5 +1,5 @@
-// An MCP server on the MCP TypeScript SDK with a tool that calls GitHub for
-// the person who calls it.
+// An MCP server on the MCP TypeScript SDK with a tool that reads the issues of
+// the person who calls it, at Gitea or GitHub.
 //
 //   node mcp-servers/outside-apis-from-a-tool/js/server.mjs
 //
@@ -20,28 +20,29 @@ await auth.ready();
 const agent = new LumoAgent();
 
 const connectionId = process.env.CONNECTION_ID;
+// The API of the connection. The token of the person goes only to this address.
+const issuesUrl = process.env.ISSUES_URL ?? 'https://api.github.com/issues';
 const linkPage = `${(process.env.LUMOAUTH_URL ?? 'https://app.lumoauth.dev').replace(/\/+$/, '')}/account/connections`;
 const text = (value) => ({ content: [{ type: 'text', text: value }] });
 
-async function myGithubIssues(extra) {
-  let github;
+async function myIssues(extra) {
+  let account;
   try {
     // The vault reads the person from the verified token of this call, and
-    // returns a short-lived GitHub token of that person.
+    // returns a short-lived token for the linked account of that person.
     const vault = lumoAuth({ agentToken: await agent.getAccessToken() });
-    github = await vault.vaultToken(connectionId, extra);
+    account = await vault.vaultToken(connectionId, extra);
   } catch (error) {
     const code = error instanceof LumoAuthApiError ? error.body?.error : undefined;
     if (['grant_not_found', 'grant_revoked', 'grant_expired', 'refresh_failed'].includes(code)) {
-      return text(`Link your GitHub account first, under Accounts agents can use: ${linkPage}`);
+      return text(`Link your account first, under Accounts agents can use: ${linkPage}`);
     }
     throw error;
   }
 
-  const response = await fetch('https://api.github.com/issues', {
-    headers: { ...github.headers(), Accept: 'application/vnd.github+json' },
-  });
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+  // Gitea and GitHub use the same names for the fields of an issue.
+  const response = await fetch(issuesUrl, { headers: { ...account.headers(), Accept: 'application/json' } });
+  if (!response.ok) throw new Error(`The issues API answered ${response.status}`);
   const issues = (await response.json()).map((i) => `${i.repository.full_name}#${i.number} ${i.title}`);
   return text(issues.join('\n') || 'No open issues.');
 }
@@ -51,9 +52,9 @@ function buildServer() {
   // A person must stand behind the call: the person, or an agent that acts
   // for the person. An agent that acts for nobody is refused.
   server.registerTool(
-    'my_github_issues',
-    { description: 'List the open GitHub issues that are assigned to you.' },
-    auth.guard('my_github_issues', myGithubIssues, { users: 'delegated' }),
+    'my_issues',
+    { description: 'List the open issues that are assigned to you.' },
+    auth.guard('my_issues', myIssues, { users: 'delegated' }),
   );
   return server;
 }

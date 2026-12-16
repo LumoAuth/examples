@@ -6,9 +6,9 @@ catalog:
   status: "ready"
   group: "Hosted pages"
   order: 40
-  features: ["hosted-pages", "scopes", "cimd", "delegation", "branding", "personal-agent-protocol"]
-  standards: ["rfc6749", "cimd", "oidc-core"]
-  docs: ["oauth/authorize", "oauth/scopes", "mcp/client-id-metadata-documents", "user-guide/multi-tenancy/branding"]
+  features: ["hosted-pages", "scopes", "cimd", "delegation", "branding", "personal-agent-protocol", "customer-organizations", "authorization-details"]
+  standards: ["rfc6749", "rfc9396", "cimd", "oidc-core"]
+  docs: ["oauth/authorize", "oauth/scopes", "oauth/rich-authorization-requests", "mcp/client-id-metadata-documents", "user-guide/multi-tenancy/branding"]
 ---
 
 <HostedPreview entry="consent" />
@@ -17,9 +17,12 @@ catalog:
 
 - **It names the application** that asks, and the address that the person returns to after they approve.
 - **It lists each scope as a sentence.** "See your email address", not `email`. A custom scope shows your description, with its name next to it.
+- **It shows one exact request**, when the application sends `authorization_details`. In the second view, the application asks to pay one invoice, and not for payments in general.
 - **It warns about clients that it cannot vouch for.** An application on the person's own computer gets the line "Continue only if you started it yourself". A client that identifies itself with a URL is marked "External client", with the domain that was checked.
 - **It links to the privacy policy and the terms** of the application, under a privacy notice.
 - **It has two answers:** "Authorize", and "Cancel and go back".
+
+A person who belongs to several customer organizations first chooses the one that they act for. The application receives that organization in its tokens.
 
 For a personal agent, the page changes its wording: the agent "wants to connect to your account", and the person chooses among the scopes.
 
@@ -30,6 +33,7 @@ For a personal agent, the page changes its wording: the agent "wants to connect 
 | Branding of the consent page | Whether the page uses the background, colours, logo and footer of your sign-in page. On by default. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
 | A consent page for one application | Its title, description, logo, background colour, button colour and custom CSS, and whether your organization's name stands on the page. | [Per-application consent page](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#per-application-consent-page) |
 | Scope descriptions | The sentence that the page shows for each custom scope. | [Scopes](https://docs.lumoauth.dev/oauth/scopes) |
+| Types of exact requests | The name and the description that the page shows for each type of `authorization_details`, and which applications may send it. | [Rich authorization requests](https://docs.lumoauth.dev/oauth/rich-authorization-requests) |
 | Privacy policy and terms of the application | The two links under the privacy notice. | [Per-application consent page](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#per-application-consent-page) |
 | Trust in clients that identify themselves with a URL | Which of them may ask at all. | [Client ID metadata documents](https://docs.lumoauth.dev/mcp/client-id-metadata-documents) |
 
@@ -38,3 +42,11 @@ For a personal agent, the page changes its wording: the agent "wants to connect 
 In the authorization flow, after sign-in, when the application asks for access that the person has not allowed yet. An application can ask for the page again with `prompt=consent`.
 
 A person sees what they allowed, and takes it back, under "Authorized apps" on their [account pages](/components/hosted/account).
+
+The recipe [Ask for approval of one exact action](/recipes/oauth/authorization-details) has the request of the second view.
+
+## Limits
+
+- The person approves or declines the whole list. They cannot leave out a single scope, except on the page for a personal agent.
+- The page comes again when the application asks for a scope that the person has not approved yet.
+- An application that LumoAuth does not know never reaches this page. The person sees an [error page](/components/hosted/sign-in-problems).

@@ -1,78 +1,92 @@
+# Starts all four parts: docker compose up --build
+# Run `npm run seed` and fill in .env first. Open http://localhost:3000.
+#
+# TRAVEL_MCP_RESOURCE is the address that LumoAuth knows and puts into the tokens. Inside
+# Docker, the agent reaches the same server by its service name.
 services:
   mock-services:
-    build:
-      context: ./mock-services
-    env_file:
-      - path: ./.env
-        required: false
+    build: ./mock-services
     environment:
-      CALENDAR_PORT: "4103"
-      TRAVEL_PORT: "4104"
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      CALENDAR_OAUTH_CLIENT_ID: ${CALENDAR_OAUTH_CLIENT_ID}
+      CALENDAR_OAUTH_CLIENT_SECRET: ${CALENDAR_OAUTH_CLIENT_SECRET}
+      TRAVEL_OAUTH_CLIENT_ID: ${TRAVEL_OAUTH_CLIENT_ID}
+      TRAVEL_OAUTH_CLIENT_SECRET: ${TRAVEL_OAUTH_CLIENT_SECRET}
+    # Your HTTPS tunnel connects to these two ports.
     ports:
-      - "4103:4103"
-      - "4104:4104"
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4103/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      - "127.0.0.1:4103:4103"
+      - "127.0.0.1:4104:4104"
+    healthcheck: &health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4103/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 5s
-      timeout: 3s
-      retries: 10
+      timeout: 5s
+      retries: 12
 
   mcp-travel:
-    build:
-      context: ./mcp-travel
-    env_file:
-      - path: ./.env
-        required: false
+    build: ./mcp-travel
     environment:
       PORT: "4102"
-      LUMOAUTH_MCP_SERVER_ID: ${TRAVEL_MCP_SERVER_ID:-}
-      LUMOAUTH_MCP_CLIENT_ID: ${TRAVEL_MCP_CLIENT_ID:-}
-      LUMOAUTH_MCP_CLIENT_SECRET: ${TRAVEL_MCP_CLIENT_SECRET:-}
-      TRAVEL_MCP_URL: ${TRAVEL_MCP_URL:-http://localhost:4102/mcp}
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      TRAVEL_MCP_URL: ${TRAVEL_MCP_URL}
+      TRAVEL_MCP_SERVER_ID: ${TRAVEL_MCP_SERVER_ID}
+      TRAVEL_MCP_CLIENT_ID: ${TRAVEL_MCP_CLIENT_ID}
+      TRAVEL_MCP_CLIENT_SECRET: ${TRAVEL_MCP_CLIENT_SECRET}
+      AGENT_CLIENT_ID: ${AGENT_CLIENT_ID}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET}
+      CALENDAR_CONNECTION_ID: ${CALENDAR_CONNECTION_ID}
+      TRAVEL_CONNECTION_ID: ${TRAVEL_CONNECTION_ID}
       CALENDAR_API_URL: http://mock-services:4103
       TRAVEL_API_URL: http://mock-services:4104
     ports:
-      - "4102:4102"
+      - "127.0.0.1:4102:4102"
     depends_on:
       mock-services:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4102/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4102/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
+  # No published port: only the app may call the agent.
   agent:
-    build:
-      context: ./agent
-    env_file:
-      - path: ./.env
-        required: false
+    build: ./agent
     environment:
       PORT: "4101"
+      HOST: "0.0.0.0"
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      AGENT_CLIENT_ID: ${AGENT_CLIENT_ID}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET}
       TRAVEL_MCP_URL: http://mcp-travel:4102/mcp
-    ports:
-      - "4101:4101"
+      TRAVEL_MCP_RESOURCE: ${TRAVEL_MCP_URL}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
     depends_on:
       mcp-travel:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:4101/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4101/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
   web:
-    build:
-      context: ./web
-    env_file:
-      - path: ./.env
-        required: false
+    build: ./web
     environment:
-      PORT: "3000"
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      NEXT_PUBLIC_LUMOAUTH_DOMAIN: ${NEXT_PUBLIC_LUMOAUTH_DOMAIN}
+      NEXT_PUBLIC_LUMOAUTH_ORG_ID: ${NEXT_PUBLIC_LUMOAUTH_ORG_ID}
+      NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: ${NEXT_PUBLIC_LUMOAUTH_CLIENT_ID}
+      LUMOAUTH_CLIENT_SECRET: ${LUMOAUTH_CLIENT_SECRET}
+      LUMOAUTH_SECRET: ${LUMOAUTH_SECRET}
+      AGENT_CLIENT_ID: ${AGENT_CLIENT_ID}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET}
+      TRAVEL_MCP_SERVER_ID: ${TRAVEL_MCP_SERVER_ID}
+      CALENDAR_CONNECTION_ID: ${CALENDAR_CONNECTION_ID}
+      TRAVEL_CONNECTION_ID: ${TRAVEL_CONNECTION_ID}
       CONCIERGE_AGENT_URL: http://agent:4101
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       agent:
         condition: service_healthy

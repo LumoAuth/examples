@@ -47,7 +47,7 @@ Use the client ID that the setup script printed. The commands come from the [pac
 2. Run `claude mcp login invoices`. Your browser opens. Sign in and approve.
 3. Run `claude mcp list`. The server `invoices` shows as connected.
 
-Without `--client-id`, Claude identifies itself with its client metadata document, and you need no application. The page of the server in the portal shows that form under **Discovery and client setup**.
+Keep `--client-id`. Without it, Claude Code identifies itself with its client metadata document and asks for the scope `offline_access`. LumoAuth refuses that scope for such a client, and the sign-in stops with `invalid_scope`.
 
 **Cursor**
 

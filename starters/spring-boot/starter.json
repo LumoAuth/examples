@@ -29,14 +29,14 @@
     },
     {
       "path": "src/main/java/com/example/starter/StarterApplication.java",
-      "description": "Defines the public home page, `/dashboard`, `/api/me`, a `PUT /api/documents/{id}` method guarded by `@RequirePermission(\"documents.edit\")`, and the OpenID Connect sign-out handler."
+      "description": "Defines the public home page, `/dashboard`, `/api/me`, a `PUT /api/documents/{id}` method guarded by `@RequirePermission(\"documents.edit\")`, the answer for a failed permission check, and the sign-out handler."
     },
     {
       "path": "pom.xml",
-      "description": "Declares Spring Boot 4, `io.lumoauth:lumo-auth-spring-boot-starter:1.6.0`, OAuth2 client and resource server starters, and Actuator."
+      "description": "Declares Spring Boot 4, `io.lumoauth:lumo-auth-spring-boot-starter`, the OAuth2 client and resource server starters, and Actuator."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `mvn -q compile` and a local boot smoke test covering `/`, `/dashboard`, `/api/me`, `PUT /api/documents/{id}` with `@RequirePermission(\"documents.edit\")`, and `/actuator/health/lumoauth`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization with a confidential and with a public application: sign-in, the dashboard, sign-out of both sessions, and the API with a session, a user with the permission, one without it, an expired token, and a token of another organization."
 }

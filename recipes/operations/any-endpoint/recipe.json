@@ -14,10 +14,13 @@
     { "key": "js", "files": ["js/list-users.mjs"], "run": "node operations/any-endpoint/js/list-users.mjs", "checked": "run" },
     { "key": "python", "files": ["python/list_users.py"], "run": "python operations/any-endpoint/python/list_users.py", "checked": "run" },
     { "key": "php", "files": ["php/list-users.php"], "run": "php operations/any-endpoint/php/list-users.php", "checked": "run" },
+    { "key": "php", "id": "php-generated", "label": "PHP (generated client)", "files": ["php/list-users-api-client.php"], "run": "php operations/any-endpoint/php/list-users-api-client.php", "checked": "run" },
     { "key": "java", "files": ["java/ListUsers.java"], "run": "java -cp \"java/lib/*\" operations/any-endpoint/java/ListUsers.java", "checked": "run" },
-    { "key": "csharp", "files": ["csharp/ListUsers.cs"], "run": "dotnet run operations/any-endpoint/csharp/ListUsers.cs", "checked": "run" }
+    { "key": "java", "id": "java-generated", "label": "Java (generated client)", "files": ["java/ListUsersApiClient.java"], "run": "java -cp \"java/lib/*\" operations/any-endpoint/java/ListUsersApiClient.java", "checked": "run" },
+    { "key": "csharp", "files": ["csharp/ListUsers.cs"], "run": "dotnet run operations/any-endpoint/csharp/ListUsers.cs", "checked": "run" },
+    { "key": "csharp", "id": "csharp-generated", "label": "C# (generated client)", "files": ["csharp/ListUsersApiClient.cs"], "run": "dotnet run operations/any-endpoint/csharp/ListUsersApiClient.cs", "checked": "run" }
   ],
   "output": "page 1 of 2\n  ana.ortiz@contractors.example.com (Ana Ortiz)\n  ben.okafor@contractors.example.com (Ben Okafor)\npage 2 of 2\n  chloe.park@contractors.example.com (Chloe Park)\n3 users",
-  "checkedOn": "2026-11-27",
-  "checkNote": "JavaScript and Python use the generated client through the SDK. PHP, Java and C# use the request method of the SDK."
+  "checkedOn": "2026-12-15",
+  "checkNote": "JavaScript and Python use the generated client through the SDK. PHP, Java and C# have two versions each: one with the request method of the SDK, and one with the generated client."
 }

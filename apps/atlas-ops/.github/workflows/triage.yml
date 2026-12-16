@@ -1,0 +1,35 @@
+# Runs the triage agent without a stored secret. GitHub issues an OIDC token for
+# the job, and LumoAuth accepts it for this repository and branch only.
+# Copy this file to .github/workflows/ at the root of your repository.
+name: Atlas Ops triage
+
+on:
+  # Your monitoring system starts the run with the GitHub API.
+  workflow_dispatch:
+
+permissions:
+  id-token: write # lets the job ask GitHub for its OIDC token
+  contents: read
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: triage-agent
+    env:
+      # Repository variables. None of them is a secret.
+      LUMOAUTH_URL: https://app.lumoauth.dev
+      LUMOAUTH_ORG_ID: ${{ vars.LUMOAUTH_ORG_ID }}
+      TRIAGE_AGENT_ID: ${{ vars.TRIAGE_AGENT_ID }}
+      # Public HTTPS addresses of the two services.
+      REMEDIATION_SERVICE_URL: ${{ vars.REMEDIATION_PUBLIC_URL }}
+      DEPLOY_AGENT_URL: ${{ vars.DEPLOY_AGENT_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npx tsx triage.ts

@@ -21,12 +21,13 @@ const redirectUri = `http://127.0.0.1:${callbackPort}/callback`;
 const signer = process.env.CLIENT_PRIVATE_KEY ? ClientAssertionSigner.fromPem(process.env.CLIENT_PRIVATE_KEY, { keyId: 'cimd-1' }) : null;
 
 // 1. The metadata document. Its client_id is the address that it is served
-//    at, byte for byte. A loopback redirect URI matches any port.
+//    at, byte for byte. The redirect URI names the port of the callback.
+//    Without the port, Chrome and Edge block the redirect after the consent.
 const metadata = {
   client_id: clientId,
   client_name: 'Northwind Notes for desktop',
   client_uri: new URL(clientId).origin,
-  redirect_uris: ['http://127.0.0.1/callback'],
+  redirect_uris: [redirectUri],
   grant_types: ['authorization_code', 'refresh_token'],
   response_types: ['code'],
   scope: 'openid profile email',

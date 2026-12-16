@@ -3,7 +3,7 @@ title: "A client that identifies itself with a URL"
 description: "Publish a small JSON document, use its address as the client ID, and sign in with no registration step."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 140
   packages: ["@lumoauth/agent"]
@@ -37,7 +37,7 @@ import recipe from '@site/src/generated/recipes/oauth/client-id-metadata-documen
 
 <RecipeCode recipe={recipe} />
 
-The Node.js program needs `@lumoauth/agent` only for the key version: `ClientAssertionSigner` gives the public key for the document and signs the assertions. The check script asks LumoAuth to read the document the way that the sign-in does, and prints the result. It registers nothing.
+The Node.js program needs `@lumoauth/agent` only for the key version: `ClientAssertionSigner` gives the public key for the document and signs the assertions. The check script asks LumoAuth to read the document the way that the sign-in does, and prints the result. It registers nothing. Run it in a second terminal while the Node.js program waits for the sign-in, because that program serves the document.
 
 ## Check the result
 
@@ -49,7 +49,8 @@ The Node.js program needs `@lumoauth/agent` only for the key version: `ClientAss
 
 ## Limits
 
-- The address must be public `https`, with a path. A local address, `localhost` or a private network address is refused with `unsafe_url`. This page stays a draft until a sign-in with a public address is seen.
+- The address must be public `https`, with a path. A local address, `localhost` or a private network address is refused with `unsafe_url`.
+- LumoAuth accepts a loopback redirect URI with any port, as RFC 8252 asks. But Chrome and Edge follow the redirect after the consent only when the document names the port. Use a fixed port for the callback, and list it.
 - LumoAuth keeps a valid document for 60 seconds to one hour, after its `Cache-Control` header. A document that it refused is not kept, so a fixed document works at the next request.
 - A client of this kind signs people in. It never gets the client credentials grant, and it has no client secret.
 - The document cannot give its client more than the identity scopes, `mcp:read` and the scopes of your MCP servers, unless the organization allows more scopes for such clients.

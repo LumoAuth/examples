@@ -13,25 +13,25 @@ const clientId = import.meta.env.VITE_LUMOAUTH_CLIENT_ID?.trim();
 const missing: MissingSetting[] = [];
 if (!orgId) {
   missing.push({
-    name: 'VITE_LUMOAUTH_ORG_ID',
-    reason: 'Your LumoAuth organization slug (for example, northwind-labs).',
-    portalPath: '',
-    portalLabel: 'Open organization settings',
+    name: 'LUMOAUTH_ORG_ID',
+    reason: 'The slug of your organization. It is part of the portal address, for example northwind-labs.',
+    href: domain,
+    linkLabel: 'Open LumoAuth',
   });
 }
 if (!clientId) {
   missing.push({
-    name: 'VITE_LUMOAUTH_CLIENT_ID',
-    reason: 'Public OAuth SPA client ID for the Fleet Console. Printed by `npm run seed`.',
-    portalPath: 'applications',
-    portalLabel: 'Open Applications in portal',
+    name: 'CONSOLE_CLIENT_ID',
+    reason: 'The client ID of the application "Atlas Ops Fleet Console". `npm run seed` creates it and prints the ID.',
+    href: `${domain}/orgs/${orgId ?? ''}/portal/clients`,
+    linkLabel: 'Open the applications',
   });
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {missing.length > 0 ? (
-      <MissingConfig domain={domain} orgId={orgId} missing={missing} />
+      <MissingConfig missing={missing} />
     ) : (
       <LumoAuthProvider
         domain={domain}

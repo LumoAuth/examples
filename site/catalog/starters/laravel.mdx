@@ -3,7 +3,7 @@ title: "Laravel"
 description: "A Laravel API that accepts LumoAuth tokens and checks a permission in route middleware."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 60
   packages: ["lumoauth/laravel", "lumoauth/lumoauth"]
@@ -27,14 +27,40 @@ import starter from '@site/src/generated/starters/laravel.json';
 
 ## Create it
 
-Add `lumoauth/laravel` to an existing Laravel 11 or 12 project and publish the config file:
+Copy the folder `starters/laravel` from the examples repository. It needs PHP 8.2 or later and Composer:
+
+```bash
+cp .env.example .env
+composer install
+php artisan serve --port=3001
+```
+
+Fill in `.env` before you start the server. Create the API key in the portal under **Developer tools**, **API keys**, with the scope `authz:check`.
+
+To add LumoAuth to a Laravel 11 or 12 project that you have, install the package and publish its config file. The package does not support Laravel 13 yet.
 
 ```bash
 composer require lumoauth/laravel
 php artisan vendor:publish --tag=lumoauth-config
 ```
 
-You can also run the complete starter directly from `examples/starters/laravel`.
+### Try it
+
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
+```bash
+export ACCESS_TOKEN="eyJ..."
+curl -i http://localhost:3001/me
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:3001/me
+curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:3001/documents/doc-1
+```
+
+The last call answers `200` for the user with the role, and `403` with "Missing permission: documents.edit" for the other one.
 
 ## Settings
 
@@ -45,6 +71,11 @@ Copy `.env.example` to `.env` and fill in your organization settings before you 
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Limits
+
+- Without `LUMOAUTH_AUDIENCE`, the API accepts every valid token of your organization, also one that names another API. Set it in production, and request tokens with that address as `resource`.
+- With `LUMOAUTH_AUDIENCE`, a token from **Test login** gets `401`, because it names no API.
 
 ## Next steps
 

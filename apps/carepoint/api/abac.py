@@ -1,6 +1,5 @@
-"""ABAC evaluation, RFC 9470 MFA step-up verification, break-glass overrides,
-signed privacy-officer webhook dispatch, OTLP SIEM export, and plain-language
-policy drafting for Carepoint.
+"""ABAC decisions, RFC 9470 step-up, break-glass grants, the signed alert, the
+OTLP record for the SIEM, and the drafts of new policies.
 """
 
 from __future__ import annotations
@@ -13,13 +12,13 @@ import re
 import time
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import httpx
-from lumoauth import LumoAuth
 from lumoauth.errors import LumoAuthError
 from lumoauth.verify import AccessTokenClaims
+
+from access import API_BASE, LUMOAUTH_API_KEY, LUMOAUTH_ORG_ID, Caller
 
 # Authentication Context Class References that satisfy a second-factor step-up
 # in LumoAuth (tier 3 authenticator app/push or stronger, phishing-resistant).
@@ -41,7 +40,6 @@ class BreakGlassGrant:
     clinician_name: str
     clinician_email: str
     record_id: str
-    patient_name: str
     reason: str
     urgency: str
     acr: str
@@ -65,22 +63,9 @@ class BreakGlassGrant:
         return payload
 
 
-# In-memory store of audited break-glass overrides (keyed by grant_id).
-# A production hospital deployment stores these in an append-only database table.
+# The grants live in memory, so a restart ends every override. Keep them in an
+# append-only database table in a real application.
 BREAK_GLASS_GRANTS: List[BreakGlassGrant] = []
-
-
-def lumo_client_for_token(token: str) -> LumoAuth:
-    """Builds a LumoAuth client bound to the signed-in caller's access token.
-
-    LumoAuth ABAC evaluation and attribute write endpoints require a user
-    access token (`abac:read` / `abac:write`), never an organization API key.
-    """
-    return LumoAuth(
-        base_url=os.environ.get("LUMOAUTH_URL", "https://eu.app.lumoauth.dev"),
-        org_id=os.environ.get("LUMOAUTH_ORG_ID", ""),
-        token_provider=lambda: token,
-    )
 
 
 def active_break_glass_for(user_id: str, record_id: str) -> Optional[BreakGlassGrant]:
@@ -135,111 +120,77 @@ def check_step_up_authentication(
     return False, challenge, details
 
 
-def build_environment_context(
-    network_zone: str, break_glass_active: bool = False
-) -> Dict[str, Any]:
-    """Builds the custom environment attributes sent to LumoAuth ABAC check.
+def build_environment(network_zone: str, break_glass_active: bool = False) -> Dict[str, Any]:
+    """The values that only this API knows about the request.
 
-    LumoAuth always computes clock values (`environment.hour`, `dayOfWeek`,
-    `isWeekend`) and request facts (`ip`, `userAgent`) server-side in UTC.
-    Only defined custom environment attributes are forwarded in `environment`.
+    LumoAuth adds the clock (`environment.hour` and others, in UTC) itself.
     """
-    zone = network_zone.strip().lower() if network_zone else "external"
-    if zone not in {"hospital", "vpn", "external"}:
-        zone = "external"
-    return {
-        "network_zone": zone,
-        "break_glass_active": bool(break_glass_active),
-    }
+    return {"network_zone": network_zone, "break_glass_active": break_glass_active}
 
 
 def evaluate_record_access(
-    token: str,
+    caller: Caller,
     record_id: str,
     record_attributes: Mapping[str, Any],
     action: str,
-    network_zone: str,
     break_glass_active: bool = False,
 ) -> Dict[str, Any]:
-    """Calls LumoAuth ABAC `POST /abac/check` and enriches any denial with
-    the exact failing attributes so the portal can explain why access failed.
-    """
-    client = lumo_client_for_token(token)
-    environment = build_environment_context(
-        network_zone=network_zone,
-        break_glass_active=break_glass_active,
+    """Asks LumoAuth (`POST /abac/check`) and, after a refusal, names the attributes."""
+    environment = build_environment(caller.network_zone, break_glass_active)
+    decision = caller.lumo.abac.check(
+        "patient_record", action, resource_id=record_id, context=environment
     )
-    now_utc = datetime.now(timezone.utc)
-
-    decision = client.abac.check(
-        "patient_record",
-        action,
-        resource_id=record_id,
-        context=environment,
-    )
-
-    caller_attrs: Dict[str, Any] = {}
-    try:
-        me = client.abac.get_my_attributes()
-        caller_attrs = me.get("attributes", {}) if isinstance(me, dict) else {}
-    except LumoAuthError:
-        caller_attrs = {}
-
-    allowed = bool(decision.get("allowed", False))
-    failed_attributes = (
-        []
-        if allowed
-        else explain_denial(
-            caller_attrs=caller_attrs,
-            record_attrs=record_attributes,
-            environment=environment,
-            action=action,
-            reason=str(decision.get("reason", "")),
-        )
-    )
-
-    return {
+    allowed = decision.get("allowed") is True
+    result: Dict[str, Any] = {
         "allowed": allowed,
-        "reason": decision.get("reason", "No matching policies - default deny"),
+        "reason": decision.get("reason", ""),
         "matched_policies": decision.get("matchedPolicies", []),
-        "failed_attributes": failed_attributes,
-        "evaluated_context": {
-            "user": {
-                "department": caller_attrs.get("department"),
-                "care_team": caller_attrs.get("care_team"),
-                "on_shift": caller_attrs.get("on_shift", False),
-                "clearance": caller_attrs.get("clearance"),
-                "break_glass_eligible": caller_attrs.get("break_glass_eligible", False),
-            },
-            "resource": {
-                "id": record_id,
-                "record_care_team": record_attributes.get("record_care_team"),
-                "record_department": record_attributes.get("record_department"),
-                "legal_hold": bool(record_attributes.get("legal_hold", False)),
-            },
-            "environment": {
-                **environment,
-                "utc_hour": now_utc.hour,
-                "evaluated_at": now_utc.isoformat(),
-            },
-        },
-        "break_glass_eligible": bool(caller_attrs.get("break_glass_eligible", False))
-        and not bool(record_attributes.get("legal_hold", False))
-        and action == "read",
+        "failed_attributes": [],
+        "break_glass_eligible": False,
+        "network_zone": caller.network_zone,
     }
+    if allowed:
+        return result
+
+    # The explanation helps the clinician. It decides nothing.
+    try:
+        mine = caller.lumo.abac.get_my_attributes().get("attributes", {})
+    except LumoAuthError:
+        mine = {}
+    result["failed_attributes"] = explain_denial(
+        caller_attrs=mine,
+        record_attrs=record_attributes,
+        environment=environment,
+        reason=str(decision.get("reason", "")),
+    )
+    result["break_glass_eligible"] = (
+        action == "read"
+        and mine.get("break_glass_eligible") is True
+        and not record_attributes.get("legal_hold", False)
+    )
+    return result
 
 
 def explain_denial(
     caller_attrs: Mapping[str, Any],
     record_attrs: Mapping[str, Any],
     environment: Mapping[str, Any],
-    action: str,
     reason: str,
 ) -> List[Dict[str, Any]]:
-    """Identifies the exact user, resource, or environment attribute(s) that
-    prevented the care-team policy from allowing access.
-    """
+    """Compares the attributes with the rule that the care-team policies express."""
     failures: List[Dict[str, Any]] = []
+
+    if not caller_attrs.get("care_team"):
+        return [
+            {
+                "attribute": "user.care_team",
+                "label": "Care team",
+                "expected": "a care team",
+                "actual": "(unset)",
+                "severity": "mismatch",
+                "message": "Your account belongs to no care team. An administrator stores the attributes of clinicians on the roster page.",
+            }
+        ]
 
     if bool(record_attrs.get("legal_hold", False)):
         failures.append(
@@ -308,18 +259,6 @@ def explain_denial(
             }
         )
 
-    if action == "write" and environment.get("break_glass_active"):
-        failures.append(
-            {
-                "attribute": "action",
-                "label": "Break-glass action limit",
-                "expected": "read",
-                "actual": "write",
-                "severity": "mismatch",
-                "message": "Break-glass emergency override permits read-only inspection (`action = read`), never record edits.",
-            }
-        )
-
     if not failures:
         failures.append(
             {
@@ -349,8 +288,8 @@ async def notify_privacy_officer_webhook(grant: BreakGlassGrant) -> Tuple[bool, 
     """Sends a signed break-glass alert to the Privacy Officer webhook receiver
     (`/api/webhooks/break-glass` in the Next.js portal).
     """
-    app_url = os.environ.get("APP_URL", "http://localhost:3000").rstrip("/")
-    target = f"{app_url}/api/webhooks/break-glass"
+    portal = os.environ.get("PORTAL_INTERNAL_URL") or os.environ.get("APP_URL") or "http://localhost:3000"
+    target = f"{portal.rstrip('/')}/api/webhooks/break-glass"
     secret = os.environ.get("BREAK_GLASS_WEBHOOK_SECRET", "")
     delivery_id = f"bg_{uuid.uuid4().hex[:16]}"
     ts = int(time.time())
@@ -358,7 +297,7 @@ async def notify_privacy_officer_webhook(grant: BreakGlassGrant) -> Tuple[bool, 
     envelope = {
         "event": "carepoint.break_glass.granted",
         "timestamp": grant.granted_at,
-        "organization": os.environ.get("LUMOAUTH_ORG_ID", ""),
+        "organization": LUMOAUTH_ORG_ID,
         "data": grant.to_dict(),
     }
     raw_body = json.dumps(envelope, separators=(",", ":")).encode("utf-8")
@@ -383,9 +322,8 @@ async def forward_break_glass_to_siem(grant: BreakGlassGrant) -> bool:
     """Posts an OTLP/HTTP JSON log record to the hospital OpenTelemetry Collector
     using the same schema that LumoAuth SIEM log sinks emit.
     """
-    collector_url = os.environ.get("SIEM_COLLECTOR_URL", "http://localhost:4318").rstrip("/")
+    collector_url = (os.environ.get("SIEM_COLLECTOR_URL") or "http://localhost:4318").rstrip("/")
     time_nano = str(int(time.time() * 1_000_000_000))
-    org_slug = os.environ.get("LUMOAUTH_ORG_ID", "northwind-health")
 
     otlp_payload = {
         "resourceLogs": [
@@ -411,7 +349,7 @@ async def forward_break_glass_to_siem(grant: BreakGlassGrant) -> bool:
                                     )
                                 },
                                 "attributes": [
-                                    {"key": "lumoauth.tenant.slug", "value": {"stringValue": org_slug}},
+                                    {"key": "lumoauth.tenant.slug", "value": {"stringValue": LUMOAUTH_ORG_ID}},
                                     {"key": "event.name", "value": {"stringValue": "carepoint.break_glass.granted"}},
                                     {"key": "event.action", "value": {"stringValue": "break_glass"}},
                                     {"key": "event.outcome", "value": {"stringValue": "success"}},
@@ -437,12 +375,14 @@ async def forward_break_glass_to_siem(grant: BreakGlassGrant) -> bool:
         return False
 
 
-def draft_policy_from_plain_language(prompt: str) -> Dict[str, Any]:
-    """Translates a plain-language clinical access sentence into a structured
-    LumoAuth ABAC policy proposal for human review.
+POLICY_DRAFTS: Dict[str, Dict[str, Any]] = {}
 
-    Nothing is saved until the privacy officer reviews the draft and explicitly
-    submits it to `POST /api/policies/apply` (`POST /orgs/{orgId}/api/v1/abac/policies`).
+
+def draft_policy_from_plain_language(prompt: str) -> Dict[str, Any]:
+    """Turns a sentence into a draft policy by looking for known words.
+
+    This is a small keyword reader, not a language model. It ignores words that
+    it does not know, so the officer must compare the draft with the sentence.
     """
     text = prompt.strip()
     lower = text.lower()
@@ -519,12 +459,13 @@ def draft_policy_from_plain_language(prompt: str) -> Dict[str, Any]:
     hours_match = re.search(r"(\d{1,2})(?::00)?\s*(?:to|and|-)\s*(\d{1,2})(?::00)?", lower)
     if hours_match:
         start_h, end_h = int(hours_match.group(1)), int(hours_match.group(2))
-        if 0 <= start_h <= 23 and 0 <= end_h <= 23:
-            conditions.append({"subject": "environment.hour", "operator": "gte", "value": start_h})
-            conditions.append({"subject": "environment.hour", "operator": "lte", "value": end_h})
-            explanations.append(
-                f"Enforces UTC working hours between {start_h:02d}:00 and {end_h:02d}:00 via server-computed `environment.hour`."
-            )
+        if not (0 <= start_h < end_h <= 24):
+            raise ValueError("Write the hours as a start and a later end on the same day, for example 7 to 19.")
+        conditions.append({"subject": "environment.hour", "operator": "gte", "value": start_h})
+        conditions.append({"subject": "environment.hour", "operator": "lt", "value": end_h})
+        explanations.append(
+            f"Applies from {start_h:02d}:00 to {end_h:02d}:00 UTC. LumoAuth reads its own clock (`environment.hour`)."
+        )
 
     # Break-glass
     if "break glass" in lower or "break-glass" in lower or "emergency" in lower:
@@ -538,14 +479,14 @@ def draft_policy_from_plain_language(prompt: str) -> Dict[str, Any]:
             "Requires break-glass eligibility and an active verified break-glass grant."
         )
 
-    if not conditions:
-        conditions = [
-            {"subject": "user.on_shift", "operator": "equals", "value": True},
-            {"subject": "environment.network_zone", "operator": "equals", "value": "hospital"},
-        ]
-        explanations.append(
-            "Default clinical baseline: clinician on shift and connected to the hospital network."
+    # A forgotten condition makes an allow policy too wide, so refuse to guess.
+    if effect == "allow" and not (dept_match or team_match):
+        raise ValueError(
+            "Name a department (for example neurology) or a care team (for example cardiology-ward-a). "
+            "An allow policy without one would open every record."
         )
+    if not conditions:
+        raise ValueError("Carepoint found no known attribute in this sentence.")
 
     title_prefix = "Deny" if effect == "deny" else "Allow"
     subject_tag = (
@@ -568,37 +509,33 @@ def draft_policy_from_plain_language(prompt: str) -> Dict[str, Any]:
         },
     }
 
+    draft_id = f"draft_{uuid.uuid4().hex[:12]}"
+    POLICY_DRAFTS[draft_id] = proposal
     return {
+        "draft_id": draft_id,
         "source_prompt": text,
         "proposal": proposal,
         "explanations": explanations,
-        "notes": [
-            "Review every condition before applying. Nothing changes in LumoAuth until you apply the draft.",
-            "LumoAuth evaluates each condition against fixed values; for roles and relationships, also see AI policy authoring in the LumoAuth portal.",
-        ],
     }
 
 
-async def apply_policy_to_lumoauth(policy_payload: Dict[str, Any]) -> Dict[str, Any]:
-    """Creates the reviewed ABAC policy in LumoAuth via `POST /orgs/{orgId}/api/v1/abac/policies`."""
-    base_url = os.environ.get("LUMOAUTH_URL", "https://eu.app.lumoauth.dev").rstrip("/")
-    org_id = os.environ.get("LUMOAUTH_ORG_ID", "")
-    api_key = os.environ.get("LUMOAUTH_API_KEY", "")
-    if not org_id or not api_key:
-        raise ValueError("LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY are required to apply ABAC policies.")
+async def apply_policy_draft(draft_id: str) -> Dict[str, Any]:
+    """Creates exactly the policy that the officer saw (`POST /abac/policies`).
 
-    endpoint = f"{base_url}/orgs/{org_id}/api/v1/abac/policies"
+    The API key may write any policy, so the browser sends only the ID of a
+    draft, never a policy.
+    """
+    proposal = POLICY_DRAFTS.get(draft_id)
+    if proposal is None:
+        raise KeyError(draft_id)
     async with httpx.AsyncClient(timeout=10.0) as client:
         resp = await client.post(
-            endpoint,
-            headers={
-                "X-API-Key": api_key,
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
-            json=policy_payload,
+            f"{API_BASE}/abac/policies",
+            headers={"X-API-Key": LUMOAUTH_API_KEY, "Accept": "application/json"},
+            json=proposal,
         )
     body = resp.json() if resp.content else {}
     if resp.status_code >= 400:
         raise RuntimeError(f"POST /abac/policies answered {resp.status_code}: {body}")
+    del POLICY_DRAFTS[draft_id]
     return body.get("data", body)

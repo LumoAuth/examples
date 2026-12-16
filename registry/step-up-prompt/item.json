@@ -1,0 +1,6 @@
+{
+  "title": "Step-up prompt",
+  "description": "A request to confirm it is you before a sensitive action: a code, a number to choose in the LumoAuth app, or a new sign-in.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "card", "input"]
+}

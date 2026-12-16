@@ -3,7 +3,7 @@ title: "ASP.NET Core"
 description: "An ASP.NET Core app with cookie sign-in, bearer tokens for its API, and permission checks."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 50
   packages: ["LumoAuth.AspNetCore"]
@@ -20,24 +20,47 @@ import starter from '@site/src/generated/starters/aspnet-core.json';
 ## What you get
 
 - `AddLumoAuth()`, `AddLumoAuthWebAppAuthentication()`, and `AddLumoAuthBearer()` configured in `Program.cs`.
-- Cookie sign-in with OpenID Connect, PKCE, and a server-side `state` store for browsers.
+- Cookie sign-in with OpenID Connect, PKCE, for browsers.
 - A bearer-protected `/api/me` endpoint and a `PUT /documents/{id}` endpoint with `.RequirePermission("documents.edit")`.
-- An antiforgery-protected `POST /signout` endpoint that ends both the cookie session and the LumoAuth session.
+- A `/signout` endpoint from `MapLumoAuthSignOut()`, which refuses requests from other sites and ends both the cookie session and the LumoAuth session.
 - A `/health` endpoint backed by `AddHealthChecks().AddLumoAuth()`.
 
 ## Create it
 
-Create a new ASP.NET Core web project and add the `LumoAuth.AspNetCore` package:
+Create an application in the portal under **Applications**, **New application**, with the type **Web application**. Register these addresses on it:
+
+- Redirect URI: `https://localhost:5001/signin-lumoauth`
+- Post-logout redirect URI, in the tab **Configuration** under **Logout**: `https://localhost:5001/signout-callback-lumoauth`
+
+Then copy the folder `starters/aspnet-core` from the examples repository. It needs the .NET 10 SDK. Fill in `.env` before you load it:
 
 ```bash
-dotnet new web -n MyApp
-cd MyApp
-dotnet add package LumoAuth.AspNetCore
+dotnet dev-certs https --trust
+cp .env.example .env
+set -a && . ./.env && set +a
+dotnet run
 ```
 
-Trust the local development certificate for HTTPS once with `dotnet dev-certs https --trust`.
+Open `https://localhost:5001` and sign in.
 
-In the LumoAuth portal, create a confidential web application with `https://localhost:5001/signin-lumoauth` as a redirect URI. Open **Configuration -> Logout** and add `https://localhost:5001/signout-callback-lumoauth` to **Post-logout redirect URIs**.
+To add LumoAuth to a project that you have, run `dotnet add package LumoAuth.AspNetCore`. Then copy the registration from `Program.cs` and the `LumoAuth` section from `appsettings.json`.
+
+### Try the API
+
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
+```bash
+export ACCESS_TOKEN="eyJ..."
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost:5001/api/me
+curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" https://localhost:5001/documents/doc-1
+```
+
+The last call answers `200` for the user with the role, and `403` for the other one. When `curl` does not trust the development certificate, add `-k` for this local test.
 
 ## Settings
 
@@ -48,6 +71,11 @@ Set these values in `appsettings.json` under the `LumoAuth` section, with `dotne
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Limits
+
+- Request the tokens for this API without the `resource` parameter. A token that names an API as its audience passes `/api/me`, and `PUT /documents/{id}` answers `403` for it.
+- The app keeps the data of a sign-in that is under way in its own memory. Register a shared `IDistributedCache` when the app runs on more than one server.
 
 ## Next steps
 

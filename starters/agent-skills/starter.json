@@ -1,5 +1,5 @@
 {
-  "create": "npx skills add lumoauth/agent-skills",
+  "create": "npx skills add lumoauth/agent-skills --skill '*'",
   "run": "sh starters/agent-skills/install.sh",
   "env": [
     {
@@ -14,14 +14,14 @@
   "files": [
     {
       "path": "install.sh",
-      "description": "Shell script in POSIX `sh` that runs `npx skills add lumoauth/agent-skills` and verifies the installed `lumoauth-*` skills."
+      "description": "Shell script in POSIX `sh` that installs every skill, or the one that you name, and verifies the installed `lumoauth-*` skills."
     },
     {
       "path": "prompts.md",
       "description": "Ready-to-paste prompts for Claude Code, Cursor, Codex and GitHub Copilot across LumoAuth framework and feature skills."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `sh -n install.sh` and tested `--help` and `--verify-only` locally."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Installed from the published repository: all 45 skills with and without questions, one skill for Claude Code, Cursor, Codex and GitHub Copilot, a skill for all projects, and the Claude Code plugin. No prompt was sent to a coding agent."
 }

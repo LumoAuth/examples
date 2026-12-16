@@ -16,5 +16,8 @@
     "agent:self-test": "node personal-agent/src/agent.mjs self-test",
     "test:e2e": "node e2e/walkthrough.mjs",
     "test:e2e:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }

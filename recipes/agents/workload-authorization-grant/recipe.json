@@ -1,0 +1,22 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "PLATFORM_KEY_FILE", "text": "For the setup script only, and optional: the file that holds the private key of the platform. Default: `agent-platform-key.pem` in your home folder." },
+    { "name": "PLATFORM_KEY_ID", "text": "The ID (`kid`) of the key of the platform. The setup script prints it." },
+    { "name": "PLATFORM_PRIVATE_KEY", "text": "The private key of the platform, as PEM text. The setup script prints a line that reads it from the key file. In production, only the platform holds it, and you never see it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/workload-authorization-grant/setup.mjs",
+    "text": "The setup script creates the key pair of the platform, writes the private key to a file outside the repository, and prints the values that you enter in the portal. It calls no API, so it needs no API key."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/platform-agent.mjs"], "run": "node agents/workload-authorization-grant/js/platform-agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/platform_agent.py"], "run": "python agents/workload-authorization-grant/python/platform_agent.py", "checked": "run" },
+    { "key": "http", "files": ["http/platform-agent.sh"], "run": "sh agents/workload-authorization-grant/http/platform-agent.sh", "checked": "run" }
+  ],
+  "output": "token: Bearer, 900 s, scope tickets:read\ntickets API: accepted, agent agt_9f1e34c8a0cbea57, scope tickets:read\nwith the role databases-team: tickets:read tickets:write\nthe same grant again: invalid_grant\nanother API: invalid_target",
+  "checkedOn": "2026-12-15",
+  "checkNote": "The programs play the platform, its agent and your API. The curl version shows what is in the token instead of a verification by the API."
+}

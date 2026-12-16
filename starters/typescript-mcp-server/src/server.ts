@@ -98,14 +98,17 @@ function buildServer(): McpServer {
   return server;
 }
 
+// Every tool of this server needs this scope. Register it with the server in LumoAuth.
+const requiredScopes = ['invoices:read'];
+
 const app = express();
-app.use(express.json());
 
 // Serves /.well-known/oauth-protected-resource/... so MCP clients can discover LumoAuth.
 app.use(auth.router());
 
-// Replies 401 with a WWW-Authenticate challenge when no valid token is sent.
-app.post('/mcp', auth.protect(), async (req, res) => {
+// Replies 401 with a WWW-Authenticate challenge without a valid token, and 403 without the scope.
+// The body is read only after the token check.
+app.post('/mcp', auth.protect({ requiredScopes }), express.json(), async (req, res) => {
   const server = buildServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => {
@@ -116,11 +119,17 @@ app.post('/mcp', auth.protect(), async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
+// This server keeps no sessions, so it has no event stream to open or close.
+app.all('/mcp', (_req, res) => {
+  res.status(405).set('Allow', 'POST').end();
+});
+
 async function main(): Promise<void> {
   // Fetch the MCP server registration at startup so a wrong server ID stops immediately.
   await auth.ready();
   const port = Number(process.env.PORT ?? 3000);
-  app.listen(port, () => {
+  // Only this computer can connect. Change the host to serve other computers, behind HTTPS.
+  app.listen(port, '127.0.0.1', () => {
     console.log(`MCP server listening on http://localhost:${port}/mcp`);
   });
 }

@@ -1,0 +1,101 @@
+---
+title: LumoAuthNextProvider
+description: The provider for client components in Next.js. The session stays in an encrypted httpOnly cookie, and the same components and hooks work on top of it.
+catalog:
+  type: component
+  status: ready
+  group: Get started
+  order: 14
+  packages: ['@lumoauth/nextjs']
+  frameworks: [nextjs]
+  features: [sessions, auth-code-pkce, custom-domains]
+  docs: [quickstarts/nextjs]
+  source: sdk-js/packages/nextjs/src/provider.tsx
+---
+
+This component has no preview of its own: it shows nothing, and it holds the session for the components inside it.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/nextjs
+```
+
+## Usage
+
+Add it when a client component needs the session. A server component reads the session with `auth()` and needs no provider.
+
+```tsx title="app/providers.tsx"
+'use client';
+
+import { LumoAuthNextProvider } from '@lumoauth/nextjs';
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <LumoAuthNextProvider
+      orgId={process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID!}
+      clientId={process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID!}
+    >
+      {children}
+    </LumoAuthNextProvider>
+  );
+}
+```
+
+The provider asks the route handler for the session, so this file must exist too:
+
+```ts title="app/api/auth/[...lumoauth]/route.ts"
+import { createRouteHandler } from '@lumoauth/nextjs/server';
+
+export const { GET, POST } = createRouteHandler();
+```
+
+Start sign-in with a link to `/api/auth/login`. The server then finishes the sign-in, and the page does not need [`AuthCallback`](/components/auth-callback). [`SignIn`](/components/sign-in) and [`SignInButton`](/components/buttons) start a sign-in in the browser, which the route handler does not finish.
+
+```tsx title="app/header.tsx"
+'use client';
+
+import { SignedIn, SignedOut, UserButton } from '@lumoauth/nextjs';
+
+export function Header() {
+  return (
+    <header>
+      <SignedIn><UserButton showName /></SignedIn>
+      <SignedOut><a href="/api/auth/login?return_to=/dashboard">Sign in</a></SignedOut>
+    </header>
+  );
+}
+```
+
+## What each entry point exports
+
+| Import from | For | What it holds |
+|---|---|---|
+| `@lumoauth/nextjs` | Client components | `LumoAuthNextProvider`, and every component and hook of `@lumoauth/react` |
+| `@lumoauth/nextjs/server` | Server code | The functions below |
+
+| Function | What it does |
+|---|---|
+| `auth()` | The session of this request: `isSignedIn`, `userId`, `getToken()`, `fetch()`, `expiresAt`, `isStale` and `authorizationDetails` |
+| `currentUser()` | The person, from the UserInfo endpoint |
+| `protectPage({ returnTo })` | Sends a signed-out browser to sign-in, and gives the session to the page |
+| `createRouteHandler(config)` | The routes for login, callback, session and logout |
+| `lumoAuthMiddleware({ protect })` | Refreshes the token before a page renders, and protects whole paths |
+| `withBearerToken(options, handler)`, `verifyBearerRequest()` | Check the access token of a program that calls your API route |
+| `withPoppySession(options, handler)`, `verifyPoppyRequest()`, `poppyRefusalResponse()` | Check the request of a [personal agent](/recipes/personal-agents/accept-personal-agents) |
+| `resolveConfig()`, `sessionFetch()`, `isSessionLive()`, `isTokenStale()` | Parts for a session handler of your own, with the names `SESSION_COOKIE` and `REFRESHED_SESSION_HEADER` |
+
+The recipe [Read the session on the server](/recipes/sign-in/nextjs-server-session) shows them in pages.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'orgId', type: 'string', description: 'Your organization ID. Not needed with customDomain.'},
+  {name: 'clientId', type: 'string', required: true, description: 'The client ID of your application.'},
+  {name: 'domain', type: 'string', default: 'NEXT_PUBLIC_LUMOAUTH_DOMAIN, then https://app.lumoauth.dev', description: 'The LumoAuth host.'},
+  {name: 'customDomain', type: 'string', default: 'NEXT_PUBLIC_LUMOAUTH_CUSTOM_DOMAIN', description: 'The custom domain of your organization.'},
+  {name: 'basePath', type: 'string', default: "'/api/auth'", description: 'Where createRouteHandler is mounted.'},
+  {name: 'children', type: 'ReactNode', required: true, description: 'The part of your app that needs the session.'},
+]} />
+
+It also takes the other props of [LumoAuthProvider](/components/lumoauth-provider), except `storage`: the session is always in the cookie.

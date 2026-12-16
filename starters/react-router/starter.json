@@ -1,0 +1,83 @@
+{
+  "create": null,
+  "run": "cd starters/react-router && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "LUMOAUTH_CLIENT_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of your application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SESSION_SECRET",
+      "text": "The key material of the encrypted session cookie: at least 32 random characters."
+    },
+    {
+      "name": "APP_URL",
+      "text": "The address of the app, for example `http://localhost:5173`."
+    },
+    {
+      "name": "PORT",
+      "text": "The port of the production server."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "app/lumoauth.server.ts",
+      "description": "The SDK client, the check of the ID token, and the guards `requireSession()` and `requirePermission()`."
+    },
+    {
+      "path": "app/session.server.ts",
+      "description": "The encrypted cookies, the session middleware and the token refresh."
+    },
+    {
+      "path": "app/env.server.ts",
+      "description": "Reads the settings, and stops the app when one is missing."
+    },
+    {
+      "path": "app/root.tsx",
+      "description": "The document, the middleware and the error page."
+    },
+    {
+      "path": "app/routes.ts",
+      "description": "The addresses of the app."
+    },
+    {
+      "path": "app/routes/login.ts",
+      "description": "Starts the sign-in."
+    },
+    {
+      "path": "app/routes/callback.ts",
+      "description": "Checks `state`, exchanges the code, checks the ID token and creates the session."
+    },
+    {
+      "path": "app/routes/logout.ts",
+      "description": "Ends the session of the app and the LumoAuth session."
+    },
+    {
+      "path": "app/routes/home.tsx",
+      "description": "The start page."
+    },
+    {
+      "path": "app/routes/profile.tsx",
+      "description": "The protected route."
+    },
+    {
+      "path": "app/routes/editor.tsx",
+      "description": "The route that checks `documents.edit`."
+    },
+    {
+      "path": "vite.config.ts",
+      "description": "The React Router plugin for Vite."
+    },
+    {
+      "path": "package.json",
+      "description": "The packages and the scripts."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: `npm install`, `npm run dev`, then `npm run build` and `npm start`, and `npm run typecheck`. In a browser: sign-in, the signed-in start page, `/profile`, `/editor` with and without the permission, and sign-out that also ends the LumoAuth session. Refused as documented: a wrong `state`, the `nonce` of another sign-in, a cancelled consent, a changed cookie, and sign-out requests from another site. The production server also ran with access tokens of five minutes: eight parallel requests at each of two refreshes stayed signed in. Also run with the Starter App, which has no client secret."
+}

@@ -4,10 +4,9 @@
 //   - Parsing LumoAuth IdP Metadata XML (`/orgs/<org>/saml/idp/metadata`)
 //   - Generating SP Metadata XML (`/saml/metadata`) with an RSA-2048 X.509 cert
 //   - SP-initiated signed AuthnRequests (HTTP-Redirect RSA-SHA256)
-//   - Verifying signed SAML 2.0 Responses & Assertions (both SP-initiated and
-//     IdP-initiated unsolicited assertions) against IdP metadata certificates
-//   - SP-initiated SAML Single Logout (signed LogoutRequest + verified LogoutResponse)
-//   - Incoming IdP LogoutRequest verification and LogoutResponse generation
+//   - Verifying signed SAML 2.0 Responses & Assertions against IdP metadata
+//     certificates, and only as the answer to a request of the same browser
+//   - SP-initiated SAML Single Logout (signed LogoutRequest)
 
 import { execFileSync } from 'node:child_process';
 import { createHash, createSign, createVerify, randomBytes, X509Certificate } from 'node:crypto';
@@ -349,35 +348,6 @@ export function buildSignedLogoutRequestUrl({
   return { requestId, issueInstant, xml, redirectUrl };
 }
 
-/**
- * Builds a signed SAML 2.0 LogoutResponse redirect URL (used when an IdP sends a LogoutRequest).
- */
-export function buildSignedLogoutResponseUrl({
-  idpSloUrl,
-  spEntityId,
-  inResponseTo,
-  relayState,
-  privateKeyPem,
-}) {
-  const responseId = `_${randomBytes(16).toString('hex')}`;
-  const issueInstant = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-  const xml =
-    `<samlp:LogoutResponse xmlns:samlp="${NS_SAMLP}" xmlns:saml="${NS_SAML}"` +
-    ` ID="${responseId}" InResponseTo="${escapeXml(inResponseTo)}" Version="2.0"` +
-    ` IssueInstant="${issueInstant}" Destination="${escapeXml(idpSloUrl)}">` +
-    `<saml:Issuer>${escapeXml(spEntityId)}</saml:Issuer>` +
-    `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status>` +
-    `</samlp:LogoutResponse>`;
-
-  return buildSignedRedirectUrl({
-    destination: idpSloUrl,
-    paramName: 'SAMLResponse',
-    xml,
-    relayState,
-    privateKeyPem,
-  });
-}
-
 function assertAllowedXmlAlgorithms(signatureNode) {
   const sigMethod = elementsByLocalName(signatureNode, 'SignatureMethod')[0]?.getAttribute('Algorithm') || '';
   if (!ALLOWED_SIGNATURE_ALGORITHMS.has(sigMethod)) {
@@ -428,14 +398,17 @@ function verifyElementSignature(xml, targetElement, certificates) {
 
 /**
  * Verifies a SAML 2.0 HTTP-POST Response against LumoAuth's IdP metadata XML.
- * Accepts both SP-initiated responses (matching a stored AuthnRequest ID) and
- * IdP-initiated unsolicited assertions (when InResponseTo is absent).
+ *
+ * The response must answer `expectedRequestId`, the AuthnRequest that this browser
+ * started. Without that check an attacker could sign a visitor in to the account of
+ * the attacker, or use a response that was seen elsewhere.
  */
 export function verifySamlResponse({
   samlResponseBase64,
   idpMetadata,
   expectedAudience,
   expectedRecipient,
+  expectedRequestId,
   pendingRequests,
   clockSkewSeconds = 60,
 }) {
@@ -473,7 +446,7 @@ export function verifySamlResponse({
 
   // Check Audience restriction.
   const audiences = elementsByLocalName(assertionEl, 'Audience').map((el) => (el.textContent || '').trim());
-  if (expectedAudience && audiences.length > 0 && !audiences.includes(expectedAudience)) {
+  if (!audiences.includes(expectedAudience)) {
     throw new Error(`Audience mismatch: assertion targeted [${audiences.join(', ')}], expected "${expectedAudience}".`);
   }
 
@@ -486,7 +459,7 @@ export function verifySamlResponse({
   if (notBefore && Date.parse(notBefore) - skewMs > nowMs) {
     throw new Error(`Assertion is not yet valid (NotBefore=${notBefore}).`);
   }
-  if (notOnOrAfter && Date.parse(notOnOrAfter) + skewMs <= nowMs) {
+  if (!notOnOrAfter || Date.parse(notOnOrAfter) + skewMs <= nowMs) {
     throw new Error(`Assertion has expired (NotOnOrAfter=${notOnOrAfter}).`);
   }
 
@@ -500,29 +473,25 @@ export function verifySamlResponse({
   }
 
   const confirmDataEl = subjectEl ? elementsByLocalName(subjectEl, 'SubjectConfirmationData')[0] : null;
-  const recipient = confirmDataEl?.getAttribute('Recipient') || responseEl.getAttribute('Destination') || null;
-  if (expectedRecipient && recipient && recipient !== expectedRecipient) {
+  const recipient = confirmDataEl?.getAttribute('Recipient') || null;
+  if (recipient !== expectedRecipient) {
     throw new Error(`Recipient mismatch: assertion addressed to "${recipient}", expected "${expectedRecipient}".`);
   }
   const confirmNotOnOrAfter = confirmDataEl?.getAttribute('NotOnOrAfter') || null;
-  if (confirmNotOnOrAfter && Date.parse(confirmNotOnOrAfter) + skewMs <= nowMs) {
+  if (!confirmNotOnOrAfter || Date.parse(confirmNotOnOrAfter) + skewMs <= nowMs) {
     throw new Error(`SubjectConfirmationData expired (NotOnOrAfter=${confirmNotOnOrAfter}).`);
   }
 
-  // Distinguish SP-initiated (matching stored AuthnRequest ID) vs IdP-initiated (unsolicited).
-  const inResponseTo = confirmDataEl?.getAttribute('InResponseTo') || responseEl.getAttribute('InResponseTo') || null;
-  let initiation = 'idp-initiated';
-  if (inResponseTo) {
-    if (pendingRequests && pendingRequests.has(inResponseTo)) {
-      const pending = pendingRequests.get(inResponseTo);
-      pendingRequests.delete(inResponseTo);
-      if (pending.expiresAt < nowMs) {
-        throw new Error(`AuthnRequest "${inResponseTo}" expired before the SAML Response arrived.`);
-      }
-      initiation = 'sp-initiated';
-    } else if (pendingRequests) {
-      throw new Error(`Unknown or replayed InResponseTo "${inResponseTo}". Start sign-in again from the ERP.`);
-    }
+  // The response answers one request of this browser, once. LumoAuth has no
+  // IdP-initiated sign-in, so a response without InResponseTo is refused.
+  const inResponseTo = confirmDataEl?.getAttribute('InResponseTo') || null;
+  if (!inResponseTo || inResponseTo !== expectedRequestId) {
+    throw new Error('This SAML Response does not answer a sign-in that this browser started. Start sign-in again from the ERP.');
+  }
+  const pending = pendingRequests.get(inResponseTo);
+  pendingRequests.delete(inResponseTo);
+  if (!pending || pending.expiresAt < nowMs) {
+    throw new Error('The sign-in request has expired or was answered before. Start sign-in again from the ERP.');
   }
 
   const authnStmt = directChildrenByLocalName(assertionEl, 'AuthnStatement')[0];
@@ -552,7 +521,6 @@ export function verifySamlResponse({
     nameId;
 
   return {
-    initiation,
     inResponseTo,
     responseId: responseEl.getAttribute('ID'),
     assertionId: assertionEl.getAttribute('ID'),
@@ -581,7 +549,7 @@ export function verifySamlResponse({
 }
 
 /**
- * Verifies an HTTP-Redirect query signature from the IdP (used for IdP-initiated SLO).
+ * Verifies an HTTP-Redirect query signature from the IdP (HTTP-Redirect binding).
  */
 function verifyRedirectQuerySignature(rawQueryString, paramName, certificates) {
   const params = new Map();
@@ -618,51 +586,33 @@ function verifyRedirectQuerySignature(rawQueryString, paramName, certificates) {
 }
 
 /**
- * Parses and verifies an incoming SAML LogoutResponse or LogoutRequest.
+ * Reads the LogoutResponse that LumoAuth sends in the query string.
+ *
+ * LumoAuth does not sign this message, so it proves nothing: the ERP ends its own
+ * session before it asks for the logout, and uses the answer only for the text on the
+ * page. The answer must name a logout request of the ERP. A signature, when the
+ * message carries one, must be valid.
  */
-export function verifyLogoutMessage({ samlValue, paramName, deflated, rawQueryString, idpMetadata }) {
-  const rawBytes = Buffer.from(samlValue, 'base64');
-  const xml = deflated ? inflateRawSync(rawBytes).toString('utf8') : rawBytes.toString('utf8');
-  const doc = parseXmlStrict(xml);
-  const root = doc.documentElement;
-
-  let sigInfo = null;
-  if (directChildrenByLocalName(root, 'Signature').length > 0) {
-    sigInfo = verifyElementSignature(xml, root, idpMetadata.certificates);
-  } else if (deflated && rawQueryString) {
-    sigInfo = verifyRedirectQuerySignature(rawQueryString, paramName, idpMetadata.certificates);
-  }
-  if (!sigInfo) {
-    throw new Error(`Unsigned SAML <${root.localName}> rejected.`);
+export function readLogoutResponse({ samlResponse, rawQueryString, idpMetadata, pendingLogouts }) {
+  const xml = inflateRawSync(Buffer.from(samlResponse, 'base64'), { maxOutputLength: 256 * 1024 }).toString('utf8');
+  const root = parseXmlStrict(xml).documentElement;
+  const signature =
+    verifyElementSignature(xml, root, idpMetadata.certificates) ||
+    verifyRedirectQuerySignature(rawQueryString, 'SAMLResponse', idpMetadata.certificates);
+  if (!pendingLogouts.delete(root.getAttribute('InResponseTo'))) {
+    throw new Error('This LogoutResponse does not answer a logout request of the ERP.');
   }
 
-  if (root.localName === 'LogoutResponse') {
-    const statusCode = elementsByLocalName(root, 'StatusCode')[0]?.getAttribute('Value') || '';
-    return {
-      kind: 'LogoutResponse',
-      id: root.getAttribute('ID'),
-      inResponseTo: root.getAttribute('InResponseTo'),
-      statusCode,
-      success: statusCode === 'urn:oasis:names:tc:SAML:2.0:status:Success',
-      signature: sigInfo,
-    };
+  if (root.localName !== 'LogoutResponse') {
+    throw new Error(`Unexpected SAML SLO root element <${root.localName}>.`);
   }
-
-  if (root.localName === 'LogoutRequest') {
-    const nameId = elementsByLocalName(root, 'NameID')[0]?.textContent?.trim() || '';
-    const sessionIndex = elementsByLocalName(root, 'SessionIndex')[0]?.textContent?.trim() || null;
-    const issuer = directChildrenByLocalName(root, 'Issuer')[0]?.textContent?.trim() || '';
-    return {
-      kind: 'LogoutRequest',
-      id: root.getAttribute('ID'),
-      issuer,
-      nameId,
-      sessionIndex,
-      signature: sigInfo,
-    };
-  }
-
-  throw new Error(`Unexpected SAML SLO root element <${root.localName}>.`);
+  const statusCode = elementsByLocalName(root, 'StatusCode')[0]?.getAttribute('Value') || '';
+  return {
+    inResponseTo: root.getAttribute('InResponseTo'),
+    signed: Boolean(signature),
+    statusCode,
+    success: statusCode === 'urn:oasis:names:tc:SAML:2.0:status:Success',
+  };
 }
 
 /**

@@ -4,12 +4,17 @@
  *
  * Modes:
  *   node e2e/walkthrough.mjs --check   Validate files, manifest, config, and local /health wiring
- *   node e2e/walkthrough.mjs           Run live Zanzibar check, expand, AuthZEN batch, and RBAC checks
+ *   node e2e/walkthrough.mjs           Run live Zanzibar, AuthZEN and RBAC checks, and the walkthrough in a browser
+ *
+ * The browser part needs the running application, Playwright (`npm install` and
+ * `npx playwright install chromium`), and the passwords that `npm run seed`
+ * printed. It leaves one comment behind. Set HEADED=1 to watch the browser.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT_DIR, createAdminClient, loadEnvFile } from '../seed/admin.mjs';
+import { continueUntil, signIn } from './hosted.mjs';
 
 loadEnvFile();
 
@@ -21,6 +26,10 @@ const apiUrl = (process.env.API_URL || `http://localhost:${process.env.API_PORT 
 const authorId = process.env.AUTHOR_USER_ID?.trim() || '';
 const teammateId = process.env.TEAMMATE_USER_ID?.trim() || '';
 const guestId = process.env.GUEST_USER_ID?.trim() || '';
+const webUrl = (process.env.WEB_URL || 'http://localhost:5173').replace(/\/+$/, '');
+const author = { email: process.env.AUTHOR_EMAIL, password: process.env.AUTHOR_PASSWORD };
+const teammate = { email: process.env.TEAMMATE_EMAIL, password: process.env.TEAMMATE_PASSWORD };
+const guestEmail = process.env.GUEST_EMAIL;
 const designGroupSlug = (process.env.DESIGN_GROUP_SLUG || 'design-team').trim();
 
 let failures = 0;
@@ -68,6 +77,7 @@ async function runStaticChecks() {
     'web/src/components/HowThisWorks.tsx',
     'web/src/components/ConfigCheck.tsx',
     'e2e/walkthrough.mjs',
+    'e2e/hosted.mjs',
   ];
 
   for (const rel of requiredFiles) {
@@ -184,6 +194,18 @@ async function runLiveWalkthrough() {
     },
   ];
 
+  // Step 3 of the walkthrough shares the folder of the plan, and step 8 ends the share.
+  const launchShare = await client.callAuthz('POST', '/zanzibar/check', {
+    object: 'folder:launch-docs',
+    relation: 'viewer',
+    subject: `group:${designGroupSlug}#member`,
+  });
+  if (launchShare?.allowed) {
+    const plan = zanzibarCases.find((tc) => tc.object === 'document:q4-launch-plan');
+    plan.label = 'Teammate Liam can view document:q4-launch-plan, because its folder is shared';
+    plan.expect = true;
+  }
+
   for (const tc of zanzibarCases) {
     const res = await client.callAuthz('POST', '/zanzibar/check', {
       object: tc.object,
@@ -280,7 +302,8 @@ async function runLiveWalkthrough() {
     'https://docs.lumoauth.dev/authorization/check',
   );
 
-  // Step E: Unauthenticated request to local FastAPI must be rejected with 401
+  // Step E: the API refuses requests without a token.
+  let running = true;
   try {
     const unauth = await fetch(`${apiUrl}/workspace`);
     if (unauth.status === 401) {
@@ -288,8 +311,148 @@ async function runLiveWalkthrough() {
     } else {
       fail(`FastAPI unauthenticated GET ${apiUrl}/workspace`, `expected 401, got ${unauth.status}`);
     }
+    // The first start of the web app takes a few seconds.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fetch(webUrl);
+        break;
+      } catch (error) {
+        if (attempt === 20) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
   } catch {
-    info(`Skipped FastAPI 401 check because ${apiUrl} is not currently running.`);
+    running = false;
+    fail('The application is not running', `start it with \`npm run dev\` (${apiUrl} and ${webUrl})`);
+  }
+  if (running) await runBrowserWalkthrough(Boolean(launchShare?.allowed));
+}
+
+async function runBrowserWalkthrough(launchIsShared) {
+  console.log('\n4. Walkthrough in the browser');
+  if (!author.password || !teammate.password) {
+    fail('AUTHOR_PASSWORD or TEAMMATE_PASSWORD is empty', 'run `npm run seed -- --new-passwords`');
+    return;
+  }
+  let chromium;
+  try {
+    ({ chromium } = await import('playwright'));
+  } catch {
+    fail('Playwright is not installed', 'run `npm install` and `npx playwright install chromium`');
+    return;
+  }
+
+  const browser = await chromium.launch({ headless: process.env.HEADED !== '1' });
+  const expect = (condition, label, detail) => (condition ? pass(label, detail) : fail(label, detail));
+
+  /** Opens Papertrail in a separate browser profile and signs the person in. */
+  async function openAs(person) {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(webUrl);
+    await page.getByRole('button', { name: /^Sign in with passkey or password/ }).click();
+    await page.waitForURL(/\/login/);
+    await signIn(page, person);
+    await continueUntil(page, async () =>
+      page.url() === `${webUrl}/` && (await page.getByText('Signed in as:').count()) > 0,
+    );
+    return page;
+  }
+  const openDocument = async (page, title) => {
+    await page.locator('.doc-item-btn', { hasText: title }).click();
+    await page.getByRole('heading', { name: title }).waitFor();
+  };
+  /** Sends one request with the access token of the page, as an attacker could. */
+  const callApi = (page, method, route, body) =>
+    page.evaluate(
+      async ([url, requestMethod, requestBody]) => {
+        const stored = Object.values({ ...sessionStorage }).join(' ');
+        const token = stored.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/)[0];
+        const response = await fetch(url, {
+          method: requestMethod,
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: requestBody ? JSON.stringify(requestBody) : undefined,
+        });
+        return response.status;
+      },
+      [`${apiUrl}${route}`, method, body],
+    );
+
+  try {
+    // Steps 1 and 2: Maya signs in and replays a check for Liam.
+    const maya = await openAs(author);
+    pass('Maya signed in with PKCE');
+    await openDocument(maya, 'Q4 Launch Plan');
+    const panel = maya.locator('section[aria-labelledby=relationship-panel-title]');
+    await panel.getByText('Inspecting Q4 Launch Plan').waitFor();
+    await maya.selectOption('#replay-person-select', teammateId);
+    await panel.getByText(launchIsShared ? 'Allowed (viewer)' : 'Denied (viewer)').waitFor();
+    pass('The panel replays the check for Liam', launchIsShared ? 'allowed' : 'denied');
+
+    // Step 3: record the share. The tuple itself is added in the portal.
+    if (!launchIsShared) {
+      const folder = maya.locator('.folder-row', { hasText: 'Q4 Launch' });
+      await folder.getByTitle('Share folder').click();
+      const dialog = maya.getByRole('dialog');
+      await dialog.getByRole('button', { name: /^Record share/ }).click();
+      await dialog.getByText('Add tuple in LumoAuth portal').waitFor();
+      const tuple = await dialog.locator('.callout-warn code').first().innerText();
+      expect(
+        tuple === `folder:launch-docs#viewer@group:${designGroupSlug}#member`,
+        'The share dialog shows the tuple to add',
+        tuple,
+      );
+      await dialog.getByRole('button', { name: 'Remove' }).click();
+      await dialog.getByText('Tuple removed in LumoAuth').waitFor();
+      await dialog.getByRole('button', { name: 'Close share dialog' }).click();
+    }
+
+    // Steps 4 to 6: Liam reads, is refused an edit, and comments.
+    const liam = await openAs(teammate);
+    await openDocument(liam, 'Design Tokens v3');
+    await liam.getByRole('button', { name: 'Save changes' }).click();
+    const refusal = liam.getByText(/^Denied \(403\)/);
+    await refusal.waitFor();
+    pass('Liam cannot save', await refusal.innerText());
+    const note = `Walkthrough note ${Date.now()}`;
+    await liam.getByPlaceholder('Add a review note…').fill(note);
+    await liam.getByRole('button', { name: 'Post comment' }).click();
+    await liam.getByText(note).waitFor();
+    pass('Liam posted a comment');
+    const path = (await liam.locator('.path-chain').first().innerText()).replace(/\s+/g, ' ');
+    expect(
+      path.includes(`group:${designGroupSlug}`) && path.includes('folder:design-specs'),
+      'The panel draws the path through the group and the folder',
+    );
+    await liam.getByRole('button', { name: 'Check everyone (viewer)' }).click();
+    const rows = liam.locator('.callout', { hasText: /(allow|deny)$/ });
+    await rows.nth(2).waitFor();
+    const decisions = (await rows.allInnerTexts()).map((row) => row.trim().split(/\s+/).pop());
+    expect(decisions.join() === 'allow,allow,deny', 'Check everyone answers for three people', decisions.join());
+
+    const refused = [
+      ['POST', '/shares', { object_namespace: 'folder', object_id: 'design-specs', relation: 'viewer', user_namespace: 'user', user_id: guestId }],
+      ['DELETE', '/shares/share-design-specs-group'],
+      ['POST', '/folders', { name: 'Not allowed' }],
+      ['POST', '/documents', { folder_id: 'design-specs', title: 'Not allowed' }],
+      ['POST', '/documents/design-tokens/guest-invite', { email: guestEmail }],
+      ['GET', '/documents/no-such-document'],
+    ];
+    for (const [method, route, body] of refused) {
+      const status = await callApi(liam, method, route, body);
+      expect(status === 403, `${method} ${route} as Liam answers 403`, String(status));
+    }
+
+    // Step 7: Maya sends the sign-in link. A person opens it in the mailbox.
+    await openDocument(maya, 'Brand Guidelines');
+    await maya.locator('article').getByRole('button', { name: 'Share', exact: true }).click();
+    const dialog = maya.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Send magic sign-in link' }).click();
+    await dialog.getByText(`Magic-link request accepted for ${guestEmail}`).waitFor();
+    pass('LumoAuth accepted the sign-in link for the guest', `${guestEmail}; open the email to continue`);
+  } finally {
+    await browser.close();
   }
 }
 

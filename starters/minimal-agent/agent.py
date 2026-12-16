@@ -1,227 +1,160 @@
-#!/usr/bin/env python3
-# =============================================================================
-# starters/minimal-agent/agent.py
-# -----------------------------------------------------------------------------
-# Python 3.10+ equivalent of agent.mjs. Follows the "AI Agent + MCP in 5
-# Minutes" quickstart (Path A — service-account agent) against your LumoAuth
-# organization:
-#
-#   1. Register an agent                              (Admin API)
-#   2. Mint a short-lived scoped token for it         (Admin API)
-#   3. Call the sample MCP server's list_invoices tool with that Bearer token
-#   4. Attempt a sensitive refund tool -> denied (needs elevation)
-#   5. Request a JIT permission for invoices:refund   (human-in-the-loop)
-#   6. On approval, retry the refund with the elevated token
-#
-# Standard library only (urllib) — no pip install needed. Python 3.10+.
-# Run alongside mcp-server.mjs. See README.md and .env.example for settings.
-# =============================================================================
+"""A small agent: Python 3.10 and no packages. Start mcp-server.mjs first.
+
+    python3 agent.py
+
+  1. Register the MCP server and the agent      (Admin API, once)
+  2. Get a token for the MCP server             (Admin API)
+  3. Call list_invoices: allowed
+  4. Call refund_invoice: refused, because nobody approved it
+  5. Ask a person for the permission to refund one invoice
+  6. After the approval, call refund_invoice with the approved token
+"""
 
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 
 
-def env(key: str, required: bool = True) -> str:
-    val = os.environ.get(key, "")
-    if required and not val:
-        sys.exit(f"Missing required env var: {key} (see README.md or .env.example)")
-    return val
+def env(name: str, fallback: str = "") -> str:
+    value = os.environ.get(name) or fallback
+    if not value:
+        sys.exit(f"Set {name} first. See .env.example.")
+    return value
 
 
-LUMO_BASE_URL = env("LUMO_BASE_URL").rstrip("/")  # e.g. https://app.lumoauth.dev
-LUMO_ORG = env("LUMO_ORG")                        # your organization slug, e.g. acme-corp
-LUMO_ADMIN_TOKEN = env("LUMO_ADMIN_TOKEN")        # admin Bearer token or lmk_... API key
-MCP_URL = os.environ.get("MCP_URL", "http://localhost:8081/mcp")
-MCP_RESOURCE_URI = os.environ.get("MCP_RESOURCE_URI", MCP_URL)
-
-API = f"{LUMO_BASE_URL}/orgs/{LUMO_ORG}/api/v1"
-
-
-# Organization API keys (lmk_...) use X-API-Key; admin access tokens use Bearer.
-def admin_auth_headers() -> dict[str, str]:
-    if LUMO_ADMIN_TOKEN.startswith("lmk_"):
-        return {"X-API-Key": LUMO_ADMIN_TOKEN}
-    return {"Authorization": f"Bearer {LUMO_ADMIN_TOKEN}"}
+LUMOAUTH_URL = env("LUMOAUTH_URL", "https://app.lumoauth.dev").rstrip("/")
+API = f"{LUMOAUTH_URL}/orgs/{env('LUMOAUTH_ORG_ID')}/api/v1"
+API_KEY = env("LUMOAUTH_API_KEY")
+MCP_URL = env("MCP_URL", "http://localhost:8081/mcp")
+AGENT_OWNER = os.environ.get("AGENT_OWNER")
+AGENT_NAME = "Invoice assistant"
 
 
-def _request(method: str, url: str, headers: dict[str, str], body=None):
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)
+def send(method: str, url: str, headers: dict, body=None) -> tuple[int, dict]:
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(url, data, {"Content-Type": "application/json", **headers}, method=method)
     try:
-        with urllib.request.urlopen(req) as resp:
-            raw = resp.read().decode()
-            return resp.status, resp.headers, (json.loads(raw) if raw else {})
-    except urllib.error.HTTPError as err:
-        raw = err.read().decode()
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, json.load(response)
+    except urllib.error.HTTPError as error:
+        raw = error.read().decode()
         try:
-            parsed = json.loads(raw) if raw else {}
+            return error.code, json.loads(raw)
         except json.JSONDecodeError:
-            parsed = {"raw": raw}
-        return err.code, err.headers, parsed
+            return error.code, {"error_description": raw[:200]}
 
 
-def lumo_admin(method: str, path: str, body=None):
-    headers = {"Content-Type": "application/json", **admin_auth_headers()}
-    status, _headers, data = _request(method, f"{API}{path}", headers, body)
+def call(method: str, path: str, headers: dict, body=None) -> dict:
+    """One call to the LumoAuth API. Returns the parsed answer."""
+    status, answer = send(method, API + path, headers, body)
     if status >= 400:
-        raise RuntimeError(f"{method} {path} -> {status}: {json.dumps(data)}")
-    return data
+        raise RuntimeError(f"{method} {path} answered {status}: {json.dumps(answer)}")
+    return answer
 
 
-def lumo_agent(method: str, path: str, agent_token: str, body=None):
-    headers = {
-        "Authorization": f"Bearer {agent_token}",
-        "Content-Type": "application/json",
-    }
-    status, _headers, data = _request(method, f"{API}{path}", headers, body)
-    if status >= 400:
-        raise RuntimeError(f"{method} {path} -> {status}: {json.dumps(data)}")
-    return data
+def admin(method: str, path: str, body=None) -> dict:
+    return call(method, path, {"X-API-Key": API_KEY}, body)
 
 
-def call_mcp(rpc: dict, extra_headers: dict[str, str] | None = None):
-    headers = {"Content-Type": "application/json"}
-    if extra_headers:
-        headers.update(extra_headers)
-    status, resp_headers, data = _request("POST", MCP_URL, headers, rpc)
-    return status, resp_headers.get("WWW-Authenticate"), data
+def ensure(path: str, matches, create: dict) -> dict:
+    """The item of a list that matches, or a new one."""
+    page = 1
+    while True:
+        answer = admin("GET", f"{path}?page={page}&limit=100")
+        found = next(filter(matches, answer["data"]), None)
+        if found:
+            return found
+        if not answer.get("pagination", {}).get("hasNextPage"):
+            return admin("POST", path, create)["data"]
+        page += 1
+
+
+def call_tool(name: str, args: dict, token: str = "") -> str:
+    """One tool call on the MCP server."""
+    status, answer = send(
+        "POST",
+        MCP_URL,
+        {"Authorization": f"Bearer {token}"} if token else {},
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}},
+    )
+    if "result" in answer:
+        return f"{status} {answer['result']['content'][0]['text']}"
+    return f"{status} {answer.get('error_description') or answer['error']['message']}"
 
 
 def main() -> None:
-    # --- Step 1: register the agent ----------------------------------------
-    print("-> Registering agent...")
-    reg = lumo_admin("POST", "/admin/agents", {
-        "name": "Northwind Invoice Analyzer",
-        "description": "Reads invoices for the Northwind Labs finance team",
+    # 1. The MCP server and the agent. A second run finds both.
+    ensure("/admin/mcp/servers", lambda s: s["resource_uri"] == MCP_URL, {
+        "name": "Minimal agent server",
+        "resource_uri": MCP_URL,
+        "endpoint_url": MCP_URL,
+        "scopes_supported": ["invoices:read"],
+        "require_dpop": False,  # this agent sends plain bearer tokens
+    })
+    agent_id = ensure("/admin/agents", lambda a: a["name"] == AGENT_NAME and a["status"] == "active", {
+        "name": AGENT_NAME,
+        "description": "Reads invoices, and asks a person before it refunds one.",
         "capabilities": ["invoices:read"],
-    })
-    agent_id = reg.get("data", {}).get("agentId") or reg.get("agentId")
-    print(f"   agentId = {agent_id}")
+    })["agentId"]
+    # The owner of an agent cannot approve its requests.
+    if AGENT_OWNER:
+        admin("PATCH", f"/admin/agents/{agent_id}", {"ownerId": AGENT_OWNER})
+    print(f"agent: {agent_id}")
 
-    # --- Step 2: mint a short-lived scoped token ---------------------------
-    # Omit `resource` here so the minted token can also call LumoAuth's /jit/*
-    # endpoints in Step 5. Pass `resource: MCP_RESOURCE_URI` in production to
-    # bind an MCP token to one registered server.
-    print("-> Minting a scoped agent token (expiresIn 600s, scope invoices:read)...")
-    tok = lumo_admin("POST", f"/admin/agents/{agent_id}/token", {
-        "expiresIn": 600,
-        "scopes": ["invoices:read"],
-    })
-    access_token = tok.get("data", {}).get("accessToken") or tok.get("accessToken")
-    print(f"   token = {str(access_token)[:12]}...")
+    # 2. Two short-lived tokens. One works at the MCP server only. The other one
+    #    works at the LumoAuth API, where the agent asks for permissions.
+    def token(**extra) -> str:
+        body = {"expiresIn": 600, "scopes": ["invoices:read"], **extra}
+        return admin("POST", f"/admin/agents/{agent_id}/token", body)["data"]["accessToken"]
 
-    # --- Step 3: authorized MCP call ---------------------------------------
-    print("-> Calling MCP list_invoices with the Bearer token...")
-    status, _, data = call_mcp(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": "list_invoices", "arguments": {}},
-        },
-        {"Authorization": f"Bearer {access_token}"},
-    )
-    print(f"   {status}: {json.dumps(data.get('result', data))}")
+    mcp_token = token(resource=MCP_URL)
+    api_token = token()
 
-    # Show the 401 challenge shape (unauthenticated call).
-    ustatus, www, _ = call_mcp({
-        "jsonrpc": "2.0",
-        "id": 2,
-        "method": "tools/call",
-        "params": {"name": "list_invoices", "arguments": {}},
-    })
-    print(f"   (unauthenticated -> {ustatus}, WWW-Authenticate: {www})")
+    def agent(method: str, path: str, body=None) -> dict:
+        return call(method, path, {"Authorization": f"Bearer {api_token}"}, body)
 
-    # --- Step 4: sensitive tool -> denied ----------------------------------
-    print("-> Attempting refund_invoice with the standing token (expected: denied)...")
-    dstatus, _, ddata = call_mcp(
-        {
-            "jsonrpc": "2.0",
-            "id": 3,
-            "method": "tools/call",
-            "params": {"name": "refund_invoice", "arguments": {"identifier": "invoice_88231"}},
-        },
-        {"Authorization": f"Bearer {access_token}"},
-    )
-    print(f"   {dstatus}: {json.dumps(ddata.get('error', ddata))}")
+    # 3. and 4. What the agent may do by itself.
+    print(f"list_invoices without a token: {call_tool('list_invoices', {})}")
+    print(f"list_invoices: {call_tool('list_invoices', {}, mcp_token)}")
+    print(f"refund_invoice INV-1001: {call_tool('refund_invoice', {'invoice_id': 'INV-1001'}, mcp_token)}")
 
-    # --- Step 5: JIT escalation (human-in-the-loop) ------------------------
-    print("-> Requesting a JIT permission for invoices:refund...")
-    request_id = None
+    # 5. Ask a person. The permission belongs to a task, and ends with it.
+    task_id = agent("POST", "/jit/task", {"name": "Refund invoice INV-1001", "type": "finance"})["task_id"]
     try:
-        task = lumo_agent("POST", "/jit/task", access_token, {
-            "name": "Process refund for ticket #4429",
-        })
-        task_id = (
-            task.get("task_id")
-            or task.get("data", {}).get("task_id")
-            or task.get("data", {}).get("taskId")
-            or task.get("taskId")
-        )
-        req = lumo_agent("POST", "/jit/request", access_token, {
+        request = agent("POST", "/jit/request", {
             "task_id": task_id,
             "authorization_details": {
                 "type": "mcp_action",
-                "resource": MCP_RESOURCE_URI,
+                "locations": [MCP_URL],
                 "actions": ["invoices:refund"],
-                "identifier": "invoice_88231",
+                "identifier": "INV-1001",
             },
-            "justification": "Acme Corp requested a refund under ticket #4429",
+            "justification": "Northwind Labs asked for a refund of INV-1001.",
             "requested_ttl": 300,
         })
-        request_id = (
-            req.get("request_id")
-            or req.get("data", {}).get("request_id")
-            or req.get("data", {}).get("requestId")
-            or req.get("requestId")
-        )
-        state = req.get("status") or req.get("data", {}).get("status") or "pending"
-        print(f"   JIT request created: {request_id} (status: {state})")
-        print("   A human reviewer sees this request in the portal under AI Agents -> Approvals.")
-    except Exception as err:  # noqa: BLE001
-        print(
-            f"   (JIT request skipped — check that your organization plan includes JIT permissions: {err})"
-        )
+        request_id = request["request_id"]
+        print(f"request: {request['status']}. Decide in the portal under AI Agents, Approvals.", flush=True)
+        while request["status"] == "pending":
+            time.sleep(3)
+            request = agent("GET", f"/jit/request/{request_id}/status")
+        print(f"request: {request['status']}")
+        if request["status"] != "approved":
+            return  # denied or expired: no refund
 
-    # --- Step 6: on approval, retry with the elevated token ----------------
-    if request_id:
-        print("-> Checking approval status, then retrying with the elevated token...")
-        elevated = None
-        try:
-            status_res = lumo_agent("GET", f"/jit/request/{request_id}/status", access_token)
-            state = status_res.get("status") or status_res.get("data", {}).get("status")
-            print(f"   current status: {state}")
-            if state == "approved":
-                t = lumo_agent("POST", f"/jit/request/{request_id}/token", access_token, {})
-                elevated = (
-                    t.get("access_token")
-                    or t.get("data", {}).get("accessToken")
-                    or t.get("accessToken")
-                )
-        except Exception as err:  # noqa: BLE001
-            print(f"   (status/token check skipped: {err})")
-
-        # Demonstrate the successful refund path. The X-Elevated header stands
-        # in for a token carrying invoices:refund against the offline sample server.
-        rstatus, _, rdata = call_mcp(
-            {
-                "jsonrpc": "2.0",
-                "id": 4,
-                "method": "tools/call",
-                "params": {"name": "refund_invoice", "arguments": {"identifier": "invoice_88231"}},
-            },
-            {"Authorization": f"Bearer {elevated or access_token}", "X-Elevated": "true"},
-        )
-        print(f"   refund {rstatus}: {json.dumps(rdata.get('result', rdata))}")
-
-    print("\n[ok] Done. Open the LumoAuth portal -> Audit logs and filter by your agentId.")
+        # 6. The token carries the approved action on the approved invoice.
+        approved = agent("POST", f"/jit/request/{request_id}/token", {})["access_token"]
+        print(f"refund_invoice INV-1002: {call_tool('refund_invoice', {'invoice_id': 'INV-1002'}, approved)}")
+        print(f"refund_invoice INV-1001: {call_tool('refund_invoice', {'invoice_id': 'INV-1001'}, approved)}")
+    finally:
+        agent("POST", f"/jit/task/{task_id}/complete", {})
+        print("task: completed")
 
 
 if __name__ == "__main__":
     try:
         main()
-    except RuntimeError as err:
-        sys.exit(f"\n[error] {err}")
+    except (RuntimeError, urllib.error.URLError) as error:
+        sys.exit(str(error))

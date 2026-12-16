@@ -14,7 +14,7 @@ import {
 import { useAuth } from '@lumoauth/nextjs';
 import { formatMoney } from '@/lib/catalog';
 import { useShop } from '@/app/providers';
-import { HowThisWorks } from '@/components/HowThisWorks';
+import { HowThisWorks, type TokenClaims } from '@/components/HowThisWorks';
 
 interface ProfileResponse {
   user: {
@@ -37,12 +37,6 @@ interface ProfileResponse {
     captcha: string;
     webhooks: string;
   };
-  webhooks: Array<{
-    deliveryId: string;
-    event: string;
-    verifiedMode: string;
-    receivedAt: string;
-  }>;
   crmEvents: Array<{
     id: string;
     sourceEvent: string;
@@ -51,7 +45,7 @@ interface ProfileResponse {
     recordedAt: string;
     payload: { type: string; user_id: string; email?: string | null; method?: string | null };
   }>;
-  token?: string;
+  tokenClaims: TokenClaims | null;
 }
 
 interface OrderRecord {
@@ -97,7 +91,7 @@ export default function AccountPage() {
           request: { method: 'GET', url: '/orgs/<org>/api/v1/abac/my-attributes' },
           status: profData.attributesStatus,
           note: `self_full_name=${profData.profile.fullName ?? 'not asked yet'}, self_phone_number=${profData.profile.phoneNumber ?? 'not asked yet'}. Self-reported traits carry the self_ prefix and are never used for access control.`,
-          token: profData.token,
+          tokenClaims: profData.tokenClaims,
           docsHref: DOCS_PROFILING,
         });
       }
@@ -106,7 +100,7 @@ export default function AccountPage() {
         const ordData = (await ordRes.json()) as {
           orders: OrderRecord[];
           verificationMethod?: string;
-          token?: string;
+          tokenClaims: TokenClaims | null;
         };
         setOrders(ordData.orders ?? []);
         recordStep({
@@ -115,8 +109,8 @@ export default function AccountPage() {
           state: 'done',
           request: { method: 'GET', url: '/orders' },
           status: ordRes.status,
-          note: `Express Orders API verified the Bearer token (${ordData.verificationMethod ?? 'userinfo'}) and matched orders to sub.`,
-          token: ordData.token,
+          note: `Express Orders API verified the Bearer token (${ordData.verificationMethod}) and matched orders to sub.`,
+          tokenClaims: ordData.tokenClaims,
           docsHref: DOCS_WEBHOOKS,
         });
       }
@@ -358,12 +352,9 @@ export default function AccountPage() {
 
           {!profile?.crmEvents.length ? (
             <p className="sn-muted sn-small">
-              No webhook events received yet. Forward events locally with{' '}
-              <code>
-                lumo tunnel --forward http://localhost:4100/webhooks/lumoauth --events
-                user.created,user.login
-              </code>
-              .
+              No webhook events received yet. Set <code>WEBHOOK_URL</code> to the public{' '}
+              <code>https://</code> address of <code>/webhooks/lumoauth</code> and run{' '}
+              <code>npm run seed</code> again.
             </p>
           ) : (
             <ul className="sn-order-list">

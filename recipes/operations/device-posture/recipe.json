@@ -10,6 +10,6 @@
     { "key": "http", "files": ["http/check.sh"], "run": "sh operations/device-posture/http/check.sh", "checked": "run" }
   ],
   "output": "export q3-revenue -> denied (No matching policies - default deny)",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The check ran against an organization with no device tool, so the answer was \"denied\". The answer \"allowed\" and the portal steps were not seen: they need an account at a device tool."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The check ran against an organization with no device tool, so the answer was \"denied\". The labels of the Intune form were read in the portal. The connection, the test with a user and the answer \"allowed\" were not seen: they need an account at a device tool."
 }

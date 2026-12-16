@@ -8,7 +8,8 @@ the local Invoices MCP server and prints a structured "How this works" trace:
   4. Refund refused — Ask API preflight denial + MCP server RFC 9396 JIT hint
   5. Approval       — JIT task + permission request + polling until approved
   6. Refund         — approved refund_invoice, single-invoice isolation check,
-                      task completion, and audit log lookup
+                      task completion, refusal of the revoked token, and audit
+                      log lookup
 
 Run:
     python3 agent-py/run.py
@@ -36,6 +37,7 @@ from fastmcp.exceptions import ToolError
 from lumoauth import JITContext, LumoAuthAgent
 
 APP_ROOT = pathlib.Path(__file__).resolve().parent.parent
+AGENT_NAME = "Invoice Copilot"
 PLACEHOLDERS = {
     "",
     "REPLACE_ME",
@@ -212,7 +214,7 @@ class FlowTracer:
             suffix = f" -> HTTP {entry['status']}" if "status" in entry else ""
             print(f"    Request: {req['method']} {req['url']}{suffix}")
         if "note" in entry:
-            print(f"    What LumoAuth did: {entry['note']}")
+            print(f"    What happened: {entry['note']}")
         if "error" in entry:
             print(f"    Refusal: {entry['error']}")
         if entry.get("token"):
@@ -437,6 +439,20 @@ async def run() -> None:
         if single_raw:
             target_invoice = json.loads(single_raw)
 
+    # A refund happens once. Do not ask a person to approve one that cannot run.
+    if target_invoice.get("status", "paid") != "paid":
+        tracer.record(
+            step_id="not-refundable",
+            title=f'{target_invoice["id"]} has the status "{target_invoice["status"]}", so there is nothing to refund',
+            state="done",
+            note=(
+                "The agent stops before it asks for an approval. Restart the MCP server to reset its "
+                "invoices, or set INVOICE_ID to another paid invoice."
+            ),
+        )
+        tracer.finish()
+        return
+
     # ── Flow 4: Refund refused (Ask API preflight + MCP JIT refusal) ────
     ask_answer = agent.ask(
         "invoices:refund",
@@ -500,11 +516,17 @@ async def run() -> None:
         task_type="finance",
     )
     approvals_url = portal_url("approvals")
-    if not json_mode:
-        print("Waiting for human approval in the LumoAuth portal:")
-        print(f"  Open {approvals_url}")
-        print(f"  Approve the pending refund request for {target_invoice['id']} (${target_invoice['amountUsd']}).\n")
+    # In JSON mode, stdout holds only the trace.
+    say = sys.stderr if json_mode else sys.stdout
+    print("Waiting for human approval in the LumoAuth portal:", file=say)
+    print(f"  Open {approvals_url}", file=say)
+    print(
+        f"  Approve the pending refund request for {target_invoice['id']} (${target_invoice['amountUsd']}).\n",
+        file=say,
+        flush=True,
+    )
 
+    jit_token: str | None = None
     try:
         request_res = jit.request_permission(
             needed_detail,
@@ -524,7 +546,7 @@ async def run() -> None:
                 title="The finance lead reviews the refund request in the approvals inbox",
                 state="failed",
                 request={"method": "POST", "url": f"{lumo_url}/orgs/{org_id}/api/v1/jit/request"},
-                status=200,
+                status=201,
                 error=f"Request {request_res.get('request_id')} ended with status \"{request_res.get('status')}\".",
                 data={
                     "taskId": task_id,
@@ -533,61 +555,65 @@ async def run() -> None:
                 },
                 docs_href="https://docs.lumoauth.dev/agents/jit",
             )
-            return
+            # No approval, no refund. The agent does not call refund_invoice again.
+        else:
+            request_id = request_res["request_id"]
+            jit_token = jit.get_token(request_id)
+            tracer.record(
+                step_id="jit-approval",
+                title="The finance lead approves the refund and LumoAuth issues a single-invoice JIT token",
+                state="done",
+                request={"method": "POST", "url": f"{lumo_url}/orgs/{org_id}/api/v1/jit/request/{request_id}/token"},
+                status=200,
+                note="LumoAuth issued a short-lived JIT token bound to this agent, this task, and this single invoice ID.",
+                token=jit_token,
+                data={"taskId": task_id, "requestId": request_id, "status": request_res["status"]},
+                docs_href="https://docs.lumoauth.dev/agents/jit",
+            )
 
-        request_id = request_res["request_id"]
-        jit_token = jit.get_token(request_id)
-        tracer.record(
-            step_id="jit-approval",
-            title="The finance lead approves the refund and LumoAuth issues a single-invoice JIT token",
-            state="done",
-            request={"method": "POST", "url": f"{lumo_url}/orgs/{org_id}/api/v1/jit/request/{request_id}/token"},
-            status=200,
-            note="LumoAuth issued a short-lived JIT token bound to this agent, this task, and this single invoice ID.",
-            token=jit_token,
-            data={"taskId": task_id, "requestId": request_id, "status": request_res["status"]},
-            docs_href="https://docs.lumoauth.dev/agents/jit",
-        )
+            # ── Flow 6: Refund (approved tool call + isolation check) ───────
+            ok_text, err_text, _ = await call_refund(
+                mcp_url,
+                mcp_token,
+                target_invoice["id"],
+                reason=f"Approved refund for {target_invoice['customer']} (ticket #4429).",
+                jit_token=jit_token,
+            )
+            tracer.record(
+                step_id="refund-approved",
+                title=f"The agent retries refund_invoice for {target_invoice['id']} with the JIT token",
+                state="done" if ok_text else "failed",
+                request={"method": "POST", "url": f"{mcp_url} (tools/call: refund_invoice)"},
+                status=200,
+                note="The MCP server verified both the MCP access token and X-LumoAuth-Jit-Token, matched the caller and invoice ID, and issued the refund.",
+                data=json.loads(ok_text) if ok_text else {"error": err_text},
+                docs_href="https://docs.lumoauth.dev/agents/jit",
+            )
 
-        # ── Flow 6: Refund (approved tool call + isolation check) ───────
-        ok_text, err_text, _ = await call_refund(
-            mcp_url,
-            mcp_token,
-            target_invoice["id"],
-            reason=f"Approved refund for {target_invoice['customer']} (ticket #4429).",
-            jit_token=jit_token,
-        )
-        tracer.record(
-            step_id="refund-approved",
-            title=f"The agent retries refund_invoice for {target_invoice['id']} with the JIT token",
-            state="done" if ok_text else "failed",
-            request={"method": "POST", "url": f"{mcp_url} (tools/call: refund_invoice)"},
-            status=200,
-            note="The MCP server verified both the MCP access token and X-LumoAuth-Jit-Token, matched the caller and invoice ID, and issued the refund.",
-            data=json.loads(ok_text) if ok_text else {"error": err_text},
-            docs_href="https://docs.lumoauth.dev/agents/jit",
-        )
-
-        _, second_err, _ = await call_refund(mcp_url, mcp_token, other_invoice_id, jit_token=jit_token)
-        tracer.record(
-            step_id="refund-isolation",
-            title=f"The same JIT token cannot refund a different invoice ({other_invoice_id})",
-            state="done" if second_err else "failed",
-            request={"method": "POST", "url": f"{mcp_url} (tools/call: refund_invoice {other_invoice_id})"},
-            status=200,
-            note=(
-                f"The MCP server refused {other_invoice_id} because the approval covers {target_invoice['id']} only."
-                if second_err
-                else f"Unexpectedly allowed refund of {other_invoice_id}."
-            ),
-            error=second_err,
-            docs_href="https://docs.lumoauth.dev/agents/jit",
-        )
+            _, second_err, _ = await call_refund(mcp_url, mcp_token, other_invoice_id, jit_token=jit_token)
+            tracer.record(
+                step_id="refund-isolation",
+                title=f"The same JIT token cannot refund a different invoice ({other_invoice_id})",
+                state="done" if second_err else "failed",
+                request={"method": "POST", "url": f"{mcp_url} (tools/call: refund_invoice {other_invoice_id})"},
+                status=200,
+                note=(
+                    f"The MCP server refused {other_invoice_id} because the approval covers {target_invoice['id']} only."
+                    if second_err
+                    else f"Unexpectedly allowed refund of {other_invoice_id}."
+                ),
+                error=second_err,
+                docs_href="https://docs.lumoauth.dev/agents/jit",
+            )
     finally:
         jit.complete_task()
         tracer.record(
             step_id="complete-task",
-            title="The agent completes the JIT task to revoke the temporary token",
+            title=(
+                "The agent completes the JIT task to revoke the temporary token"
+                if jit_token
+                else "The agent completes the JIT task"
+            ),
             state="done",
             request={"method": "POST", "url": f"{lumo_url}/orgs/{org_id}/api/v1/jit/task/{task_id}/complete"},
             status=200,
@@ -595,14 +621,29 @@ async def run() -> None:
             docs_href="https://docs.lumoauth.dev/agents/jit",
         )
 
+    # The token has minutes left before it expires, but its task is over.
+    if jit_token:
+        _, late_err, _ = await call_refund(mcp_url, mcp_token, target_invoice["id"], jit_token=jit_token)
+        refused_as_ended = bool(late_err and "no longer active" in late_err)
+        tracer.record(
+            step_id="revoked-token",
+            title="The revoked JIT token is refused although it has not expired",
+            state="done" if refused_as_ended else "failed",
+            request={"method": "POST", "url": f"{mcp_url} (tools/call: refund_invoice)"},
+            status=200,
+            note="The MCP server asks LumoAuth before each refund whether the approval is still live (token introspection).",
+            error=late_err,
+            docs_href="https://docs.lumoauth.dev/oauth/introspect",
+        )
+
     # Optional audit log lookup when LUMOAUTH_API_KEY (with admin:audit:read) is present.
-    agent_id = os.environ["AGENT_CLIENT_ID"].strip()
     audit_url = f"{lumo_url}/orgs/{org_id}/api/v1/admin/audit-logs"
     api_key = os.environ.get("LUMOAUTH_API_KEY", "").strip()
     if is_configured(api_key):
         audit_resp = requests.get(
             audit_url,
-            params={"search": agent_id, "from": run_started_at, "limit": 10},
+            # The name finds the agent's own entries and the approver's decision about it.
+            params={"search": AGENT_NAME, "from": run_started_at, "limit": 20},
             headers={"X-API-Key": api_key, "Accept": "application/json"},
             timeout=10,
         )
@@ -619,11 +660,11 @@ async def run() -> None:
             ]
             tracer.record(
                 step_id="audit-logs",
-                title="The audit log links token issuance, denial, approval, and task completion",
+                title="The audit log holds the tokens, the refusal, the decision, and the end of the task",
                 state="done",
                 request={"method": "GET", "url": audit_resp.url},
                 status=audit_resp.status_code,
-                note=f"Found {len(events)} audit event(s) for agent {agent_id}. Open {portal_url('audit-logs')} to inspect them in the portal.",
+                note=f"Found {len(events)} audit event(s) for {AGENT_NAME}. Open {portal_url('audit-logs')} to inspect them in the portal.",
                 data={"events": events},
                 docs_href="https://docs.lumoauth.dev/user-guide/compliance/audit-logs",
             )
@@ -637,7 +678,7 @@ async def run() -> None:
                 note=(
                     f"Audit API lookup returned HTTP {audit_resp.status_code} "
                     f"(grant admin:audit:read on LUMOAUTH_API_KEY to query it here). "
-                    f"Filter by {agent_id} in {portal_url('audit-logs')}."
+                    f"Search for {AGENT_NAME} in {portal_url('audit-logs')}."
                 ),
                 docs_href="https://docs.lumoauth.dev/user-guide/compliance/audit-logs",
             )
@@ -646,7 +687,7 @@ async def run() -> None:
             step_id="audit-logs",
             title="Inspect the linked audit log in the LumoAuth portal",
             state="done",
-            note=f"Open {portal_url('audit-logs')} and filter by agent ID {agent_id} to view every step.",
+            note=f"Open {portal_url('audit-logs')} and search for {AGENT_NAME} to view every step.",
             docs_href="https://docs.lumoauth.dev/user-guide/compliance/audit-logs",
         )
 

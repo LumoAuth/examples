@@ -17,7 +17,7 @@ interface ProfilePickerProps {
   loading: boolean;
   deniedBanner: string | null;
   portalBase: string;
-  accountSessionsUrl: string;
+  accountAppsUrl: string;
   onSelectProfile: (profile: HouseholdProfile) => void;
   onRefreshProfiles: () => void;
   onOpenDevices: () => void;
@@ -35,7 +35,7 @@ export function ProfilePicker({
   loading,
   deniedBanner,
   portalBase,
-  accountSessionsUrl,
+  accountAppsUrl,
   onSelectProfile,
   onRefreshProfiles,
   onOpenDevices,
@@ -92,13 +92,13 @@ export function ProfilePicker({
                 Connected TVs
               </button>
               <a
-                href={accountSessionsUrl}
+                href={accountAppsUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="btn btn-sm"
               >
                 <ExternalLink size={14} aria-hidden="true" />
-                Manage sessions
+                Authorized apps
               </a>
             </div>
           </div>

@@ -6,8 +6,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import express from 'express';
 
 const secret = process.env.LUMOAUTH_WEBHOOK_SECRET;
-// `lumo tunnel` prints a new signing secret each time it opens. Set
-// ALLOW_UNSIGNED=1 only with an older CLI that forwards unsigned events, never
+// LUMOAUTH_WEBHOOK_SECRET is the signing secret of the webhook. Set
+// ALLOW_UNSIGNED=1 only for lumo tunnel of CLI 1.2.0 and earlier, never
 // on a deployed receiver.
 const allowUnsigned = process.env.ALLOW_UNSIGNED === '1';
 const port = Number(process.env.PORT ?? 3000);

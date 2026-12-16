@@ -1,61 +1,64 @@
-# LumoAuth Express Starter
+# LumoAuth Express starter
 
-An Express service with sign-in routes, a CSRF guard for sign-out, and one protected API route. You can also generate this project with `lumo init --framework express`.
+An Express service with sign-in routes and one protected API route. `lumo init --framework express` creates the same project, apart from the changes under [Differences from `lumo init`](#differences-from-lumo-init).
 
-## Setup
+## Before you start
 
-Copy `.env.example` to `.env`, fill in your values, then install and start the server:
+Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback`. Copy its client ID from **Applications** in the portal. It has no client secret.
+
+The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+## Run it
+
+From the root of the examples repository:
 
 ```bash
+cd starters/express
 cp .env.example .env
+```
+
+Fill in `.env`, then start the app:
+
+```bash
 npm install
 npm start
 ```
 
-Or run from the root of the examples repository:
-
-```bash
-cd starters/express && cp .env.example .env && npm install && npm start
-```
+Open `http://localhost:3000`. The app sends you to the sign-in page of your organization.
 
 ## Environment variables
 
-`server.js` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
-
 | Variable | Description |
 |---|---|
-| `LUMO_BASE_URL` | Base URL of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMO_ORG_ID` | Your organization slug, for example `acme-corp`. |
+| `LUMO_BASE_URL` | The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMO_ORG_ID` | Your organization, for example `acme-corp`. |
 | `LUMO_CLIENT_ID` | The client ID of your application. |
-| `LUMO_CLIENT_SECRET` | Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App. |
-| `SESSION_SECRET` | The secret that `express-session` uses to sign its session cookie. Use a random 32-byte hex value. |
-| `PORT` | Optional. The port that the server listens on. Default: `3000`. |
-| `APP_URL` | Optional. The public address of your app, for example `http://localhost:3000`. |
-| `SIGNOUT_ALLOWED_ORIGINS` | Optional. Comma-separated origins whose pages may send a `POST` request to `/auth/logout`. Leave it empty to allow only this app. |
+| `LUMO_CLIENT_SECRET` | Optional. The client secret of an application of the type **Web application**. Leave it empty for the Starter App. |
+| `SESSION_SECRET` | The secret that signs the session cookie of `express-session`. Use a random 32-byte hex value, for example from `openssl rand -hex 32`. |
+| `PORT` | Optional. The port of the server. Default: `3000`. |
 
 ## Routes
 
-- `GET /`: redirects signed-out visitors to `/auth/login`, or shows the signed-in user and links to `/api/me` and `/auth/logout`.
-- `GET /api/me`: protected by `requireAuth()`; returns `req.user` as JSON or `401` without a session.
-- `GET /auth/login`: redirects to LumoAuth with Authorization Code + PKCE.
-- `GET /auth/callback`: exchanges the code for tokens, stores the session, and redirects back to `/`.
-- `GET` / `POST /auth/logout`: clears the session, revokes the refresh token, and ends the LumoAuth session.
-
-The **Starter App** client already allows `http://localhost:3000/auth/callback` as a redirect URI. To use a client of your own, create it in the portal under **Applications -> New application** with that redirect URI and the grant types `authorization_code,refresh_token`. Then set `LUMO_CLIENT_ID` (and `LUMO_CLIENT_SECRET` for a confidential client) in `.env`.
+- `GET /`: sends a signed-out visitor to `/auth/login`, or greets the signed-in person.
+- `GET /api/me`: returns the profile of the signed-in person as JSON, or `401` without a session.
+- `GET /auth/login`: redirects to LumoAuth with Authorization Code and PKCE.
+- `GET /auth/callback`: exchanges the code for tokens, stores the session, and redirects to `/`.
+- `GET` and `POST /auth/logout`: clears the session, revokes the refresh token, and ends the LumoAuth session.
 
 ## Sign out
 
-`/auth/logout` clears the app's session, revokes the refresh token, and redirects the browser to the LumoAuth end-session endpoint. LumoAuth ends the session and redirects to `APP_URL/` (`http://localhost:3000/`).
+Sign-out clears the session of the app, revokes the refresh token and ends the LumoAuth session. The person must sign in again afterwards.
 
-Register that address on the client in the portal. Open the application's **Configuration** tab, expand **Logout**, enter `http://localhost:3000/` under **Post-logout redirect URIs**, and select **Save configuration**. The Starter App has no post-logout redirect URI. Without one, sign-out still ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page.
+Another site cannot sign the person out. A link on another site leads to a page that asks first, and a form on another site gets `403`.
 
-Keep `APP_URL` an absolute address: with a relative path, `@lumoauth/express` clears only the app's session and the person stays signed in at LumoAuth. In production, set `APP_URL` to your public address and register `APP_URL/` on the client.
+## In production
 
-## Sign-out protection
+Set `NODE_ENV=production` behind one proxy that ends HTTPS. The proxy must set `X-Forwarded-Proto` and `X-Forwarded-Host` itself, and the browser then sends the session cookie over HTTPS only. Register `https://app.example.com/auth/callback` as a redirect URI and `https://app.example.com/` as a post-logout redirect URI, with your own address.
 
-Another site must not be able to sign the person out (logout CSRF), so `/auth/logout` checks where each request comes from:
+`express-session` keeps the sessions in memory, so they are gone after a restart. Choose a [session store](https://expressjs.com/en/resources/middleware/session.html#compatible-session-stores) before you go live.
 
-- A `GET` request from this app's own pages (a click on **Sign out**) or a typed address signs out at once. A `GET` request from another site, or from a browser that omits `Sec-Fetch-Site`, returns a confirmation page with the question "Do you want to sign out?" and a **Sign out** button. That page changes nothing.
-- A `POST` request signs out only when its `Origin` matches this app (`APP_URL`), or, without `Origin` (or with `Origin: null`, which a page with `Referrer-Policy: no-referrer` sends), when `Sec-Fetch-Site` is `same-origin`. Anything else gets `403`.
+## Differences from `lumo init`
 
-To let pages on another trusted origin send a `POST` sign-out request, list it in `SIGNOUT_ALLOWED_ORIGINS` (comma-separated, empty by default). Keep `APP_URL` set to the public address of the app because the check compares origins against it.
+- `server.js` escapes the email address before it goes into the page. An email address can contain `<` and `>`.
+- `server.js` trusts one proxy when `NODE_ENV` is `production`. Behind a proxy that ends HTTPS, the redirect URI otherwise starts with `http:`.
+- `package.json` asks for a newer `@lumoauth/express`, and `.env.example` lists the settings.

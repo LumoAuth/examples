@@ -1,0 +1,54 @@
+{
+  "create": null,
+  "run": "cd starters/hono && cp .env.example .env && npm install && npm run dev",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    {
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization with the permission `authz:check`."
+    },
+    {
+      "name": "API_AUDIENCE",
+      "text": "The address of this API. A token is accepted only when its audience is this value."
+    },
+    {
+      "name": "PORT",
+      "text": "The port that the server listens on."
+    },
+    {
+      "name": "LUMOAUTH_CLIENT_ID",
+      "text": "Only for `npm run token`: the client ID of a public application with the device flow, such as the Starter App."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "src/auth.ts",
+      "description": "The middleware `requireToken` and `requirePermission()`."
+    },
+    {
+      "path": "src/app.ts",
+      "description": "One public route, one protected route and one route with a permission."
+    },
+    {
+      "path": "src/index.ts",
+      "description": "Starts the Node.js server."
+    },
+    {
+      "path": "scripts/token.mjs",
+      "description": "Gets an access token for you with the device authorization grant. The API does not need it."
+    },
+    {
+      "path": "tsconfig.json",
+      "description": "The TypeScript settings."
+    },
+    {
+      "path": "package.json",
+      "description": "The packages and the scripts."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: `npm install`, `npm run dev`, `npm run token` and the `curl` requests of the page, then `npm run build` and `npm start`. `PUT /documents/7` answered 403 without the permission and 200 after the role was given, with the same token. Answered 401: no token, changed claims, `alg` `none`, a token for another audience, and a token of another organization."
+}

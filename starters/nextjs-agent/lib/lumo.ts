@@ -1,27 +1,30 @@
-import { LumoAuth } from '@lumoauth/client';
+import { NextResponse } from 'next/server';
+import { LumoAuth, LumoAuthApiError } from '@lumoauth/client';
 
 // Server-side LumoAuth client, authenticated as the agent. The agent's access
-// token carries its identity; the LumoAuth PDP enforces what the agent may do
-// through the policies configured in the portal.
+// token carries its identity; LumoAuth enforces what it may do via the
+// capabilities and policies that you set in the portal.
 //
-// `baseUrl` is the root host (no /orgs/...). Organization-scoped calls (such
-// as push approvals) use `orgId`; permission checks resolve the organization
-// from the agent token.
-let client: LumoAuth | null = null;
+// `baseUrl` is the ROOT domain (no /orgs/...). `orgId` is the organization of
+// the agent.
+const baseUrl = process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN;
+const orgId = process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID;
+const token = process.env.LUMOAUTH_AGENT_TOKEN ?? '';
 
-export function getLumo(): LumoAuth {
-  if (client) return client;
+if (!baseUrl) throw new Error('NEXT_PUBLIC_LUMOAUTH_DOMAIN must be set');
+if (!orgId) throw new Error('NEXT_PUBLIC_LUMOAUTH_ORG_ID must be set');
 
-  const baseUrl = process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN;
-  const orgId = process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID;
+export const lumo = new LumoAuth({ baseUrl, orgId, token: () => token });
 
-  if (!baseUrl) throw new Error('NEXT_PUBLIC_LUMOAUTH_DOMAIN must be set');
-  if (!orgId) throw new Error('NEXT_PUBLIC_LUMOAUTH_ORG_ID must be set');
-
-  client = new LumoAuth({
-    baseUrl,
-    orgId,
-    token: () => process.env.LUMOAUTH_AGENT_TOKEN ?? '',
-  });
-  return client;
+/**
+ * The answer of a route when LumoAuth refuses the agent's own call: the agent
+ * token has expired, or the agent may not act on behalf of users
+ * (`delegation_not_permitted`).
+ */
+export function lumoError(err: unknown) {
+  if (!(err instanceof LumoAuthApiError)) throw err;
+  return NextResponse.json(
+    { error: 'agent_call_refused', status: err.statusCode, reason: err.message },
+    { status: 502 },
+  );
 }

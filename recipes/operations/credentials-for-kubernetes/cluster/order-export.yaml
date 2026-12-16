@@ -1,0 +1,20 @@
+# A workload that uses the credentials. It asks for a token once and prints
+# the status, so that you can see that the Secret works.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: order-export
+  namespace: apps
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: order-export
+      image: curlimages/curl:8.16.0
+      envFrom:
+        - secretRef: { name: order-export-lumoauth }
+      command: ["sh", "-c"]
+      args:
+        - |
+          curl --silent --show-error --output /dev/null --write-out 'token request: %{http_code}\n' \
+            --user "$CLIENT_ID:$CLIENT_SECRET" --data grant_type=client_credentials "$ISSUER/oauth/token"

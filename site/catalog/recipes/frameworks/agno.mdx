@@ -3,7 +3,7 @@ title: "Agno"
 description: "An Agno agent with a registered identity, tools that ask LumoAuth first, and a confirmation that a person gives through a just-in-time permission."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent frameworks"
   order: 40
   packages: ["lumoauth"]
@@ -22,13 +22,13 @@ import recipe from '@site/src/generated/recipes/frameworks/agno.json';
 2. Each tool asks LumoAuth first, with the Ask API. A refused tool returns the reason to the model, and does nothing.
 3. The reroute tool has `requires_confirmation=True`, so Agno pauses the run before the call.
 4. The program asks LumoAuth whether the agent may reroute. LumoAuth refuses, so the program asks for a just-in-time permission, and LumoAuth waits for the decision of a person.
-5. The program confirms or rejects the paused call with the decision, and `continue_run()` goes on.
+5. The program confirms or rejects the paused call with the decision, and `continue_run()` goes on. After an approval, the tool receives a token that names this shipment and this destination.
 
 ## Before you start
 
 - An agent with a client ID and secret. The setup script below registers "Shipping desk agent", which may track shipments and nothing else.
 - A person who may approve the requests of the agent, other than its owner. The setup script gives the agent to Maya Chen, so that you can approve as administrator.
-- Python 3.9 or later, and an OpenAI API key for the model.
+- Python 3.10 or later, and an OpenAI API key for the model. A server with the OpenAI Responses API works too, for example Ollama on your computer: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
 <RecipeSetup recipe={recipe} />
 
@@ -40,12 +40,15 @@ import recipe from '@site/src/generated/recipes/frameworks/agno.json';
 
 <RecipeOutput recipe={recipe} />
 
-- While the program waits, open **AI Agents**, **Approvals** in the portal. The request "Reroute SHP-4410 to Boulder." is pending. Approve it, and the run continues.
-- Deny it instead: the program rejects the call, and the model reads "A person did not approve: denied."
-- Add the capability `shipments:reroute` to the agent in the portal, and run again. LumoAuth now allows the reroute, and the program confirms the call without asking anybody.
+- The output is an example. The model selects the order of the calls and writes the last line, so both vary. The decisions of LumoAuth do not depend on the model.
+- While the program waits, open **AI Agents**, **Approvals** in the portal. The request "Reroute SHP-4410 to Boulder." is pending. Open the menu **…** at the end of the row, and click **Approve**. The run continues, and only then the line `reroute_shipment: rerouted …` appears.
+- Deny it instead: the program rejects the call, and the model reads "Not rerouted: the request was denied."
+- Open the agent in the portal, click **Edit agent**, and add `shipments:reroute` under **Custom capabilities**. Run again. LumoAuth now allows the reroute, and the program confirms the call without asking anybody.
 
 ## Limits
 
-- The program waits for the decision for 5 minutes at most. A request that nobody decides ends as `expired`.
+- Agno runs the other calls of the same answer before it pauses. The model may therefore ask for all three tools at once, and the refused deletion then appears before the reroute.
+- The program waits for the decision for 5 minutes at most. When nobody decides, the line `decision:` says `pending` or `expired`, and the tool does nothing.
+- The detail of a request has no field for a destination. The recipe puts the destination in the `identifier`. The reason repeats it for the person who decides.
 - Agno sends anonymous usage data by default. Set `telemetry=False` on the agent, or the variable `AGNO_TELEMETRY=false`, to switch it off.
 - To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

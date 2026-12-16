@@ -1,46 +1,53 @@
-# Watchfloor local security operations stack:
-#   1. collector — OpenTelemetry Collector receiving OTLP/HTTP logs on port 4318,
-#                  writing detailed records to stdout and JSONL to ./collector/data.
-#   2. receiver  — Express SOC dashboard, webhook verifier, OCSF/SIEM ingester,
-#                  outbound SSF/CAEP receiver, and inbound CAEP signal sender on port 3000.
+# The collector and the receiver. Both ports are open on this machine only:
+# put a tunnel or a reverse proxy with HTTPS in front of them.
 #
-# Start both services:
-#   docker compose up --build
-#
-# Note: LumoAuth delivers log sinks, webhooks, and outbound SSF streams only to
-# public HTTPS addresses. For local work, run `lumo tunnel` for webhooks or put
-# a public HTTPS tunnel in front of port 3000 and port 4318.
+# HOST_UID is your user ID. The containers share .keys and collector/data with
+# the scripts that you run on this machine.
 services:
   collector:
     image: otel/opentelemetry-collector-contrib:0.120.0
-    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    user: "${HOST_UID:-1000}"
+    command: ["--config=/etc/otel/config.yaml"]
+    environment:
+      SIEM_BEARER_TOKEN: "${SIEM_BEARER_TOKEN:?Run npm run seed and copy SIEM_BEARER_TOKEN into .env}"
     volumes:
-      - ./collector/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
-      - ./collector/data:/var/lib/watchfloor
+      - ./collector/otel-collector-config.yaml:/etc/otel/config.yaml:ro
+      - ./collector/data:/data
     ports:
-      - "${COLLECTOR_PORT:-4318}:4318"
-    restart: unless-stopped
+      - "127.0.0.1:4318:4318"
 
   receiver:
-    build:
-      context: ./receiver
-      dockerfile: Dockerfile
-    env_file:
-      - path: ./.env
-        required: false
+    build: ./receiver
+    user: "${HOST_UID:-1000}"
     environment:
-      PORT: "${PORT:-3000}"
+      PORT: "3000"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-}"
+      LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID:-}"
+      LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET:-}"
+      RECEIVER_API_KEY: "${RECEIVER_API_KEY:-}"
+      WATCHFLOOR_AGENT_ID: "${WATCHFLOOR_AGENT_ID:-}"
+      ANALYST_EMAIL: "${ANALYST_EMAIL:-}"
+      SESSION_SECRET: "${SESSION_SECRET:-}"
+      RECEIVER_URL: "http://localhost:${PORT:-3000}"
+      RECEIVER_PUBLIC_URL: "${RECEIVER_PUBLIC_URL:-}"
+      LUMOAUTH_WEBHOOK_SECRET: "${LUMOAUTH_WEBHOOK_SECRET:-}"
+      SSF_AUDIENCE: "${SSF_AUDIENCE:-}"
+      SSF_BEARER_TOKEN: "${SSF_BEARER_TOKEN:-}"
+      SSF_INBOUND_STREAM_ID: "${SSF_INBOUND_STREAM_ID:-}"
+      SSF_INBOUND_BEARER: "${SSF_INBOUND_BEARER:-}"
+      SIEM_BEARER_TOKEN: "${SIEM_BEARER_TOKEN:-}"
+      REQUIRE_COMPLIANT_DEVICE: "${REQUIRE_COMPLIANT_DEVICE:-}"
       COLLECTOR_URL: "http://collector:4318"
-      COLLECTOR_EXPORT_FILE: "/var/lib/watchfloor/siem-events.jsonl"
-      SSF_SIGNING_PRIVATE_KEY_PATH: "/app/.keys/ssf-transmitter.pem"
     volumes:
-      - ./collector/data:/var/lib/watchfloor:ro
-      - watchfloor-keys:/app/.keys
+      - ./.keys:/app/.keys
+      - ./collector/data:/app/collector/data:ro
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:${PORT:-3000}:3000"
     depends_on:
       - collector
-    restart: unless-stopped
-
-volumes:
-  watchfloor-keys:
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

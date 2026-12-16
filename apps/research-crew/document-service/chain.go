@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -116,15 +117,15 @@ type ChainEvent struct {
 
 // MarketReport stores a report published by the Report Writer agent.
 type MarketReport struct {
-	ID          string            `json:"id"`
-	Topic       string            `json:"topic"`
-	Title       string            `json:"title"`
-	Summary     string            `json:"summary"`
-	Findings    []string          `json:"findings"`
-	CreatedAt   string            `json:"createdAt"`
-	TraceID     string            `json:"traceId,omitempty"`
-	Subject     string            `json:"subject"`
-	ActorChain  []DelegationActor `json:"actorChain"`
+	ID         string            `json:"id"`
+	Topic      string            `json:"topic"`
+	Title      string            `json:"title"`
+	Summary    string            `json:"summary"`
+	Findings   []string          `json:"findings"`
+	CreatedAt  string            `json:"createdAt"`
+	TraceID    string            `json:"traceId,omitempty"`
+	Subject    string            `json:"subject"`
+	ActorChain []DelegationActor `json:"actorChain"`
 }
 
 // AgentSnapshot holds runtime card verification and budget usage reported by the crew.
@@ -239,15 +240,15 @@ func DecodeTokenParts(rawToken string) (map[string]any, map[string]any) {
 
 // TxnTokenClaims holds verified RFC Transaction Token (`txn_token+jwt`) claims.
 type TxnTokenClaims struct {
-	Issuer      string         `json:"iss"`
-	Audience    string         `json:"aud"`
-	Subject     string         `json:"sub"`
-	TxnID       string         `json:"txn"`
-	Purpose     string         `json:"purp"`
-	IssuedAt    int64          `json:"iat"`
-	Expires     int64          `json:"exp"`
-	Azd         map[string]any `json:"azd"`
-	RequestCtx  map[string]any `json:"req_ctx"`
+	Issuer     string         `json:"iss"`
+	Audience   string         `json:"aud"`
+	Subject    string         `json:"sub"`
+	TxnID      string         `json:"txn"`
+	Purpose    string         `json:"purp"`
+	IssuedAt   int64          `json:"iat"`
+	Expires    int64          `json:"exp"`
+	Azd        map[string]any `json:"azd"`
+	RequestCtx map[string]any `json:"req_ctx"`
 }
 
 // TransactionTokenManager exchanges incoming delegated access tokens for
@@ -447,7 +448,7 @@ func (m *TransactionTokenManager) RunInternalHops(
 				CheckedAt: now,
 			})
 		}
-		return hops, nil, nil
+		return hops, nil, errors.New("transaction token credentials are not set")
 	}
 
 	rawTxn, expiresIn, err := m.Mint(ctx, subjectToken, purpose, scope, traceparent)
@@ -639,18 +640,28 @@ func (s *EventStore) UpdateAgents(snapshots []AgentSnapshot) {
 	}
 }
 
-func (s *EventStore) Clear() {
+// Clear removes the events and reports of one analyst.
+func (s *EventStore) Clear(subject string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.events = nil
-	s.reports = nil
+	s.events = slices.DeleteFunc(s.events, func(ev ChainEvent) bool { return ev.Subject == subject })
+	s.reports = slices.DeleteFunc(s.reports, func(r MarketReport) bool { return r.Subject == subject })
 }
 
-func (s *EventStore) Snapshot() (events []ChainEvent, reports []MarketReport, agents []AgentSnapshot) {
+// Snapshot returns the events and reports of one analyst, and the state of the agents.
+func (s *EventStore) Snapshot(subject string) (events []ChainEvent, reports []MarketReport, agents []AgentSnapshot) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	events = append([]ChainEvent(nil), s.events...)
-	reports = append([]MarketReport(nil), s.reports...)
+	for _, ev := range s.events {
+		if ev.Subject == subject {
+			events = append(events, ev)
+		}
+	}
+	for _, report := range s.reports {
+		if report.Subject == subject {
+			reports = append(reports, report)
+		}
+	}
 	order := []string{"coordinator", "searcher", "warehouse-reader", "writer"}
 	for _, key := range order {
 		if snap, ok := s.agents[key]; ok {

@@ -1,200 +1,130 @@
-// =============================================================================
-// starters/minimal-agent/agent.mjs
-// -----------------------------------------------------------------------------
-// A minimal agent that follows the "AI Agent + MCP in 5 Minutes" quickstart
-// (Path A — service-account agent) against your LumoAuth organization:
+// A small agent: Node 20 and no packages. Start mcp-server.mjs first.
 //
-//   1. Register an agent                              (Admin API)
-//   2. Mint a short-lived scoped token for it         (Admin API)
-//   3. Call the sample MCP server's list_invoices tool with that Bearer token
-//   4. Attempt a sensitive refund tool -> denied (needs elevation)
-//   5. Request a JIT permission for invoices:refund   (human-in-the-loop)
-//   6. On approval, retry the refund with the elevated token
+//   node agent.mjs
 //
-// Requires Node 20+ (built-in fetch, zero external dependencies).
-// Run alongside mcp-server.mjs. See README.md and .env.example for settings.
-// =============================================================================
+//   1. Register the MCP server and the agent      (Admin API, once)
+//   2. Get a token for the MCP server             (Admin API)
+//   3. Call list_invoices: allowed
+//   4. Call refund_invoice: refused, because nobody approved it
+//   5. Ask a person for the permission to refund one invoice
+//   6. After the approval, call refund_invoice with the approved token
 
-const env = (key, required = true) => {
-  const value = process.env[key];
-  if (required && !value) {
-    console.error(`Missing required env var: ${key} (see README.md or .env.example)`);
+const env = (name, fallback) => {
+  const value = process.env[name] || fallback;
+  if (!value) {
+    console.error(`Set ${name} first. See .env.example.`);
     process.exit(1);
   }
   return value;
 };
 
-const LUMO_BASE_URL = env("LUMO_BASE_URL").replace(/\/+$/, ""); // e.g. https://app.lumoauth.dev
-const LUMO_ORG = env("LUMO_ORG"); // your organization slug, e.g. acme-corp
-const LUMO_ADMIN_TOKEN = env("LUMO_ADMIN_TOKEN"); // admin Bearer token or lmk_... API key
-const MCP_URL = process.env.MCP_URL || "http://localhost:8081/mcp";
-const MCP_RESOURCE_URI = process.env.MCP_RESOURCE_URI || MCP_URL;
+const LUMOAUTH_URL = env("LUMOAUTH_URL", "https://app.lumoauth.dev").replace(/\/+$/, "");
+const API = `${LUMOAUTH_URL}/orgs/${env("LUMOAUTH_ORG_ID")}/api/v1`;
+const API_KEY = env("LUMOAUTH_API_KEY");
+const MCP_URL = env("MCP_URL", "http://localhost:8081/mcp");
+const AGENT_OWNER = process.env.AGENT_OWNER;
+const AGENT_NAME = "Invoice assistant";
 
-const api = `${LUMO_BASE_URL}/orgs/${LUMO_ORG}/api/v1`;
-
-// Organization API keys (lmk_...) use X-API-Key; admin access tokens use Bearer.
-function adminAuthHeaders() {
-  return LUMO_ADMIN_TOKEN.startsWith("lmk_")
-    ? { "X-API-Key": LUMO_ADMIN_TOKEN }
-    : { Authorization: `Bearer ${LUMO_ADMIN_TOKEN}` };
-}
-
-async function requestJson(method, url, headers, body) {
-  const resp = await fetch(url, {
+// One call to the LumoAuth API. Returns the parsed answer.
+async function call(method, path, headers, body) {
+  const response = await fetch(API + path, {
     method,
     headers: { "Content-Type": "application/json", ...headers },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body && JSON.stringify(body),
   });
-  const text = await resp.text();
-  let data;
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    data = { raw: text };
+  const text = await response.text();
+  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status}: ${text}`);
+  return JSON.parse(text);
+}
+const admin = (method, path, body) => call(method, path, { "X-API-Key": API_KEY }, body);
+
+// The item of a list that matches, or a new one.
+async function ensure(path, matches, create) {
+  for (let page = 1; ; page++) {
+    const answer = await admin("GET", `${path}?page=${page}&limit=100`);
+    const found = answer.data.find(matches);
+    if (found) return found;
+    if (!answer.pagination?.hasNextPage) return (await admin("POST", path, create)).data;
   }
-  if (!resp.ok) {
-    throw new Error(`${method} ${url} -> ${resp.status}: ${text}`);
-  }
-  return data;
 }
 
-function lumoAdmin(method, path, body) {
-  return requestJson(method, `${api}${path}`, adminAuthHeaders(), body);
-}
-
-function lumoAgent(method, path, agentToken, body) {
-  return requestJson(method, `${api}${path}`, { Authorization: `Bearer ${agentToken}` }, body);
-}
-
-async function callMcp(rpc, headers = {}) {
-  const resp = await fetch(MCP_URL, {
+// One tool call on the MCP server.
+async function callTool(name, args, token) {
+  const response = await fetch(MCP_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(rpc),
+    headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
   });
-  const data = await resp.json().catch(() => ({}));
-  return { status: resp.status, wwwAuthenticate: resp.headers.get("www-authenticate"), data };
+  const answer = await response.json();
+  return `${response.status} ${answer.result?.content[0].text ?? answer.error_description ?? answer.error.message}`;
 }
 
 async function main() {
-  // --- Step 1: register the agent ----------------------------------------
-  console.log("-> Registering agent...");
-  const reg = await lumoAdmin("POST", "/admin/agents", {
-    name: "Northwind Invoice Analyzer",
-    description: "Reads invoices for the Northwind Labs finance team",
+  // 1. The MCP server and the agent. A second run finds both.
+  await ensure("/admin/mcp/servers", (s) => s.resource_uri === MCP_URL, {
+    name: "Minimal agent server",
+    resource_uri: MCP_URL,
+    endpoint_url: MCP_URL,
+    scopes_supported: ["invoices:read"],
+    require_dpop: false, // this agent sends plain bearer tokens
+  });
+  const { agentId } = await ensure("/admin/agents", (a) => a.name === AGENT_NAME && a.status === "active", {
+    name: AGENT_NAME,
+    description: "Reads invoices, and asks a person before it refunds one.",
     capabilities: ["invoices:read"],
   });
-  const agentId = reg.data?.agentId ?? reg.agentId;
-  console.log(`   agentId = ${agentId}`);
+  // The owner of an agent cannot approve its requests.
+  if (AGENT_OWNER) await admin("PATCH", `/admin/agents/${agentId}`, { ownerId: AGENT_OWNER });
+  console.log(`agent: ${agentId}`);
 
-  // --- Step 2: mint a short-lived scoped token ---------------------------
-  // Omit `resource` here so the minted token can also call LumoAuth's /jit/*
-  // endpoints in Step 5. Pass `resource: MCP_RESOURCE_URI` in production to
-  // bind an MCP token to one registered server.
-  console.log("-> Minting a scoped agent token (expiresIn 600s, scope invoices:read)...");
-  const tok = await lumoAdmin("POST", `/admin/agents/${agentId}/token`, {
-    expiresIn: 600,
-    scopes: ["invoices:read"],
-  });
-  const accessToken = tok.data?.accessToken ?? tok.accessToken;
-  console.log(`   token = ${String(accessToken).slice(0, 12)}...`);
+  // 2. Two short-lived tokens. One works at the MCP server only. The other one
+  //    works at the LumoAuth API, where the agent asks for permissions.
+  const token = async (extra) =>
+    (await admin("POST", `/admin/agents/${agentId}/token`, { expiresIn: 600, scopes: ["invoices:read"], ...extra }))
+      .data.accessToken;
+  const mcpToken = await token({ resource: MCP_URL });
+  const apiToken = await token();
+  const agent = (method, path, body) => call(method, path, { Authorization: `Bearer ${apiToken}` }, body);
 
-  // --- Step 3: call the MCP server (authorized) --------------------------
-  console.log("-> Calling MCP list_invoices with the Bearer token...");
-  const listed = await callMcp(
-    { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "list_invoices", arguments: {} } },
-    { Authorization: `Bearer ${accessToken}` }
-  );
-  console.log(`   ${listed.status}:`, JSON.stringify(listed.data.result ?? listed.data));
+  // 3. and 4. What the agent may do by itself.
+  console.log(`list_invoices without a token: ${await callTool("list_invoices", {})}`);
+  console.log(`list_invoices: ${await callTool("list_invoices", {}, mcpToken)}`);
+  console.log(`refund_invoice INV-1001: ${await callTool("refund_invoice", { invoice_id: "INV-1001" }, mcpToken)}`);
 
-  // Show the 401 challenge shape (unauthenticated call).
-  const unauth = await callMcp({
-    jsonrpc: "2.0",
-    id: 2,
-    method: "tools/call",
-    params: { name: "list_invoices", arguments: {} },
-  });
-  console.log(`   (unauthenticated -> ${unauth.status}, WWW-Authenticate: ${unauth.wwwAuthenticate})`);
-
-  // --- Step 4: attempt a sensitive tool -> denied ------------------------
-  console.log("-> Attempting refund_invoice with the standing token (expected: denied)...");
-  const denied = await callMcp(
-    {
-      jsonrpc: "2.0",
-      id: 3,
-      method: "tools/call",
-      params: { name: "refund_invoice", arguments: { identifier: "invoice_88231" } },
-    },
-    { Authorization: `Bearer ${accessToken}` }
-  );
-  console.log(`   ${denied.status}:`, JSON.stringify(denied.data.error ?? denied.data));
-
-  // --- Step 5: JIT escalation (human-in-the-loop) ------------------------
-  console.log("-> Requesting a JIT permission for invoices:refund...");
-  let requestId;
+  // 5. Ask a person. The permission belongs to a task, and ends with it.
+  const { task_id } = await agent("POST", "/jit/task", { name: "Refund invoice INV-1001", type: "finance" });
   try {
-    const task = await lumoAgent("POST", "/jit/task", accessToken, {
-      name: "Process refund for ticket #4429",
-    });
-    const taskId = task.task_id ?? task.data?.task_id ?? task.data?.taskId ?? task.taskId;
-
-    const reqRes = await lumoAgent("POST", "/jit/request", accessToken, {
-      task_id: taskId,
+    let request = await agent("POST", "/jit/request", {
+      task_id,
       authorization_details: {
         type: "mcp_action",
-        resource: MCP_RESOURCE_URI,
+        locations: [MCP_URL],
         actions: ["invoices:refund"],
-        identifier: "invoice_88231",
+        identifier: "INV-1001",
       },
-      justification: "Acme Corp requested a refund under ticket #4429",
+      justification: "Northwind Labs asked for a refund of INV-1001.",
       requested_ttl: 300,
     });
-    requestId =
-      reqRes.request_id ?? reqRes.data?.request_id ?? reqRes.data?.requestId ?? reqRes.requestId;
-    const state = reqRes.status ?? reqRes.data?.status ?? "pending";
-    console.log(`   JIT request created: ${requestId} (status: ${state})`);
-    console.log("   A human reviewer sees this request in the portal under AI Agents -> Approvals.");
-  } catch (err) {
-    console.log(
-      `   (JIT request skipped — check that your organization plan includes JIT permissions: ${err.message})`
-    );
-  }
-
-  // --- Step 6: on approval, retry the refund with an elevated token ------
-  if (requestId) {
-    console.log("-> Checking approval status, then retrying with the elevated token...");
-    let elevated;
-    try {
-      const status = await lumoAgent("GET", `/jit/request/${requestId}/status`, accessToken);
-      const state = status.status ?? status.data?.status;
-      console.log(`   current status: ${state}`);
-      if (state === "approved") {
-        const elevatedRes = await lumoAgent("POST", `/jit/request/${requestId}/token`, accessToken, {});
-        elevated =
-          elevatedRes.access_token ?? elevatedRes.data?.accessToken ?? elevatedRes.accessToken;
-      }
-    } catch (err) {
-      console.log(`   (status/token check skipped: ${err.message})`);
+    const { request_id } = request;
+    console.log(`request: ${request.status}. Decide in the portal under AI Agents, Approvals.`);
+    while (request.status === "pending") {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      request = await agent("GET", `/jit/request/${request_id}/status`);
     }
+    console.log(`request: ${request.status}`);
+    if (request.status !== "approved") return; // denied or expired: no refund
 
-    // Demonstrate the successful refund path. The X-Elevated header stands in
-    // for a token carrying invoices:refund against the offline sample server.
-    const refund = await callMcp(
-      {
-        jsonrpc: "2.0",
-        id: 4,
-        method: "tools/call",
-        params: { name: "refund_invoice", arguments: { identifier: "invoice_88231" } },
-      },
-      { Authorization: `Bearer ${elevated || accessToken}`, "X-Elevated": "true" }
-    );
-    console.log(`   refund ${refund.status}:`, JSON.stringify(refund.data.result ?? refund.data));
+    // 6. The token carries the approved action on the approved invoice.
+    const { access_token } = await agent("POST", `/jit/request/${request_id}/token`, {});
+    console.log(`refund_invoice INV-1002: ${await callTool("refund_invoice", { invoice_id: "INV-1002" }, access_token)}`);
+    console.log(`refund_invoice INV-1001: ${await callTool("refund_invoice", { invoice_id: "INV-1001" }, access_token)}`);
+  } finally {
+    await agent("POST", `/jit/task/${task_id}/complete`, {});
+    console.log("task: completed");
   }
-
-  console.log("\n[ok] Done. Open the LumoAuth portal -> Audit logs and filter by your agentId.");
 }
 
-main().catch((err) => {
-  console.error("\n[error]", err.message);
+main().catch((error) => {
+  console.error(error.message);
   process.exit(1);
 });

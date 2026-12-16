@@ -13,7 +13,7 @@ const resource = process.env.MCP_RESOURCE_URI ?? 'http://localhost:3004/mcp';
 
 const server = await ensure('/admin/mcp/servers', (s) => s.resource_uri === resource, {
   name: 'Engineering',
-  description: 'Reads the GitHub issues of the person who calls.',
+  description: 'Reads the issues of the person who calls.',
   resource_uri: resource,
   endpoint_url: resource,
   scopes_supported: ['issues:read'],
@@ -26,7 +26,7 @@ const server = await ensure('/admin/mcp/servers', (s) => s.resource_uri === reso
 // agent. It may act for users, so it may ask for the token of a person.
 const serverAgent = await ensure('/admin/agents', (a) => a.name === 'engineering-mcp', {
   name: 'engineering-mcp',
-  description: 'The Engineering MCP server. Fetches GitHub tokens for the people who call its tools.',
+  description: 'The Engineering MCP server. Fetches tokens for the linked accounts of the people who call its tools.',
   identityType: 'client_secret',
   capabilities: ['issues:read'],
   canActOnBehalfOfUsers: true,

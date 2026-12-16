@@ -44,16 +44,15 @@ export async function POST(request: Request): Promise<Response> {
 
     const events = payload.events as Record<string, unknown> | undefined;
     const hasLogoutEvent = Boolean(events && typeof events === 'object' && LOGOUT_EVENT in events);
-    const hasIdentity = typeof payload.sid === 'string' || typeof payload.sub === 'string';
-    if (!hasLogoutEvent || payload.nonce !== undefined || !hasIdentity) {
+    if (!hasLogoutEvent || payload.nonce !== undefined || typeof payload.sub !== 'string') {
       throw new Error('Logout token failed OIDC Back-Channel Logout claim checks.');
     }
 
     recordBackchannelLogout({
       sid: typeof payload.sid === 'string' ? payload.sid : null,
-      sub: typeof payload.sub === 'string' ? payload.sub : null,
+      sub: payload.sub,
       jti: typeof payload.jti === 'string' ? payload.jti : null,
-      iatSeconds: typeof payload.iat === 'number' ? payload.iat : undefined,
+      iatSeconds: payload.iat ?? Math.floor(Date.now() / 1000),
     });
 
     return new Response(null, {

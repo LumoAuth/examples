@@ -13,7 +13,8 @@ export interface FlowStep {
   error?: string;
   decodedToken?: DecodedJwt | null;
   tokenTitle?: string;
-  tokenVerified?: boolean;
+  /** Who checked the signature of this token. Empty while nobody has. */
+  tokenVerifiedBy?: string;
   docsHref?: string;
 }
 
@@ -84,7 +85,7 @@ function synthesizeAnswer(question: string, articles: WikiArticle[]): string {
           .map((a) => a.title)
           .join(', ')}.`
       : '';
-  return `According to the Northwind Labs **${top.title}** (updated ${top.updated_at}, owner: ${top.owner}):\n\n${top.summary}\n\n${bullets}${others}`;
+  return `According to the Northwind Labs ${top.title} (updated ${top.updated_at}, owner: ${top.owner}):\n\n${top.summary}\n\n${bullets}${others}`;
 }
 
 export async function POST(request: Request) {
@@ -166,7 +167,6 @@ export async function POST(request: Request) {
     note: 'Organization A issued an OIDC ID token during sign-in. Deskmate keeps it inside the encrypted server session cookie.',
     decodedToken: decodeJwt(idToken),
     tokenTitle: 'Organization A ID token',
-    tokenVerified: true,
   };
 
   // Step 2: RFC 8693 token exchange at Organization A -> Identity Assertion Authorization Grant (ID-JAG).
@@ -217,6 +217,7 @@ export async function POST(request: Request) {
     }
 
     idJag = idJagJson.access_token;
+    steps[0] = { ...steps[0], tokenVerifiedBy: 'Organization A' };
     steps[1] = {
       ...steps[1],
       state: 'done',
@@ -225,7 +226,6 @@ export async function POST(request: Request) {
         'Organization A checked its Cross App Access policy and signed a single-use, 5-minute ID-JAG naming Organization B as audience and the Wiki client ID at the target.',
       decodedToken: decodeJwt(idJag),
       tokenTitle: 'Identity Assertion Grant (ID-JAG)',
-      tokenVerified: true,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Network error calling Organization A.';
@@ -276,6 +276,7 @@ export async function POST(request: Request) {
     }
 
     wikiAccessToken = redeemJson.access_token;
+    steps[1] = { ...steps[1], tokenVerifiedBy: 'Organization B' };
     steps[2] = {
       ...steps[2],
       state: 'done',
@@ -284,7 +285,6 @@ export async function POST(request: Request) {
         'Organization B verified the ID-JAG against Organization A keys, matched the employee by verified email, and minted a wiki:read access token with an act claim and no refresh token.',
       decodedToken: decodeJwt(wikiAccessToken),
       tokenTitle: 'Organization B Wiki access token',
-      tokenVerified: true,
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Network error calling Organization B.';
@@ -326,6 +326,7 @@ export async function POST(request: Request) {
 
     const articles = Array.isArray(wikiJson.articles) ? wikiJson.articles : [];
     const caller = wikiJson.caller ?? null;
+    steps[2] = { ...steps[2], tokenVerifiedBy: 'the Wiki API' };
     steps[3] = {
       ...steps[3],
       state: 'done',

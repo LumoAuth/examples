@@ -45,14 +45,19 @@ export function verifyLumoAuthSignature(header, rawBody, secret) {
   return timingSafeEqual(given, expected) ? fields.id : null;
 }
 
+/** The user that a `user.*`, `session.revoked` or `token.revoked` event is about, or null. */
+function targetUserId(data) {
+  return data.target_type === 'user' && data.target_id ? String(data.target_id) : null;
+}
+
 /** Applies verified `organization.*` and `user.*` events to local workspace state. */
-function applyEvent(eventName, deliveryId, envelope, verifiedMode) {
+function applyEvent(eventName, deliveryId, envelope) {
   const data = envelope?.data ?? envelope ?? {};
   const timestamp = envelope?.timestamp ?? new Date().toISOString();
   let action = 'recorded';
 
   if (eventName === 'organization.created' || eventName === 'organization.updated') {
-    const slug = data.slug ?? data.organizationSlug;
+    const slug = data.slug;
     const name = data.name ?? slug;
     if (slug) {
       const ws = ensureWorkspace(slug, name);
@@ -62,45 +67,44 @@ function applyEvent(eventName, deliveryId, envelope, verifiedMode) {
       action = `synced workspace "${slug}"`;
     }
   } else if (eventName === 'organization.deleted') {
-    const slug = data.slug ?? data.organizationSlug;
+    const slug = data.slug;
     if (slug && store.workspaces.has(slug)) {
       store.workspaces.get(slug).active = false;
       action = `archived workspace "${slug}"`;
     }
   } else if (eventName === 'organization.member.added' || eventName === 'organization.invitation.accepted') {
-    const slug = data.organizationSlug ?? data.organization?.slug;
-    const userId = data.userId ?? data.user?.id;
+    const slug = data.organization?.slug;
+    const userId = data.userId;
     if (slug && userId) {
       store.removedMemberships.delete(`${slug}:${userId}`);
       action = `activated membership for user ${userId} in "${slug}"`;
     }
   } else if (eventName === 'organization.member.removed') {
-    const slug = data.organizationSlug ?? data.organization?.slug;
-    const userId = data.userId ?? data.user?.id;
+    const slug = data.organization?.slug;
+    const userId = data.userId;
     if (slug && userId) {
-      store.removedMemberships.set(`${slug}:${userId}`, { at: timestamp, deliveryId });
+      store.removedMemberships.set(`${slug}:${userId}`, { at: timestamp });
       action = `revoked access for user ${userId} in "${slug}"`;
     }
-  } else if (
-    eventName === 'user.blocked' ||
-    eventName === 'user.deleted' ||
-    eventName === 'session.revoked' ||
-    eventName === 'token.revoked'
-  ) {
-    const userId = data.target_id ?? data.userId ?? data.user_id ?? data.id;
+  } else if (eventName === 'user.blocked' || eventName === 'user.deleted') {
+    const userId = targetUserId(data);
     if (userId) {
-      store.revokedUsers.set(String(userId), {
-        reason: eventName,
-        at: timestamp,
-        deliveryId,
-      });
-      action = `ended active sessions for user ${userId} (${eventName})`;
+      store.revokedUsers.set(userId, { reason: eventName, at: timestamp, blocksUser: true });
+      action = `ended access for user ${userId}`;
     }
   } else if (eventName === 'user.unblocked') {
-    const userId = data.target_id ?? data.userId ?? data.user_id ?? data.id;
+    const userId = targetUserId(data);
     if (userId) {
-      store.revokedUsers.delete(String(userId));
+      store.revokedUsers.delete(userId);
       action = `restored access for user ${userId}`;
+    }
+  } else if (eventName === 'session.revoked' || eventName === 'token.revoked') {
+    // An ordinary sign-out sends these events without a target user. Only an event
+    // that names a user ends that person's tokens here.
+    const userId = targetUserId(data);
+    if (userId && !store.revokedUsers.get(userId)?.blocksUser) {
+      store.revokedUsers.set(userId, { reason: eventName, at: timestamp, blocksUser: false });
+      action = `ended the earlier sessions of user ${userId}`;
     }
   }
 
@@ -108,51 +112,43 @@ function applyEvent(eventName, deliveryId, envelope, verifiedMode) {
     deliveryId,
     event: eventName,
     receivedAt: new Date().toISOString(),
-    verified: verifiedMode,
     action,
     summary: {
-      organization: data.slug ?? data.organizationSlug ?? data.organization?.slug ?? null,
-      userId: data.target_id ?? data.userId ?? data.user?.id ?? null,
-      email: data.email ?? data.user?.email ?? null,
+      organization: data.organization?.slug ?? data.slug ?? null,
+      userId: targetUserId(data) ?? (data.userId ? String(data.userId) : null),
+      email: data.email ?? data.metadata?.email ?? null,
       role: data.role?.slug ?? data.role ?? null,
     },
   });
 
   console.log(
-    `[webhook] ${eventName} delivery=${deliveryId} verified=${verifiedMode} -> ${action} (${DOCS_WEBHOOKS})`,
+    `[webhook] ${eventName} delivery=${deliveryId} -> ${action} (${DOCS_WEBHOOKS})`,
   );
 }
 
 /**
  * Express route handler mounted on `POST /webhooks` with `express.raw({ type: 'application/json' })`.
  */
-export function createWebhookHandler({ secret, allowUnsigned = false }) {
+export function createWebhookHandler({ secret }) {
   return function webhookHandler(req, res) {
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(String(req.body ?? ''), 'utf8');
     const sigHeader = req.get('X-LumoAuth-Signature');
     const prevSigHeader = req.get('X-LumoAuth-Signature-Previous');
 
-    let deliveryId = null;
-    let verifiedMode = 'hmac-sha256';
-
-    if (sigHeader) {
-      deliveryId =
-        verifyLumoAuthSignature(sigHeader, rawBody, secret) ??
-        verifyLumoAuthSignature(prevSigHeader, rawBody, secret);
-
-      if (!deliveryId) {
-        return res.status(401).json({
-          error: 'invalid_signature',
-          error_description: 'Webhook signature did not match LUMOAUTH_WEBHOOK_SECRET or timestamp exceeded 300s.',
-        });
-      }
-    } else if (allowUnsigned) {
-      deliveryId = req.get('X-LumoAuth-Delivery') || `tunnel-${Date.now()}`;
-      verifiedMode = 'tunnel-unsigned';
-    } else {
+    // Anyone can send a request to this address. Only a valid signature proves the sender.
+    if (!sigHeader) {
       return res.status(401).json({
         error: 'missing_signature',
         error_description: 'Missing X-LumoAuth-Signature header.',
+      });
+    }
+    const deliveryId =
+      verifyLumoAuthSignature(sigHeader, rawBody, secret) ??
+      verifyLumoAuthSignature(prevSigHeader, rawBody, secret);
+    if (!deliveryId) {
+      return res.status(401).json({
+        error: 'invalid_signature',
+        error_description: 'Webhook signature did not match LUMOAUTH_WEBHOOK_SECRET or timestamp exceeded 300s.',
       });
     }
 
@@ -169,7 +165,7 @@ export function createWebhookHandler({ secret, allowUnsigned = false }) {
     setImmediate(() => {
       try {
         const envelope = JSON.parse(rawBody.toString('utf8'));
-        applyEvent(eventName, deliveryId, envelope, verifiedMode);
+        applyEvent(eventName, deliveryId, envelope);
       } catch (err) {
         console.error(`[webhook] failed to parse JSON for delivery ${deliveryId}:`, err instanceof Error ? err.message : err);
       }

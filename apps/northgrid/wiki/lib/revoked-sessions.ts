@@ -1,50 +1,41 @@
 import type { BackchannelLogoutRecord } from '@/lib/types';
 
 // In-memory store for OIDC Back-Channel Logout notifications received from LumoAuth.
-// In production across multiple Next.js instances, back this with Redis or a database.
-const revokedSids = new Set<string>();
-const revokedSubs = new Map<string, number>();
-const recentLogouts: BackchannelLogoutRecord[] = [];
-
-export function recordBackchannelLogout(entry: {
-  sid: string | null;
-  sub: string | null;
-  jti: string | null;
-  iatSeconds?: number;
-}): void {
-  if (entry.sid) {
-    revokedSids.add(entry.sid);
-  }
-  if (entry.sub && !entry.sid) {
-    // A logout token without `sid` ends every session of the person issued before this moment.
-    revokedSubs.set(entry.sub, entry.iatSeconds ?? Math.floor(Date.now() / 1000));
-  }
-  recentLogouts.unshift({
-    at: new Date().toISOString(),
-    sid: entry.sid,
-    sub: entry.sub,
-    jti: entry.jti,
-  });
-  if (recentLogouts.length > 20) recentLogouts.length = 20;
+// Next.js bundles a page and a route handler separately, so each has its own copy of
+// the variables of this file. `globalThis` gives both the same store. With more than
+// one server, or to keep the store over a restart, use Redis or a database.
+interface RevocationStore {
+  /** User ID -> time of the last logout token, in seconds. */
+  endedAt: Map<string, number>;
+  recent: BackchannelLogoutRecord[];
 }
 
-export function isSessionRevoked(claims: {
-  sid?: unknown;
-  sub?: unknown;
-  iat?: unknown;
-}): boolean {
-  const sid = typeof claims.sid === 'string' ? claims.sid : null;
-  const sub = typeof claims.sub === 'string' ? claims.sub : null;
-  const iat = typeof claims.iat === 'number' ? claims.iat : 0;
+const globalStore = globalThis as typeof globalThis & { northgridRevocations?: RevocationStore };
+const store: RevocationStore = (globalStore.northgridRevocations ??= { endedAt: new Map(), recent: [] });
 
-  if (sid && revokedSids.has(sid)) return true;
-  if (sub && revokedSubs.has(sub)) {
-    const revokedAt = revokedSubs.get(sub) ?? 0;
-    if (iat <= revokedAt) return true;
-  }
-  return false;
+/**
+ * Ends the Wiki sessions of a person. The logout token also names one session (`sid`),
+ * but the access token of the Wiki does not carry that value. So the Wiki ends every
+ * session of the person that started before the logout, on all devices.
+ */
+export function recordBackchannelLogout(entry: {
+  sid: string | null;
+  sub: string;
+  jti: string | null;
+  iatSeconds: number;
+}): void {
+  store.endedAt.set(entry.sub, Math.max(entry.iatSeconds, store.endedAt.get(entry.sub) ?? 0));
+  store.recent.unshift({ at: new Date().toISOString(), sid: entry.sid, sub: entry.sub, jti: entry.jti });
+  if (store.recent.length > 20) store.recent.length = 20;
+}
+
+/** `auth_time` is the time of the sign-in. It stays the same when the token is refreshed. */
+export function isSessionRevoked(claims: { sub?: unknown; auth_time?: unknown }): boolean {
+  const endedAt = typeof claims.sub === 'string' ? store.endedAt.get(claims.sub) : undefined;
+  if (endedAt === undefined) return false;
+  return typeof claims.auth_time !== 'number' || claims.auth_time <= endedAt;
 }
 
 export function listRecentBackchannelLogouts(): BackchannelLogoutRecord[] {
-  return [...recentLogouts];
+  return [...store.recent];
 }

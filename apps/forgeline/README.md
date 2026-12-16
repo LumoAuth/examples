@@ -1,114 +1,97 @@
-# Forgeline — Internal Developer Platform (Northwind Labs)
+# Forgeline
 
-Forgeline is an internal developer platform built with LumoAuth. A developer signs in from a Go command-line tool (`forge`) with a device code, runs `forge deploy staging` or `forge deploy production`, and watches their identity travel through a gateway and three backend services in Go, Python, and Node.js. A nightly cleanup job runs with its own machine-to-machine credentials and one scope (`builds:prune`). A CI workflow applies Forgeline's scopes, permissions, and roles to a temporary sandbox organization.
+An internal developer platform. A developer signs in to the `forge` command with a code in the browser, and runs `forge deploy staging`. The gateway gives each of three services (Go, Python, Node.js) its own token, which names the developer, one service and one scope. The last service checks whether the developer may deploy to that environment. A nightly job runs with its own credentials and one scope.
 
-## Architecture
+## How a deploy works
 
 ```
-forge (Go CLI)
-  ├─ Device flow (RFC 8628) + refresh tokens ──► LumoAuth
-  ├─ POST /v1/deploy (Bearer token) ───────────► gateway (Go :4100)
-  │                                               ├─ JWT local JWKS verify or RFC 7662 opaque introspection
-  │                                               ├─ RFC 8693 exchange -> resource=build-service
-  │                                               └─ POST /v1/builds ──► build-service (Go :4101)
-  │                                                                       ├─ Verify aud=build-service, scope=builds:run
-  │                                                                       ├─ RFC 8693 exchange -> resource=artifact-service
-  │                                                                       └─ POST /v1/artifacts ──► artifact-service (FastAPI :4102)
-  │                                                                                                  ├─ Verify aud=artifact-service, scope=artifacts:publish
-  │                                                                                                  ├─ RFC 8693 exchange -> resource=deploy-service
-  │                                                                                                  └─ POST /v1/deployments ──► deploy-service (Express :4103)
-  │                                                                                                                               ├─ Verify aud=deploy-service, scope=deployments:write
-  │                                                                                                                               └─ RBAC check: deploy.staging / deploy.production
-  └─ forge cleanup (client_credentials, builds:prune) ──► gateway ──► build-service (/v1/prune)
+forge (Go) ── developer's token ──► gateway (Go, :4100)
+                                      │  verifies the token, asks LumoAuth whether it was revoked
+                                      ├─ token for build-service,    scope builds:run         ──► build-service (Go)
+                                      ├─ token for artifact-service, scope artifacts:publish  ──► artifact-service (FastAPI)
+                                      └─ token for deploy-service,   scope deployments:write  ──► deploy-service (Express)
+                                                                                                    └─ deploy.staging / deploy.production?
 ```
+
+The gateway holds the only client secret for this path. It also runs the device authorization grant for the CLI, so the developer's token is issued to the gateway. LumoAuth exchanges a token only for the application that it was issued to, so the gateway makes all three exchanges. A service cannot turn the token that it received into a token for another service.
 
 ## Parts
 
-| Directory | Stack | Role |
+| Folder | Built with | Job |
 |---|---|---|
-| `seed/` | Node.js 20+ (zero deps) | Idempotent Admin API seed script (`seed/seed.mjs`, `seed/admin.mjs`). |
-| `cli/` | Go (`lumo-auth-go`) | `forge` CLI: `login`, `deploy <env>`, `cleanup`, `logout`, `doctor`. |
-| `gateway/` | Go (`net/http`, `lumo-auth-go`) | Local JWT verification, cached RFC 7662 opaque introspection, RFC 8693 exchange to `build-service`. |
-| `build-service/` | Go (`net/http`, `lumo-auth-go`) | Verifies `build-service` audience, exchanges token for `artifact-service`, handles `/v1/prune`. |
-| `artifact-service/` | Python (`FastAPI`, `lumoauth[fastapi,verify]`) | Verifies `artifact-service` audience, signs container digest, exchanges token for `deploy-service`. |
-| `deploy-service/` | Node.js (`Express`, `@lumoauth/backend`, `@lumoauth/agent`, `@lumoauth/api-client`) | Verifies `deploy-service` audience, enforces `deploy.staging`/`deploy.production` RBAC, returns the 3-hop audit trail, plus `src/ci-sync.mjs`. |
-| `.github/workflows/` | GitHub Actions + `lumo` CLI | Spawns a temporary sandbox on pull requests, applies configuration, checks idempotency, and destroys the sandbox. |
-| `e2e/` | Node.js 20+ | Automated verification (`npm run test:check` offline, `npm run test:e2e` live). |
+| `cli/` | Go | `forge login`, `deploy`, `cleanup`, `logout` and `doctor` |
+| `gateway/` | Go | Sign-in for the CLI, token checks, token exchange |
+| `build-service/` | Go | Runs builds, and prunes old ones for the nightly job |
+| `artifact-service/` | Python, FastAPI | Publishes the image |
+| `deploy-service/` | Node.js, Express | Checks the permission and deploys. Also has `src/ci-sync.mjs` |
+| `seed/` | Node.js, no packages | Creates scopes, applications, permissions, roles and the developer |
+| `.github/workflows/` | GitHub Actions, `lumo` CLI | Tests the configuration in a sandbox organization |
 
-## Setup
+## Before you start
 
-1. Copy the environment template and fill in `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`:
+- Docker with Docker Compose, Node.js 20 or later, and Go 1.22 or later
+- A LumoAuth organization for testing
+- Two API keys from `https://app.lumoauth.dev/orgs/<org>/portal/settings/api-keys`:
+  - `LUMOAUTH_API_KEY` for the seed script and the CI check, with `admin:clients:*`, `admin:permissions:*`, `admin:roles:*`, `admin:users:*` and `admin:settings:read`
+  - `DEPLOY_SERVICE_API_KEY` with `authz:check` only. The administrator who creates it needs the `policies.view` permission.
 
-   ```bash
-   cp .env.example .env
-   ```
+## Set up and run
 
-   Create your organization API key in the portal at `https://app.lumoauth.dev/orgs/<org>/portal/api-keys` with scopes:
-   `admin:clients:read`, `admin:clients:write`, `admin:permissions:read`, `admin:permissions:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, `admin:users:write`, `admin:settings:read`, `admin:settings:write`, and `authz:check`.
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples/apps/forgeline
+cp .env.example .env
+```
 
-2. Seed the organization (safe to re-run — creates no duplicates):
+1. Set `LUMOAUTH_ORG_ID`, `LUMOAUTH_API_KEY` and `DEPLOY_SERVICE_API_KEY` in `.env`.
+2. Run the seed script, and copy the values that it prints into `.env`:
 
    ```bash
    npm run seed
    ```
 
-   Copy the printed client IDs and one-time client secrets into `.env`.
-
-3. Start the four backend services:
+3. Start the gateway and the services, and leave the terminal open:
 
    ```bash
    npm run dev
    ```
 
-   Or check your local CLI configuration first:
+4. In a second terminal, check the settings of the CLI:
 
    ```bash
-   cd cli && go run . doctor
+   cd examples/apps/forgeline/cli
+   go run . doctor
    ```
 
 ## Walkthrough
 
-1. Sign in as a developer using the device authorization grant:
+```bash
+go run . login               # open the link, sign in as DEVELOPER_EMAIL, click Authorize
+go run . deploy staging      # works: the output shows aud, scope and sub for each service
+go run . deploy production   # refused: the developer does not hold deploy.production
+go run . cleanup             # the nightly job: builds:prune works, deployments:write is refused
+go run . logout              # ends every token of this sign-in
+```
 
-   ```bash
-   cd cli && go run . login
-   ```
+To allow the production deploy, give the developer the role **Deploy Production** in the portal and run the command again.
 
-   Open the verification URL printed in the terminal, enter the user code, and approve sign-in.
+## Check the configuration in CI
 
-2. Deploy to staging and inspect the 3-hop decoded audit trail in the output:
+```bash
+npm --prefix deploy-service install
+npm run ci:check
+```
 
-   ```bash
-   go run . deploy staging --service checkout-api --ref main
-   ```
+The script compares the scopes, permissions and roles of your organization with the list in `deploy-service/src/ci-sync.mjs`. It exits with code 2 when something differs, and `npm run ci:sync` applies the difference. The workflow in `.github/workflows/sandbox-config.yml` runs the same check in a temporary sandbox organization for each pull request. It works when this folder is the root of a repository.
 
-3. Deploy to production without holding the `deploy-production` role and read the `403 Forbidden` refusal naming `deploy.production`:
+## Verify
 
-   ```bash
-   go run . deploy production --service checkout-api --ref main
-   ```
+```bash
+# Offline
+npm run test:check
 
-4. Run the nightly M2M cleanup job (`builds:prune` succeeds; requesting `deployments:write` is refused):
-
-   ```bash
-   go run . cleanup
-   ```
-
-5. Run the CI configuration drift check against your organization using `@lumoauth/api-client`:
-
-   ```bash
-   npm --prefix deploy-service install
-   npm run ci:check
-   ```
-
-6. Verify local checks (no live org required) or run the live suite:
-
-   ```bash
-   npm run test:check
-   npm run test:e2e
-   ```
-
-## Notes on LumoAuth token-exchange audience rules
-
-- RFC 8707 resource indicators must be absolute `https://` URIs (or `http://localhost`) without fragments. Forgeline therefore decouples the logical `*_RESOURCE` audience URIs (`https://build.forgeline.example.com`, `https://artifacts.forgeline.example.com`, `https://deploy.forgeline.example.com`) from the internal HTTP transport URLs (`http://build-service:4101`, etc.).
-- LumoAuth binds client-initiated RFC 8693 token exchange and RFC 7662 opaque introspection to the calling confidential client's own `client_id`. If you switch `Forgeline Gateway` to opaque access tokens to exercise the introspection path, sign in with `GATEWAY_CLIENT_ID` so the gateway is authorized to introspect and exchange that token.
+# The walkthrough with the real CLI and a browser, while `npm run dev` runs
+npm install
+npx playwright install chromium
+npm run test:e2e
+```

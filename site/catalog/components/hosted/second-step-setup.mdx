@@ -1,0 +1,51 @@
+---
+title: "Setup pages for a second step"
+sidebar_label: "Second step setup"
+description: "The pages that guide a person through adding a passkey, the phone app, an authenticator app or a code, and through saving their recovery codes."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 33
+  features: ["mfa", "passkeys", "push-auth", "hosted-pages"]
+  standards: ["webauthn"]
+  docs: ["user-guide/authentication/mfa", "user-guide/authentication/passkeys", "user-guide/authentication/push-auth"]
+---
+
+<HostedPreview entry="second-step-setup" />
+
+## What the pages do
+
+1. **Choose a method.** The page recommends one method for this device and lists the others under "Other ways". A passkey comes first when the browser reports a fingerprint reader, a face scanner or a screen lock.
+2. **Set it up and try it.** Each method has one page, and the person proves on that page that it works:
+   - an authenticator app: scan the QR code, then type the current code;
+   - the LumoAuth app: scan the QR code, then tap the right number in a test notification;
+   - a text message or an email: type the code that arrives.
+   - A passkey needs no page of its own. The browser creates it on the first page.
+3. **Add a backup method.** The page offers this once. The person can skip it, unless your policy requires two methods.
+4. **Save the recovery codes.** Ten codes, with buttons to copy, download and print them. They are shown once.
+5. **Done.** The person continues to the application that they came from.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Allowed methods | The methods on the first page. A method that your organization cannot deliver, such as text messages with no provider, is never shown. | [MFA policy](https://docs.lumoauth.dev/user-guide/authentication/mfa#configuring-the-mfa-policy) |
+| Who must have a second step | Whether the setup is required or offered, and how long a person may postpone it with "Remind me later". | [Requirement modes](https://docs.lumoauth.dev/user-guide/authentication/mfa#requirement-modes) |
+| Passkeys | Which authenticators you accept. | [Passkeys](https://docs.lumoauth.dev/user-guide/authentication/passkeys) |
+| Languages and your wording | The languages that the pages offer, and the sentences on them. | [Languages and text](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#languages) |
+
+## When a person sees them
+
+- After sign-in, when your policy requires or offers a second step and the person has none.
+- From "Add a sign-in method" on their [account pages](/components/hosted/account).
+- From a link of your own to `/auth/secure-account`.
+
+At the next sign-in, the person meets the [pages that ask for the second step](/components/hosted/mfa).
+
+## Limits
+
+- The pages have the default look, also when your organization has branding.
+- A setup that the person starts and does not finish expires after 15 minutes.
+- The first method needs a sign-in within the last 15 minutes. Each later one needs a [fresh confirmation](/components/hosted/step-up) with a method that the person has.
+- A person whose email address is not verified must verify it first, when the address came from a directory or from a social provider that did not confirm it.

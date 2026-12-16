@@ -12,21 +12,23 @@
 
 services:
   sample-app:
-    image: node:20-alpine
+    image: node:22-alpine
     working_dir: /workspace/sample-app
     env_file:
       - path: .env
         required: false
+    # The redirect URI in checklist/customer-spec.json uses port 3000, so the port is fixed.
     environment:
-      PORT: ${PORT:-3000}
-      APP_URL: ${APP_URL:-http://localhost:3000}
+      PORT: "3000"
+      APP_URL: http://localhost:3000
+      HOST: 0.0.0.0
       NODE_ENV: development
     ports:
-      - "${PORT:-3000}:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./:/workspace
       - sample_app_node_modules:/workspace/sample-app/node_modules
-    command: sh -c "npm install --no-audit --no-fund && node server.mjs"
+    command: sh -c "npm install --no-audit --no-fund --no-package-lock && node server.mjs"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 10s
@@ -35,7 +37,7 @@ services:
       start_period: 15s
 
   preflight:
-    image: node:20-alpine
+    image: node:22-alpine
     profiles: ["preflight"]
     working_dir: /workspace
     env_file:
@@ -46,7 +48,7 @@ services:
     command: node seed/seed.mjs
 
   verify:
-    image: node:20-alpine
+    image: node:22-alpine
     profiles: ["verify"]
     working_dir: /workspace
     env_file:

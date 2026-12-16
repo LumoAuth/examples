@@ -1,0 +1,124 @@
+---
+title: "Webhook deliveries"
+description: "The calls that LumoAuth made to a webhook, with each attempt, the payload, and a button to send one again."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 250
+  packages: ["@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["webhooks"]
+  docs: ["user-guide/integrations/webhooks", "api-reference/webhooks"]
+  source: "examples/registry/webhook-deliveries"
+---
+
+<PatternPreview name="webhook-deliveries" minHeight={420} />
+
+What happened to the events that LumoAuth sent to your server. A developer opens a delivery, reads the payload and the answer, and sends the event again after a fix.
+
+## Installation
+
+<PatternInstall name="webhook-deliveries" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+```ts title="app/api/webhooks/[webhook]/deliveries/[delivery]/route.ts"
+import { asPerson, part, route } from '@/lib/lumo';
+
+const path = (p: Record<string, string>) => `/admin/webhooks/${part(p.webhook)}/deliveries/${part(p.delivery)}`;
+
+export const GET = route((params) => asPerson('GET', path(params)));
+export const POST = route((params) => asPerson('POST', `${path(params)}/replay`));
+```
+
+```tsx title="app/webhooks/[id]/deliveries.tsx"
+'use client';
+
+import { useRouter } from 'next/navigation';
+
+import { WebhookDeliveries, fromDelivery, fromDeliveryDetail } from '@/components/webhook-deliveries';
+import { send } from '@/lib/send';
+
+export function Deliveries({ webhookId, rows }: { webhookId: string; rows: Array<Record<string, unknown>> }) {
+  const router = useRouter();
+  const path = (id: string) => `/api/webhooks/${webhookId}/deliveries/${id}`;
+  return (
+    <WebhookDeliveries
+      deliveries={rows.map(fromDelivery)}
+      loadDetail={async (id) => fromDeliveryDetail((await send(path(id))).data)}
+      onReplay={async (id) => {
+        await send(path(id), 'POST');
+        router.refresh();
+      }}
+    />
+  );
+}
+```
+
+```tsx title="app/webhooks/[id]/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asPerson, part } from '@/lib/lumo';
+import { Deliveries } from './deliveries';
+
+export default async function WebhookPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  await protectPage({ returnTo: `/webhooks/${part(id)}` });
+  const { data } = await asPerson('GET', `/admin/webhooks/${part(id)}/deliveries?limit=25`);
+  return <Deliveries webhookId={id} rows={data} />;
+}
+```
+
+The session needs the scopes `admin:webhooks:read` and `admin:webhooks:write`. A row has an `id` and a `delivery_id`: the detail and the replay use the `delivery_id`.
+
+A payload can hold personal data. Show this list only to people who may see it.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| The deliveries of a webhook | `GET /admin/webhooks/{webhookId}/deliveries` |
+| The payload and the attempts | `GET /admin/webhooks/{webhookId}/deliveries/{deliveryId}` |
+| Send an event again | `POST /admin/webhooks/{webhookId}/deliveries/{deliveryId}/replay`. LumoAuth makes a new delivery. |
+| Send a test event | `POST /admin/webhooks/{webhookId}/test` |
+
+## States
+
+<PatternPreview name="webhook-deliveries" story="States" minHeight={480} />
+
+- **Waiting.** The first attempt did not run yet.
+- **Gave up.** LumoAuth tries such a delivery no more, and the replay was refused in this preview.
+- **Nothing yet.**
+
+## Props
+
+<PropsTable rows={[
+  {"name": "deliveries", "type": "WebhookDelivery[]", "description": "The deliveries, the newest first.", "required": true},
+  {"name": "loadDetail", "type": "(id: string) => Promise<WebhookDeliveryDetail>", "description": "Loads the payload and the attempts when the person opens a row."},
+  {"name": "onReplay", "type": "(id: string) => void | Promise<void>", "description": "Sends the event again."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### WebhookDelivery
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The delivery ID (delivery_id).", "required": true},
+  {"name": "event", "type": "string", "description": "The type of the event.", "required": true},
+  {"name": "status", "type": "'pending' | 'success' | 'failed' | 'dead'", "description": "The state of the delivery. LumoAuth tries a failed one again.", "required": true},
+  {"name": "attempts", "type": "number", "description": "How many attempts were made.", "required": true},
+  {"name": "createdAt", "type": "string", "description": "When the event happened.", "required": true},
+  {"name": "statusCode", "type": "number | null", "description": "The HTTP status of the last answer."},
+  {"name": "error", "type": "string | null", "description": "Why no answer came."},
+  {"name": "nextAttemptAt", "type": "string | null", "description": "When LumoAuth tries again."},
+]} />
+
+### WebhookDeliveryDetail
+
+<PropsTable kind="option" rows={[
+  {"name": "payload", "type": "unknown", "description": "The JSON that LumoAuth sent.", "required": true},
+  {"name": "attempts", "type": "WebhookAttempt[]", "description": "Each attempt: at, statusCode and error.", "required": true},
+  {"name": "responseBody", "type": "string | null", "description": "The last answer of your server."},
+]} />

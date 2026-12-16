@@ -1,38 +1,33 @@
-# Watchfloor OpenTelemetry Collector configuration.
-#
-# Stands in for a SIEM during local evaluation:
-#   - Receives LumoAuth audit log streams over OTLP/HTTP JSON on POST /v1/logs
-#     (from LumoAuth's OpenTelemetry log sink, or OCSF 1.3 records forwarded by
-#     Watchfloor's POST /siem/ocsf endpoint).
-#   - Exports every log record to stdout (`debug` exporter) for `docker compose logs -f collector`
-#     AND appends JSON lines to `/var/lib/watchfloor/siem-events.jsonl` (`file` exporter)
-#     so the Watchfloor SOC dashboard can inspect them live.
-#
-# Docs: https://docs.lumoauth.dev/integrations/siem-log-export
+# The collector stands in for a SIEM. It takes log records over OTLP/HTTP
+# (POST /v1/logs) with a bearer token, and writes each one to standard output
+# and to collector/data/siem-events.jsonl, which the console reads.
+extensions:
+  bearertokenauth:
+    token: ${env:SIEM_BEARER_TOKEN}
 
 receivers:
   otlp:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+        auth:
+          authenticator: bearertokenauth
 
 processors:
   batch:
-    send_batch_size: 64
-    timeout: 2s
+    timeout: 1s
 
 exporters:
   debug:
     verbosity: detailed
-
   file:
-    path: /var/lib/watchfloor/siem-events.jsonl
+    path: /data/siem-events.jsonl
     rotation:
       max_megabytes: 10
-      max_days: 3
       max_backups: 2
 
 service:
+  extensions: [bearertokenauth]
   pipelines:
     logs:
       receivers: [otlp]

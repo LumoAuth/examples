@@ -3,7 +3,7 @@ title: "Prove where a client runs"
 description: "Let a client show a signed statement about its app or device when it authenticates."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "OAuth and OpenID Connect"
   order: 120
   sdks: ["http"]
@@ -55,6 +55,5 @@ No SDK builds these JWTs, so the script signs them with openssl. In the script, 
 
 ## Limits
 
-- The token request was not seen to succeed when this page was checked, because the key set of the attester was not at a public address. The page stays a draft until it is.
 - The switch adds attestation next to the method of the application, so the client secret still works too. To refuse the secret, set **Client authentication method** to **Private key JWT (private_key_jwt)**, or choose a [FAPI 2.0 profile](/recipes/oauth/fapi-2-client).
 - A proof may be valid for 10 minutes at most.

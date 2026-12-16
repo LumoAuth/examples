@@ -55,8 +55,9 @@ static_resources:
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
                       # The check service reads the JSON-RPC body for the per-tool
-                      # policy and for --jit.
-                      with_request_body: { max_request_bytes: 65536, allow_partial_message: true }
+                      # policy and for --jit. It needs the whole body: a larger one
+                      # gets HTTP 413.
+                      with_request_body: { max_request_bytes: 65536, allow_partial_message: false }
                       http_service:
                         server_uri: { uri: "http://127.0.0.1:9001", cluster: lumoauth_check, timeout: 5s }
                         authorization_request:

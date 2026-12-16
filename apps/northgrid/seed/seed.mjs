@@ -38,9 +38,10 @@ const apiKey = process.env.LUMOAUTH_API_KEY?.trim();
 if (!orgId || !apiKey) {
   console.error('Missing LUMOAUTH_ORG_ID or LUMOAUTH_API_KEY in .env.');
   console.error('1. Copy .env.example to .env');
-  console.error(`2. Create an API key at ${baseUrl}/orgs/${orgId || '<org>'}/portal/api-keys`);
+  console.error(`2. Create an API key at ${baseUrl}/orgs/${orgId || '<org>'}/portal/settings/api-keys/create`);
   console.error('   Required scopes: admin:clients:read, admin:clients:write, admin:users:read,');
-  console.error('   admin:users:write, admin:groups:read, admin:groups:write, admin:settings:read, admin:settings:write');
+  console.error('   admin:users:write, admin:groups:read, admin:groups:write, admin:settings:read, admin:settings:write,');
+  console.error('   admin:sessions:write');
   process.exit(1);
 }
 
@@ -53,6 +54,8 @@ const erpEntityId = process.env.ERP_ENTITY_ID?.trim() || `${erpBaseForMetadata}/
 
 const lumoAuthSecret = process.env.LUMOAUTH_SECRET?.trim() || randomBytes(32).toString('hex');
 const erpSessionSecret = process.env.ERP_SESSION_SECRET?.trim() || randomBytes(32).toString('hex');
+const erpStatusToken = process.env.ERP_STATUS_TOKEN?.trim() || randomBytes(24).toString('hex');
+const demoPassword = process.env.DEMO_PASSWORD?.trim() || `${randomBytes(12).toString('base64url')}#Aa1`;
 const scimOutboundToken = process.env.SCIM_OUTBOUND_TOKEN?.trim() || `ng_scim_${randomBytes(24).toString('hex')}`;
 
 const admin = createAdminClient({ baseUrl, orgId, apiKey });
@@ -74,7 +77,6 @@ const SEEDED_EMPLOYEES = [
     givenName: 'Ada',
     familyName: 'Lindholm',
     groups: ['engineering', 'it-admins'],
-    demoPassword: 'Northgrid-Ada-2026!',
   },
   {
     email: 'omar.hassan@northgrid.example.com',
@@ -83,7 +85,6 @@ const SEEDED_EMPLOYEES = [
     givenName: 'Omar',
     familyName: 'Hassan',
     groups: ['finance'],
-    demoPassword: 'Northgrid-Omar-2026!',
   },
 ];
 
@@ -151,7 +152,12 @@ async function main() {
       : {}),
   });
 
-  const clientSecret = wikiClient.secret || process.env.LUMOAUTH_CLIENT_SECRET || '';
+  // LumoAuth shows a client secret once. Without it in .env, replace it.
+  let clientSecret = wikiClient.secret || process.env.LUMOAUTH_CLIENT_SECRET?.trim() || '';
+  if (!clientSecret) {
+    const rotated = await admin.call('POST', `/admin/clients/${encodeURIComponent(wikiClient.clientId)}/rotate-secret`);
+    clientSecret = rotated.data.secret;
+  }
   traceStep({
     step: '1',
     title: `${wikiCreated ? 'Created' : 'Reconciled'} OIDC application "Northgrid Wiki"`,
@@ -206,6 +212,7 @@ async function main() {
 
   // 4. Seeded sample employees (Ada + Omar; Tessa stays LDAP-only for JIT demo)
   const userSummary = [];
+  let createdUsers = 0;
   for (const emp of SEEDED_EMPLOYEES) {
     const { item: user, created } = await admin.ensure(
       '/admin/users',
@@ -216,7 +223,7 @@ async function main() {
         name: emp.name,
         givenName: emp.givenName,
         familyName: emp.familyName,
-        password: emp.demoPassword,
+        password: demoPassword,
         emailVerified: true,
         isActive: true,
         groups: emp.groups,
@@ -225,6 +232,7 @@ async function main() {
     await admin.call('PUT', `/admin/users/${encodeURIComponent(user.id)}/groups`, {
       groups: emp.groups,
     });
+    if (created) createdUsers += 1;
     userSummary.push(`${emp.email} (${created ? 'created' : 'existing'}, groups=${emp.groups.join('+')})`);
   }
   traceStep({
@@ -252,6 +260,9 @@ async function main() {
         push_user_deletes: true,
         push_group_changes: true,
         sync_on_login: true,
+        // Repairs what the ERP missed while it was not running.
+        batch_sync_enabled: true,
+        batch_sync_interval: 'hourly',
       },
     });
     traceStep({
@@ -325,11 +336,11 @@ async function main() {
   console.log(`\n2. LDAP Directory Connection (OpenLDAP):`);
   console.log(`   Open: ${admin.portalUrl}/ldap/create`);
   console.log(`   - Display name:     Northgrid Directory`);
-  console.log(`   - LDAP server URL:  ldaps://<public-ldap-host>:636 (must be public with a trusted CA cert)`);
+  console.log(`   - LDAP server URL:  ldaps://<public-ldap-host>:636 (a public host name with a certificate from a public authority)`);
   console.log(`   - Base DN:          ${process.env.LDAP_BASE_DN || 'dc=northgrid,dc=example,dc=com'}`);
-  console.log(`   - Bind DN:          ${process.env.LDAP_BIND_DN || 'cn=readonly,ou=service,dc=northgrid,dc=example,dc=com'}`);
+  console.log(`   - Bind DN:          ${process.env.LDAP_BIND_DN || 'cn=readonly,dc=northgrid,dc=example,dc=com'}`);
   console.log(`   - User filter:      (uid={username})`);
-  console.log(`   - Attributes:       uid, mail, displayName, givenName, sn`);
+  console.log(`   - Attributes:       username uid, email mail, name displayName, given name givenName, surname sn`);
   console.log('   - Link existing account: lumo users identities link ada.lindholm@northgrid.example.com --ldap-config <id> --dn "uid=ada,ou=people,dc=northgrid,dc=example,dc=com" --ldap-only');
 
   console.log(`\n3. Signing Key Rotation & KMS (zero downtime):`);
@@ -345,19 +356,15 @@ async function main() {
     NEXT_PUBLIC_LUMOAUTH_DOMAIN: baseUrl,
     NEXT_PUBLIC_LUMOAUTH_ORG_ID: orgId,
     NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: wikiClient.clientId,
-    LUMOAUTH_CLIENT_SECRET: clientSecret || '<existing-secret-from-first-seed-or-portal>',
+    LUMOAUTH_CLIENT_SECRET: clientSecret,
     LUMOAUTH_SECRET: lumoAuthSecret,
     ERP_ENTITY_ID: erpEntityId,
     SCIM_OUTBOUND_TOKEN: scimOutboundToken,
+    ERP_STATUS_TOKEN: erpStatusToken,
     ERP_SESSION_SECRET: erpSessionSecret,
+    DEMO_PASSWORD: createdUsers > 0 ? demoPassword : process.env.DEMO_PASSWORD?.trim(),
   });
-
-  if (!clientSecret) {
-    console.log(
-      `\nNote: "Northgrid Wiki" already existed so LumoAuth did not re-return its client secret.\n` +
-        `Keep your existing LUMOAUTH_CLIENT_SECRET in .env, or rotate it at ${admin.portalUrl}/applications.`,
-    );
-  }
+  console.log('\nDEMO_PASSWORD is the LumoAuth password of Ada Lindholm and Omar Hassan.');
 }
 
 main().catch((err) => {

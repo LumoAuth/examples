@@ -14,7 +14,8 @@ const SCIM_ERROR_SCHEMA = 'urn:ietf:params:scim:api:messages:2.0:Error';
 
 const DOCS_SCIM = 'https://docs.lumoauth.dev/integrations/scim-presets';
 
-function safeTokenMatch(provided, expected) {
+/** Compares two secrets in constant time. An empty secret never matches. */
+export function safeTokenMatch(provided, expected) {
   if (!provided || !expected) return false;
   const a = createHash('sha256').update(provided).digest();
   const b = createHash('sha256').update(expected).digest();
@@ -46,6 +47,11 @@ function parseSimpleFilter(filterRaw) {
   return { attr: match[1].toLowerCase(), value: match[2].toLowerCase() };
 }
 
+/** Some SCIM clients send the strings "True" and "False". */
+function toBoolean(value) {
+  return value === true || String(value).toLowerCase() === 'true';
+}
+
 function applyUserPatch(user, body) {
   const operations = Array.isArray(body?.Operations) ? body.Operations : [];
   for (const op of operations) {
@@ -54,7 +60,7 @@ function applyUserPatch(user, body) {
     const val = op.value;
 
     if (!path && val && typeof val === 'object') {
-      if (typeof val.active === 'boolean') user.active = val.active;
+      if (val.active !== undefined) user.active = toBoolean(val.active);
       if (typeof val.displayName === 'string') user.displayName = val.displayName;
       if (typeof val.userName === 'string') user.userName = val.userName;
       if (val.name && typeof val.name === 'object') user.name = { ...user.name, ...val.name };
@@ -63,7 +69,7 @@ function applyUserPatch(user, body) {
     }
 
     if (verb === 'add' || verb === 'replace') {
-      if (path === 'active') user.active = Boolean(val);
+      if (path === 'active') user.active = toBoolean(val);
       else if (path === 'displayname') user.displayName = String(val);
       else if (path === 'username') user.userName = String(val);
       else if (path === 'externalid') user.externalId = String(val);

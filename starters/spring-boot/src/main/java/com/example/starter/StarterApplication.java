@@ -1,10 +1,15 @@
 package com.example.starter;
 
+import io.lumoauth.errors.LumoAuthException;
 import io.lumoauth.spring.RequirePermission;
 import java.util.List;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
@@ -13,6 +18,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.client.oidc.web.logout.OidcClientInitiatedLogoutSuccessHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -27,6 +33,8 @@ import org.springframework.web.util.HtmlUtils;
 @SpringBootApplication
 @RestController
 public class StarterApplication {
+
+    private static final Logger log = LoggerFactory.getLogger(StarterApplication.class);
 
     public static void main(String[] args) {
         SpringApplication.run(StarterApplication.class, args);
@@ -70,6 +78,16 @@ public class StarterApplication {
     @PutMapping("/api/documents/{id}")
     public DocumentResult editDocument(@PathVariable String id) {
         return new DocumentResult(id, true);
+    }
+
+    /**
+     * LumoAuth could not answer the permission check, for example because the token names
+     * another API or because a browser session needs LUMOAUTH_API_KEY. The change is refused.
+     */
+    @ExceptionHandler(LumoAuthException.class)
+    public ResponseEntity<Map<String, String>> permissionCheckFailed(LumoAuthException e) {
+        log.warn("The permission check failed: {}", e.getMessage());
+        return ResponseEntity.status(403).body(Map.of("error", "permission_check_failed"));
     }
 
     public record Me(String sub, List<String> authorities) {}

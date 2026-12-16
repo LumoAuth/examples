@@ -1,0 +1,49 @@
+---
+title: "Requests from agents"
+description: "The account pages on which a person allows an agent to act for them, and approves or denies one action that an agent wants to take."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 63
+  features: ["push-approval", "jit", "delegation", "account-self-service"]
+  docs: ["agents/push-approval", "agents/jit", "agents/delegation"]
+---
+
+<HostedPreview entry="agent-requests" />
+
+## What the pages do
+
+Two kinds of requests arrive here.
+
+| Request | What the agent asks | Answers |
+|---|---|---|
+| **An action to approve** | The agent stands before one action and waits. The page shows the action in the words of the agent, for whom it acts, how much it matters and the time that is left. | "Approve" or "Deny" |
+| **Permission to act for you** | The agent asks for a permission in the name of the person, with its reason. | "Allow" or "Refuse" |
+
+- **All open requests are in one place**: at the top of "AI agents acting for you". An action has a "Review request" link to its own page.
+- **The agent receives the answer** and goes on, or stops. LumoAuth writes the decision to the audit log.
+- **The page is the second way to answer.** The same request is on the person's phone, in the [LumoAuth app](/components/hosted/push-approval). The first answer counts.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| The text of an action | The agent sends the reason, the impact level and the detail. Write what will happen, with the amount and the name. | [Push approval](https://docs.lumoauth.dev/agents/push-approval) |
+| The time to answer | 60 to 600 seconds. 120 by default. | [Push approval](https://docs.lumoauth.dev/agents/push-approval) |
+| Which agents may ask | Only an agent with "May act on behalf of users" turned on, for a person in its audience. | [Delegation](https://docs.lumoauth.dev/agents/delegation) |
+| Branding of the account pages | Your logo, your button colour and your favicon. On by default. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
+
+## When a person sees them
+
+- `/account/my-agents` is in the sidebar of the [account pages](/components/hosted/account). The email about a permission links to it.
+- `/account/agent-approvals/{token}` is the page of one action. Only the person whom the agent named can open it.
+
+The recipes [Ask the person on their phone](/recipes/approvals/push-approval) and [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission) have the calls of the agent.
+
+## Limits
+
+- An agent can ask for an action only when the person has the LumoAuth app on a phone. Without it, no request is created, and the person receives an email that says so.
+- An agent can send 10 requests for an action in 5 minutes for one person.
+- A request that nobody answers in time counts as not approved.
+- These pages are for the person whom the agent acts for. Reviewers of your organization decide in the approvals inbox of the portal. The pattern [Approvals inbox](/components/patterns/approvals-inbox) puts one in your own app.

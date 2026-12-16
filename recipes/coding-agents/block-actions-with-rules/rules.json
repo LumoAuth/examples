@@ -1,0 +1,32 @@
+[
+  {
+    "name": "No force push",
+    "effect": "deny",
+    "match": {
+      "commands": [
+        "git push --force",
+        "git push --force *",
+        "git push * --force",
+        "git push * --force *",
+        "git push -f",
+        "git push -f *",
+        "git push * -f",
+        "git push * -f *",
+        "git push * +*"
+      ]
+    },
+    "message": "Force pushes are not allowed. Use --force-with-lease, or open a pull request."
+  },
+  {
+    "name": "Files with secrets",
+    "effect": "deny",
+    "match": { "paths": ["**/.env", "**/.ssh/**", "**/.aws/credentials"] },
+    "message": "This file holds secrets. Ask the developer for the value that you need."
+  },
+  {
+    "name": "No destructive tools",
+    "effect": "deny",
+    "match": { "capabilities": ["mcp:*"], "risks": ["destructive"] },
+    "message": "Tools that delete something need a person. Ask the developer to do it."
+  }
+]

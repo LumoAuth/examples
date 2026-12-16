@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 
 export interface ChainActor {
-  /** The subject of the actor: an agent ID or a client ID. */
+  /** The subject of the actor: `agent_` and the agent ID, or a client ID. */
   id: string;
   /** A name to show in place of the ID. */
   label?: string;
@@ -28,11 +28,11 @@ export interface DelegationChainData {
 export function chainFromToken(token: string): DelegationChainData | null {
   try {
     const part = token.split('.')[1];
-    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
-    const payload = JSON.parse(decodeURIComponent(escape(json))) as Record<string, any>;
+    const bytes = Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    const payload = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, any>;
     const actors: ChainActor[] = [];
     for (let act = payload.act; act && typeof act === 'object'; act = act.act) {
-      if (typeof act.sub === 'string') actors.unshift({ id: act.sub });
+      if (typeof act.sub === 'string') actors.unshift({ id: act.sub, label: typeof act.name === 'string' ? act.name : undefined });
     }
     const scopes = typeof payload.scope === 'string' ? payload.scope.split(' ').filter(Boolean) : undefined;
     if (actors.length > 0) actors[actors.length - 1].scopes = scopes;
@@ -68,7 +68,7 @@ function Step({ icon: Icon, title, id, note, children }: { icon: React.ElementTy
 export function DelegationChain({ chain, maxDepth, className }: DelegationChainProps) {
   const { subject, actors } = chain;
   return (
-    <ol className={cn('grid w-full max-w-sm gap-1 text-sm', className)} aria-label="Delegation chain">
+    <ol className={cn('grid w-full grid-cols-1 max-w-sm gap-1 text-sm', className)} aria-label="Delegation chain">
       <Step
         icon={UserRound}
         title={subject.label ?? subject.id}
@@ -93,7 +93,7 @@ export function DelegationChain({ chain, maxDepth, className }: DelegationChainP
               {actor.scopes && actor.scopes.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {actor.scopes.map((scope) => (
-                    <Badge key={scope} variant="secondary" className="font-mono font-normal">{scope}</Badge>
+                    <Badge key={scope} variant="secondary" className="h-auto max-w-full font-mono font-normal break-all whitespace-normal">{scope}</Badge>
                   ))}
                 </div>
               )}
@@ -103,7 +103,7 @@ export function DelegationChain({ chain, maxDepth, className }: DelegationChainP
                 </p>
               )}
               {last && maxDepth !== undefined && actors.length >= maxDepth && (
-                <p className="text-xs text-amber-700 dark:text-amber-400">The chain is at its largest length. This agent cannot hand the work on.</p>
+                <p className="text-xs text-amber-800 dark:text-amber-400">The chain is at its largest length. This agent cannot hand the work on.</p>
               )}
             </Step>
           </React.Fragment>

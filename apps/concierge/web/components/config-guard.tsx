@@ -3,9 +3,6 @@ import { AlertTriangle, CheckCircle2, ExternalLink, Terminal } from 'lucide-reac
 import type { ConfigStatus } from '@/lib/config';
 
 export function ConfigGuard({ status }: { status: ConfigStatus }) {
-  const orgSlug = status.orgId || '<org>';
-  const portalBase = `${status.baseUrl}/orgs/${orgSlug}/portal`;
-
   return (
     <main className="cg-guard-wrap">
       <section className="cg-card cg-guard">
@@ -29,13 +26,13 @@ export function ConfigGuard({ status }: { status: ConfigStatus }) {
         <div className="cg-guard-quickstart">
           <p className="cg-guard-step-title">
             <Terminal size={15} aria-hidden="true" />
-            Fastest path: seed LumoAuth automatically
+            The seed script creates almost everything
           </p>
           <p className="cg-muted">
             Copy <code>.env.example</code> to <code>.env</code>, set <code>LUMOAUTH_ORG_ID</code>{' '}
-            and <code>LUMOAUTH_API_KEY</code>, then run <code>npm run seed</code> from{' '}
-            <code>examples/apps/concierge</code>. Paste the printed values into <code>.env</code>{' '}
-            and restart <code>npm run dev</code>.
+            and <code>LUMOAUTH_API_KEY</code>, and run <code>npm run seed</code>. Paste the printed
+            values into <code>.env</code>, make the two connections, and restart{' '}
+            <code>npm run dev</code>.
           </p>
         </div>
 
@@ -70,21 +67,6 @@ export function ConfigGuard({ status }: { status: ConfigStatus }) {
           ))}
         </ul>
 
-        <footer className="cg-guard-footer">
-          <span>
-            To test the full Token Vault flow locally, tunnel ports <code>4103</code> and{' '}
-            <code>4104</code> over HTTPS and add both custom OAuth connections in LumoAuth:
-          </span>
-          <a
-            href={`${portalBase}/connections/create`}
-            target="_blank"
-            rel="noreferrer"
-            className="cg-link-btn"
-          >
-            Add Token Vault connection
-            <ExternalLink size={13} aria-hidden="true" />
-          </a>
-        </footer>
       </section>
     </main>
   );

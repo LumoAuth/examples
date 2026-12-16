@@ -12,11 +12,11 @@
 **Working code for sign-in, authorization, MCP servers and AI agents with LumoAuth.**<br>
 Browse live previews and full walkthroughs at **[examples.lumoauth.dev](https://examples.lumoauth.dev)**.
 
-[![Examples: 214](https://img.shields.io/badge/examples-214-111)](https://examples.lumoauth.dev)
-[![Recipes: 133](https://img.shields.io/badge/recipes-133-111)](recipes/)
-[![Starters: 21](https://img.shields.io/badge/starters-21-111)](starters/)
+[![Examples: 248](https://img.shields.io/badge/examples-248-111)](https://examples.lumoauth.dev)
+[![Recipes: 140](https://img.shields.io/badge/recipes-140-111)](recipes/)
+[![Starters: 28](https://img.shields.io/badge/starters-28-111)](starters/)
 [![Apps: 20](https://img.shields.io/badge/apps-20-111)](apps/)
-[![Patterns: 17](https://img.shields.io/badge/shadcn%20patterns-17-111)](registry/)
+[![Patterns: 26](https://img.shields.io/badge/shadcn%20patterns-26-111)](registry/)
 
 [Catalog site](https://examples.lumoauth.dev) · [Quick start](#quick-start) · [What is inside](#what-is-inside) · [Featured applications](#featured-applications) · [Agent UI patterns](#agent-ui-patterns) · [Run the site](#run-the-site) · [Docs](https://docs.lumoauth.dev)
 
@@ -30,10 +30,10 @@ This repository holds the code and source files for [examples.lumoauth.dev](http
 
 | Section | Directory | Count | What you get |
 |---|---|---:|---|
-| **[Recipes](https://examples.lumoauth.dev/recipes/)** | [`recipes/`](recipes/) | 133 | One feature in a few files across Node.js, Python, Go, PHP, Java, C#, `curl` and the `lumo` CLI. Copy a recipe into an app that you already have. |
-| **[Starters](https://examples.lumoauth.dev/starters/)** | [`starters/`](starters/) | 21 | A minimal new project with LumoAuth connected for each web framework, API runtime, agent framework and MCP SDK. |
+| **[Recipes](https://examples.lumoauth.dev/recipes/)** | [`recipes/`](recipes/) | 140 | One feature in a few files across Node.js, Python, Go, PHP, Java, C#, `curl` and the `lumo` CLI. Copy a recipe into an app that you already have. |
+| **[Starters](https://examples.lumoauth.dev/starters/)** | [`starters/`](starters/) | 28 | A minimal new project with LumoAuth connected for each web framework, API runtime, agent framework and MCP SDK. |
 | **[Applications](https://examples.lumoauth.dev/apps/)** | [`apps/`](apps/) | 20 | Complete products that you can clone and run with people, AI agents, MCP servers, approvals and authorization rules. |
-| **[Components & patterns](https://examples.lumoauth.dev/components/)** | [`registry/`](registry/) | 40 | 14 rendered React SDK components, 17 shadcn/ui agent patterns and 9 galleries of hosted pages. |
+| **[Components & patterns](https://examples.lumoauth.dev/components/)** | [`registry/`](registry/) | 60 | 16 pages of React SDK components, 26 shadcn/ui patterns and 18 galleries of hosted pages. |
 
 ## Quick start
 
@@ -102,7 +102,7 @@ Browse all 20 applications in [`apps/`](apps/) or on [examples.lumoauth.dev/apps
 
 ## Agent UI patterns
 
-The 17 patterns in [`registry/`](registry/) are built with React, Tailwind CSS and shadcn/ui for applications where AI agents act for people: approval cards, approval inboxes, traces of tool calls, delegation chains, budgets and kill switches.
+The 26 patterns in [`registry/`](registry/) are built with React, Tailwind CSS and shadcn/ui. Most are for applications where AI agents act for people: approval cards, approval inboxes, traces of tool calls, delegation chains, budgets and kill switches. Others are for account and admin pages: step-up prompts, sessions, members, the audit log and webhook deliveries.
 
 Install any pattern directly into your project with the shadcn CLI:
 
@@ -115,7 +115,7 @@ See [`registry/README.md`](registry/README.md) for the registry layout and previ
 ## Languages and frameworks covered
 
 - **SDKs and tools:** TypeScript / JavaScript, Python, Go, PHP, Java, C# (.NET), `curl` and the `lumo` CLI.
-- **Web and API frameworks:** Next.js, React, Vue, Angular, React Native (Expo), Express, FastAPI, Go `net/http`, Laravel, Symfony, Spring Boot and ASP.NET Core.
+- **Web and API frameworks:** Next.js, React, React Router, SvelteKit, Vue, Nuxt, Angular, React Native (Expo), Express, NestJS, Hono, FastAPI, Django, Flask, Go `net/http`, Laravel, Symfony, Spring Boot and ASP.NET Core.
 - **Agent and MCP ecosystems:** MCP TypeScript SDK, FastMCP, Claude Code, Cursor, VS Code, LangGraph, OpenAI Agents SDK, CrewAI, Google ADK, Agno, Microsoft Agent Framework, OpenClaw and Hermes.
 - **Standards:** OAuth 2.1, OIDC, PKCE, DPoP, PAR, RAR (RFC 9396), Token Exchange (RFC 8693), Resource Indicators (RFC 8707), Protected Resource Metadata (RFC 9728), CIBA, Device Flow, WebAuthn / Passkeys, SAML 2.0, SCIM 2.0, AuthZEN, SSF / CAEP and AAuth.
 
@@ -145,10 +145,10 @@ See [`AUTHORING.md`](AUTHORING.md) for the catalog schema, writing rules and ent
 
 ```text
 examples/
-├── recipes/             133 focused recipes across 6 SDKs, curl and lumo CLI
-├── starters/            21 minimal starter projects for frameworks, agents and MCP
+├── recipes/             140 focused recipes across 6 SDKs, curl and lumo CLI
+├── starters/            28 minimal starter projects for frameworks, agents and MCP
 ├── apps/                20 complete multi-service applications with seed scripts
-├── registry/            17 shadcn/ui agent UI patterns
+├── registry/            26 shadcn/ui patterns for agents, accounts and admin pages
 ├── site/                Docusaurus catalog site (examples.lumoauth.dev)
 │   ├── catalog/         MDX pages for components, recipes, starters, apps and reference
 │   ├── taxonomy/        features, standards, packages, frameworks and sections

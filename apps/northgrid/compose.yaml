@@ -6,15 +6,24 @@ services:
       LDAP_ORGANISATION: "Northgrid"
       LDAP_DOMAIN: "${LDAP_DOMAIN:-northgrid.example.com}"
       LDAP_ADMIN_PASSWORD: "${LDAP_ADMIN_PASSWORD:-northgrid-ldap-admin-change-me}"
+      # The account that LumoAuth binds with: cn=readonly,<base DN>.
+      LDAP_READONLY_USER: "true"
+      LDAP_READONLY_USER_USERNAME: "readonly"
+      LDAP_READONLY_USER_PASSWORD: "${LDAP_BIND_PASSWORD:-northgrid-bind-password}"
       LDAP_TLS: "true"
       LDAP_TLS_VERIFY_CLIENT: "try"
     ports:
-      - "389:389"
-      - "636:636"
+      # Plain LDAP stays on this computer. LumoAuth connects to the LDAPS port.
+      - "127.0.0.1:${LDAP_PORT:-389}:389"
+      - "${LDAPS_PORT:-636}:636"
     volumes:
       - ./directory/users.ldif:/container/service/slapd/assets/config/bootstrap/ldif/custom/50-northgrid.ldif:ro
+      # Put ldap.crt, ldap.key, and ca.crt here for a public host name. The container
+      # makes a self-signed certificate when the folder is empty.
+      - ./directory/certs:/container/service/slapd/assets/certs:ro
     healthcheck:
-      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost:389", "-b", "dc=northgrid,dc=example,dc=com", "(uid=ada)"]
+      # The directory answers only a signed-in account.
+      test: ["CMD-SHELL", "ldapwhoami -x -H ldap://localhost:389 -D cn=readonly,dc=northgrid,dc=example,dc=com -w \"$$LDAP_READONLY_USER_PASSWORD\""]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -33,6 +42,7 @@ services:
       ERP_ENTITY_ID: "${ERP_ENTITY_ID:-}"
       WIKI_URL: "${WIKI_URL:-http://localhost:3000}"
       SCIM_OUTBOUND_TOKEN: "${SCIM_OUTBOUND_TOKEN:-}"
+      ERP_STATUS_TOKEN: "${ERP_STATUS_TOKEN:-}"
       ERP_SESSION_SECRET: "${ERP_SESSION_SECRET:-}"
     volumes:
       - ./erp-sp/certs:/app/certs
@@ -55,6 +65,7 @@ services:
       LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET:-}"
       LUMOAUTH_SECRET: "${LUMOAUTH_SECRET:-}"
       ERP_SP_URL: "http://erp-sp:4100"
+      ERP_STATUS_TOKEN: "${ERP_STATUS_TOKEN:-}"
       ERP_PUBLIC_BROWSER_URL: "${ERP_PUBLIC_URL:-http://localhost:4100}"
       WIKI_PUBLIC_URL: "${WIKI_PUBLIC_URL:-}"
     depends_on:

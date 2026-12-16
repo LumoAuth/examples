@@ -13,7 +13,8 @@ export interface AppConfig {
   apiUrl: string;
   householdId: string;
   portalBase: string;
-  accountSessionsUrl: string;
+  accountAppsUrl: string;
+  householdUrl: string;
   missing: MissingSetting[];
   isComplete: boolean;
 }
@@ -27,7 +28,8 @@ export function loadConfig(): AppConfig {
 
   const portalOrg = orgId || '<org>';
   const portalBase = `${lumoAuthUrl}/orgs/${portalOrg}/portal`;
-  const accountSessionsUrl = `${lumoAuthUrl}/account/sessions`;
+  const accountAppsUrl = `${lumoAuthUrl}/account/consents`;
+  const householdUrl = `${apiUrl}/household`;
 
   const missing: MissingSetting[] = [];
 
@@ -58,7 +60,8 @@ export function loadConfig(): AppConfig {
     apiUrl,
     householdId,
     portalBase,
-    accountSessionsUrl,
+    accountAppsUrl,
+    householdUrl,
     missing,
     isComplete: missing.length === 0,
   };

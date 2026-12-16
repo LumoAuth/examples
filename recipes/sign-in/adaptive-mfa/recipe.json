@@ -14,7 +14,7 @@
       "note": "The script needs the lumo CLI and `jq`."
     }
   ],
-  "output": "risky sign-in without a second factor: email\nMFA requirement: risk_based\n2026-11-27T18:34:59+00:00  challenge  score 65  login_velocity failed_logins\n2026-11-27T18:31:59+00:00  permit  score 30  device_fingerprint",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The script ran against an organization with the engine turned on. A first sign-in from a new browser was permitted, and a sign-in after three wrong passwords was challenged with a code by email. The CAPTCHA steps were not carried out."
+  "output": "risky sign-in without a second factor: email\nMFA requirement: risk_based\n2026-12-15T18:34:59+00:00  challenge  score 65  login_velocity failed_logins\n2026-12-15T18:31:59+00:00  permit  score 30  device_fingerprint",
+  "checkedOn": "2026-12-15",
+  "checkNote": "A first sign-in from a new browser was permitted. A sign-in after three wrong passwords was challenged: a wrong code was refused, and the right code from the email let the person in. With `block`, the same sign-in was refused. The CAPTCHA steps were not carried out: they need an account at a provider."
 }

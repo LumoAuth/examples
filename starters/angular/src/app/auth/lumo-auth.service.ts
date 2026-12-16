@@ -107,14 +107,19 @@ export class LumoAuthService implements OnDestroy {
   }
 
   async signOut(): Promise<void> {
-    const { accessToken, idToken } = this.session.getTokens();
+    const { accessToken, refreshToken, idToken } = this.session.getTokens();
     const logoutUrl = this.auth.buildEndSessionUrl({
       idTokenHint: idToken ?? undefined,
-      postLogoutRedirectUri: window.location.origin,
+      // Register this address under Post-logout redirect URIs, with the slash.
+      postLogoutRedirectUri: `${window.location.origin}/`,
     });
 
-    if (accessToken) {
-      await this.auth.revokeToken(accessToken, accessToken);
+    // Revoking the refresh token also revokes the access tokens issued with it.
+    const revocable = refreshToken ?? accessToken;
+    if (revocable) {
+      await this.auth.revokeToken(revocable, undefined, {
+        tokenTypeHint: refreshToken ? 'refresh_token' : 'access_token',
+      });
     }
 
     this.userToken = null;

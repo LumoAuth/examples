@@ -1,32 +1,12 @@
-// Reads Haven's status and exposes the support-lead kill switch (`disable` /
-// `enable`). Checks the signed-in user's `agents.edit` permission via LumoAuth
-// RBAC before suspending or resuming Haven.
+// Reads the status of Haven, and lets a support lead suspend or resume it. LumoAuth
+// checks the lead's permission first, because the call itself uses the API key.
 import { NextResponse } from 'next/server';
-import { auth } from '@lumoauth/nextjs/server';
-import { lumoAdminFetch, lumoBaseUrl } from '@/lib/lumo';
+import { lumoAdminFetch } from '@/lib/lumo';
+import { hasPermission, requireStaff } from '@/lib/staff';
 
-async function canManageAgent(accessToken: string): Promise<boolean> {
-  const response = await fetch(`${lumoBaseUrl()}/api/v1/authz/check`, {
-    method: 'POST',
-    cache: 'no-store',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ permission: 'agents.edit' }),
-  });
-  if (!response.ok) return false;
-  const body = (await response.json().catch(() => ({}))) as { allowed?: boolean; data?: { allowed?: boolean } };
-  return Boolean(body.allowed ?? body.data?.allowed);
-}
-
-export async function GET() {
-  const session = await auth();
-  const token = session.getToken();
-  if (!session.isSignedIn || !token) {
-    return NextResponse.json({ error: 'Sign in first to inspect Haven.' }, { status: 401 });
-  }
+export async function GET(request: Request) {
+  const staff = await requireStaff(request, 'agents.view', 'Only a support lead can see the status of Haven.');
+  if (staff instanceof NextResponse) return staff;
 
   const agentId = process.env.AGENT_CLIENT_ID;
   if (!agentId) {
@@ -35,7 +15,7 @@ export async function GET() {
 
   const [agentRes, canManage] = await Promise.all([
     lumoAdminFetch<{ data?: Record<string, unknown> }>(`/admin/agents/${encodeURIComponent(agentId)}`),
-    canManageAgent(token),
+    hasPermission(staff.token, 'agents.edit'),
   ]);
 
   if (!agentRes.ok) {
@@ -58,19 +38,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const session = await auth();
-  const token = session.getToken();
-  if (!session.isSignedIn || !token) {
-    return NextResponse.json({ error: 'Sign in first.' }, { status: 401 });
-  }
-
-  const allowed = await canManageAgent(token);
-  if (!allowed) {
-    return NextResponse.json(
-      { error: 'Only a support lead with the agents.edit permission can suspend or resume Haven.' },
-      { status: 403 },
-    );
-  }
+  const staff = await requireStaff(request, 'agents.edit', 'Only a support lead can suspend or resume Haven.');
+  if (staff instanceof NextResponse) return staff;
 
   const agentId = process.env.AGENT_CLIENT_ID;
   if (!agentId) {
@@ -90,8 +59,9 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       action: body.action,
-      status: body.action === 'suspend' ? 'suspended' : 'active',
-      lumo: result.data,
+      ...(result.ok
+        ? { status: body.action === 'suspend' ? 'suspended' : 'active' }
+        : { error: 'LumoAuth refused the change.' }),
     },
     { status: result.status },
   );

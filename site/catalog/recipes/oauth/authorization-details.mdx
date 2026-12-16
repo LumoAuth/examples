@@ -1,0 +1,59 @@
+---
+title: "Ask for approval of one exact action"
+description: "Send authorization_details with the sign-in request, so that a person approves one payment and not payments in general, and read the approval from the access token."
+catalog:
+  type: "recipe"
+  status: "ready"
+  group: "OAuth and OpenID Connect"
+  order: 75
+  packages: ["@lumoauth/backend", "@lumoauth/agent", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/lumoauth", "LumoAuth"]
+  sdks: ["js", "python", "go", "php", "csharp", "http"]
+  features: ["authorization-details"]
+  standards: ["rfc9396"]
+  docs: ["oauth/rich-authorization-requests"]
+  source: "examples/recipes/oauth/authorization-details"
+---
+
+import recipe from '@site/src/generated/recipes/oauth/authorization-details.json';
+
+## What it shows
+
+1. Your organization defines the type `payment_initiation`, with the actions `initiate` and `status`. One application may request it.
+2. The application asks for an action that the type does not list. LumoAuth refuses the request before anybody signs in.
+3. The application sends a person to sign in, and asks for one payment: the invoice `INV-2048`. The consent page shows that payment, and the person approves it.
+4. The payments API reads the approved details from the access token. It allows this invoice and refuses every other one.
+5. The application asks for a token for less, and gets it. It asks for another invoice, and gets `invalid_authorization_details`.
+
+A scope such as `payments:write` would allow every payment. With `authorization_details`, the token names the one invoice that the person saw.
+
+## Before you start
+
+- An API key for the setup script, with the scopes `admin:clients:read` and `admin:clients:write`.
+- A type, and an application that may request it. The setup script creates the type `payment_initiation` and the application "Northwind Payables". In the portal, types are under **Applications**, **Authorization details**.
+- A user of your organization to sign in with, and a browser.
+
+<RecipeSetup recipe={recipe} />
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+The method of the Java SDK that builds the address has no parameter for the details. In Java, add `authorization_details` to the address and to the token request yourself, as the curl version does.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+- The consent page lists the payment under **It asks for this specific access**: the name and the description of the type, the actions, and the invoice as **Resource**.
+- Run the program again. LumoAuth remembers the approval, so the consent page does not come back for the same details. Change `INV-2048` in the code, and LumoAuth asks again.
+- Choose **Cancel and go back** on the consent page. The program then ends with `access_denied`.
+- The person finds the approval in their account under **Authorized apps**, and can remove it there.
+
+## Limits
+
+- LumoAuth shows and carries the details. Your API must compare them with the request that it receives: the type, the action and the identifier.
+- A detail holds only the common fields of the standard: `actions`, `locations`, `datatypes`, `identifier` and `privileges`. Another field, such as an amount, is refused. Store the amount with the invoice, and put the ID of the invoice in `identifier`.
+- The person approves or declines the whole request, not single details.
+- A token request can only ask for less than the person approved. For anything else, send the person to sign in again.
+- One request holds at most 10 details and 8,192 bytes. [Push a long request](/recipes/oauth/pushed-authorization-requests) from your server.
+- To let an agent ask for one action without a sign-in, see [Just-in-time permission](/recipes/approvals/just-in-time-permission).

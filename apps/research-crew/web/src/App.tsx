@@ -85,41 +85,54 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
+  const { isSignedIn, getToken } = auth;
+
+  /** Calls one of the two services with the analyst's access token. */
+  const callAsAnalyst = useCallback(
+    async (url: string, init: { method?: string; json?: unknown } = {}): Promise<Response> => {
+      const token = isSignedIn && getToken ? await getToken() : null;
+      if (!token) throw new Error('Sign in as an analyst first.');
+      return fetch(url, {
+        method: init.method ?? 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(init.json ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: init.json ? JSON.stringify(init.json) : undefined,
+      });
+    },
+    [isSignedIn, getToken],
+  );
+
   const refreshData = useCallback(async () => {
+    const readHealth = async (url: string) => {
+      try {
+        const resp = await fetch(`${url}/health`);
+        return resp.ok ? ((await resp.json()) as ServiceHealth) : null;
+      } catch {
+        return null; // The service is still starting, or it is not running.
+      }
+    };
+    const [doc, crew] = await Promise.all([readHealth(DOC_SERVICE_URL), readHealth(CREW_API_URL)]);
+    setDocHealth(doc);
+    setCrewHealth(crew);
+    if (!doc || !isSignedIn) return;
+
     try {
-      const [docRes, crewRes, feedRes] = await Promise.allSettled([
-        fetch(`${DOC_SERVICE_URL}/health`),
-        fetch(`${CREW_API_URL}/health`),
-        fetch(`${DOC_SERVICE_URL}/api/chain-events`),
-      ]);
-
-      if (docRes.status === 'fulfilled' && docRes.value.ok) {
-        setDocHealth((await docRes.value.json()) as ServiceHealth);
-      } else {
-        setDocHealth(null);
-      }
-
-      if (crewRes.status === 'fulfilled' && crewRes.value.ok) {
-        setCrewHealth((await crewRes.value.json()) as ServiceHealth);
-      } else {
-        setCrewHealth(null);
-      }
-
-      if (feedRes.status === 'fulfilled' && feedRes.value.ok) {
-        const feed = (await feedRes.value.json()) as ChainFeedResponse;
-        setEvents(feed.events ?? []);
-        setReports(feed.reports ?? []);
-        setAgents(feed.agents ?? []);
-        if ((feed.events ?? []).length > 0) {
-          setSelectedEventId((prev) =>
-            prev && feed.events.some((e) => e.id === prev) ? prev : feed.events[0].id,
-          );
-        }
-      }
+      const resp = await callAsAnalyst(`${DOC_SERVICE_URL}/api/chain-events`);
+      if (!resp.ok) return;
+      const feed = (await resp.json()) as ChainFeedResponse;
+      const nextEvents = feed.events ?? [];
+      setEvents(nextEvents);
+      setReports(feed.reports ?? []);
+      setAgents(feed.agents ?? []);
+      setSelectedEventId((prev) =>
+        prev && nextEvents.some((e) => e.id === prev) ? prev : (nextEvents[0]?.id ?? null),
+      );
     } catch {
-      // Local services may still be starting up.
+      // The next refresh tries again.
     }
-  }, []);
+  }, [callAsAnalyst, isSignedIn]);
 
   useEffect(() => {
     void refreshData();
@@ -147,69 +160,39 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
     return out;
   }, [liveSteps, selectedEvent]);
 
-  const resolveAnalystToken = async (): Promise<string | undefined> => {
-    if (auth.isSignedIn && auth.getToken) {
-      const token = await auth.getToken();
-      if (token) return token;
-    }
-    return undefined;
-  };
-
-  const handleRunResearch = async () => {
-    setBusyAction('research');
+  const runCrewAction = async (
+    action: 'research' | 'writer-denial',
+    path: string,
+    json: unknown,
+    showSteps: (steps: FlowStep[]) => void,
+  ) => {
+    setBusyAction(action);
     setBannerError(null);
     try {
-      const userAccessToken = await resolveAnalystToken();
-      const resp = await fetch(`${CREW_API_URL}/api/run-research`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic,
-          userAccessToken,
-          includeWriterDenial: false,
-        }),
-      });
+      const resp = await callAsAnalyst(`${CREW_API_URL}${path}`, { method: 'POST', json });
       const body = (await resp.json()) as { detail?: string; steps?: FlowStep[] };
-      if (!resp.ok) {
-        throw new Error(body.detail || `Crew API returned HTTP ${resp.status}`);
-      }
-      setLiveSteps(body.steps ?? []);
-      await refreshData();
+      if (!resp.ok) throw new Error(body.detail || `Crew API returned HTTP ${resp.status}`);
+      showSteps(body.steps ?? []);
     } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Research run failed');
+      setBannerError(err instanceof Error ? err.message : 'The request failed');
     } finally {
       setBusyAction(null);
+      await refreshData();
     }
   };
 
-  const handleTestWriterRead = async () => {
-    setBusyAction('writer-denial');
-    setBannerError(null);
-    try {
-      const userAccessToken = await resolveAnalystToken();
-      const resp = await fetch(`${CREW_API_URL}/api/test-writer-read`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          documentId: 'DOC-2026-041',
-          userAccessToken,
-        }),
-      });
-      const body = (await resp.json()) as { detail?: string; steps?: FlowStep[] };
-      if (!resp.ok) {
-        throw new Error(body.detail || `Crew API returned HTTP ${resp.status}`);
-      }
-      setLiveSteps((prev) => [...prev, ...(body.steps ?? [])]);
-      await refreshData();
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Writer denial test failed');
-    } finally {
-      setBusyAction(null);
-    }
-  };
+  const handleRunResearch = () =>
+    runCrewAction('research', '/api/run-research', { topic }, setLiveSteps);
+
+  const handleTestWriterRead = () =>
+    runCrewAction('writer-denial', '/api/test-writer-read', { documentId: 'DOC-2026-041' }, (steps) =>
+      setLiveSteps((prev) => [...prev, ...steps]),
+    );
 
   const handleClear = async () => {
-    await fetch(`${DOC_SERVICE_URL}/api/chain-events`, { method: 'DELETE' }).catch(() => undefined);
+    await callAsAnalyst(`${DOC_SERVICE_URL}/api/chain-events`, { method: 'DELETE' }).catch(
+      () => undefined,
+    );
     setEvents([]);
     setReports([]);
     setLiveSteps([]);
@@ -277,7 +260,7 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
           <button
             type="button"
             className="btn btn--primary"
-            disabled={busyAction !== null || !crewHealth}
+            disabled={busyAction !== null || !crewHealth || !isSignedIn}
             onClick={handleRunResearch}
           >
             <Play size={15} aria-hidden="true" />
@@ -286,7 +269,7 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
           <button
             type="button"
             className="btn btn--danger"
-            disabled={busyAction !== null || !crewHealth}
+            disabled={busyAction !== null || !crewHealth || !isSignedIn}
             onClick={handleTestWriterRead}
           >
             <ShieldBan size={15} aria-hidden="true" />
@@ -301,11 +284,10 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
             </button>
           )}
         </div>
-        {!auth.isSignedIn && crewHealth && !crewHealth.hasUserToken && (
+        {!isSignedIn && (
           <p className="muted" style={{ margin: '10px 0 0' }}>
-            Sign in as an analyst above, or run <code>npm run signin</code> and place{' '}
-            <code>USER_ACCESS_TOKEN</code> in <code>.env</code> so the Coordinator can exchange
-            the analyst&apos;s token.
+            Sign in as an analyst above. The Coordinator exchanges your token, so it can act only for
+            you and only with the scopes that you allow.
           </p>
         )}
         {bannerError && (
@@ -433,7 +415,10 @@ function ResearchCrewDashboard({ auth }: { auth: AuthControls }) {
         {/* Column 2: Selected delegation chain + latest report */}
         <div className="stack">
           {selectedEvent ? (
-            <DelegationChain event={selectedEvent} />
+            <DelegationChain
+              event={selectedEvent}
+              auditLogsUrl={`${LUMO_URL}/orgs/${encodeURIComponent(LUMO_ORG_ID)}/portal/audit-logs`}
+            />
           ) : (
             <section className="card">
               <h2>Delegation chain</h2>

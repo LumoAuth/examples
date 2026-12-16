@@ -49,7 +49,7 @@ Each hook returns `{ allowed, isLoading }`.
 
 <PropsTable kind="argument" rows={[
   {name: 'usePermission(slug)', type: 'string', description: 'A permission of the roles and permissions model, for example documents.edit.'},
-  {name: 'useZanzibar(request)', type: '{ object, relation, subject? }', description: 'A relationship check, for example viewer of document:q3-report.'},
+  {name: 'useZanzibar(request)', type: '{ object, relation, subject }', description: 'A relationship check, for example viewer of document:q3-report. The subject is user: and the ID of the person.'},
   {name: 'useAbac(request)', type: '{ resourceType, action, resourceId? }', description: 'An attribute policy check. Needs the scope abac:read on the provider.'},
 ]} />
 

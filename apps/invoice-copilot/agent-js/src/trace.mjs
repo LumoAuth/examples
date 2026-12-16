@@ -181,7 +181,7 @@ export class FlowTracer {
       console.log(`    Request: ${entry.request.method} ${entry.request.url}${statusSuffix}`);
     }
     if (entry.note) {
-      console.log(`    What LumoAuth did: ${entry.note}`);
+      console.log(`    What happened: ${entry.note}`);
     }
     if (entry.error) {
       console.log(`    Refusal: ${entry.error}`);

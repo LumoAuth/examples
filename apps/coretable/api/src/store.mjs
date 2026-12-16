@@ -122,7 +122,7 @@ export const store = {
     ],
   ]),
 
-  /** Offboarded / blocked / revoked users (`userId -> { reason, event, at }`). */
+  /** Offboarded / blocked / revoked users (`userId -> { reason, at, blocksUser }`). See `revocationFor`. */
   revokedUsers: new Map(),
 
   /** Removed customer-org memberships (`${orgSlug}:${userId} -> { at }`). */
@@ -199,6 +199,20 @@ export function deleteProject(slug, projectId) {
   if (index === -1) return false;
   list.splice(index, 1);
   return true;
+}
+
+/**
+ * Returns the revocation that applies to a token, or null.
+ *
+ * `user.blocked` and `user.deleted` refuse every token until `user.unblocked`.
+ * `session.revoked` and `token.revoked` end what existed at that moment: a person
+ * who signs in again gets a newer token, and that token is accepted.
+ */
+export function revocationFor(userId, issuedAtSeconds) {
+  const revoked = store.revokedUsers.get(userId);
+  if (!revoked) return null;
+  if (revoked.blocksUser) return revoked;
+  return issuedAtSeconds * 1000 <= Date.parse(revoked.at) ? revoked : null;
 }
 
 export function recordWebhookEvent(entry) {

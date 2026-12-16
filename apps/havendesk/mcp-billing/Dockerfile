@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY data.py server.py ./
+COPY data.py signature.py server.py ./
 
 EXPOSE 8002
 CMD ["python3", "server.py"]

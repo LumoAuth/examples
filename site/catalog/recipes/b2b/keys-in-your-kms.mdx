@@ -1,9 +1,9 @@
 ---
 title: "Keep signing keys in your own KMS"
-description: "Sign tokens with a key that stays in AWS KMS, Google Cloud KMS, Azure Key Vault or an HSM, and rotate it."
+description: "Sign tokens with a key that stays in HashiCorp Vault, AWS KMS, Google Cloud KMS, Azure Key Vault or an HSM, and rotate it."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "B2B and enterprise"
   order: 90
   sdks: ["js", "python"]
@@ -17,7 +17,7 @@ import recipe from '@site/src/generated/recipes/b2b/keys-in-your-kms.json';
 
 ## What it shows
 
-1. You create a signing key in your key service, here AWS KMS. The private key never leaves the service: AWS signs each token.
+1. You connect a key service and create a signing key in it, here HashiCorp Vault. The private key never leaves the service: Vault signs each token.
 2. The new key is published in the key set first, and it signs nothing yet.
 3. You make it the key that signs new tokens.
 4. A program reads the key set from the discovery document, and verifies a token with it.
@@ -25,11 +25,39 @@ import recipe from '@site/src/generated/recipes/b2b/keys-in-your-kms.json';
 
 LumoAuth stores only the public key and the ID of the key in the service. The key set and the check of signatures therefore keep working when the key service is unreachable for a moment. Signing does not.
 
+The recipe was run with HashiCorp Vault, which you can run yourself. It was not run with a cloud key service or an HSM. With AWS KMS, Google Cloud KMS, Azure Key Vault or an HSM, only step 3 in the portal changes: choose that card and enter its fields. The docs list [the fields and the permissions of each service](https://docs.lumoauth.dev/integrations/key-storage).
+
 ## Before you start
 
 - Check that your plan includes Bring-your-own signing keys in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- An AWS access key that may use these KMS actions: `CreateKey`, `CreateAlias`, `GetPublicKey`, `Sign`, `Verify` and `ScheduleKeyDeletion`.
-- An access token of your organization, to verify. The programs need no API key: the key set is public.
+- A HashiCorp Vault server on a public `https` address. The form refuses an address that is not `https` or that points to a private network. For a first try, `vault server -dev` behind an HTTPS tunnel is enough.
+- An access token of your organization, to verify. The programs need no API key: the key set is public. An application with the client credentials grant can get one:
+
+```bash
+export ACCESS_TOKEN=$(curl --silent "$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1/oauth/token" \
+  --user "$CLIENT_ID:$CLIENT_SECRET" --data grant_type=client_credentials | jq -r .access_token)
+```
+
+## Prepare Vault
+
+Turn on the `transit` engine, and make a token that can only create, use and delete the keys of LumoAuth. LumoAuth names each key `lumoauth-` and a random part.
+
+```bash
+vault secrets enable transit
+
+vault policy write lumoauth-signing - <<'EOF'
+path "transit/keys/lumoauth-*" {
+  capabilities = ["create", "update", "read", "delete"]
+}
+path "transit/sign/lumoauth-*" {
+  capabilities = ["update"]
+}
+EOF
+
+vault token create -policy=lumoauth-signing -period=768h
+```
+
+LumoAuth does not renew the token. For real use, choose **AppRole** in the form, or renew the token before its period ends.
 
 ## Create the key in the portal
 
@@ -37,9 +65,9 @@ The signing keys have no Admin API: you create them in the portal.
 
 1. Open **Security**, **Signing keys**, and click **Generate new key**.
 2. Under **Algorithm**, choose **RSA** with **RS256**, the algorithm that every JWT library supports.
-3. Under **Key storage**, choose **AWS KMS**. Enter the **Region**, the **Access key ID** and the **Secret access key**.
+3. Under **Key storage**, choose **HashiCorp Vault**. Enter the **Vault address** and the **Vault token**, and leave the **Mount path** at `transit`.
 4. Under **Activation and rotation**, switch off **Sign new tokens with this key**. The key is then published first, and applications can read it before it signs.
-5. Click **Generate key**. The key list shows the new key with the provider **AWS KMS**.
+5. Click **Generate key**. The key list shows the new key with the provider **HashiCorp**.
 6. Run a program below: the key set now holds two keys.
 7. Open the new key and click **Set as primary**. New tokens carry its `kid`.
 
@@ -53,14 +81,15 @@ The signing keys have no Admin API: you create them in the portal.
 
 <RecipeOutput recipe={recipe} />
 
-- Run a program with a token from before step 7, and with a new one. Both are valid, and each names the key that signed it.
-- To rotate, click **Rotate** on the row of the primary key. The replacement uses the same key storage. The old key stays in the key set for the grace period, 24 hours by default.
-- The audit log records `signing_key.rotated`.
+- Run a program with a token from before step 7, and with a new one. Both are valid, and each names the key that signed it. `vault list transit/keys` shows the key in Vault.
+- To rotate, click **Rotate** on the row of the primary key, then **Rotate key**. The replacement uses the same key storage. The old key stays in the key set for the grace period, 24 hours by default.
+- Stop Vault for a moment. The programs still verify every token, and LumoAuth issues no new one.
+- The audit log records `signing_key.generated`, `signing_key.primary_set` and `signing_key.rotated`.
 
 ## Limits
 
 - No provider accepts a private key that you already have. The key is created in the service.
-- Disabling or deleting the key in AWS stops LumoAuth from signing with it at once. Keep a second key if you want a fallback.
+- Deleting the key in the service, or the access to it, stops LumoAuth from signing with it at once. Keep a second key if you want a fallback.
 - **Delete** on the page of a key also deletes the key in the service, or schedules the deletion where the service has a waiting period.
 - Google Cloud KMS cannot sign with `RS384`, `PS384` or `ES512`. Akeyless cannot sign with `ES512` or the `PS` algorithms.
 - SAML responses are signed with the SAML certificate of the organization, not with these keys.

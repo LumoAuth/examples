@@ -10,6 +10,7 @@ import {
   PanelRightOpen,
   X,
 } from 'lucide-react';
+import type { DecodedToken } from '@/lib/claims';
 import { TokenInspector } from './token-inspector';
 
 export interface FlowStep {
@@ -20,7 +21,7 @@ export interface FlowStep {
   status?: number;
   note?: string;
   error?: string;
-  token?: string;
+  claims?: DecodedToken;
   docsHref?: string;
 }
 
@@ -59,7 +60,6 @@ export function HowThisWorks({
       <header className="cg-htw-head">
         <div>
           <h2>{title}</h2>
-          <p className="cg-muted cg-small">Live LumoAuth calls, tokens, and docs</p>
         </div>
         <button
           type="button"
@@ -73,8 +73,8 @@ export function HowThisWorks({
 
       {steps.length === 0 ? (
         <p className="cg-htw-empty cg-muted">
-          Send a message to Concierge to watch RFC 8693 token exchange, CIMD identity, Token Vault
-          fetches, push approvals, and budget updates appear step by step.
+          Send a message to see the requests to LumoAuth and the travel tools, with the
+          claims of the tokens and the docs page of each step.
         </p>
       ) : (
         <ol className="cg-htw-list">
@@ -108,14 +108,14 @@ export function HowThisWorks({
                     {step.note && <p className="cg-muted cg-small">{step.note}</p>}
                     {step.error && <p className="cg-text-danger cg-small">{step.error}</p>}
                     <div className="cg-htw-links">
-                      {step.token && (
+                      {step.claims && (
                         <button
                           type="button"
                           className="cg-link-inline"
                           aria-expanded={expanded}
                           onClick={() => setShown(expanded ? null : step.id)}
                         >
-                          {expanded ? 'Hide the token' : 'Show the token'}
+                          {expanded ? 'Hide the claims' : 'Show the claims'}
                         </button>
                       )}
                       {step.docsHref && (
@@ -132,7 +132,7 @@ export function HowThisWorks({
                     </div>
                   </div>
                 </div>
-                {expanded && step.token && <TokenInspector token={step.token} />}
+                {expanded && step.claims && <TokenInspector decoded={step.claims} />}
               </li>
             );
           })}

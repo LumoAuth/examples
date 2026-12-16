@@ -1,0 +1,172 @@
+# The remediation service and the deploy agent. `npm run --silent manifests` fills
+# in the values of .env.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ${K8S_NAMESPACE}
+---
+# The identity of the deploy agent. LumoAuth trusts this service account of this
+# cluster, so there is no secret to store.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${K8S_DEPLOY_SERVICE_ACCOUNT}
+  namespace: ${K8S_NAMESPACE}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ${K8S_TRIAGE_SERVICE_ACCOUNT}
+  namespace: ${K8S_NAMESPACE}
+---
+# Only the remediation service reads this secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: remediation-service
+  namespace: ${K8S_NAMESPACE}
+stringData:
+  LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY}"
+  SSF_BEARER_TOKEN: "${SSF_BEARER_TOKEN}"
+---
+# Optional settings of the model. None of them gives access to LumoAuth.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deploy-agent-model
+  namespace: ${K8S_NAMESPACE}
+stringData:
+  GOOGLE_API_KEY: "${GOOGLE_API_KEY}"
+  GOOGLE_MODEL: "${GOOGLE_MODEL}"
+  OPENAI_API_KEY: "${OPENAI_API_KEY}"
+  OPENAI_BASE_URL: "${OPENAI_BASE_URL}"
+  OPENAI_MODEL: "${OPENAI_MODEL}"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: remediation-service
+  namespace: ${K8S_NAMESPACE}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: remediation-service
+  template:
+    metadata:
+      labels:
+        app: remediation-service
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: remediation-service
+          image: ${IMAGE_PREFIX}/remediation-service:1.0
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: remediation-service
+          env:
+            - name: LUMOAUTH_URL
+              value: "${LUMOAUTH_URL}"
+            - name: LUMOAUTH_ORG_ID
+              value: "${LUMOAUTH_ORG_ID}"
+            - name: TRIAGE_AGENT_ID
+              value: "${TRIAGE_AGENT_ID}"
+            - name: DEPLOY_AGENT_ID
+              value: "${DEPLOY_AGENT_ID}"
+            - name: CONSOLE_CLIENT_ID
+              value: "${CONSOLE_CLIENT_ID}"
+            - name: REMEDIATION_RESOURCE_URI
+              value: "${REMEDIATION_RESOURCE_URI}"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: remediation-service
+  namespace: ${K8S_NAMESPACE}
+spec:
+  selector:
+    app: remediation-service
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deploy-agent
+  namespace: ${K8S_NAMESPACE}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: deploy-agent
+  template:
+    metadata:
+      labels:
+        app: deploy-agent
+    spec:
+      serviceAccountName: ${K8S_DEPLOY_SERVICE_ACCOUNT}
+      # The agent does not call the Kubernetes API.
+      automountServiceAccountToken: false
+      containers:
+        - name: deploy-agent
+          image: ${IMAGE_PREFIX}/deploy-agent:1.0
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - secretRef:
+                name: deploy-agent-model
+          env:
+            - name: LUMOAUTH_URL
+              value: "${LUMOAUTH_URL}"
+            - name: LUMOAUTH_ORG_ID
+              value: "${LUMOAUTH_ORG_ID}"
+            - name: DEPLOY_AGENT_ID
+              value: "${DEPLOY_AGENT_ID}"
+            - name: TRIAGE_AGENT_ID
+              value: "${TRIAGE_AGENT_ID}"
+            - name: ONCALL_ENGINEER_EMAIL
+              value: "${ONCALL_ENGINEER_EMAIL}"
+            - name: REMEDIATION_SERVICE_URL
+              value: "http://remediation-service:8080"
+            - name: REMEDIATION_RESOURCE_URI
+              value: "${REMEDIATION_RESOURCE_URI}"
+            - name: DEPLOY_AGENT_RESOURCE_URI
+              value: "${DEPLOY_AGENT_RESOURCE_URI}"
+            - name: DEPLOY_AGENT_PUBLIC_URL
+              value: "${DEPLOY_AGENT_PUBLIC_URL}"
+            - name: WORKLOAD_TOKEN_FILE
+              value: /var/run/secrets/lumoauth/token
+          volumeMounts:
+            - name: lumoauth-token
+              mountPath: /var/run/secrets/lumoauth
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+      volumes:
+        # Kubernetes writes a token with this audience and replaces it before it expires.
+        - name: lumoauth-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: "${LUMOAUTH_API}/agents/${DEPLOY_AGENT_ID}"
+                  expirationSeconds: 600
+                  path: token
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: deploy-agent
+  namespace: ${K8S_NAMESPACE}
+spec:
+  selector:
+    app: deploy-agent
+  ports:
+    - port: 8081

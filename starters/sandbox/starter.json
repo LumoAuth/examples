@@ -14,7 +14,7 @@
     },
     {
       "name": "SANDBOX_TTL_HOURS",
-      "text": "Optional. Sandbox lifespan in hours, from `1` to `168`. Default: `24`."
+      "text": "Optional. Sandbox lifespan in hours, from `1` to `168`. A larger value counts as `168`. Default: `24`."
     },
     {
       "name": "KEEP_SANDBOX",
@@ -32,7 +32,7 @@
       "description": "GitHub Actions workflow that starts a sandbox for a pull request, runs a seed script and tests, and stops it on close."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `sh -n sandbox.sh`, a mock `lumo` dry run of `sandbox.sh`, and Python `yaml.safe_load` on `pr-preview.yml`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization: the three `lumo dev` commands, and `sandbox.sh` with a login, with an API key, with a name, and with `KEEP_SANDBOX=1`. The workflow passed actionlint, and each of its shell steps ran by hand. It did not run on GitHub Actions."
 }

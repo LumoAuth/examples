@@ -2,13 +2,13 @@
 //
 // Demonstrates:
 //   - SP-initiated SAML 2.0 SSO (signed AuthnRequest via HTTP-Redirect)
-//   - Handling unsolicited IdP-initiated SAML assertions (when InResponseTo is absent)
+//   - Accepting a SAML response only in the browser that asked for it
 //   - Verifying XML-DSig RSA-SHA256 signatures against LumoAuth IdP Metadata XML
-//   - SAML Single Logout (signed LogoutRequest + verified LogoutResponse)
+//   - SAML Single Logout (signed LogoutRequest)
 //   - Outbound SCIM 2.0 receiver (`/scim/v2/Users`, `/scim/v2/Groups`) that marks
 //     deactivated leavers immediately and ends their active ERP sessions.
 
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,14 +16,13 @@ import express from 'express';
 import {
   buildSignedAuthnRequestUrl,
   buildSignedLogoutRequestUrl,
-  buildSignedLogoutResponseUrl,
   buildSpMetadataXml,
   ensureSpKeyPair,
   parseIdpMetadataXml,
-  verifyLogoutMessage,
+  readLogoutResponse,
   verifySamlResponse,
 } from './lib/saml.mjs';
-import { createScimReceiver } from './lib/scim.mjs';
+import { createScimReceiver, safeTokenMatch } from './lib/scim.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -59,6 +58,12 @@ const ERP_SLO_URL = `${PUBLIC_BASE}/saml/slo`;
 const WIKI_URL = (process.env.WIKI_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const SESSION_SECRET = process.env.ERP_SESSION_SECRET || randomBytes(32).toString('hex');
 const COOKIE_NAME = 'northgrid_erp_sid';
+const AUTHN_COOKIE_NAME = 'northgrid_erp_authn';
+// LumoAuth sends no SAML LogoutRequest to a service provider, so a sign-out in the
+// Wiki does not reach the ERP. A short ERP session limits that gap: after it, the
+// ERP asks LumoAuth again, which answers without a prompt while the person is signed in.
+const SESSION_SECONDS = 15 * 60;
+const PUBLIC_READY = PUBLIC_BASE.startsWith('https://') && !PUBLIC_BASE.includes('localhost');
 
 const IDP_METADATA_URL = LUMOAUTH_ORG_ID
   ? `${LUMOAUTH_URL}/orgs/${encodeURIComponent(LUMOAUTH_ORG_ID)}/saml/idp/metadata`
@@ -71,6 +76,7 @@ const spKeys = ensureSpKeyPair(path.join(__dirname, 'certs'));
 
 // In-memory state for this demo SP.
 const pendingRequests = new Map();
+const pendingLogouts = new Set();
 const sessions = new Map();
 const flowSteps = [];
 let cachedIdpMetadata = null;
@@ -124,34 +130,56 @@ async function loadIdpMetadata(force = false) {
   }
 }
 
-function signCookieValue(sid) {
-  const mac = createHmac('sha256', SESSION_SECRET).update(sid).digest('base64url');
-  return `${sid}.${mac}`;
+function signCookieValue(value) {
+  const mac = createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
+  return `${value}.${mac}`;
 }
 
-function readSignedCookie(req) {
+function readSignedCookie(req, name = COOKIE_NAME) {
   const raw = req.get('cookie') || '';
-  const hit = raw.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE_NAME}=`));
+  const hit = raw.split(';').map((c) => c.trim()).find((c) => c.startsWith(`${name}=`));
   if (!hit) return null;
-  const val = hit.slice(COOKIE_NAME.length + 1);
+  const val = hit.slice(name.length + 1);
   const dot = val.lastIndexOf('.');
   if (dot <= 0) return null;
-  const sid = val.slice(0, dot);
-  const sig = val.slice(dot + 1);
-  const expected = createHmac('sha256', SESSION_SECRET).update(sid).digest('base64url');
-  if (sig.length !== expected.length) return null;
-  if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
-  return sid;
+  const value = val.slice(0, dot);
+  return safeTokenMatch(val.slice(dot + 1), signCookieValue(value).slice(dot + 1)) ? value : null;
 }
 
-function setSessionCookie(res, sid, secure) {
-  const parts = [`${COOKIE_NAME}=${signCookieValue(sid)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=28800'];
-  if (secure) parts.push('Secure');
-  res.setHeader('Set-Cookie', parts.join('; '));
+function setSessionCookie(res, sid) {
+  const secure = PUBLIC_READY ? '; Secure' : '';
+  res.append('Set-Cookie', `${COOKIE_NAME}=${signCookieValue(sid)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_SECONDS}${secure}`);
 }
 
 function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.append('Set-Cookie', `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+}
+
+// The SAML response is a POST from the site of LumoAuth. Browsers send a cookie with
+// such a request only when it is `SameSite=None; Secure`.
+function setAuthnCookie(res, requestId) {
+  res.append('Set-Cookie', `${AUTHN_COOKIE_NAME}=${signCookieValue(requestId)}; Path=/saml/acs; HttpOnly; Secure; SameSite=None; Max-Age=300`);
+}
+
+function clearAuthnCookie(res) {
+  res.append('Set-Cookie', `${AUTHN_COOKIE_NAME}=; Path=/saml/acs; HttpOnly; Secure; SameSite=None; Max-Age=0`);
+}
+
+function currentSession(req) {
+  const sid = readSignedCookie(req);
+  const session = sid ? sessions.get(sid) : null;
+  if (!session) return null;
+  if (Date.parse(session.createdAt) + SESSION_SECONDS * 1000 <= Date.now()) {
+    sessions.delete(sid);
+    return null;
+  }
+  return session;
+}
+
+/** Keeps only a path of this site: `//host` and `/\\host` would leave it. */
+function safePath(value) {
+  const path = typeof value === 'string' ? value : '/';
+  return /^\/(?![\/\\])/.test(path) ? path.slice(0, 80) : '/';
 }
 
 function revokeSessionsForIdentity(identity, reason) {
@@ -198,43 +226,17 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// The Wiki reads the provisioned accounts here with ERP_STATUS_TOKEN.
 app.get('/api/state', async (req, res) => {
-  if (!cachedIdpMetadata && LUMOAUTH_ORG_ID) await loadIdpMetadata(false);
-  const sid = readSignedCookie(req);
-  const session = sid ? sessions.get(sid) ?? null : null;
-  res.json({
-    configured: Boolean(LUMOAUTH_ORG_ID),
-    orgId: LUMOAUTH_ORG_ID || null,
-    sp: {
-      entityId: ERP_ENTITY_ID,
-      acsUrl: ERP_ACS_URL,
-      sloUrl: ERP_SLO_URL,
-      certSha256: spKeys.cert.sha256,
-      publicHttpsReady: PUBLIC_BASE.startsWith('https://') && !PUBLIC_BASE.includes('localhost'),
-    },
-    idp: cachedIdpMetadata
-      ? {
-          entityId: cachedIdpMetadata.entityId,
-          ssoRedirectUrl: cachedIdpMetadata.ssoRedirectUrl,
-          sloRedirectUrl: cachedIdpMetadata.sloRedirectUrl,
-          wantAuthnRequestsSigned: cachedIdpMetadata.wantAuthnRequestsSigned,
-          certSha256: cachedIdpMetadata.certificates[0]?.sha256,
-          certValidTo: cachedIdpMetadata.certificates[0]?.validTo,
-          fetchedAt: cachedIdpMetadata.fetchedAt,
-        }
-      : null,
-    metadataError: lastMetadataError,
-    session,
-    scim: scim.snapshot(),
-    steps: flowSteps,
-    notice: lastNotice,
+  const token = (req.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!safeTokenMatch(token, (process.env.ERP_STATUS_TOKEN || '').trim())) {
+    return res.status(401).json({ error: 'invalid_token' });
+  }
+  const meta = await loadIdpMetadata(false);
+  return res.json({
+    idp: meta ? { certSha256: meta.certificates[0].sha256 } : null,
+    scim: { users: scim.snapshot().users },
   });
-});
-
-app.post('/api/metadata/refresh', async (_req, res) => {
-  const meta = await loadIdpMetadata(true);
-  if (!meta) return res.status(502).json({ error: lastMetadataError || 'Metadata fetch failed' });
-  return res.json({ ok: true, entityId: meta.entityId, certSha256: meta.certificates[0].sha256 });
 });
 
 // ── SAML 2.0 SP endpoints ─────────────────────────────────────────────────
@@ -254,6 +256,10 @@ app.get('/saml/cert.pem', (_req, res) => {
 
 // SP-initiated SAML 2.0 SSO
 app.get('/saml/login', async (req, res) => {
+  // LumoAuth posts the answer to the public address, so the sign-in starts there too.
+  if (PUBLIC_READY && req.get('host') !== new URL(PUBLIC_BASE).host) {
+    return res.redirect(302, `${PUBLIC_BASE}${req.originalUrl}`);
+  }
   const meta = await loadIdpMetadata(false);
   if (!meta?.ssoRedirectUrl) {
     return res.status(503).send(
@@ -262,9 +268,7 @@ app.get('/saml/login', async (req, res) => {
   }
 
   const forceAuthn = req.query.force === '1';
-  const relayState = typeof req.query.return_to === 'string' && req.query.return_to.startsWith('/')
-    ? req.query.return_to.slice(0, 80)
-    : '/';
+  const relayState = safePath(req.query.return_to);
 
   const { requestId, redirectUrl } = buildSignedAuthnRequestUrl({
     idpSsoUrl: meta.ssoRedirectUrl,
@@ -275,7 +279,10 @@ app.get('/saml/login', async (req, res) => {
     privateKeyPem: spKeys.privateKeyPem,
   });
 
-  pendingRequests.set(requestId, { createdAt: Date.now(), expiresAt: Date.now() + 5 * 60 * 1000 });
+  const now = Date.now();
+  for (const [id, pending] of pendingRequests) if (pending.expiresAt < now) pendingRequests.delete(id);
+  pendingRequests.set(requestId, { expiresAt: now + 5 * 60 * 1000 });
+  setAuthnCookie(res, requestId);
   recordStep({
     id: 'saml-authn-request',
     title: forceAuthn
@@ -291,62 +298,50 @@ app.get('/saml/login', async (req, res) => {
   return res.redirect(302, redirectUrl);
 });
 
-// Assertion Consumer Service (ACS) — handles both SP-initiated and unsolicited IdP-initiated assertions
+// Assertion Consumer Service (ACS). The response must answer the request of this browser.
 app.post('/saml/acs', express.urlencoded({ extended: false, limit: '256kb' }), async (req, res) => {
   const samlResponse = req.body?.SAMLResponse;
   if (!samlResponse) {
     return res.status(400).send('Missing SAMLResponse parameter.');
   }
 
-  let meta = await loadIdpMetadata(false);
-  if (!meta) {
-    return res.status(503).send(`Cannot verify SAML Response without IdP metadata: ${escapeHtml(lastMetadataError || 'unknown error')}`);
-  }
+  const requestId = readSignedCookie(req, AUTHN_COOKIE_NAME);
+  clearAuthnCookie(res);
+
+  const verify = (idpMetadata) =>
+    verifySamlResponse({
+      samlResponseBase64: samlResponse,
+      idpMetadata,
+      expectedAudience: ERP_ENTITY_ID,
+      expectedRecipient: ERP_ACS_URL,
+      expectedRequestId: requestId,
+      pendingRequests,
+    });
 
   let verified;
   try {
-    verified = verifySamlResponse({
-      samlResponseBase64: samlResponse,
-      idpMetadata: meta,
-      expectedAudience: ERP_ENTITY_ID,
-      expectedRecipient: ERP_ACS_URL,
-      pendingRequests,
-    });
-  } catch (firstErr) {
-    // If LumoAuth recently auto-replaced its SAML certificate, refresh metadata once and retry.
-    meta = await loadIdpMetadata(true);
-    if (!meta) {
-      recordStep({
-        id: 'saml-acs',
-        title: 'Rejected SAML Response at ACS',
-        state: 'failed',
-        request: { method: 'POST', url: '/saml/acs' },
-        status: 400,
-        error: firstErr instanceof Error ? firstErr.message : String(firstErr),
-        docsHref: 'https://docs.lumoauth.dev/saml/idp',
-      });
-      return res.status(400).send(`<h1>SAML Assertion Rejected</h1><p>${escapeHtml(firstErr.message)}</p><p><a href="/">Back to ERP</a></p>`);
-    }
+    const meta = await loadIdpMetadata(false);
+    if (!meta) throw new Error(`Cannot read the IdP metadata: ${lastMetadataError || 'unknown error'}`);
     try {
-      verified = verifySamlResponse({
-        samlResponseBase64: samlResponse,
-        idpMetadata: meta,
-        expectedAudience: ERP_ENTITY_ID,
-        expectedRecipient: ERP_ACS_URL,
-        pendingRequests,
-      });
-    } catch (retryErr) {
-      recordStep({
-        id: 'saml-acs',
-        title: 'Rejected SAML Response at ACS',
-        state: 'failed',
-        request: { method: 'POST', url: '/saml/acs' },
-        status: 400,
-        error: retryErr instanceof Error ? retryErr.message : String(retryErr),
-        docsHref: 'https://docs.lumoauth.dev/saml/idp',
-      });
-      return res.status(400).send(`<h1>SAML Assertion Rejected</h1><p>${escapeHtml(retryErr.message)}</p><p><a href="/">Back to ERP</a></p>`);
+      verified = verify(meta);
+    } catch (firstError) {
+      // LumoAuth may have replaced its SAML certificate: read the metadata again, once.
+      const fresh = await loadIdpMetadata(true);
+      if (!fresh || fresh.certificates[0].sha256 === meta.certificates[0].sha256) throw firstError;
+      verified = verify(fresh);
     }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    recordStep({
+      id: 'saml-acs',
+      title: 'Rejected SAML Response at ACS',
+      state: 'failed',
+      request: { method: 'POST', url: '/saml/acs' },
+      status: 400,
+      error: reason,
+      docsHref: 'https://docs.lumoauth.dev/saml/idp',
+    });
+    return res.status(400).send(`<h1>SAML Assertion Rejected</h1><p>${escapeHtml(reason)}</p><p><a href="/">Back to ERP</a></p>`);
   }
 
   // Block ERP sign-in if Outbound SCIM already marked this employee as deactivated.
@@ -370,11 +365,11 @@ app.post('/saml/acs', express.urlencoded({ extended: false, limit: '256kb' }), a
     createdAt: new Date().toISOString(),
     assertion: verified,
   });
-  lastNotice = `Signed in via ${verified.initiation} SAML 2.0 assertion for ${verified.displayName} (${verified.nameId}).`;
+  lastNotice = null;
 
   recordStep({
     id: 'saml-acs',
-    title: `Verified signed SAML 2.0 assertion (${verified.initiation}) for ${verified.nameId}`,
+    title: `Verified signed SAML 2.0 assertion for ${verified.nameId}`,
     state: 'done',
     request: { method: 'POST', url: '/saml/acs' },
     status: 200,
@@ -382,24 +377,18 @@ app.post('/saml/acs', express.urlencoded({ extended: false, limit: '256kb' }), a
     docsHref: 'https://docs.lumoauth.dev/saml/idp',
   });
 
-  const secure = req.secure || req.get('x-forwarded-proto') === 'https';
-  setSessionCookie(res, sid, secure);
-  const relayState = typeof req.body?.RelayState === 'string' && req.body.RelayState.startsWith('/')
-    ? req.body.RelayState
-    : '/';
-  return res.redirect(302, relayState);
+  setSessionCookie(res, sid);
+  return res.redirect(302, safePath(req.body?.RelayState));
 });
 
 // SP-initiated SAML Single Logout
 async function handleLocalLogout(req, res) {
-  const sid = readSignedCookie(req);
-  const session = sid ? sessions.get(sid) : null;
-  if (sid) sessions.delete(sid);
+  const session = currentSession(req);
+  sessions.delete(readSignedCookie(req));
   clearSessionCookie(res);
 
   const meta = await loadIdpMetadata(false);
   if (!session?.assertion?.nameId || !meta?.sloRedirectUrl) {
-    lastNotice = 'Cleared local ERP session.';
     return res.redirect(302, '/');
   }
 
@@ -412,6 +401,7 @@ async function handleLocalLogout(req, res) {
     relayState: '/?slo=done',
     privateKeyPem: spKeys.privateKeyPem,
   });
+  pendingLogouts.add(requestId);
 
   recordStep({
     id: 'saml-slo-request',
@@ -419,99 +409,52 @@ async function handleLocalLogout(req, res) {
     state: 'done',
     request: { method: 'GET', url: meta.sloRedirectUrl },
     status: 302,
-    note: `Request ID ${requestId}. LumoAuth ends the IdP session and notifies other applications.`,
+    note: `Request ID ${requestId}. LumoAuth ends its session and notifies the Wiki over the back channel.`,
     docsHref: 'https://docs.lumoauth.dev/saml/idp#single-logout',
   });
 
   return res.redirect(302, redirectUrl);
 }
 
-app.get('/saml/logout', handleLocalLogout);
+// POST only: the session cookie is `SameSite=Lax`, so another site cannot send this form with it.
 app.post('/saml/logout', handleLocalLogout);
 
-// SAML Single Logout Service — receives LogoutResponse (SP-initiated) or LogoutRequest (IdP-initiated)
-async function handleSloEndpoint(req, res) {
-  const isPost = req.method === 'POST';
-  const samlResponse = isPost ? req.body?.SAMLResponse : req.query.SAMLResponse;
-  const samlRequest = isPost ? req.body?.SAMLRequest : req.query.SAMLRequest;
-  const relayState = (isPost ? req.body?.RelayState : req.query.RelayState) || '/';
-  const rawQuery = req.originalUrl.includes('?') ? req.originalUrl.split('?')[1] : '';
-
-  const meta = await loadIdpMetadata(false);
-  if (!meta) {
-    clearSessionCookie(res);
-    return res.redirect(302, '/');
-  }
-
+// SAML Single Logout Service: LumoAuth returns here with a LogoutResponse.
+// LumoAuth sends no LogoutRequest to a service provider, so the ERP handles none.
+app.get('/saml/slo', async (req, res) => {
   try {
-    if (samlResponse) {
-      const result = verifyLogoutMessage({
-        samlValue: String(samlResponse),
-        paramName: 'SAMLResponse',
-        deflated: !isPost,
-        rawQueryString: rawQuery,
-        idpMetadata: meta,
-      });
-      clearSessionCookie(res);
-      lastNotice = 'SAML Single Logout completed: LumoAuth confirmed session termination with a signed LogoutResponse.';
-      recordStep({
-        id: 'saml-slo-response',
-        title: 'Verified signed SAML LogoutResponse from LumoAuth',
-        state: 'done',
-        request: { method: req.method, url: '/saml/slo' },
-        status: 200,
-        note: `InResponseTo=${result.inResponseTo}, Status=${result.statusCode}.`,
-        docsHref: 'https://docs.lumoauth.dev/saml/idp#single-logout',
-      });
-      return res.redirect(302, relayState.startsWith('/') ? relayState : '/');
-    }
-
-    if (samlRequest) {
-      const logoutReq = verifyLogoutMessage({
-        samlValue: String(samlRequest),
-        paramName: 'SAMLRequest',
-        deflated: !isPost,
-        rawQueryString: rawQuery,
-        idpMetadata: meta,
-      });
-      revokeSessionsForIdentity(logoutReq.nameId, 'IdP SAML Single Logout');
-      clearSessionCookie(res);
-      recordStep({
-        id: 'saml-slo-idp',
-        title: `Processed incoming SAML LogoutRequest for ${logoutReq.nameId}`,
-        state: 'done',
-        request: { method: req.method, url: '/saml/slo' },
-        status: 302,
-        note: 'Verified IdP signature, cleared matching local ERP sessions, and returned a signed LogoutResponse.',
-        docsHref: 'https://docs.lumoauth.dev/saml/idp#single-logout',
-      });
-      const responseUrl = buildSignedLogoutResponseUrl({
-        idpSloUrl: meta.sloRedirectUrl,
-        spEntityId: ERP_ENTITY_ID,
-        inResponseTo: logoutReq.id,
-        relayState: String(relayState),
-        privateKeyPem: spKeys.privateKeyPem,
-      });
-      return res.redirect(302, responseUrl);
-    }
+    const meta = await loadIdpMetadata(false);
+    if (!meta) throw new Error(lastMetadataError || 'No IdP metadata.');
+    const result = readLogoutResponse({
+      samlResponse: String(req.query.SAMLResponse || ''),
+      rawQueryString: req.originalUrl.split('?')[1] || '',
+      idpMetadata: meta,
+      pendingLogouts,
+    });
+    recordStep({
+      id: 'saml-slo-response',
+      title: 'Received the SAML LogoutResponse of LumoAuth',
+      state: result.success ? 'done' : 'failed',
+      request: { method: 'GET', url: '/saml/slo' },
+      status: 302,
+      note: `InResponseTo=${result.inResponseTo}, Status=${result.statusCode}, ${result.signed ? 'signature verified' : 'not signed'}.`,
+      docsHref: 'https://docs.lumoauth.dev/saml/idp#single-logout',
+    });
+    return res.redirect(302, result.success ? '/?slo=done' : '/?slo=failed');
   } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
     recordStep({
       id: 'saml-slo-error',
       title: 'Rejected invalid SAML Single Logout message',
       state: 'failed',
-      request: { method: req.method, url: '/saml/slo' },
+      request: { method: 'GET', url: '/saml/slo' },
       status: 400,
-      error: err instanceof Error ? err.message : String(err),
+      error: reason,
       docsHref: 'https://docs.lumoauth.dev/saml/idp#single-logout',
     });
-    return res.status(400).send(`Invalid SAML SLO message: ${escapeHtml(err.message)}`);
+    return res.status(400).send(`<h1>SAML message rejected</h1><p>${escapeHtml(reason)}</p><p><a href="/">Back to ERP</a></p>`);
   }
-
-  return res.redirect(302, '/');
-}
-
-app.get('/saml/slo', handleSloEndpoint);
-app.post('/saml/slo', express.urlencoded({ extended: false }), handleSloEndpoint);
+});
 
 // ── Web UI ────────────────────────────────────────────────────────────────
 function escapeHtml(text) {
@@ -524,11 +467,21 @@ function escapeHtml(text) {
 
 app.get('/', async (req, res) => {
   if (!cachedIdpMetadata && LUMOAUTH_ORG_ID) await loadIdpMetadata(false);
-  const sid = readSignedCookie(req);
-  const session = sid ? sessions.get(sid) ?? null : null;
-  const assertion = session?.assertion ?? null;
-  const scimSnap = scim.snapshot();
-  const publicReady = PUBLIC_BASE.startsWith('https://') && !PUBLIC_BASE.includes('localhost');
+  const assertion = currentSession(req)?.assertion ?? null;
+  const publicReady = PUBLIC_READY;
+  // The directory and the message log name employees: only a signed-in person reads them.
+  // On localhost, where SAML sign-in is not possible, the page shows them to you.
+  const mayRead = Boolean(assertion) || !publicReady;
+  const scimSnap = mayRead ? scim.snapshot() : { users: [], groups: [], events: [] };
+  const steps = mayRead ? flowSteps : [];
+  const notice =
+    req.query.slo === 'done'
+      ? 'Signed out. LumoAuth ended its session and answered with a LogoutResponse.'
+      : req.query.slo === 'failed'
+        ? 'LumoAuth did not confirm the sign-out. Your ERP session has ended.'
+        : mayRead
+          ? lastNotice
+          : null;
 
   const missingVars = [];
   if (!LUMOAUTH_ORG_ID) {
@@ -599,7 +552,7 @@ app.get('/', async (req, res) => {
       <a class="btn btn-secondary" href="${escapeHtml(WIKI_URL)}">Open Northgrid Wiki (OIDC) ↗</a>
       <a class="btn btn-secondary" href="/saml/metadata" target="_blank">SP Metadata XML</a>
       ${assertion
-        ? '<a class="btn btn-danger" href="/saml/logout">Sign out everywhere (SAML SLO)</a>'
+        ? '<form method="post" action="/saml/logout" style="margin:0"><button class="btn btn-danger" type="submit">Sign out (SAML single logout)</button></form>'
         : '<a class="btn btn-primary" href="/saml/login">Sign in via LumoAuth (SAML 2.0)</a>'}
     </div>
   </header>
@@ -622,14 +575,13 @@ app.get('/', async (req, res) => {
           <a href="${escapeHtml(PORTAL_URL)}/applications/saml/create" target="_blank" rel="noreferrer">LumoAuth Portal</a>.
         </div>` : ''}
 
-      ${lastNotice ? `<div class="banner">${escapeHtml(lastNotice)}</div>` : ''}
+      ${notice ? `<div class="banner">${escapeHtml(notice)}</div>` : ''}
 
       <section class="card">
         <h2>SAML 2.0 Session &amp; Verified Assertion</h2>
         ${assertion ? `
           <p>
             <span class="pill ok">Signature verified (${escapeHtml(assertion.signatures.algorithm.split('#').pop())})</span>
-            <span class="pill">${escapeHtml(assertion.initiation)}</span>
             <span class="pill">${assertion.signatures.responseSigned ? 'Response signed' : 'Response unsigned'} · ${assertion.signatures.assertionSigned ? 'Assertion signed' : 'Assertion unsigned'}</span>
           </p>
           <table>
@@ -669,9 +621,11 @@ app.get('/', async (req, res) => {
         <h2>Provisioned Directory &amp; Leavers (Outbound SCIM 2.0)</h2>
         <p class="muted">
           Endpoint: <code class="mono">${escapeHtml(PUBLIC_BASE)}/scim/v2</code>.
-          When HR or an administrator blocks an account in LumoAuth, outbound SCIM pushes <code>active: false</code> here and immediately terminates ERP sessions.
+          When HR or an administrator blocks an account in LumoAuth, outbound SCIM pushes <code>active: false</code> here and the ERP ends the sessions of that person.
         </p>
-        ${scimSnap.users.length === 0 ? `
+        ${!mayRead ? `
+          <p class="muted">Sign in to see the provisioned employees.</p>
+        ` : scimSnap.users.length === 0 ? `
           <p class="muted">No SCIM user pushes received yet. Trigger one with <code>npm run leaver:deactivate</code> or update a user in the LumoAuth Portal.</p>
         ` : `
           <table>
@@ -730,7 +684,7 @@ app.get('/', async (req, res) => {
       <h2>How this works</h2>
       <p class="muted">Live SAML 2.0 &amp; Outbound SCIM 2.0 exchanges verified by Northgrid ERP.</p>
       <ol class="htw-list">
-        ${flowSteps.length === 0 ? '<li class="htw-item muted">Click <strong>Sign in via LumoAuth (SAML 2.0)</strong> or trigger a SCIM leaver update to inspect live protocol exchanges.</li>' : flowSteps.map((s, i) => `
+        ${steps.length === 0 ? '<li class="htw-item muted">Click <strong>Sign in via LumoAuth (SAML 2.0)</strong>. After the sign-in, this panel shows the SAML and SCIM messages.</li>' : steps.map((s, i) => `
           <li class="htw-item">
             <div><strong>${i + 1}. ${escapeHtml(s.title)}</strong> <span class="pill ${s.state === 'failed' ? 'err' : 'ok'}">${escapeHtml(s.state)}</span></div>
             ${s.request ? `<div class="mono" style="margin-top:4px"><span class="method">${escapeHtml(s.request.method)}</span>${escapeHtml(s.request.url)} ${s.status ? `<strong>${s.status}</strong>` : ''}</div>` : ''}

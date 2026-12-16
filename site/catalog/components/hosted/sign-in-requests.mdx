@@ -1,0 +1,51 @@
+---
+title: "Sign-in requests page"
+sidebar_label: "Sign-in requests"
+description: "The page on which a person approves a sign-in that started somewhere else, for example at a help desk or on a payment terminal."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 55
+  features: ["ciba", "hosted-pages", "branding"]
+  standards: ["ciba"]
+  docs: ["oauth/ciba"]
+---
+
+<HostedPreview entry="sign-in-requests" />
+
+In the pictures, a help desk asked to sign in the person who is on the phone. The message "Call reference 4821" stands on both screens.
+
+## What the page does
+
+- **It lists every open sign-in request of this person**, with the name of the application and the time that is left.
+- **It shows the message of the application.** The application shows the same text on its own screen, so the person can compare the two.
+- **It lists what the application will be able to do**, in plain words.
+- **It has two answers**, "Approve" and "Deny". The application receives its tokens only after "Approve".
+
+The person signs in before they see the list. Nobody else in the organization sees their requests.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| The CIBA grant of an application | Whether an application may ask in this way at all. | [CIBA](https://docs.lumoauth.dev/oauth/ciba) |
+| The message | The application sends `binding_message`, up to 255 characters. | [CIBA](https://docs.lumoauth.dev/oauth/ciba) |
+| Branding | The page follows your sign-in page: logo, colours, background and footer. | [Branding](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#basic-branding) |
+| A second step before "Approve" | Required when the application requires multi-factor authentication, or when the request has `acr_values`. | [How the user approves](https://docs.lumoauth.dev/oauth/ciba#how-the-user-approves) |
+
+## When a person sees it
+
+When an application starts the request, LumoAuth tells the person in one of two ways:
+
+- The [LumoAuth app](/components/hosted/push-approval) shows the request on their phone, when they have set up the app.
+- Otherwise they receive an [email](/components/hosted/email) with a link to this page, `/orgs/{orgId}/sign-in-requests`.
+
+You can also link to the page from your own application. The recipe [Approve on another device](/recipes/oauth/ciba) has the requests.
+
+## Limits
+
+- A request is valid for 120 seconds, or less when the application asks for less. An answer after that is refused.
+- A person answers a request once.
+- One application can send 10 requests in 5 minutes for the same person.
+- The link in the email does not sign the person in.

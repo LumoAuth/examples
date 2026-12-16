@@ -6,7 +6,7 @@ catalog:
   status: "ready"
   group: "Agent patterns"
   order: 100
-  packages: ["@lumoauth/backend"]
+  packages: ["@lumoauth/nextjs"]
   frameworks: ["react", "shadcn"]
   features: ["kill-switch", "governance", "shared-signals"]
   docs: ["agents/governance"]
@@ -26,28 +26,52 @@ The control that an administrator reaches for when an agent misbehaves. It is ea
 
 Give the control the agent and two callbacks.
 
-```tsx title="app/agents/[id]/kill-switch.tsx"
+```tsx title="app/agents/[id]/agent-control.tsx"
 'use client';
 
+import { useRouter } from 'next/navigation';
+
 import { KillSwitch, type KillSwitchAgent } from '@/components/kill-switch';
+import { send } from '@/lib/send';
 
 export function AgentControl({ agent, canManage }: { agent: KillSwitchAgent; canManage: boolean }) {
+  const router = useRouter();
   const post = (action: 'suspend' | 'resume') => async (id: string) => {
-    await fetch(`/api/agents/${id}/${action}`, { method: 'POST' });
+    await send(`/api/agents/${id}/${action}`, 'POST');
+    router.refresh();
   };
   return <KillSwitch agent={agent} canManage={canManage} onSuspend={post('suspend')} onResume={post('resume')} />;
 }
 ```
 
-Your API route changes the state of the agent through the Admin API, with a credential that may manage agents. Check the permission of the person in that route too: `canManage` only hides the button.
+The route uses the token of the signed-in person. LumoAuth checks the permission `agents.edit`, and a refused call leaves its message on the card. `canManage` only hides the button.
+
+```ts title="app/api/agents/[id]/[action]/route.ts"
+import { CallError, asPerson, part, route } from '@/lib/lumo';
+
+const CALL: Record<string, string> = { suspend: 'disable', resume: 'enable' };
+
+// The call uses the token of the person, so LumoAuth checks the permission.
+export const POST = route(async ({ id, action }) => {
+  if (!CALL[action]) throw new CallError(404, { message: 'Unknown action.' });
+  return asPerson('POST', `/admin/agents/${part(id)}/${CALL[action]}`);
+});
+```
+
+`route`, `asPerson` and `send` are on the page [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth). The session needs the scopes `admin:agents:read` and `admin:agents:write`.
+
+When an agent is suspended, its tokens stop working at once and it cannot get a new one. The approval requests that it waits for leave the queue. After you resume the agent, the old tokens stay dead, and the agent asks for a new one.
 
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| Suspend, resume and revoke | Admin API, agents |
-| Tell your services at once | The webhook `agent.revoked`, or a `session-revoked` security event |
-| Whether the person may suspend | A permission check for the signed-in person |
+| The agent | `GET /admin/agents/{agentId}` |
+| Suspend | `POST /admin/agents/{agentId}/disable` |
+| Resume | `POST /admin/agents/{agentId}/enable` |
+| Remove for good | `DELETE /admin/agents/{agentId}` |
+| Tell your services | The webhooks `agent.updated` and `agent.revoked`, or a `session-revoked` security event |
+| Who did it and when | The audit events `agent.suspended` and `agent.activated` |
 
 ## States
 
@@ -55,6 +79,7 @@ Your API route changes the state of the agent through the Admin API, with a cred
 
 - **Suspended**, with who did it and when, and a button to resume.
 - **Revoked.** It cannot be resumed.
+- **A refused change.** The message of the error appears on the card. Press **Resume agent** to see it.
 - **No permission.** The person sees the state and no button.
 
 ## Props

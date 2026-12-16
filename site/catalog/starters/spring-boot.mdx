@@ -3,7 +3,7 @@ title: "Spring Boot"
 description: "A Spring Boot app with sign-in from properties, bearer tokens for its API, and a permission annotation."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "APIs and services"
   order: 40
   packages: ["io.lumoauth:lumo-auth-spring-boot-starter"]
@@ -27,29 +27,54 @@ import starter from '@site/src/generated/starters/spring-boot.json';
 
 ## Create it
 
-Add the starter to a Spring Boot 4 project in `pom.xml`:
+Create an application in the portal under **Applications**, **New application**, with the type **Web application**. Register these addresses on it:
 
-```xml
-<dependency>
-  <groupId>io.lumoauth</groupId>
-  <artifactId>lumo-auth-spring-boot-starter</artifactId>
-  <version>1.6.0</version>
-</dependency>
+- Redirect URI: `http://localhost:8080/login/oauth2/code/lumoauth`
+- Post-logout redirect URI, in the tab **Configuration** under **Logout**: `http://localhost:8080/`
+
+Then copy the folder `starters/spring-boot` from the examples repository. It needs Java 17 or later and Maven. Fill in `.env` before you load it:
+
+```bash
+cp .env.example .env
+set -a && source .env && set +a
+mvn spring-boot:run
 ```
 
-You can also run the complete starter directly from `examples/starters/spring-boot`.
+Open `http://localhost:8080` and sign in.
 
-Register `http://localhost:8080/login/oauth2/code/lumoauth` as a redirect URI on your application in the portal. Also register `http://localhost:8080/` under **Post-logout redirect URIs** so that sign-out returns to the home page.
+To add LumoAuth to a Spring Boot 4 project that you have, add the dependency `io.lumoauth:lumo-auth-spring-boot-starter` from `pom.xml`. Then copy the `lumoauth` block of `application.yml`.
+
+### Try the API
+
+The protected routes need an access token and the permission `documents.edit`. Set both up in the portal:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**. Create a custom permission with the resource `documents` and the action `edit`.
+2. Create a role that holds this permission.
+3. Open **Identity**, **Users**, and create a user with this role. Create a second user without it.
+4. Open **Applications**, **Test login**, click **Start test login** and sign in as one of the users. Copy `access_token` from the answer.
+
+```bash
+export ACCESS_TOKEN="eyJ..."
+curl -i -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/me
+curl -i -X PUT -H "Authorization: Bearer $ACCESS_TOKEN" http://localhost:8080/api/documents/doc-1
+```
+
+The last call answers `200` for the user with the role, and `403` for the other one.
 
 ## Settings
 
-`application.yml` reads these environment variables into `lumoauth.*` properties. Set `LUMOAUTH_API_KEY` with the `authz:check` scope when `@RequirePermission` checks browser sessions.
+`application.yml` reads these environment variables into `lumoauth.*` properties. Create the API key under **Developer tools**, **API keys**, with the scope `authz:check`.
 
 <StarterEnv starter={starter} />
 
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Limits
+
+- Request the tokens for this API without the `resource` parameter. A token that names an API as its audience passes `/api/me`, and `PUT /api/documents/{id}` answers `403` for it.
+- A browser session needs `LUMOAUTH_API_KEY` for the permission check, and the CSRF token of Spring Security for the `PUT` request. A bearer token needs neither.
 
 ## Next steps
 

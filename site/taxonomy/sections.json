@@ -12,6 +12,7 @@
       "Buttons",
       "Hooks",
       "Agent patterns",
+      "Account and admin patterns",
       "Hosted pages"
     ]
   },
@@ -34,6 +35,7 @@
       "MCP servers",
       "MCP clients",
       "Personal agents",
+      "Coding agents",
       "B2B and enterprise",
       "Operations"
     ]

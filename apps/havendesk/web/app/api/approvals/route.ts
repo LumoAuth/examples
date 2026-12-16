@@ -1,16 +1,13 @@
-// Lists pending JIT approval requests for the signed-in representative.
-// Always uses the representative's bearer token (an API key cannot hold jit:approve).
+// Lists the requests that the signed-in person may decide. LumoAuth accepts only a
+// person's access token here: an API key or an agent cannot hold jit:approve.
 import { NextResponse } from 'next/server';
-import { auth } from '@lumoauth/nextjs/server';
 import { lumoUserFetch } from '@/lib/lumo';
+import { requireStaff } from '@/lib/staff';
 
-export async function GET() {
-  const session = await auth();
-  const token = session.getToken();
-  if (!session.isSignedIn || !token) {
-    return NextResponse.json({ error: 'Sign in first to view approvals.' }, { status: 401 });
-  }
+export async function GET(request: Request) {
+  const staff = await requireStaff(request, 'jit.approve', 'Only a support lead can decide refund requests.');
+  if (staff instanceof NextResponse) return staff;
 
-  const result = await lumoUserFetch<Record<string, unknown>>(token, '/jit/pending');
+  const result = await lumoUserFetch<Record<string, unknown>>(staff.token, '/jit/pending');
   return NextResponse.json(result.data, { status: result.status });
 }

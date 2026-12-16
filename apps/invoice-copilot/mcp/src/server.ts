@@ -6,7 +6,8 @@
 //      and verify at+jwt tokens (+ optional X-LumoAuth-Jit-Token) via `auth.protect()`.
 //   3. Expose `list_invoices`, `get_invoice`, and `refund_invoice` tools.
 //      `refund_invoice` requires either the `invoices:refund` scope or a verified
-//      just-in-time approval covering that exact invoice ID.
+//      just-in-time approval covering that exact invoice ID. Before money moves,
+//      the server asks LumoAuth whether that approval is still live.
 //   4. Expose `GET /how-this-works` with sanitized caller claims, recent tool
 //      decisions, and links to LumoAuth documentation.
 import fs from 'node:fs';
@@ -141,9 +142,37 @@ function summarizeCaller(caller: LumoCaller | undefined): TraceEvent['caller'] {
   };
 }
 
+/**
+ * Asks LumoAuth whether a just-in-time token is still live (RFC 7662).
+ *
+ * `auth.protect()` verifies the signature, expiry and caller of the token without a
+ * call to LumoAuth. A token can end earlier: the agent completes its task, or an
+ * administrator suspends the agent. A refund cannot be taken back, so ask every time.
+ */
+async function liveJitTask(
+  issuer: string,
+  jitToken: string,
+): Promise<{ active: true; taskId?: string } | { active: false }> {
+  const basic = Buffer.from(
+    `${encodeURIComponent(process.env.MCP_CLIENT_ID!.trim())}:${encodeURIComponent(process.env.MCP_CLIENT_SECRET!.trim())}`,
+  ).toString('base64');
+  const response = await fetch(`${issuer}/oauth/introspect`, {
+    method: 'POST',
+    headers: { Authorization: `Basic ${basic}`, Accept: 'application/json' },
+    body: new URLSearchParams({ token: jitToken }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) {
+    throw new Error(`LumoAuth answered HTTP ${response.status} to the check of the approval. No refund was made.`);
+  }
+  const body = (await response.json()) as { active?: boolean; jit?: boolean; task_id?: string };
+  if (body.active !== true || body.jit !== true) return { active: false };
+  return { active: true, ...(body.task_id ? { taskId: body.task_id } : {}) };
+}
+
 const store = new InvoiceStore();
 
-function buildMcpServer(): McpServer {
+function buildMcpServer(issuer: string): McpServer {
   const server = new McpServer({ name: 'northwind-invoices', version: '1.0.0' });
 
   server.registerTool(
@@ -284,10 +313,36 @@ function buildMcpServer(): McpServer {
         );
       }
 
+      // The approval matched. Check that nobody ended it since it was issued.
+      let taskId: string | undefined;
+      if (!hasRefundScope) {
+        const header = extra.requestInfo?.headers['x-lumoauth-jit-token'];
+        const jitToken = (Array.isArray(header) ? header[0] : header)?.trim() ?? '';
+        const live = await liveJitTask(issuer, jitToken);
+        if (!live.active) {
+          const message = `The approval for ${invoiceId} is no longer active in LumoAuth. Request a new approval.`;
+          recordTrace({
+            event: 'tool.refund_invoice.approval_ended',
+            method: 'POST',
+            path: '/mcp',
+            status: 200,
+            tool: 'refund_invoice',
+            invoiceId,
+            outcome: 'denied',
+            caller: summarizeCaller(caller),
+            note: message,
+            docsHref: 'https://docs.lumoauth.dev/oauth/introspect',
+          });
+          return { isError: true, content: [{ type: 'text', text: message }] };
+        }
+        taskId = live.taskId;
+      }
+
       const result = store.refund(invoiceId, {
         refundedBy: caller.sub,
-        authorizationMethod: hasJitApproval ? 'jit_approval' : 'invoices_refund_scope',
+        authorizationMethod: hasRefundScope ? 'invoices_refund_scope' : 'jit_approval',
         reason,
+        taskId,
       });
 
       if (!result.ok) {
@@ -444,7 +499,7 @@ async function main(): Promise<void> {
   // Protect /mcp with JWT access token verification (aud = Resource URI, scope = invoices:read)
   // and automatic verification of any X-LumoAuth-Jit-Token header bound to the same caller.
   app.post('/mcp', auth.protect({ requiredScopes: ['invoices:read'] }), async (req, res) => {
-    const server = buildMcpServer();
+    const server = buildMcpServer(config.issuer);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on('close', () => {
       void transport.close();
@@ -454,8 +509,10 @@ async function main(): Promise<void> {
     await transport.handleRequest(req, res, req.body);
   });
 
+  // /how-this-works needs no token, so listen on this computer only. The container sets HOST.
   const port = Number(process.env.PORT || 3101);
-  app.listen(port, () => {
+  const host = process.env.HOST || '127.0.0.1';
+  app.listen(port, host, () => {
     console.log(`Invoices MCP server listening on http://localhost:${port}/mcp`);
     console.log(`  Resource URI:        ${config.resource}`);
     console.log(`  RFC 9728 metadata:   ${config.resourceMetadataUrl}`);

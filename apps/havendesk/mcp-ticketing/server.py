@@ -4,44 +4,48 @@ Verifies every bearer token against LumoAuth, enforces per-tool authorization
 through ``auth.tool_policy()``, checks scopes with ``require_scopes()``, and
 records the delegated caller (subject + actor) and W3C trace ID on every reply.
 
-Run locally:
-    PORT=8001 python server.py
+`npm run dev` starts it with its settings from .env.
 """
 
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 from typing import Any
 
 from fastmcp import FastMCP
+from lumoauth import AccessTokenClaims
 from lumoauth_fastmcp import (
     LumoAuthProvider,
     current_caller,
     current_trace_id,
     require_scopes,
 )
+from lumoauth_fastmcp.policy import LumoToolPolicy
 
 from data import TicketStore
 
-server_id = os.environ.get("TICKETING_MCP_SERVER_ID") or os.environ.get("LUMOAUTH_MCP_SERVER_ID")
-client_id = os.environ.get("TICKETING_MCP_CLIENT_ID") or os.environ.get("LUMOAUTH_MCP_CLIENT_ID")
-client_secret = os.environ.get("TICKETING_MCP_CLIENT_SECRET") or os.environ.get(
-    "LUMOAUTH_MCP_CLIENT_SECRET"
-)
 
-# LumoAuthProvider fetches the MCP server registration at startup, serves
-# RFC 9728 protected resource metadata, challenges unauthenticated calls,
-# and verifies every JWT against the organization's JWKS.
-auth = LumoAuthProvider(
-    server_id=server_id,
-    client_id=client_id,
-    client_secret=client_secret,
-)
+class ToolPolicy(LumoToolPolicy):
+    """Ask LumoAuth about the agent that makes the call.
 
-# Enforce LumoAuth's per-tool policy whenever the tool-authorizer credentials are set.
-middleware = [auth.tool_policy()] if client_id and client_secret else []
+    A delegated token names the person as its subject and Haven as its actor. The
+    tool grants that `npm run seed` writes belong to Haven, so ask about Haven. The
+    person's side of the delegation is the scope list of the token.
+    """
 
-mcp = FastMCP("Havendesk Ticketing", auth=auth, middleware=middleware)
+    async def is_allowed(self, caller: AccessTokenClaims, tool: str) -> bool:
+        if caller.is_delegated and caller.actor:
+            caller = replace(caller, sub=caller.actor, is_agent=True)
+        return await super().is_allowed(caller, tool)
+
+
+# The LUMOAUTH_MCP_* variables name this server and its own OAuth client.
+# scripts/dev.mjs and compose.yaml set them from TICKETING_MCP_* in .env.
+# LumoAuthProvider fetches the registration of the server at startup, serves RFC 9728
+# protected resource metadata, and verifies every token against the organization's keys.
+auth = LumoAuthProvider()
+mcp = FastMCP("Havendesk Ticketing", auth=auth, middleware=[ToolPolicy(provider=auth)])
 store = TicketStore()
 
 

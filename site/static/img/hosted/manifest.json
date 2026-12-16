@@ -31,7 +31,7 @@
         "brand-phone": {
           "src": "/img/hosted/sign-in/email-brand-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1776
         }
       }
     },
@@ -41,12 +41,12 @@
         "brand-desktop": {
           "src": "/img/hosted/sign-in/methods-brand-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1624
         },
         "brand-phone": {
           "src": "/img/hosted/sign-in/methods-brand-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1856
         }
       }
     },
@@ -76,10 +76,25 @@
         "brand-desktop": {
           "src": "/img/hosted/sign-in/password-brand-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1924
         },
         "brand-phone": {
           "src": "/img/hosted/sign-in/password-brand-phone.webp",
+          "width": 780,
+          "height": 2156
+        }
+      }
+    },
+    "sent": {
+      "label": "Link sent",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in/sent-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in/sent-brand-phone.webp",
           "width": 780,
           "height": 1688
         }
@@ -122,13 +137,317 @@
         }
       }
     },
-    "invitation": {
-      "label": "Invitation",
+    "sent": {
+      "label": "Link sent",
       "shots": {
-        "brand-desktop": {
-          "src": "/img/hosted/sign-up/invitation-brand-desktop.webp",
+        "light-desktop": {
+          "src": "/img/hosted/sign-up/sent-light-desktop.webp",
           "width": 2560,
           "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-up/sent-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-up/sent-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-up/sent-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-up/sent-brand-desktop.webp",
+          "width": 2560,
+          "height": 1752
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-up/sent-brand-phone.webp",
+          "width": 780,
+          "height": 1944
+        }
+      }
+    },
+    "finish": {
+      "label": "Create the account",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-up/finish-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-up/finish-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-up/finish-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-up/finish-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-up/finish-brand-desktop.webp",
+          "width": 2560,
+          "height": 2000
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-up/finish-brand-phone.webp",
+          "width": 780,
+          "height": 2232
+        }
+      }
+    }
+  },
+  "invitation": {
+    "organization": {
+      "label": "Join your organization",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/invitation/organization-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/invitation/organization-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/invitation/organization-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/invitation/organization-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/invitation/organization-brand-desktop.webp",
+          "width": 2560,
+          "height": 1632
+        },
+        "brand-phone": {
+          "src": "/img/hosted/invitation/organization-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "customer": {
+      "label": "Join a customer organization",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/invitation/customer-brand-desktop.webp",
+          "width": 2560,
+          "height": 2172
+        },
+        "brand-phone": {
+          "src": "/img/hosted/invitation/customer-brand-phone.webp",
+          "width": 780,
+          "height": 2212
+        }
+      }
+    },
+    "invalid": {
+      "label": "Link that no longer works",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/invitation/invalid-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/invitation/invalid-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/invitation/invalid-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/invitation/invalid-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "password-reset": {
+    "request": {
+      "label": "Ask for a link",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/password-reset/request-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/password-reset/request-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/password-reset/request-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/password-reset/request-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/password-reset/request-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/password-reset/request-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "sent": {
+      "label": "Link sent",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/password-reset/sent-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/password-reset/sent-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/password-reset/sent-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/password-reset/sent-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/password-reset/sent-brand-desktop.webp",
+          "width": 2560,
+          "height": 1752
+        },
+        "brand-phone": {
+          "src": "/img/hosted/password-reset/sent-brand-phone.webp",
+          "width": 780,
+          "height": 1986
+        }
+      }
+    },
+    "password": {
+      "label": "New password",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/password-reset/password-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/password-reset/password-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/password-reset/password-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/password-reset/password-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/password-reset/password-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/password-reset/password-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "expired": {
+      "label": "Link that no longer works",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/password-reset/expired-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/password-reset/expired-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/password-reset/expired-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/password-reset/expired-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/password-reset/expired-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/password-reset/expired-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "change": {
+      "label": "Password change at sign-in",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/password-reset/change-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/password-reset/change-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/password-reset/change-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/password-reset/change-dark-phone.webp",
+          "width": 780,
+          "height": 1688
         }
       }
     }
@@ -140,22 +459,22 @@
         "light-desktop": {
           "src": "/img/hosted/mfa/challenge-light-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1706
         },
         "light-phone": {
           "src": "/img/hosted/mfa/challenge-light-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1742
         },
         "dark-desktop": {
           "src": "/img/hosted/mfa/challenge-dark-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1706
         },
         "dark-phone": {
           "src": "/img/hosted/mfa/challenge-dark-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1742
         }
       }
     },
@@ -190,17 +509,17 @@
         "light-desktop": {
           "src": "/img/hosted/mfa/push-light-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1754
         },
         "light-phone": {
           "src": "/img/hosted/mfa/push-light-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1794
         },
         "dark-desktop": {
           "src": "/img/hosted/mfa/push-dark-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1754
         }
       }
     },
@@ -210,7 +529,7 @@
         "light-desktop": {
           "src": "/img/hosted/mfa/other-ways-light-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1950
         }
       }
     },
@@ -220,24 +539,25 @@
         "light-desktop": {
           "src": "/img/hosted/mfa/enroll-light-desktop.webp",
           "width": 2560,
-          "height": 3472
+          "height": 2686
         },
         "light-phone": {
           "src": "/img/hosted/mfa/enroll-light-phone.webp",
           "width": 780,
-          "height": 3976
-        },
-        "dark-phone": {
-          "src": "/img/hosted/mfa/enroll-dark-phone.webp",
-          "width": 780,
-          "height": 3976
+          "height": 3382
         },
         "dark-desktop": {
           "src": "/img/hosted/mfa/enroll-dark-desktop.webp",
           "width": 2560,
-          "height": 3472
+          "height": 2686
+        },
+        "dark-phone": {
+          "src": "/img/hosted/mfa/enroll-dark-phone.webp",
+          "width": 780,
+          "height": 3382
         }
-      }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "methods": {
       "label": "Choose a method",
@@ -245,7 +565,212 @@
         "light-desktop": {
           "src": "/img/hosted/mfa/methods-light-desktop.webp",
           "width": 2560,
-          "height": 3472
+          "height": 2686
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    }
+  },
+  "second-step-setup": {
+    "choose": {
+      "label": "Choose a method",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/choose-light-desktop.webp",
+          "width": 2560,
+          "height": 2032
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/choose-light-phone.webp",
+          "width": 780,
+          "height": 2196
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/choose-dark-desktop.webp",
+          "width": 2560,
+          "height": 2032
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/choose-dark-phone.webp",
+          "width": 780,
+          "height": 2196
+        }
+      }
+    },
+    "authenticator": {
+      "label": "Authenticator app",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/authenticator-light-desktop.webp",
+          "width": 2560,
+          "height": 2090
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/authenticator-light-phone.webp",
+          "width": 780,
+          "height": 2154
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/authenticator-dark-desktop.webp",
+          "width": 2560,
+          "height": 2090
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/authenticator-dark-phone.webp",
+          "width": 780,
+          "height": 2154
+        }
+      }
+    },
+    "phone": {
+      "label": "LumoAuth app",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/phone-light-desktop.webp",
+          "width": 2560,
+          "height": 1786
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/phone-light-phone.webp",
+          "width": 780,
+          "height": 1826
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/phone-dark-desktop.webp",
+          "width": 2560,
+          "height": 1786
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/phone-dark-phone.webp",
+          "width": 780,
+          "height": 1826
+        }
+      }
+    },
+    "backup": {
+      "label": "Backup method",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/backup-light-desktop.webp",
+          "width": 2560,
+          "height": 1834
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/backup-light-phone.webp",
+          "width": 780,
+          "height": 1922
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/backup-dark-desktop.webp",
+          "width": 2560,
+          "height": 1834
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/backup-dark-phone.webp",
+          "width": 780,
+          "height": 1922
+        }
+      }
+    },
+    "codes": {
+      "label": "Recovery codes",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/codes-light-desktop.webp",
+          "width": 2560,
+          "height": 1812
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/codes-light-phone.webp",
+          "width": 780,
+          "height": 2134
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/codes-dark-desktop.webp",
+          "width": 2560,
+          "height": 1812
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/codes-dark-phone.webp",
+          "width": 780,
+          "height": 2134
+        }
+      }
+    },
+    "done": {
+      "label": "Done",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/second-step-setup/done-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/second-step-setup/done-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/second-step-setup/done-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/second-step-setup/done-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "step-up": {
+    "password": {
+      "label": "Password again",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/step-up/password-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/step-up/password-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/step-up/password-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/step-up/password-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "code": {
+      "label": "Second step again",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/step-up/code-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/step-up/code-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/step-up/code-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/step-up/code-dark-phone.webp",
+          "width": 780,
+          "height": 1688
         }
       }
     }
@@ -285,6 +810,56 @@
           "height": 2324
         }
       }
+    },
+    "details": {
+      "label": "One exact payment",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/consent/details-light-desktop.webp",
+          "width": 2560,
+          "height": 2278
+        },
+        "light-phone": {
+          "src": "/img/hosted/consent/details-light-phone.webp",
+          "width": 780,
+          "height": 2360
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/consent/details-dark-desktop.webp",
+          "width": 2560,
+          "height": 2278
+        },
+        "dark-phone": {
+          "src": "/img/hosted/consent/details-dark-phone.webp",
+          "width": 780,
+          "height": 2360
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/consent/details-brand-desktop.webp",
+          "width": 2560,
+          "height": 2262
+        },
+        "brand-phone": {
+          "src": "/img/hosted/consent/details-brand-phone.webp",
+          "width": 780,
+          "height": 2344
+        }
+      }
+    },
+    "external": {
+      "label": "External client",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/consent/external-brand-desktop.webp",
+          "width": 2560,
+          "height": 2560
+        },
+        "brand-phone": {
+          "src": "/img/hosted/consent/external-brand-phone.webp",
+          "width": 780,
+          "height": 2974
+        }
+      }
     }
   },
   "device-activation": {
@@ -322,6 +897,148 @@
           "height": 1688
         }
       }
+    },
+    "approve": {
+      "label": "Approve the device",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/device-activation/approve-light-desktop.webp",
+          "width": 2560,
+          "height": 1960
+        },
+        "light-phone": {
+          "src": "/img/hosted/device-activation/approve-light-phone.webp",
+          "width": 780,
+          "height": 2042
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/device-activation/approve-dark-desktop.webp",
+          "width": 2560,
+          "height": 1960
+        },
+        "dark-phone": {
+          "src": "/img/hosted/device-activation/approve-dark-phone.webp",
+          "width": 780,
+          "height": 2042
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/device-activation/approve-brand-desktop.webp",
+          "width": 2560,
+          "height": 1984
+        },
+        "brand-phone": {
+          "src": "/img/hosted/device-activation/approve-brand-phone.webp",
+          "width": 780,
+          "height": 2026
+        }
+      }
+    },
+    "done": {
+      "label": "Connected",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/device-activation/done-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/device-activation/done-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/device-activation/done-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/device-activation/done-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/device-activation/done-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/device-activation/done-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "sign-in-requests": {
+    "request": {
+      "label": "A request waits",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in-requests/request-light-desktop.webp",
+          "width": 2560,
+          "height": 1854
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in-requests/request-light-phone.webp",
+          "width": 780,
+          "height": 1896
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in-requests/request-dark-desktop.webp",
+          "width": 2560,
+          "height": 1854
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in-requests/request-dark-phone.webp",
+          "width": 780,
+          "height": 1896
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in-requests/request-brand-desktop.webp",
+          "width": 2560,
+          "height": 1838
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in-requests/request-brand-phone.webp",
+          "width": 780,
+          "height": 1880
+        }
+      }
+    },
+    "answered": {
+      "label": "Answered",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in-requests/answered-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in-requests/answered-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in-requests/answered-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in-requests/answered-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in-requests/answered-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in-requests/answered-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
     }
   },
   "account": {
@@ -349,7 +1066,7 @@
           "height": 3306
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "profile": {
       "label": "Personal info",
@@ -365,7 +1082,7 @@
           "height": 5026
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "security": {
       "label": "Sign-in and security",
@@ -373,15 +1090,15 @@
         "light-desktop": {
           "src": "/img/hosted/account/security-light-desktop.webp",
           "width": 2560,
-          "height": 3180
+          "height": 2878
         },
         "dark-desktop": {
           "src": "/img/hosted/account/security-dark-desktop.webp",
           "width": 2560,
-          "height": 3180
+          "height": 2878
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "sessions": {
       "label": "Devices",
@@ -397,7 +1114,7 @@
           "height": 1600
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "authorized-apps": {
       "label": "Authorized apps",
@@ -405,31 +1122,31 @@
         "light-desktop": {
           "src": "/img/hosted/account/authorized-apps-light-desktop.webp",
           "width": 2560,
-          "height": 2324
+          "height": 2062
         },
         "dark-desktop": {
           "src": "/img/hosted/account/authorized-apps-dark-desktop.webp",
           "width": 2560,
-          "height": 2324
+          "height": 2062
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "connections": {
       "label": "Accounts agents can use",
       "shots": {
         "light-desktop": {
           "src": "/img/hosted/account/connections-light-desktop.webp",
-          "width": 2560,
-          "height": 3362
+          "width": 3040,
+          "height": 1788
         },
         "dark-desktop": {
           "src": "/img/hosted/account/connections-dark-desktop.webp",
-          "width": 2560,
-          "height": 3362
+          "width": 3040,
+          "height": 1788
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "my-agents": {
       "label": "AI agents acting for you",
@@ -437,15 +1154,15 @@
         "light-desktop": {
           "src": "/img/hosted/account/my-agents-light-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1668
         },
         "dark-desktop": {
           "src": "/img/hosted/account/my-agents-dark-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1668
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     },
     "privacy": {
       "label": "Privacy and data",
@@ -461,7 +1178,167 @@
           "height": 3108
         }
       },
-      "note": "Signed in as a member of Northwind Labs, a fictional organization."
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    }
+  },
+  "agent-requests": {
+    "review": {
+      "label": "An action to approve",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/agent-requests/review-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/agent-requests/review-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/agent-requests/review-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/agent-requests/review-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    },
+    "answered": {
+      "label": "Answered",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/agent-requests/answered-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/agent-requests/answered-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/agent-requests/answered-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/agent-requests/answered-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    },
+    "waiting": {
+      "label": "Everything that waits",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/agent-requests/waiting-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/agent-requests/waiting-light-phone.webp",
+          "width": 780,
+          "height": 2216
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/agent-requests/waiting-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/agent-requests/waiting-dark-phone.webp",
+          "width": 780,
+          "height": 2216
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    },
+    "consent": {
+      "label": "Permission to act for you",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/agent-requests/consent-light-desktop.webp",
+          "width": 2560,
+          "height": 1668
+        },
+        "light-phone": {
+          "src": "/img/hosted/agent-requests/consent-light-phone.webp",
+          "width": 780,
+          "height": 2380
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/agent-requests/consent-dark-desktop.webp",
+          "width": 2560,
+          "height": 1668
+        },
+        "dark-phone": {
+          "src": "/img/hosted/agent-requests/consent-dark-phone.webp",
+          "width": 780,
+          "height": 2380
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    }
+  },
+  "connect-account": {
+    "link": {
+      "label": "Link an account",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/connect-account/link-light-desktop.webp",
+          "width": 3040,
+          "height": 1788
+        },
+        "light-phone": {
+          "src": "/img/hosted/connect-account/link-light-phone.webp",
+          "width": 780,
+          "height": 2740
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/connect-account/link-dark-desktop.webp",
+          "width": 3040,
+          "height": 1788
+        },
+        "dark-phone": {
+          "src": "/img/hosted/connect-account/link-dark-phone.webp",
+          "width": 780,
+          "height": 2740
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
+    },
+    "linked": {
+      "label": "Linked accounts",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/connect-account/linked-light-desktop.webp",
+          "width": 3040,
+          "height": 1788
+        },
+        "light-phone": {
+          "src": "/img/hosted/connect-account/linked-light-phone.webp",
+          "width": 780,
+          "height": 2878
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/connect-account/linked-dark-desktop.webp",
+          "width": 3040,
+          "height": 1788
+        },
+        "dark-phone": {
+          "src": "/img/hosted/connect-account/linked-dark-phone.webp",
+          "width": 780,
+          "height": 2878
+        }
+      },
+      "note": "Signed in as a member of Northwind Labs, a fictional organization that set a logo and a colour."
     }
   },
   "customer-portal": {
@@ -496,13 +1373,13 @@
       "shots": {
         "light-desktop": {
           "src": "/img/hosted/customer-portal/members-light-desktop.webp",
-          "width": 2560,
-          "height": 1600
+          "width": 3200,
+          "height": 1800
         },
         "dark-desktop": {
           "src": "/img/hosted/customer-portal/members-dark-desktop.webp",
-          "width": 2560,
-          "height": 1600
+          "width": 3200,
+          "height": 1800
         }
       },
       "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
@@ -545,12 +1422,12 @@
         "light-desktop": {
           "src": "/img/hosted/customer-portal/access-light-desktop.webp",
           "width": 2560,
-          "height": 2404
+          "height": 2362
         },
         "dark-desktop": {
           "src": "/img/hosted/customer-portal/access-dark-desktop.webp",
           "width": 2560,
-          "height": 2404
+          "height": 2362
         }
       },
       "note": "Signed in as an administrator of Acme Retail Group, a fictional customer of Northwind Labs."
@@ -563,17 +1440,17 @@
         "light-desktop": {
           "src": "/img/hosted/push-approval/waiting-light-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1754
         },
         "light-phone": {
           "src": "/img/hosted/push-approval/waiting-light-phone.webp",
           "width": 780,
-          "height": 1688
+          "height": 1794
         },
         "dark-desktop": {
           "src": "/img/hosted/push-approval/waiting-dark-desktop.webp",
           "width": 2560,
-          "height": 1600
+          "height": 1754
         }
       }
     },
@@ -614,6 +1491,200 @@
       "plain": true
     }
   },
+  "sign-out": {
+    "confirm": {
+      "label": "Confirm",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-out/confirm-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-out/confirm-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-out/confirm-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-out/confirm-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-out/confirm-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-out/confirm-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "done": {
+      "label": "Signed out",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-out/done-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-out/done-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-out/done-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-out/done-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-out/done-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-out/done-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    },
+    "expired": {
+      "label": "Old sign-out link",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-out/expired-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-out/expired-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-out/expired-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-out/expired-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-out/expired-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-out/expired-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
+  "sign-in-problems": {
+    "redirect": {
+      "label": "Wrong return address",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in-problems/redirect-light-desktop.webp",
+          "width": 2560,
+          "height": 1920
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in-problems/redirect-light-phone.webp",
+          "width": 780,
+          "height": 2082
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in-problems/redirect-dark-desktop.webp",
+          "width": 2560,
+          "height": 1920
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in-problems/redirect-dark-phone.webp",
+          "width": 780,
+          "height": 2082
+        }
+      }
+    },
+    "application": {
+      "label": "Unknown application",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in-problems/application-light-desktop.webp",
+          "width": 2560,
+          "height": 1618
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in-problems/application-light-phone.webp",
+          "width": 780,
+          "height": 1740
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in-problems/application-dark-desktop.webp",
+          "width": 2560,
+          "height": 1618
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in-problems/application-dark-phone.webp",
+          "width": 780,
+          "height": 1740
+        }
+      }
+    },
+    "paused": {
+      "label": "Network paused",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/sign-in-problems/paused-light-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "light-phone": {
+          "src": "/img/hosted/sign-in-problems/paused-light-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "dark-desktop": {
+          "src": "/img/hosted/sign-in-problems/paused-dark-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "dark-phone": {
+          "src": "/img/hosted/sign-in-problems/paused-dark-phone.webp",
+          "width": 780,
+          "height": 1688
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/sign-in-problems/paused-brand-desktop.webp",
+          "width": 2560,
+          "height": 1600
+        },
+        "brand-phone": {
+          "src": "/img/hosted/sign-in-problems/paused-brand-phone.webp",
+          "width": 780,
+          "height": 1688
+        }
+      }
+    }
+  },
   "email": {
     "magic-link": {
       "label": "Sign-in link",
@@ -621,31 +1692,39 @@
         "light-desktop": {
           "src": "/img/hosted/email/magic-link-light-desktop.webp",
           "width": 1520,
-          "height": 1180
+          "height": 1216
         },
         "light-phone": {
           "src": "/img/hosted/email/magic-link-light-phone.webp",
           "width": 780,
-          "height": 1260
+          "height": 1440
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
     },
     "verification": {
-      "label": "Email verification",
+      "label": "Sign-up link",
       "shots": {
         "light-desktop": {
           "src": "/img/hosted/email/verification-light-desktop.webp",
           "width": 1520,
-          "height": 1008
+          "height": 1220
         },
         "light-phone": {
           "src": "/img/hosted/email/verification-light-phone.webp",
           "width": 780,
-          "height": 1088
+          "height": 1300
+        },
+        "brand-desktop": {
+          "src": "/img/hosted/email/verification-brand-desktop.webp",
+          "width": 1520,
+          "height": 1244
+        },
+        "brand-phone": {
+          "src": "/img/hosted/email/verification-brand-phone.webp",
+          "width": 780,
+          "height": 1324
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
     },
     "password-reset": {
       "label": "Password reset",
@@ -653,15 +1732,14 @@
         "light-desktop": {
           "src": "/img/hosted/email/password-reset-light-desktop.webp",
           "width": 1520,
-          "height": 1268
+          "height": 1352
         },
         "light-phone": {
           "src": "/img/hosted/email/password-reset-light-phone.webp",
           "width": 780,
-          "height": 1388
+          "height": 1472
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
     },
     "invitation": {
       "label": "Invitation",
@@ -669,31 +1747,44 @@
         "light-desktop": {
           "src": "/img/hosted/email/invitation-light-desktop.webp",
           "width": 1520,
-          "height": 1264
+          "height": 1216
         },
         "light-phone": {
           "src": "/img/hosted/email/invitation-light-phone.webp",
           "width": 780,
-          "height": 1444
+          "height": 1356
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
+    },
+    "customer-invitation": {
+      "label": "Invitation to a customer organization",
+      "shots": {
+        "brand-desktop": {
+          "src": "/img/hosted/email/customer-invitation-brand-desktop.webp",
+          "width": 1520,
+          "height": 1192
+        },
+        "brand-phone": {
+          "src": "/img/hosted/email/customer-invitation-brand-phone.webp",
+          "width": 780,
+          "height": 1424
+        }
+      }
     },
     "code": {
       "label": "Sign-in code",
       "shots": {
-        "light-desktop": {
-          "src": "/img/hosted/email/code-light-desktop.webp",
+        "brand-desktop": {
+          "src": "/img/hosted/email/code-brand-desktop.webp",
           "width": 1520,
-          "height": 1012
+          "height": 1036
         },
-        "light-phone": {
-          "src": "/img/hosted/email/code-light-phone.webp",
+        "brand-phone": {
+          "src": "/img/hosted/email/code-brand-phone.webp",
           "width": 780,
-          "height": 980
+          "height": 1004
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
     },
     "approval": {
       "label": "Approval request",
@@ -701,15 +1792,29 @@
         "light-desktop": {
           "src": "/img/hosted/email/approval-light-desktop.webp",
           "width": 1520,
-          "height": 1670
+          "height": 1392
         },
         "light-phone": {
           "src": "/img/hosted/email/approval-light-phone.webp",
           "width": 780,
-          "height": 2006
+          "height": 1560
         }
-      },
-      "note": "The default message, for a sample organization named Acme Corp."
+      }
+    },
+    "sign-in-request": {
+      "label": "Sign-in from another device",
+      "shots": {
+        "light-desktop": {
+          "src": "/img/hosted/email/sign-in-request-light-desktop.webp",
+          "width": 1520,
+          "height": 1702
+        },
+        "light-phone": {
+          "src": "/img/hosted/email/sign-in-request-light-phone.webp",
+          "width": 780,
+          "height": 1972
+        }
+      }
     }
   }
 }

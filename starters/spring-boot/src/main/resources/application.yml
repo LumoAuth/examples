@@ -11,7 +11,7 @@ lumoauth:
     # Leave empty for a public (PKCE-only) application.
     client-secret: ${LUMOAUTH_CLIENT_SECRET:}
     # Open to everybody. Every other path requires a session or a bearer token.
-    permit-all: [/, /error, /favicon.ico, /actuator/health/**]
+    permit-all: [/, /error, /favicon.ico, /actuator/health/lumoauth]
 
 management:
   endpoint:

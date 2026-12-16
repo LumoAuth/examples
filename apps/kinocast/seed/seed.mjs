@@ -1,27 +1,17 @@
 #!/usr/bin/env node
 /**
- * Idempotent seed script for Kinocast (Northwind Labs).
+ * Seed script for Kinocast. Running it twice creates no duplicates.
  *
- * Configures everything in LumoAuth that exposes an Admin API endpoint:
- *   1. Creates or updates the public OAuth 2.0 application
- *      "Kinocast Living Room TV" with:
- *        - Device Authorization Grant (`urn:ietf:params:oauth:grant-type:device_code`)
- *        - Rotating refresh tokens (`refresh_token`)
- *        - JWT access tokens (`accessTokenFormat: "jwt"`)
- *        - Browser CORS origin for the 10-foot TV web app
- *        - Optional HTTPS `backchannelLogoutUri` when `BACKCHANNEL_LOGOUT_URI` is set
- *   2. Configures Google as a social provider via `POST /admin/social-providers`
- *      when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are provided, or reports
- *      current social provider status with portal links.
- *   3. Creates two verified fictional household accounts:
- *        - Household owner: Maya Chen    (maya.chen@example.com)
- *        - Family member:   Noah Rivera  (noah.rivera@example.com)
- *   4. Writes `seed/zanzibar-blueprint.json` with validated `household` and
- *      `profile` namespace schemas and sample relationship tuples using the real
- *      LumoAuth user IDs, probes `POST /api/v1/authz/zanzibar/check`, and prints
- *      portal steps if the namespaces or tuples are not added yet.
- *
- * Running this script twice creates no duplicates.
+ *   1. The public application "Kinocast Living Room TV": device authorization grant,
+ *      rotating refresh tokens, JWT access tokens, and the CORS origin of the TV app.
+ *   2. The confidential application "Kinocast Household" for the phone page:
+ *      authorization code with PKCE, and the back-channel logout address when
+ *      `BACKCHANNEL_LOGOUT_URI` is set.
+ *   3. Google as a social provider, when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
+ *   4. Two verified fictional accounts, Maya Chen (household owner) and Noah Rivera
+ *      (family member), with the password in `DEMO_USER_PASSWORD`.
+ *   5. `seed/zanzibar-blueprint.json`, with the `household` and `profile` namespaces and
+ *      the five tuples that you add in the portal.
  *
  * Usage:
  *   npm run seed
@@ -42,6 +32,7 @@ const apiUrl = (process.env.API_URL || `http://localhost:${process.env.API_PORT 
 const backchannelLogoutUri = process.env.BACKCHANNEL_LOGOUT_URI?.trim() || '';
 const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+const demoPassword = process.env.DEMO_USER_PASSWORD?.trim() || '';
 const householdId = (process.env.HOUSEHOLD_ID || 'northwind-home').trim();
 const ownerEmail = (process.env.OWNER_EMAIL || 'maya.chen@example.com').trim().toLowerCase();
 const memberEmail = (process.env.MEMBER_EMAIL || 'noah.rivera@example.com').trim().toLowerCase();
@@ -149,65 +140,67 @@ function buildInitialTuples({ ownerId, memberId }) {
 }
 
 async function ensureTvClient() {
-  const grantTypes = ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'];
-  const scopes = ['openid', 'profile', 'email'];
-  const validHttpsBackchannel =
-    backchannelLogoutUri.startsWith('https://') && !backchannelLogoutUri.includes('#');
-
-  const desired = {
-    name: 'Kinocast Living Room TV',
+  const name = 'Kinocast Living Room TV';
+  const settings = {
+    grantTypes: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'],
+    scopes: ['openid', 'profile', 'email'],
+    allowedOrigins: [tvAppUrl],
+    accessTokenFormat: 'jwt',
+  };
+  const { item, created } = await client.ensure('/admin/clients', (c) => c.name === name, {
+    name,
     isConfidential: false,
     tokenEndpointAuthMethod: 'none',
-    accessTokenFormat: 'jwt',
-    grantTypes,
-    scopes,
-    allowedOrigins: [tvAppUrl],
-    ...(validHttpsBackchannel ? { backchannelLogoutUri } : {}),
+    ...settings,
+  });
+  if (!created) await client.call('PATCH', `/admin/clients/${item.clientId}`, settings);
+
+  console.log(`[${created ? 'created' : 'ok'}] public application "${name}" (${item.clientId})`);
+  console.log(`     grants: ${settings.grantTypes.join(', ')}`);
+  return item.clientId;
+}
+
+/** The phone page signs people in with the authorization code flow, so it can receive logout tokens. */
+async function ensureHouseholdClient() {
+  const name = 'Kinocast Household';
+  const validLogoutUri =
+    backchannelLogoutUri.startsWith('https://') && !backchannelLogoutUri.includes('#');
+  const settings = {
+    grantTypes: ['authorization_code', 'refresh_token'],
+    scopes: ['openid', 'profile', 'email'],
+    redirectUris: [`${apiUrl}/auth/callback`],
+    postLogoutRedirectUris: [`${apiUrl}/household`],
+    ...(validLogoutUri ? { backchannelLogoutUri } : {}),
   };
+  const { item, created } = await client.ensure('/admin/clients', (c) => c.name === name, {
+    name,
+    isConfidential: true,
+    requiresPkce: true,
+    ...settings,
+  });
+  if (!created) await client.call('PATCH', `/admin/clients/${item.clientId}`, settings);
 
-  const { item, created } = await client.ensure(
-    '/admin/clients',
-    (c) => c.name === desired.name,
-    desired,
-  );
-
-  const clientId = item.clientId;
-  if (created) {
-    console.log(`[created] public TV OAuth client "${desired.name}" (${clientId})`);
+  console.log(`[${created ? 'created' : 'ok'}] application "${name}" (${item.clientId})`);
+  if (validLogoutUri) {
+    console.log(`     back-channel logout: ${backchannelLogoutUri}`);
+  } else if (backchannelLogoutUri) {
+    console.warn(
+      `[warn] BACKCHANNEL_LOGOUT_URI must be an https:// address without a fragment (got "${backchannelLogoutUri}"). Skipped.`,
+    );
   } else {
-    const patchBody = {
-      grantTypes,
-      scopes,
-      allowedOrigins: [tvAppUrl],
-      accessTokenFormat: 'jwt',
-      ...(validHttpsBackchannel ? { backchannelLogoutUri } : {}),
-    };
-    await client.call('PATCH', `/admin/clients/${clientId}`, patchBody);
-    console.log(`[ok] public TV OAuth client "${desired.name}" already exists (${clientId})`);
+    console.log('     BACKCHANNEL_LOGOUT_URI is not set, so LumoAuth sends no logout tokens to the phone page.');
+    console.log(`     To receive them, expose ${apiUrl} at a public https:// address, set`);
+    console.log('     BACKCHANNEL_LOGOUT_URI=https://<address>/auth/backchannel-logout, and run the seed again.');
   }
 
-  console.log(`     grants: ${grantTypes.join(', ')} (rotating refresh tokens enabled by default)`);
-  if (validHttpsBackchannel) {
-    console.log(`     backchannelLogoutUri: ${backchannelLogoutUri}`);
-  } else {
-    if (backchannelLogoutUri) {
-      console.warn(
-        `[warn] BACKCHANNEL_LOGOUT_URI must be an https:// URL without a fragment (got "${backchannelLogoutUri}"). Skipped.`,
-      );
-    } else {
-      console.log(
-        `[info] BACKCHANNEL_LOGOUT_URI not set. For live LumoAuth back-channel logout push,`,
-      );
-      console.log(
-        `       expose ${apiUrl} over HTTPS (for example \`lumo tunnel 4100\`), set`,
-      );
-      console.log(
-        `       BACKCHANNEL_LOGOUT_URI=https://<tunnel>/auth/backchannel-logout, and re-run \`npm run seed\`.`,
-      );
-    }
+  let secret = item.secret;
+  if (!created && !process.env.HOUSEHOLD_CLIENT_SECRET?.trim()) {
+    // LumoAuth shows a secret once, and .env does not have it: create a new one.
+    const rotated = await client.call('POST', `/admin/clients/${item.id}/rotate-secret`);
+    secret = (rotated?.data ?? rotated).secret;
+    console.log('     HOUSEHOLD_CLIENT_SECRET is not in .env, so the application has a new secret.');
   }
-
-  return clientId;
+  return { clientId: item.clientId, clientSecret: secret };
 }
 
 async function ensureSocialProvider() {
@@ -260,9 +253,8 @@ async function ensureSocialProvider() {
   }
 }
 
-async function ensureUser({ email, givenName, familyName, roleLabel }) {
+async function ensureUser({ email, givenName, familyName, roleLabel, password }) {
   const fullName = `${givenName} ${familyName}`;
-  const generatedPassword = `${crypto.randomBytes(18).toString('base64url')}#Aa1`;
   const { item: user, created } = await client.ensure(
     `/admin/users?search=${encodeURIComponent(email)}`,
     (u) => typeof u.email === 'string' && u.email.toLowerCase() === email,
@@ -271,7 +263,7 @@ async function ensureUser({ email, givenName, familyName, roleLabel }) {
       name: fullName,
       givenName,
       familyName,
-      password: generatedPassword,
+      password,
       emailVerified: true,
       isActive: true,
     },
@@ -281,13 +273,16 @@ async function ensureUser({ email, givenName, familyName, roleLabel }) {
     console.log(`[created] ${roleLabel}: ${fullName} <${email}> (${user.id})`);
     return user;
   }
-
   if (!user.emailVerified) {
     await client.call('POST', `/admin/users/${user.id}/mark-verified`);
-    console.log(`[updated] ${roleLabel}: marked ${email} verified (${user.id})`);
-  } else {
-    console.log(`[ok] ${roleLabel}: ${fullName} <${email}> (${user.id})`);
   }
+  if (!demoPassword) {
+    // The password of an earlier run is not in .env, and LumoAuth never shows one.
+    await client.call('PUT', `/admin/users/${user.id}/password`, { password });
+    console.log(`[updated] ${roleLabel}: ${fullName} <${email}> has a new password (${user.id})`);
+    return user;
+  }
+  console.log(`[ok] ${roleLabel}: ${fullName} <${email}> (${user.id})`);
   return user;
 }
 
@@ -326,19 +321,23 @@ async function main() {
   console.log(`Seeding Kinocast on ${baseUrl} (organization: ${orgId})\n`);
 
   const clientId = await ensureTvClient();
+  const householdClient = await ensureHouseholdClient();
   await ensureSocialProvider();
+  const password = demoPassword || `Kinocast-${crypto.randomBytes(9).toString('base64url')}-7a`;
 
   const owner = await ensureUser({
     email: ownerEmail,
     givenName: 'Maya',
     familyName: 'Chen',
     roleLabel: 'Household owner',
+    password,
   });
   const member = await ensureUser({
     email: memberEmail,
     givenName: 'Noah',
     familyName: 'Rivera',
     roleLabel: 'Family member',
+    password,
   });
 
   const initialTuples = buildInitialTuples({
@@ -366,19 +365,23 @@ async function main() {
   const probe = await probeZanzibarLive(owner.id, member.id);
   console.log('\n--- Zanzibar household & profile status ---');
   if (probe.reachable && probe.ownerAllowed && probe.sharedAllowed && probe.privateDenied) {
-    console.log('[ok] LumoAuth Zanzibar checks already pass for household owner, shared profiles, and private profile isolation.');
+    console.log('[ok] The namespaces and tuples are in place: checks pass for the owner, the shared profiles, and the private profile.');
   } else {
     if (!probe.reachable) {
       console.log(`[info] Could not probe /api/v1/authz/zanzibar/check (${probe.error}).`);
-      console.log('       Make sure your API key holds the `authz:check` scope and your user holds `policies.view`.');
+      console.log('       The API key needs the `authz:check` scope, and the administrator who created it needs `policies.view`.');
     } else {
       console.log('[action needed] LumoAuth authors Zanzibar namespaces and tuples in the portal.');
       console.log('                Add the two namespaces and five tuples once:');
     }
-    console.log('\n  1. Create namespaces ("household" and "profile") at:');
-    console.log(`     ${blueprint.portal.createNamespace}`);
-    console.log('     Schemas are saved in seed/zanzibar-blueprint.json.');
-    console.log(`\n  2. Add these ${initialTuples.length} tuples at:`);
+    console.log('\n  1. Create two namespaces. For each one, enter the name, open "Schema JSON",');
+    console.log('     and replace the text there with the schema:');
+    console.log(`     ${blueprint.portal.createNamespace}\n`);
+    for (const [name, schema] of Object.entries(ZANZIBAR_NAMESPACES)) {
+      console.log(`     ${name}`);
+      console.log(`     ${JSON.stringify(schema)}\n`);
+    }
+    console.log(`  2. Add these ${initialTuples.length} tuples (object, relation, subject):`);
     console.log(`     ${blueprint.portal.createTuple}\n`);
     for (const t of initialTuples) {
       const subject = t.userRelation
@@ -386,7 +389,7 @@ async function main() {
         : `${t.userNamespace}:${t.userId}`;
       console.log(`     ${t.objectNamespace}:${t.objectId}#${t.relation}@${subject}`);
     }
-    console.log('\n  3. Verify inheritance in the portal Tester at:');
+    console.log('\n  3. Try a check in the Tester, or run `npm run seed` again:');
     console.log(`     ${blueprint.portal.tester}`);
     console.log('     (Check that your plan includes fine-grained authorization: https://docs.lumoauth.dev/pricing-matrix)');
   }
@@ -395,6 +398,9 @@ async function main() {
     LUMOAUTH_URL: baseUrl,
     LUMOAUTH_ORG_ID: orgId,
     LUMOAUTH_CLIENT_ID: clientId,
+    HOUSEHOLD_CLIENT_ID: householdClient.clientId,
+    HOUSEHOLD_CLIENT_SECRET: householdClient.clientSecret,
+    SESSION_SECRET: process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex'),
     TV_APP_URL: tvAppUrl,
     API_URL: apiUrl,
     HOUSEHOLD_ID: householdId,
@@ -402,7 +408,9 @@ async function main() {
     OWNER_USER_ID: owner.id,
     MEMBER_EMAIL: memberEmail,
     MEMBER_USER_ID: member.id,
+    DEMO_USER_PASSWORD: password,
   });
+  console.log(`\nSign in as ${ownerEmail} (owner) or ${memberEmail} (family member) with DEMO_USER_PASSWORD.`);
 }
 
 main().catch((err) => {

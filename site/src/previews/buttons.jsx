@@ -2,11 +2,11 @@ import { SignInButton, SignUpButton, SignOutButton } from '@lumoauth/react';
 
 export default function ButtonsDemo() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
       <SignInButton className="button button--primary" />
-      <SignUpButton className="button button--secondary" />
+      <SignUpButton className="button button--outline button--primary" />
       <SignOutButton>
-        <a href="#sign-out">Sign out of Acme</a>
+        <span className="button button--link">Sign out of Acme</span>
       </SignOutButton>
     </div>
   );

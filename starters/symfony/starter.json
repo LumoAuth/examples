@@ -64,7 +64,7 @@
       "description": "Lists `lumoauth/symfony-bundle`, `lumoauth/lumoauth`, and the Symfony 7 packages."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `composer validate --strict`, `composer install --no-interaction`, `php -l` on every PHP file, booting `App\\Kernel`, and an HTTP test covering `/public`, `/me`, and `PUT /documents/{id}` against a local mock server."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization, with and without `LUMOAUTH_AUDIENCE`: a user with the permission, one without it, no token, an expired token, and a token of another organization."
 }

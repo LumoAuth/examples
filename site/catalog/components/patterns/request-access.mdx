@@ -1,0 +1,210 @@
+---
+title: "Request access"
+description: "A notice that names the missing permission, with a request for a short permission when the caller is an agent."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 270
+  packages: ["@lumoauth/agent", "@lumoauth/nextjs"]
+  frameworks: ["react", "shadcn"]
+  features: ["jit", "ask-api", "rbac"]
+  standards: ["rfc9396"]
+  docs: ["agents/jit", "agents/ask-api", "authorization/check"]
+  source: "examples/registry/request-access"
+---
+
+<PatternPreview name="request-access" minHeight={440} />
+
+What a refusal looks like when it helps: the missing permission by its name, and the way to get it. An agent can ask for a permission that lasts some minutes. A person sees whom to ask.
+
+## Installation
+
+<PatternInstall name="request-access" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+### An agent asks for a short permission
+
+A refused answer of the Ask API becomes the notice. The request for a just-in-time permission goes to the approvers of your organization.
+
+```ts title="lib/copilot.ts"
+import 'server-only';
+import { LumoAgent } from '@lumoauth/agent';
+
+/** The agent of your app, with its own credentials. */
+export const copilot = new LumoAgent({
+  baseUrl: process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN ?? 'https://app.lumoauth.dev',
+  orgId: process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID!,
+  clientId: process.env.AGENT_CLIENT_ID!,
+  clientSecret: process.env.AGENT_CLIENT_SECRET!,
+});
+```
+
+```ts title="app/api/refund/access/route.ts"
+import { auth } from '@lumoauth/nextjs/server';
+
+import { copilot } from '@/lib/copilot';
+import { CallError, route } from '@/lib/lumo';
+
+async function signedIn() {
+  const { isSignedIn } = await auth();
+  if (!isSignedIn) throw new CallError(401, { message: 'Sign in first.' });
+}
+
+// The route names the permission. The browser sends only the reason.
+export const POST = route(async (_, request) => {
+  await signedIn();
+  const { reason } = await request.json();
+  const task = await copilot.jit.createTask({ name: 'Refund INV-2093' });
+  const { request_id, status } = await copilot.jit.requestPermission(
+    { type: 'invoice', actions: ['refund'], identifier: 'INV-2093' },
+    { taskId: task.taskId!, justification: String(reason).slice(0, 500), ttl: 300, waitForApproval: false },
+  );
+  return { id: request_id, status };
+});
+
+export const GET = route(async (_, request) => {
+  await signedIn();
+  const id = new URL(request.url).searchParams.get('id') ?? '';
+  const { status, agent_message } = await copilot.jit.getRequestStatus(id);
+  return { status, message: agent_message ?? null };
+});
+```
+
+```tsx title="app/refund/refund-access.tsx"
+'use client';
+
+import * as React from 'react';
+
+import { RequestAccess, fromJitStatus, fromRefusedAsk, type RequestAccessState } from '@/components/request-access';
+import { send } from '@/lib/send';
+
+export function RefundAccess({ answer }: { answer: { action: string } }) {
+  const [id, setId] = React.useState<string | null>(null);
+  const [state, setState] = React.useState<RequestAccessState>('missing');
+  const [message, setMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!id || state !== 'waiting') return;
+    const timer = setInterval(async () => {
+      const latest = await send(`/api/refund/access?id=${encodeURIComponent(id)}`).catch(() => null);
+      if (!latest) return;
+      setState(fromJitStatus(latest.status));
+      setMessage(latest.message);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [id, state]);
+
+  return (
+    <RequestAccess
+      agentName="Invoice Copilot"
+      action="Refund invoice INV-2093"
+      access={fromRefusedAsk(answer)}
+      state={state}
+      message={message}
+      ttlSeconds={300}
+      onRequest={async (reason) => {
+        const request = await send('/api/refund/access', 'POST', { reason });
+        setId(request.id);
+        setState(fromJitStatus(request.status));
+      }}
+    />
+  );
+}
+```
+
+```tsx title="app/refund/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { copilot } from '@/lib/copilot';
+import { RefundAccess } from './refund-access';
+
+export default async function RefundPage() {
+  await protectPage({ returnTo: '/refund' });
+  const answer = await copilot.ask('invoices:refund', { invoice: 'INV-2093' });
+  return <main className="p-6">{answer.allowed ? 'The agent may refund.' : <RefundAccess answer={answer} />}</main>;
+}
+```
+
+The approvers decide in the [approvals inbox](/components/patterns/approvals-inbox). A request waits for 5 minutes. After the approval, the agent gets its token with `copilot.jit.getToken(requestId)`.
+
+`message` shows the `agent_message` of the approver. The internal `notes` of a decision do not reach the agent.
+
+### A person lacks a permission
+
+LumoAuth has no call with which a person asks for a role. Show the name of the missing permission and whom to ask. `fromForbidden` reads the names from a 403 answer.
+
+```tsx title="app/no-access.tsx"
+'use client';
+
+import { RequestAccess, fromForbidden } from '@/components/request-access';
+
+/** For a page that LumoAuth refused: it names the permission that the person lacks. */
+export function NoAccess({ action, body }: { action: string; body: Record<string, unknown> }) {
+  return <RequestAccess action={action} access={fromForbidden(body)} />;
+}
+```
+
+```tsx title="app/webhooks/[id]/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { NoAccess } from '@/app/no-access';
+import { CallError, asPerson, part } from '@/lib/lumo';
+import { Deliveries } from './deliveries';
+
+export default async function WebhookPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  await protectPage({ returnTo: `/webhooks/${part(id)}` });
+  let rows;
+  try {
+    ({ data: rows } = await asPerson('GET', `/admin/webhooks/${part(id)}/deliveries?limit=25`));
+  } catch (error) {
+    if (!(error instanceof CallError) || error.status !== 403) throw error;
+    return <main className="p-6"><NoAccess action="See the deliveries of this webhook" body={error.body} /></main>;
+  }
+  return <main className="p-6"><Deliveries webhookId={id} rows={rows} /></main>;
+}
+```
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| That an agent may not do this | `agent.ask(action, context)`: `allowed` is false |
+| Ask for a short permission | `agent.jit.createTask()`, then `agent.jit.requestPermission()` |
+| The decision | `agent.jit.getRequestStatus(requestId)`: `status` and `agent_message` |
+| That a person may not do this | A 403 answer: `details.required_permissions`, or `details.required_scopes` and `details.granted_scopes` |
+
+## States
+
+<PatternPreview name="request-access" story="States" minHeight={980} />
+
+- **A person without the permission**, with the usual advice or with your own `contact`.
+- **Waiting**, **denied** and **expired**. After an expired request, the agent can ask again.
+- **A refused request.** The message of the error appears under the form.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "action", "type": "string", "description": "What could not be done, in plain words.", "required": true},
+  {"name": "access", "type": "MissingAccess", "description": "What is missing.", "required": true},
+  {"name": "agentName", "type": "string", "description": "The name of the agent. Leave it out when a person lacks the permission."},
+  {"name": "state", "type": "'missing' | 'waiting' | 'granted' | 'denied' | 'expired'", "description": "The state of the request.", "default": "'missing'"},
+  {"name": "message", "type": "string | null", "description": "What the approver wrote to the agent."},
+  {"name": "ttlSeconds", "type": "number | null", "description": "How long the permission lasts after approval."},
+  {"name": "onRequest", "type": "(justification: string) => void | Promise<void>", "description": "Asks for the permission. Without it, the card shows whom to ask."},
+  {"name": "contact", "type": "React.ReactNode", "description": "Who can give the permission."},
+  {"name": "onRetry", "type": "() => void", "description": "Does the action again after the permission was granted."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### MissingAccess
+
+<PropsTable kind="option" rows={[
+  {"name": "missing", "type": "string[]", "description": "The missing permissions, scopes or capabilities.", "required": true},
+  {"name": "kind", "type": "'permission' | 'scope' | 'capability'", "description": "What the names are.", "default": "'permission'"},
+  {"name": "granted", "type": "string[]", "description": "What the caller has now."},
+]} />

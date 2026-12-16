@@ -7,10 +7,11 @@ services:
     build:
       context: ./wiki-api
       dockerfile: Dockerfile
-    env_file:
-      - .env
+    # The Wiki API only verifies tokens, so it gets no client secret and no API key.
     environment:
-      WIKI_PORT: "8001"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+      WIKI_ORG_ID: "${WIKI_ORG_ID:-}"
+      WIKI_ISSUER: "${WIKI_ISSUER:-}"
       WIKI_RESOURCE_URI: "${WIKI_RESOURCE_URI:-http://localhost:8001}"
     ports:
       - "${WIKI_PORT:-8001}:8001"
@@ -29,6 +30,10 @@ services:
     environment:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
+      # The Admin API keys are for `npm run seed` only. Keep them out of the app.
+      LUMOAUTH_IDP_API_KEY: ""
+      WIKI_API_KEY: ""
+      TEST_USER_PASSWORD: ""
       WIKI_API_URL: "http://wiki-api:8001"
       WIKI_RESOURCE_URI: "${WIKI_RESOURCE_URI:-http://localhost:8001}"
     ports:

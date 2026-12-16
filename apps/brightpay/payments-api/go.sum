@@ -4,5 +4,5 @@ github.com/gorilla/securecookie v1.1.2 h1:YCIWL56dvtr73r6715mJs5ZvhtnY73hBvEF8kX
 github.com/gorilla/securecookie v1.1.2/go.mod h1:NfCASbcHqRSY+3a8tlWJwsQap2VX5pwzwo4h3eOamfo=
 github.com/gorilla/sessions v1.2.2 h1:lqzMYz6bOfvn2WriPUjNByzeXIlVzURcPmgMczkmTjY=
 github.com/gorilla/sessions v1.2.2/go.mod h1:ePLdVu+jbEgHH+KWw8I1z2wqd0BAdAQh/8LRvBeoNcQ=
-github.com/lumoauth/lumo-auth-go v1.7.0 h1:ZsawTw5IESJBcHY2FxNgG0UDej2uFFKLoYarGw9Gv6A=
-github.com/lumoauth/lumo-auth-go v1.7.0/go.mod h1:5OiowcPsI+q9ywti28c2VPApxS2+IgA/dm1c6dNzXyA=
+github.com/lumoauth/lumo-auth-go v1.8.0 h1:q3MSL6THwvq9fBNtXVd2hgiVJu1KChK8+aH/b/R7t3s=
+github.com/lumoauth/lumo-auth-go v1.8.0/go.mod h1:nvvlwaEfomryj5jikdORVAyReyin9h8uB8dqimOluoI=

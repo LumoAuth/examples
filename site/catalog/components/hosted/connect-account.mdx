@@ -1,0 +1,43 @@
+---
+title: "Link an account for an agent"
+description: "The account page on which a person connects an outside account, such as Slack or GitHub, and chooses which agents may use it."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 66
+  features: ["token-vault", "delegation", "account-self-service"]
+  docs: ["agents/token-vault"]
+---
+
+<HostedPreview entry="connect-account" />
+
+## What the page does
+
+1. It lists the outside services that your organization set up.
+2. The person ticks the agents that may use the account, and clicks "Link account".
+3. The outside service asks the person to sign in and to allow the access. This page belongs to that service, not to LumoAuth.
+4. The person comes back, and the account is "Linked". The page lists what the service granted.
+
+Later, on the same page, the person changes the agents with "Save allowed agents", or ends the access with "Unlink". An account whose access stopped working says "Needs re-linking" or "Expired", with a button to link it again.
+
+An agent never receives the long-lived credential of the person. It asks LumoAuth for a short-lived access token, each time that it needs one.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| Connections | The services on the page, and the access that each one asks for. | [Token Vault](https://docs.lumoauth.dev/agents/token-vault) |
+| Agents of a connection | Which agents the page offers: all active agents, or only those that you select. | [Token Vault](https://docs.lumoauth.dev/agents/token-vault) |
+| Act on behalf of users | An agent without this setting does not appear in the list. | [Delegation](https://docs.lumoauth.dev/agents/delegation) |
+| Branding of the account pages | Your logo, your button colour and your favicon. On by default. | [Other pages](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#other-pages) |
+
+## When a person sees it
+
+The page is "Accounts agents can use" in the sidebar of the [account pages](/components/hosted/account), at `/account/connections`. Link to it from your app at the moment when an agent needs an account that is not linked yet. The recipe [Use a person's outside accounts](/recipes/delegation/connected-accounts) shows both sides, and the pattern [Connected accounts](/components/patterns/connections) is a list for your own app.
+
+## Limits
+
+- The person chooses each agent by name. A linked account with no agent ticked is usable by nobody.
+- The page shows only the connections that you set up. A person cannot add a service of their own.
+- "Unlink" ends the access for agents at once. Whether the outside service ends its own grant depends on that service.

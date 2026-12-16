@@ -12,7 +12,7 @@ catalog:
   frameworks: ["mcp-client", "express"]
   features: ["mcp-management-server", "agent-skills", "admin-api", "cimd", "mcp-authorization-flow", "audit-logs", "rbac", "user-management", "webhooks", "config-as-code"]
   standards: ["mcp-authorization", "cimd", "rfc9728"]
-  docs: ["mcp-server/index", "mcp-server/tools", "mcp-server/access"]
+  docs: ["mcp-server", "mcp-server/tools", "mcp-server/access"]
   source: "examples/apps/runbook"
 ---
 
@@ -20,7 +20,7 @@ import app from '@site/src/generated/apps/runbook.json';
 
 ## Scenario
 
-Northwind Labs onboards each new business customer from a standard checklist. For Acme Logistics, a developer needs one application, three roles, one webhook and a first administrator. The developer hands that checklist to a coding agent. The agent runs each step through the LumoAuth MCP server with only the access that the developer chose at sign-in. It then writes the new settings into `.env` so the sample application can verify sign-in, webhooks and audit entries.
+Northwind Labs onboards each new business customer from a standard checklist. For Acme Logistics, a developer needs one application, three roles, one webhook and a first administrator. The developer hands that checklist to a coding agent. The agent runs each step through the LumoAuth MCP server with only the access that the developer chose at sign-in. It then writes the new settings into `.env`, so the sample application can verify sign-in, webhooks and audit entries.
 
 ## People and agents
 
@@ -36,9 +36,9 @@ Northwind Labs onboards each new business customer from a standard checklist. Fo
 |---|---|---|
 | Connect | The developer adds the MCP server to Claude Code, Cursor or VS Code. | Runs sign-in, then shows a consent screen with one choice per area: none, read, or read and change. |
 | Read | The agent calls `whoami` and lists applications, roles and webhooks. | Serves only the tools that both the chosen access and the developer's permissions allow. |
-| Change | The agent creates the application, three roles, webhook and first administrator. | Applies the same permissions, plan limits and step-up rules as the portal. |
-| Reject | The agent tries to change sign-in settings or writes outside its granted areas. | Offers no write tool for sign-in settings, and returns `403 insufficient_scope` for ungranted areas. |
-| Record | The developer opens `GET /audit` or the audit log in the portal. | Writes one `mcp.management.tool_call` entry for every allowed and rejected tool call. |
+| Change | The agent creates the application, three roles, webhook and first administrator. | Applies the developer's permissions and the plan limits of the organization to every call. |
+| Reject | The agent needs a change in an area that the developer did not grant, or in the sign-in settings. | Leaves the tool out of the list, and answers `403` with `insufficient_scope` to a client that calls it anyway. No tool changes sign-in settings. |
+| Record | The developer opens `GET /audit` or the audit log in the portal. | Writes a `mcp.management.tool_call` entry for each tool call, also when it is refused. |
 
 ## Architecture
 
@@ -81,16 +81,19 @@ flowchart LR
 
 ## Walkthrough
 
-1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` to an empty sandbox organization, and run `npm run seed`.
+1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` to an empty sandbox organization, and run `npm run seed`. Set `WEBHOOK_URL` to a public HTTPS address of the sample app, for example through a tunnel, or leave it empty to skip the webhook.
 2. Run `sh client-config/install-skill.sh --client claude-code` (or use `cursor` or `vscode`) to install `lumoauth-mcp-management` and add the MCP server.
-3. Connect the server in your client, sign in to your sandbox organization, and choose **Read and change** for **Applications** and **Roles** first.
-4. Hand `checklist/ONBOARDING_CHECKLIST.md` to the agent. Watch it call `whoami`, create `Acme Logistics Portal` and the three roles, and receive `403 insufficient_scope` when **Webhooks** has read access only.
-5. Reconnect and choose **Read and change** for **Applications**, **Roles**, **Webhooks** and **Users**, plus **Read** for **Audit logs** and **Organization settings**. Complete the remaining steps of the checklist.
-6. Run `npm run verify` and `npm run dev`, then open `http://localhost:3000`. Sign in through the new application and verify webhook signatures locally.
-7. Open **Audit logs** in the portal, or add a read-only `LUMOAUTH_API_KEY` (`admin:audit:read`) to view `mcp.management.tool_call` entries at `GET /audit`.
+3. Connect the server in your client and sign in to your sandbox organization. On the consent page, choose **Read and change** for **Applications** and **Roles**, **Read** for **Webhooks** and **None** for every other area. The page can open with more access selected, so check each area.
+4. Hand `checklist/ONBOARDING_CHECKLIST.md` to the agent. It calls `whoami`, then creates `Acme Logistics Portal` and the three roles. It cannot create the webhook, because `create_webhook` is not in its list of tools.
+5. Connect again and choose **Read and change** for **Applications**, **Roles**, **Webhooks** and **Users**, plus **Read** for **Audit logs** and **Organization settings**. Let the agent complete the remaining steps of the checklist.
+6. Run `npm run verify` and `npm run dev`, then open `http://localhost:3000`. Sign in through the new application with your own account. Choose **Send test event** for the webhook under **Settings → Integrations → Webhooks** in the portal, and see the verified delivery in the sample app.
+7. Open **Audit logs** in the portal, or add a read-only `LUMOAUTH_API_KEY` to view `mcp.management.tool_call` entries at `GET /audit`.
 
 ## Before you run it
 
+- LumoAuth sends webhooks to public HTTPS addresses only. `localhost` and host names without a public address are refused.
+- Dana Patel's address ends in `example.com`, so nobody receives the password email. Put an address of your own into `checklist/customer-spec.json` to sign in as the first administrator.
+- `npm run test:e2e` makes the calls of the checklist with a script in place of the coding agent. No model takes part in it.
 - The LumoAuth MCP server serves tools only at `https://app.lumoauth.dev/mcp` (US) and `https://eu.app.lumoauth.dev/mcp` (EU). It is not served on custom domains.
 - The server cannot set a password, mark an email address as verified, or change a user's email address. For a new user, the agent calls `send_password_reset` so the person chooses a password from the email.
 - The server cannot change sign-in settings, MFA policies, social providers, connections for enterprise SSO or Admin API keys. Those changes stay in the organization portal.

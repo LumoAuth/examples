@@ -1,0 +1,42 @@
+---
+title: "Sign-out pages"
+description: "The page that asks a person whether they want to sign out, and the page that confirms it."
+catalog:
+  type: "hosted-page"
+  status: "ready"
+  group: "Hosted pages"
+  order: 84
+  features: ["logout", "sessions", "hosted-pages", "branding"]
+  standards: ["oidc-logout"]
+  docs: ["oauth/logout", "user-guide/user-management/sessions"]
+---
+
+<HostedPreview entry="sign-out" />
+
+## What the pages do
+
+- **Confirm.** An application asked for the sign-out, and LumoAuth cannot tell that the request belongs to this session. The person chooses "Sign out" or "Stay signed in". Nothing ends before the answer.
+- **Signed out.** The session has ended. LumoAuth also tells the other applications that the person signed in to during this session.
+- **Old sign-out link.** The link on a page that stayed open too long no longer works. The person can still sign out with one click.
+
+The question protects your users. Without it, any website could sign them out with a hidden link.
+
+## What you can change
+
+| Setting | What it changes | Docs |
+|---|---|---|
+| `id_token_hint` in the request | With an ID token of the current session, LumoAuth signs the person out at once and does not ask. | [Request parameters](https://docs.lumoauth.dev/oauth/logout#request-parameters) |
+| `post_logout_redirect_uri` | The person returns to this address of your application in place of the "signed out" page. Register it on the application first. | [Post-logout redirect](https://docs.lumoauth.dev/oauth/logout#post-logout-redirect) |
+| Branding | The pages follow your sign-in page: colours, background and footer. | [Branding](https://docs.lumoauth.dev/user-guide/multi-tenancy/branding#basic-branding) |
+| Back-channel and front-channel logout | How your other applications learn that the session ended. | [Front-channel and back-channel logout](https://docs.lumoauth.dev/oauth/logout#front-channel-and-back-channel-logout) |
+
+## When a person sees them
+
+When your application sends the browser to the sign-out address, `/orgs/{orgId}/api/v1/oauth/logout`. In most applications the person sees no page at all: the application sends `id_token_hint` and a registered return address, and the person is back in the application at once.
+
+In a React app, [`SignOutButton`](/components/buttons) does this for you. The recipe [Sign out of every application](/recipes/accounts/sign-out-everywhere) shows how your other applications learn about it.
+
+## Limits
+
+- LumoAuth ends its own session. Your application clears its own cookies and tokens before it sends the person here.
+- A `post_logout_redirect_uri` that is not registered is ignored, and the person stays on the "signed out" page.

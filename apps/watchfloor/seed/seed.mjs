@@ -1,281 +1,161 @@
 #!/usr/bin/env node
-// Idempotent seed script for Watchfloor (Northwind Labs security operations).
+// Creates what Watchfloor needs, through the Admin API:
 //
-// Creates every API-managed resource in your LumoAuth sandbox organization:
-//   1. Five fictional spray-test users (`spray-test-1..5@northwind-labs.example`)
-//      plus a fictional analyst user (`maya.chen@northwind-labs.example`)
-//   2. Monitored agent ("Watchfloor Triage Agent") for the kill-switch & outbound CAEP demo
-//   3. Watchfloor SOC Console OAuth application for @lumoauth/express sign-in
-//   4. Device-posture ABAC policy requiring a trusted, compliant managed device
-//   5. Webhook subscription for threat incidents, agent suspension, and session revocation
-//      (when RECEIVER_PUBLIC_URL is set to a public https:// address)
-//   6. Optional Slack webhook (when SLACK_WEBHOOK_URL is set)
-//   7. Outbound SSF / CAEP 1.0 push stream + verification event (when RECEIVER_PUBLIC_URL is set)
+//   1. The permission watchfloor.operate and the role SOC Analyst
+//   2. The analyst Maya Chen, and five accounts for the attack drill
+//   3. The agent "Watchfloor Triage Agent"
+//   4. The application "Watchfloor" for the sign-in of the console
+//   5. A policy that asks for a managed, compliant device
+//   6. With RECEIVER_PUBLIC_URL: a webhook to the receiver
 //
-// Portal-only configurations (SIEM log sinks, security alert channels, threat
-// detection rules & automated responses, and inbound SSF receivers) have no
-// Admin API; this script prints exact portal deep links and checklists for each.
-//
-// Run:
-//   npm run seed
-import { randomBytes } from 'node:crypto';
-import {
-  call,
-  ensure,
-  isConfigured,
-  isPublicHttpsUrl,
-  org,
-  portalUrl,
-  printEnv,
-  requireSeedConfig,
-  url,
-} from './admin.mjs';
+// A second run creates no duplicates. LumoAuth shows a secret only once, so the
+// script replaces a secret that .env lacks.
+import crypto from 'node:crypto';
+import { call, ensure, list, org, portal, publicUrl, requireAdminConfig, url } from './admin.mjs';
 
-requireSeedConfig();
+requireAdminConfig();
 
-const domain = (process.env.SPRAY_TARGET_DOMAIN || 'northwind-labs.example').trim();
-const localReceiverUrl = (process.env.RECEIVER_URL || 'http://localhost:3000').replace(/\/+$/, '');
-const publicReceiverUrl = (process.env.RECEIVER_PUBLIC_URL || '').trim().replace(/\/+$/, '');
-const slackWebhookUrl = (process.env.SLACK_WEBHOOK_URL || '').trim();
-const ssfAudience = isConfigured(process.env.SSF_AUDIENCE)
-  ? process.env.SSF_AUDIENCE.trim()
-  : (publicReceiverUrl || 'https://watchfloor.northwind-labs.example');
-const ssfBearer = isConfigured(process.env.SSF_BEARER_TOKEN)
-  ? process.env.SSF_BEARER_TOKEN.trim()
-  : `wf_ssf_${randomBytes(24).toString('hex')}`;
-
-const WATCHED_WEBHOOK_EVENTS = [
-  'threat.incident.opened',
-  'threat.incident.resolved',
-  'agent.updated',
-  'agent.revoked',
-  'session.revoked',
-  'user.login_failed',
-  'token.revoked',
-];
-
-const OUTBOUND_CAEP_EVENTS = [
-  'https://schemas.openid.net/secevent/caep/event-type/session-revoked',
-  'https://schemas.openid.net/secevent/caep/event-type/token-claims-change',
-  'https://schemas.openid.net/secevent/caep/event-type/assurance-level-change',
-  'https://schemas.openid.net/secevent/caep/event-type/credential-change',
-  'https://schemas.openid.net/secevent/caep/event-type/device-compliance-change',
-];
-
-const envOut = {};
-
-console.log(`Seeding Watchfloor in organization "${org}" (${url})...\n`);
-if (!org.startsWith('sandbox-')) {
-  console.warn(
-    `[notice] "${org}" does not start with "sandbox-". The password-spray script ` +
-      'refuses to run against non-sandbox organizations unless ALLOW_NON_SANDBOX_TEST=1 is set.\n',
-  );
-}
-
-// ── 1. Fictional users (analyst target + 5 password-spray targets) ───────────
-const analystEmail = `maya.chen@${domain}`;
-const analyst = await ensure('/admin/users', (u) => u.email === analystEmail, {
-  email: analystEmail,
-  name: 'Maya Chen',
-  password: `${randomBytes(18).toString('base64url')}#Aa1`,
-  emailVerified: true,
+const saved = (name) => (process.env[name] || '').trim();
+const random = () => crypto.randomBytes(32).toString('base64url');
+const env = {};
+// LumoAuth shows a new secret once. Print the values also when a later step fails.
+process.on('exit', () => {
+  const changed = Object.entries(env).filter(([name, value]) => saved(name) !== value);
+  if (changed.length === 0) return;
+  console.log('\n# Copy these lines into .env:');
+  for (const [name, value] of changed) console.log(`${name}=${value}`);
 });
-console.log(
-  `[users] ${analyst.created ? 'created' : 'exists '}: ${analystEmail} (target for inbound CAEP session-revoked)`,
-);
+const log = (what, created) => console.log(`${created ? 'created' : 'kept   '}  ${what}`);
 
+const receiver = saved('RECEIVER_URL') || 'http://localhost:3000';
+const publicReceiver = publicUrl();
+const analystEmail = (saved('ANALYST_EMAIL') || 'maya.chen@northwind-labs.example.com').toLowerCase();
+const domain = analystEmail.split('@')[1];
+console.log(`Organization ${org} at ${url}\n`);
+
+// 1. The permission and the role
+const permission = {
+  name: 'Operate Watchfloor',
+  slug: 'watchfloor.operate',
+  description: 'Use the Watchfloor console, its kill switch and its signals.',
+  resource: 'watchfloor',
+  action: 'operate',
+};
+log(`permission ${permission.slug}`, (await ensure('/admin/permissions', (p) => p.slug === permission.slug, permission)).created);
+const role = await ensure('/admin/roles', (r) => r.slug === 'soc-analyst', {
+  name: 'SOC Analyst',
+  slug: 'soc-analyst',
+  description: 'Works in the Watchfloor console.',
+});
+await call('PUT', `/admin/roles/${role.item.id}/permissions`, { permissions: [permission.slug] });
+log('role SOC Analyst', role.created);
+
+// 2. The people
+async function ensureUser(email, name, password) {
+  const found = (await list(`/admin/users?search=${encodeURIComponent(email)}`)).find((u) => u.email?.toLowerCase() === email);
+  if (found) return { item: found, created: false };
+  const answer = await call('POST', '/admin/users', { email, name, password, emailVerified: true });
+  return { item: answer.data ?? answer, created: true };
+}
+const analystPassword = saved('ANALYST_PASSWORD') || `Watch-${random().slice(0, 16)}-7`;
+const analyst = await ensureUser(analystEmail, 'Maya Chen', analystPassword);
+if (!saved('ANALYST_PASSWORD')) {
+  if (!analyst.created) await call('PUT', `/admin/users/${analyst.item.id}/password`, { password: analystPassword });
+  env.ANALYST_PASSWORD = analystPassword;
+}
+const roles = (await call('GET', `/admin/users/${analyst.item.id}/roles`)).data ?? [];
+if (!roles.some((r) => r.slug === 'soc-analyst')) await call('POST', `/admin/users/${analyst.item.id}/roles`, { roleSlug: 'soc-analyst' });
+log(`analyst ${analystEmail}`, analyst.created);
+
+// Nobody signs in to these. The drill sends wrong passwords only.
 for (let n = 1; n <= 5; n++) {
   const email = `spray-test-${n}@${domain}`;
-  const res = await ensure('/admin/users', (u) => u.email === email, {
-    email,
-    name: `Spray Test ${n}`,
-    // Nobody signs in as these accounts: the sandbox spray test sends wrong passwords only.
-    password: `${randomBytes(18).toString('base64url')}#Aa1`,
-    emailVerified: true,
-  });
-  console.log(`[users] ${res.created ? 'created' : 'exists '}: ${email}`);
+  log(`drill account ${email}`, (await ensureUser(email, `Spray Test ${n}`, `${random()}#Aa1`)).created);
 }
 
-// ── 2. Monitored AI agent ("Watchfloor Triage Agent") ────────────────────────
-const agentName = 'Watchfloor Triage Agent';
-const agentResult = await ensure('/admin/agents', (a) => a.name === agentName, {
-  name: agentName,
-  description: 'Triages Northwind Labs alerts. Suspend it from Watchfloor to test the kill switch and outbound CAEP signals.',
+// 3. The agent
+const agent = await ensure('/admin/agents', (a) => a.name === 'Watchfloor Triage Agent', {
+  name: 'Watchfloor Triage Agent',
+  description: 'Reads new alerts and sorts them. Suspend it in Watchfloor to test the kill switch.',
   identityType: 'client_secret',
   capabilities: ['incidents:read', 'alerts:triage'],
 });
-const agentId = agentResult.item.agentId ?? agentResult.item.id;
-console.log(`[agent] ${agentResult.created ? 'created' : 'exists '}: ${agentName} (${agentId})`);
-envOut.WATCHFLOOR_AGENT_ID = agentId;
+const agentId = agent.item.agentId ?? agent.item.id;
+env.WATCHFLOOR_AGENT_ID = agentId;
+log(`agent Watchfloor Triage Agent (${agentId})`, agent.created);
 
-// ── 3. Watchfloor SOC Console OAuth application (@lumoauth/express) ──────────
-const appName = 'Watchfloor SOC Console';
-const redirectUris = [`${localReceiverUrl}/auth/callback`];
-const postLogoutRedirectUris = [`${localReceiverUrl}/`];
-if (isPublicHttpsUrl(publicReceiverUrl)) {
-  redirectUris.push(`${publicReceiverUrl}/auth/callback`);
-  postLogoutRedirectUris.push(`${publicReceiverUrl}/`);
-}
-const clientScopes = ['openid', 'profile', 'email', 'abac:read'];
-const clientResult = await ensure('/admin/clients', (c) => c.name === appName, {
-  name: appName,
-  redirectUris,
-  postLogoutRedirectUris,
-  scopes: clientScopes,
+// 4. The application
+const origins = [receiver.replace(/\/+$/, ''), publicReceiver].filter(Boolean);
+const clientSpec = {
+  name: 'Watchfloor',
+  redirectUris: origins.map((origin) => `${origin}/auth/callback`),
+  postLogoutRedirectUris: origins.map((origin) => `${origin}/`),
+  scopes: ['openid', 'profile', 'email', 'abac:read'],
   grantTypes: ['authorization_code', 'refresh_token'],
   isConfidential: true,
-});
-const clientId = clientResult.item.clientId;
-await call('PATCH', `/admin/clients/${encodeURIComponent(clientId)}`, {
-  redirectUris,
-  postLogoutRedirectUris,
-  scopes: clientScopes,
-});
-console.log(`[app]   ${clientResult.created ? 'created' : 'exists '}: ${appName} (${clientId})`);
-envOut.LUMOAUTH_CLIENT_ID = clientId;
-if (clientResult.created && clientResult.item.secret) {
-  envOut.LUMOAUTH_CLIENT_SECRET = clientResult.item.secret;
+};
+const app = await ensure('/admin/clients', (c) => c.name === clientSpec.name, clientSpec);
+if (!app.created) {
+  const { redirectUris, postLogoutRedirectUris, scopes } = clientSpec;
+  await call('PATCH', `/admin/clients/${app.item.id}`, { redirectUris, postLogoutRedirectUris, scopes });
 }
-
-// ── 4. Device-posture ABAC policy ────────────────────────────────────────────
-const policyName = 'Watchfloor kill switch requires compliant device';
-try {
-  const policyResult = await ensure('/abac/policies', (p) => p.name === policyName, {
-    name: policyName,
-    description: 'Requires a trusted, compliant managed device before an analyst triggers high-impact SOC actions.',
-    resourceType: 'agent',
-    action: 'suspend',
-    effect: 'allow',
-    priority: 100,
-    conditions: {
-      operator: 'AND',
-      conditions: [
-        { subject: 'device.trusted', operator: 'equals', value: true },
-        { subject: 'device.compliant', operator: 'equals', value: true },
-      ],
-    },
-  });
-  console.log(`[abac]  ${policyResult.created ? 'created' : 'exists '}: ${policyResult.item.name}`);
-} catch (error) {
-  console.warn(`[abac]  skipped (${error.message}). Check admin:abac:write scope if you want the device-posture policy.`);
+env.LUMOAUTH_CLIENT_ID = app.item.clientId;
+if (app.created) env.LUMOAUTH_CLIENT_SECRET = app.item.secret;
+else if (!saved('LUMOAUTH_CLIENT_SECRET')) {
+  const rotated = await call('POST', `/admin/clients/${app.item.id}/rotate-secret`);
+  env.LUMOAUTH_CLIENT_SECRET = (rotated.data ?? rotated).secret;
 }
+log('application Watchfloor', app.created);
 
-// ── 5. Webhook subscription (public HTTPS) or local lumo tunnel guidance ─────
-if (isPublicHttpsUrl(publicReceiverUrl)) {
-  const webhookEndpoint = `${publicReceiverUrl}/webhooks/lumoauth`;
-  const webhookResult = await ensure('/admin/webhooks', (w) => w.url === webhookEndpoint, {
-    url: webhookEndpoint,
-    events: WATCHED_WEBHOOK_EVENTS,
+// 5. The policy. Watchfloor asks for it only with REQUIRE_COMPLIANT_DEVICE=1.
+const policyName = 'Watchfloor kill switch needs a compliant device';
+log(`policy "${policyName}"`, (await ensure('/abac/policies', (p) => p.name === policyName, {
+  name: policyName,
+  description: 'Allows "suspend" on an agent only from a managed, compliant device.',
+  resourceType: 'agent',
+  action: 'suspend',
+  effect: 'allow',
+  priority: 100,
+  conditions: {
+    operator: 'AND',
+    conditions: [
+      { subject: 'device.trusted', operator: 'equals', value: true },
+      { subject: 'device.compliant', operator: 'equals', value: true },
+    ],
+  },
+})).created);
+
+// 6. What LumoAuth sends to the public address
+for (const name of ['SESSION_SECRET', 'SSF_BEARER_TOKEN', 'SIEM_BEARER_TOKEN']) if (!saved(name)) env[name] = random();
+if (publicReceiver) {
+  if (!saved('SSF_AUDIENCE')) env.SSF_AUDIENCE = publicReceiver;
+  const hookUrl = `${publicReceiver}/webhooks/lumoauth`;
+  const hook = await ensure('/admin/webhooks', (w) => w.url === hookUrl, {
+    url: hookUrl,
     type: 'custom',
     isActive: true,
+    events: ['threat.incident.opened', 'threat.incident.resolved', 'agent.updated', 'agent.revoked', 'user.login_failed'],
   });
-  console.log(
-    `[hook]  ${webhookResult.created ? 'created' : 'exists '}: webhook #${webhookResult.item.id} -> ${webhookEndpoint}`,
-  );
-  if (webhookResult.created && webhookResult.item.secret) {
-    envOut.LUMOAUTH_WEBHOOK_SECRET = webhookResult.item.secret;
-  } else if (!isConfigured(process.env.LUMOAUTH_WEBHOOK_SECRET)) {
-    console.log(
-      '        Existing webhook secret is shown only once at creation. Rotate it in the portal if needed:\n' +
-        `        ${portalUrl('integrations/webhooks')}`,
-    );
+  if (hook.created) env.LUMOAUTH_WEBHOOK_SECRET = hook.item.secret;
+  else if (!saved('LUMOAUTH_WEBHOOK_SECRET')) {
+    const rotated = await call('POST', `/admin/webhooks/${hook.item.id}/rotate-secret`);
+    env.LUMOAUTH_WEBHOOK_SECRET = (rotated.data ?? rotated).secret;
   }
+  log(`webhook to ${hookUrl}`, hook.created);
 } else {
-  console.log('[hook]  RECEIVER_PUBLIC_URL is not a public https:// URL yet — skipping deployed webhook creation.');
-  console.log(`        For local laptop work, set ALLOW_UNSIGNED_TUNNEL=1 and run:`);
-  console.log(`        lumo tunnel --to ${localReceiverUrl}/webhooks/lumoauth`);
+  console.log('skipped  webhook: RECEIVER_PUBLIC_URL has no value');
 }
 
-// ── 6. Optional Slack webhook (public https://hooks.slack.com/...) ───────────
-if (isPublicHttpsUrl(slackWebhookUrl)) {
-  const slackResult = await ensure('/admin/webhooks', (w) => w.url === slackWebhookUrl, {
-    url: slackWebhookUrl,
-    events: ['threat.incident.opened', 'threat.incident.resolved', 'agent.revoked'],
-    type: 'slack',
-    isActive: true,
-  });
-  console.log(
-    `[slack] ${slackResult.created ? 'created' : 'exists '}: Slack webhook #${slackResult.item.id}`,
-  );
-} else {
-  console.log('[slack] SLACK_WEBHOOK_URL not set — configure a Slack alert channel in the portal (link below).');
-}
+const host = publicReceiver || 'https://<public address of the receiver>';
+console.log(`
+The portal has the rest. README.md lists the values for each page:
+  1. Log sink            ${portal('integrations/log-sinks')}
+       Generic HTTP (OCSF), ${host}/siem/ocsf
+  2. Alert channel       ${portal('integrations/alert-channels')}
+  3. Threat detection    ${portal('security/threat-detection')}
+  4. Signals out         ${portal('agent-guard/security-signals')}
+       Delivery endpoint ${host}/ssf/receive, audience ${host}
+  5. Signals in          ${portal('agent-guard/security-signals?tab=receivers')}
+       Issuer ${host}, JWKS URL ${host}/ssf/jwks.json
 
-// ── 7. Outbound SSF / CAEP 1.0 push stream ───────────────────────────────────
-if (isPublicHttpsUrl(publicReceiverUrl)) {
-  const ssfEndpoint = `${publicReceiverUrl}/ssf/receive`;
-  try {
-    const { streams = [] } = await call('GET', '/ssf/stream');
-    const matching = streams.filter((s) => s.delivery?.endpoint_url === ssfEndpoint);
-    let activeStream = matching[0] ?? null;
-
-    // LumoAuth never returns the write-only bearer token of an existing stream.
-    // Reuse the stream on repeat runs when SSF_BEARER_TOKEN is already saved;
-    // recreate only if none exists yet or SSF_RESET_STREAM=1 is explicitly set.
-    if (activeStream && process.env.SSF_RESET_STREAM === '1') {
-      for (const old of matching) {
-        await call('DELETE', `/ssf/stream?stream_id=${encodeURIComponent(old.stream_id)}`);
-      }
-      activeStream = null;
-    }
-
-    if (!activeStream) {
-      activeStream = await call('POST', '/ssf/stream', {
-        delivery: {
-          method: 'urn:ietf:rfc:8935',
-          endpoint_url: ssfEndpoint,
-          authorization_token: ssfBearer,
-        },
-        audience: ssfAudience,
-        events_requested: OUTBOUND_CAEP_EVENTS,
-      });
-      console.log(
-        `[ssf]   created: outbound stream ${activeStream.stream_id} (${activeStream.events_delivered.length} event types) -> ${ssfEndpoint}`,
-      );
-      envOut.SSF_AUDIENCE = ssfAudience;
-      envOut.SSF_BEARER_TOKEN = ssfBearer;
-    } else {
-      console.log(`[ssf]   exists : outbound stream ${activeStream.stream_id} -> ${ssfEndpoint}`);
-      envOut.SSF_AUDIENCE = activeStream.aud || ssfAudience;
-    }
-
-    try {
-      await call('POST', '/ssf/verify', {
-        stream_id: activeStream.stream_id,
-        state: 'watchfloor-seed-check',
-      });
-      console.log('[ssf]   queued : verification SET (start the receiver to observe it arrive)');
-    } catch (verifyErr) {
-      console.warn(`[ssf]   verification request skipped (${verifyErr.message})`);
-    }
-  } catch (ssfErr) {
-    console.warn(
-      `[ssf]   outbound stream skipped (${ssfErr.message}). Check that your plan includes Shared Signals ` +
-        'and that your API key belongs to an administrator with settings.manage.',
-    );
-  }
-} else {
-  console.log('[ssf]   RECEIVER_PUBLIC_URL is not a public https:// URL yet — skipping outbound SSF stream creation.');
-  console.log('        Expose port 3000 with a public HTTPS tunnel (for example ngrok), set RECEIVER_PUBLIC_URL, and re-run `npm run seed`.');
-}
-
-// ── 8. Portal-managed configurations (no Admin API endpoints) ────────────────
-console.log('\nPortal setup checklist (managed in the portal UI; no Admin API):');
-console.log(`  1. SIEM log sink (OpenTelemetry OTLP/HTTP or Generic HTTP OCSF 1.3):`);
-console.log(`     ${portalUrl('integrations/log-sinks')}`);
-console.log(`     - OpenTelemetry sink -> public HTTPS proxy in front of collector port 4318 (LumoAuth appends /v1/logs)`);
-console.log(`     - Or Generic HTTP (OCSF) -> ${publicReceiverUrl || 'https://<your-public-host>'}/siem/ocsf`);
-console.log(`  2. Security alert channel (Slack, Teams, PagerDuty, Opsgenie, or email):`);
-console.log(`     ${portalUrl('integrations/alert-channels')}`);
-console.log(`  3. Threat detection rules and automated responses:`);
-console.log(`     ${portalUrl('security/threat-detection')}`);
-console.log(`     - Password spraying: Accounts tried by one source = 5, Time span = 10 min, tick "Block the sources"`);
-console.log(`     - Agent anomalies: choose "Suspend the agent" to trigger outbound CAEP session-revoked`);
-console.log(`  4. Inbound SSF / CAEP receiver (for external IdP / EDR session-revoked signals):`);
-console.log(`     ${portalUrl('agent-guard/security-signals?tab=receivers')}`);
-console.log(`     - Add receiver -> Generic -> Issuer: ${publicReceiverUrl || 'https://<your-public-host>'}`);
-console.log(`     - JWKS URL: ${publicReceiverUrl || 'https://<your-public-host>'}/ssf/jwks.json`);
-console.log(`     - Subject mapping: email | Delivery: Push -> copy stream ID (ssfr_...) and bearer (ssfb_...) into .env`);
-
-printEnv(envOut);
-console.log('\nSeed complete. Running `npm run seed` again will not create duplicate users, agents, clients, policies, or webhooks.');
+Sign in to ${receiver} as ${analystEmail} with ANALYST_PASSWORD.`);

@@ -81,9 +81,13 @@ export function DeviceCode({ code, status, deviceName = 'this device', qr, onRes
   const address = code.verificationUri.replace(/^https?:\/\//, '');
 
   const copy = async () => {
-    await navigator.clipboard?.writeText(code.userCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(code.userCode);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // No permission for the clipboard: the code is on the screen.
+    }
   };
 
   if (shown === 'connected') {
@@ -101,7 +105,7 @@ export function DeviceCode({ code, status, deviceName = 'this device', qr, onRes
   if (shown === 'denied' || shown === 'expired') {
     return (
       <Card className={cn('w-full max-w-md items-center gap-3 text-center', className)}>
-        <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <span className="flex size-10 items-center justify-center rounded-full bg-muted text-foreground">
           <X className="size-5" aria-hidden="true" />
         </span>
         <CardTitle className="text-base">{shown === 'denied' ? 'The request was denied' : 'The code expired'}</CardTitle>
@@ -129,7 +133,7 @@ export function DeviceCode({ code, status, deviceName = 'this device', qr, onRes
       </CardHeader>
       <CardContent className="grid justify-items-center gap-4">
         <div className="flex items-center gap-2">
-          <output aria-label="Code" className="rounded-lg border bg-muted/50 px-4 py-2 font-mono text-3xl font-semibold tracking-[0.2em]">
+          <output aria-label="Code" className="rounded-lg border bg-muted/50 px-4 py-2 font-mono text-2xl font-semibold tracking-[0.15em] whitespace-nowrap sm:text-3xl">
             {code.userCode}
           </output>
           <Button variant="ghost" size="icon" onClick={copy} aria-label="Copy the code">
@@ -138,9 +142,10 @@ export function DeviceCode({ code, status, deviceName = 'this device', qr, onRes
         </div>
         {qr && <div className="rounded-lg border bg-white p-2">{qr}</div>}
       </CardContent>
-      <CardFooter className="justify-center gap-2 text-sm text-muted-foreground" role="status" aria-live="polite">
+      <CardFooter className="flex-wrap justify-center gap-2 text-sm text-muted-foreground">
         <span className="size-2 animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
-        {status === 'slow_down' ? 'Still waiting. Checking less often now.' : 'Waiting for you to approve.'}
+        {/* The countdown stays outside the live region: a screen reader would read every second. */}
+        <span role="status">{status === 'slow_down' ? 'Still waiting. Checking less often now.' : 'Waiting for you to approve.'}</span>
         {countdown && <span className="tabular-nums">The code works for {countdown.text}.</span>}
       </CardFooter>
     </Card>

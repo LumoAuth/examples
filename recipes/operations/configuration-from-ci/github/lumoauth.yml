@@ -19,7 +19,8 @@ on:
     paths: ["lumoauth/**"]
 
 # One run at a time, so that two merges never apply at the same moment.
-concurrency: lumoauth-configuration
+concurrency:
+  group: lumoauth-configuration
 
 env:
   LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL }}

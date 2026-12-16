@@ -12,7 +12,7 @@ it in LumoAuth.
 import json
 import os
 
-from crewai import Agent, Crew, Process, Task
+from crewai import LLM, Agent, Crew, Process, Task
 from crewai.tools import tool
 from lumoauth import JITContext, LumoAuthAgent
 
@@ -22,11 +22,11 @@ researcher_identity = LumoAuthAgent(
     client_id=os.environ["RESEARCHER_CLIENT_ID"], client_secret=os.environ["RESEARCHER_CLIENT_SECRET"]
 )
 clerk_identity = LumoAuthAgent(client_id=os.environ["CLERK_CLIENT_ID"], client_secret=os.environ["CLERK_CLIENT_SECRET"])
-researcher_identity.authenticate()
-clerk_identity.authenticate()
+if not (researcher_identity.authenticate() and clerk_identity.authenticate()):
+    raise SystemExit("A member could not sign in. Check the client IDs and the secrets.")
 clerk_jit = JITContext(clerk_identity)
 
-ORDERS = {"ORD-3318": {"customer": "Northwind Labs", "total_usd": 240, "status": "delivered damaged"}}
+ORDERS = {"ORD-3318": {"id": "ORD-3318", "customer": "Northwind Labs", "total_usd": 240, "status": "delivered damaged"}}
 
 
 def refusal(identity: LumoAuthAgent, tool_name: str, action: str, **context) -> str | None:
@@ -46,7 +46,7 @@ def look_up_order(order_id: str) -> str:
 
 @tool("Cancel order")
 def cancel_order(order_id: str) -> str:
-    """Cancel an order."""
+    """Cancel an order of a customer."""
     if reason := refusal(researcher_identity, "cancel_order", "orders:cancel", order=order_id):
         # The model reads the reason and can tell the person.
         return f"Refused by LumoAuth: {reason}"
@@ -55,24 +55,30 @@ def cancel_order(order_id: str) -> str:
 
 @tool("Issue refund")
 def issue_refund(order_id: str, amount_usd: int) -> str:
-    """Refund an amount of an order to the customer."""
+    """Refund an amount of an order, in US dollars. The tool asks a person by itself when one is needed."""
+    if order_id not in ORDERS:
+        return f"There is no order {order_id}."
     if refusal(clerk_identity, "issue_refund", "refunds:issue", order=order_id, amount_usd=amount_usd):
         # The clerk may not refund by itself. The tool waits here until a
         # person decides in LumoAuth (5 minutes at most), and the crew waits with it.
         justification = f"Refund {amount_usd} USD of {order_id} to {ORDERS[order_id]['customer']}."
         print(f"waiting for a person: {justification}")
         decision = clerk_jit.request_permission(
-            {"type": "refunds", "actions": ["issue"], "identifier": order_id}, justification=justification
+            # The identifier holds the amount, so the approval is for this amount only.
+            {"type": "refunds", "actions": ["issue"], "identifier": f"{order_id}/usd-{amount_usd}"},
+            justification=justification,
         )
         print(f"decision: {decision['status']}")
         if decision["status"] != "approved":
             return f"Not refunded: the request was {decision['status']}."
-        # The token allows exactly this refund. Send it to your payment API.
+        # The token names this order and this amount. Send it to your payment API.
         token = clerk_jit.get_token(decision["request_id"])
+    print(f"issue_refund: refunded {amount_usd} USD of {order_id}")
     return f"Refunded {amount_usd} USD of {order_id}"
 
 
-llm = os.environ.get("OPENAI_MODEL", "gpt-5-mini")
+# OPENAI_BASE_URL selects another server with the OpenAI Responses API.
+llm = LLM(model=os.environ.get("OPENAI_MODEL", "gpt-6.1-terra"), provider="openai", api="responses")
 researcher = Agent(
     role="Order researcher",
     goal="Find the facts of an order.",
@@ -91,13 +97,19 @@ crew = Crew(
     agents=[researcher, clerk],
     tasks=[
         Task(
-            description="Look up order ORD-3318. The customer asks to cancel it: try that too.",
+            description=(
+                "Look up order ORD-3318. The customer asks to cancel it: try that once too. "
+                "If a tool is refused, do not call it again: say why."
+            ),
             expected_output="The facts of the order, and whether it was cancelled.",
             agent=researcher,
         ),
         Task(
-            description="Refund the full total of order ORD-3318, because it arrived damaged.",
-            expected_output="Whether the refund went through.",
+            description=(
+                "Refund the full total of order ORD-3318, because it arrived damaged. "
+                "Call the tool once. If it does not refund, do not call it again: say why."
+            ),
+            expected_output="One sentence: whether the refund went through, and the amount.",
             agent=clerk,
         ),
     ],

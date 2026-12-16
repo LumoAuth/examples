@@ -1,57 +1,70 @@
+# Starts all four parts: docker compose up --build
+# Run `npm run seed` and fill in .env first. Open http://localhost:3000.
+#
+# The *_MCP_RESOURCE values are the addresses that LumoAuth knows and puts into the
+# tokens. Inside Docker, Haven reaches the same servers by their service names.
 services:
   mcp-ticketing:
-    build:
-      context: ./mcp-ticketing
-    env_file:
-      - .env
+    build: ./mcp-ticketing
     environment:
       PORT: "8001"
       HOST: "0.0.0.0"
-      LUMOAUTH_MCP_SERVER_ID: ${TICKETING_MCP_SERVER_ID:-}
-      LUMOAUTH_MCP_CLIENT_ID: ${TICKETING_MCP_CLIENT_ID:-}
-      LUMOAUTH_MCP_CLIENT_SECRET: ${TICKETING_MCP_CLIENT_SECRET:-}
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      LUMOAUTH_MCP_SERVER_ID: ${TICKETING_MCP_SERVER_ID}
+      LUMOAUTH_MCP_CLIENT_ID: ${TICKETING_MCP_CLIENT_ID}
+      LUMOAUTH_MCP_CLIENT_SECRET: ${TICKETING_MCP_CLIENT_SECRET}
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/.well-known/oauth-protected-resource/mcp', timeout=3)"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
   mcp-billing:
-    build:
-      context: ./mcp-billing
-    env_file:
-      - .env
+    build: ./mcp-billing
     environment:
       PORT: "8002"
       HOST: "0.0.0.0"
-      LUMOAUTH_MCP_SERVER_ID: ${BILLING_MCP_SERVER_ID:-}
-      LUMOAUTH_MCP_CLIENT_ID: ${BILLING_MCP_CLIENT_ID:-}
-      LUMOAUTH_MCP_CLIENT_SECRET: ${BILLING_MCP_CLIENT_SECRET:-}
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      LUMOAUTH_MCP_SERVER_ID: ${BILLING_MCP_SERVER_ID}
+      LUMOAUTH_MCP_CLIENT_ID: ${BILLING_MCP_CLIENT_ID}
+      LUMOAUTH_MCP_CLIENT_SECRET: ${BILLING_MCP_CLIENT_SECRET}
+      HAVEN_AAUTH_PUBLIC_KEY_FILE: /run/haven-aauth.pub.json
+    volumes:
+      - ./keys/haven-aauth.pub.json:/run/haven-aauth.pub.json:ro
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/.well-known/oauth-protected-resource/mcp', timeout=3)"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
+  # No published port: only the dashboard may call Haven.
   agent:
-    build:
-      context: ./agent
-    env_file:
-      - .env
+    build: ./agent
+    # Only you can read the key file. Set UID when your user ID is not 1000.
+    user: "${UID:-1000}"
     environment:
       PORT: "8003"
       HOST: "0.0.0.0"
+      LUMOAUTH_URL: ${LUMOAUTH_URL}
+      LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID}
+      AGENT_CLIENT_ID: ${AGENT_CLIENT_ID}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET}
       TICKETING_MCP_URL: http://mcp-ticketing:8001/mcp
+      TICKETING_MCP_RESOURCE: ${TICKETING_MCP_URL}
       BILLING_MCP_URL: http://mcp-billing:8002/mcp
-      HAVEN_AAUTH_PRIVATE_KEY_FILE: /app/keys/haven-aauth.pem
+      BILLING_MCP_RESOURCE: ${BILLING_MCP_URL}
+      HAVEN_AAUTH_PRIVATE_KEY_FILE: /run/haven-aauth.pem
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
     volumes:
-      - ./keys:/app/keys:ro
-    ports:
-      - "8003:8003"
+      - ./keys/haven-aauth.pem:/run/haven-aauth.pem:ro
     depends_on:
       mcp-ticketing:
         condition: service_healthy
@@ -59,22 +72,19 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/healthz', timeout=3)"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
   web:
-    build:
-      context: ./web
+    build: ./web
     env_file:
       - .env
     environment:
       PORT: "3000"
       HAVEN_AGENT_URL: http://agent:8003
-      TICKETING_MCP_URL: http://mcp-ticketing:8001/mcp
-      BILLING_MCP_URL: http://mcp-billing:8002/mcp
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       agent:
         condition: service_healthy

@@ -41,8 +41,12 @@ def decode_jwt_claims(token: str | None) -> dict[str, Any] | None:
         return None
     if not isinstance(header, dict) or not isinstance(payload, dict):
         return None
+    # An approval token carries its details inside `permissions`.
+    permissions = payload.get("permissions")
+    if isinstance(permissions, dict):
+        payload = {**{k: permissions[k] for k in ("act", "authorization_details") if k in permissions}, **payload}
     summary = {k: payload[k] for k in SAFE_CLAIM_KEYS if k in payload}
-    return {"header": header, "claims": summary}
+    return {"header": header, "payload": summary}
 
 
 @dataclass
@@ -57,7 +61,6 @@ class FlowStep:
     status: int | None = None
     note: str | None = None
     error: str | None = None
-    token: str | None = None
     decoded_claims: dict[str, Any] | None = None
     docs_path: str | None = None
 
@@ -75,10 +78,9 @@ class FlowStep:
             payload["note"] = self.note
         if self.error:
             payload["error"] = self.error
-        if self.token:
-            payload["token"] = self.token
         if self.decoded_claims:
-            payload["decodedClaims"] = self.decoded_claims
+            # The dashboard shows claims. The token itself never leaves this service.
+            payload["claims"] = self.decoded_claims
         if self.docs_path:
             payload["docsHref"] = f"{DOCS_BASE}/{self.docs_path.lstrip('/')}"
         return payload
@@ -116,7 +118,6 @@ class FlowTracer:
             status=status,
             note=note,
             error=error,
-            token=token,
             decoded_claims=decoded,
             docs_path=docs_path,
         )
@@ -139,11 +140,13 @@ class FlowTracer:
         if step.decoded_claims:
             # Never log raw tokens or secrets: only print decoded non-secret claims.
             print(
-                f"    claims: {json.dumps(step.decoded_claims['claims'], separators=(',', ':'))}",
+                f"    claims: {json.dumps(step.decoded_claims['payload'], separators=(',', ':'))}",
                 file=sys.stderr,
             )
         if step.docs_path:
             print(f"    docs: {DOCS_BASE}/{step.docs_path.lstrip('/')}", file=sys.stderr)
 
-    def to_ui_list(self) -> list[dict[str, Any]]:
-        return [step.to_ui_dict() for step in self.steps]
+    def take_ui_list(self) -> list[dict[str, Any]]:
+        """Return the steps recorded since the last call."""
+        steps, self.steps = self.steps, []
+        return [step.to_ui_dict() for step in steps]

@@ -6,7 +6,7 @@
  * LumoAuth's inbound SCIM 2.0 endpoint:
  *   - Discovers SCIM capabilities via GET /scim2.0/ServiceProviderConfig
  *   - Searches and creates an Acme employee (default: jordan.lee@acme.test)
- *   - Maps an IdP group (default: "editor") to a LumoAuth role via /scim2.0/Groups
+ *   - Maps an IdP group (default: "Editor") to the LumoAuth role of that name via /scim2.0/Groups
  *   - Adds the user to Acme's customer organization (when LUMOAUTH_API_KEY is set)
  *   - Deactivates the user (PATCH active: false), revoking sessions and tokens at once
  *
@@ -29,7 +29,7 @@ loadEnvFile();
 const idpConfig = JSON.parse(fs.readFileSync(path.join(__dirname, 'idp-config.json'), 'utf8'));
 
 const DOCS = {
-  scim: 'https://docs.lumoauth.dev/scim/index',
+  scim: 'https://docs.lumoauth.dev/scim/',
   scimGuide: 'https://docs.lumoauth.dev/user-guide/integrations/scim',
   orgs: 'https://docs.lumoauth.dev/user-guide/user-management/organizations',
   sessions: 'https://docs.lumoauth.dev/user-guide/user-management/sessions',
@@ -137,7 +137,7 @@ async function provisionUser(flags) {
     const created = await scimRequest('POST', '/Users', {
       schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
       userName: flags.email,
-      externalId: idpConfig.scim.defaultUser.externalId,
+      externalId: `acme-${flags.email.split('@')[0]}`,
       name: { givenName, familyName },
       displayName: flags.name,
       emails: [{ value: flags.email, primary: true }],
@@ -165,7 +165,8 @@ async function provisionUser(flags) {
     });
   }
 
-  // 3. Map IdP group -> LumoAuth organization role via /scim2.0/Groups.
+  // 3. Map IdP group -> LumoAuth organization role via /scim2.0/Groups. A SCIM group
+  //    is a role of the organization, found by the exact name of the role.
   const groupFilter = encodeURIComponent(`displayName eq "${flags.group}"`);
   const groupSearch = await scimRequest('GET', `/Groups?filter=${groupFilter}`);
   let group = groupSearch.data?.Resources?.[0] ?? null;

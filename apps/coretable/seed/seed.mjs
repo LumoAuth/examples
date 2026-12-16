@@ -12,9 +12,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { ApiError, createAdminClient, loadEnvFile, printEnvBlock, ROOT_DIR } from './admin.mjs';
+import { ApiError, createAdminClient, loadEnvFile, printEnvBlock } from './admin.mjs';
 
 loadEnvFile();
 
@@ -23,12 +21,13 @@ const orgId = process.env.LUMOAUTH_ORG_ID?.trim();
 const apiKey = process.env.LUMOAUTH_API_KEY?.trim();
 const webPort = process.env.WEB_PORT || '3000';
 const webOrigin = `http://localhost:${webPort}`;
+const samlMetadataUrl = `${(process.env.SAML_IDP_URL || 'http://localhost:8080').replace(/\/+$/, '')}/simplesaml/saml2/idp/metadata.php`;
 
 if (!orgId || !apiKey) {
   console.error('Missing LUMOAUTH_ORG_ID or LUMOAUTH_API_KEY in .env.');
   console.error('1. Copy .env.example to .env');
   console.error('2. Set LUMOAUTH_ORG_ID to your sandbox organization slug');
-  console.error('3. Create an Admin API key at https://app.lumoauth.dev/orgs/<org>/portal/api-keys');
+  console.error('3. Create an Admin API key at https://app.lumoauth.dev/orgs/<org>/portal/settings/api-keys/create');
   process.exit(1);
 }
 
@@ -141,8 +140,13 @@ async function seed() {
 
   envAdditions.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID = clientId;
   envAdditions.LUMOAUTH_CLIENT_ID = clientId;
-  if (client.clientSecret ?? client.client_secret) {
-    envAdditions.LUMOAUTH_CLIENT_SECRET = client.clientSecret ?? client.client_secret;
+  if (client.secret) {
+    // Only the answer to the create call holds the secret.
+    envAdditions.LUMOAUTH_CLIENT_SECRET = client.secret;
+  } else if (!process.env.LUMOAUTH_CLIENT_SECRET?.trim()) {
+    const rotated = await admin.call('POST', `/admin/clients/${encodeURIComponent(clientId)}/rotate-secret`);
+    envAdditions.LUMOAUTH_CLIENT_SECRET = rotated.data.secret;
+    logStep('Client secret of "Coretable Web"', 'rotated', 'LUMOAUTH_CLIENT_SECRET was not in .env');
   }
   if (!process.env.LUMOAUTH_SECRET) {
     envAdditions.LUMOAUTH_SECRET = randomBytes(32).toString('hex');
@@ -217,9 +221,9 @@ async function seed() {
   }
 
   // ── 6. Demo accounts and customer-organization memberships ───────────────
-  // Note: `jordan.lee@acme.test` is intentionally omitted here so Acme SAML JIT
-  // or `npm run scim:provision` can create and provision them during the walkthrough.
-  const demoPassword = process.env.DEMO_STUDIO_PASSWORD?.trim() || generatePassword();
+  // `jordan.lee@acme.test` is not here: the first SAML sign-in of the walkthrough
+  // creates the account, and `npm run scim:provision` adds it to Acme.
+  const demoPassword = process.env.DEMO_PASSWORD?.trim() || generatePassword();
   const createdAccounts = [];
 
   const demoUsers = [
@@ -320,43 +324,41 @@ async function seed() {
       },
     );
     logStep('Webhook receiver', created ? 'created' : 'exists', `${webhookPublicUrl} (${WEBHOOK_EVENTS.length} events)`);
-    if (created && webhook.secret) {
+    if (created) {
+      // Only the answer to the create call holds the signing secret.
       envAdditions.LUMOAUTH_WEBHOOK_SECRET = webhook.secret;
+    } else if (!process.env.LUMOAUTH_WEBHOOK_SECRET?.trim()) {
+      const rotated = await admin.call('POST', `/admin/webhooks/${webhook.id}/rotate-secret`);
+      envAdditions.LUMOAUTH_WEBHOOK_SECRET = rotated.data.secret;
+      logStep('Webhook signing secret', 'rotated', 'LUMOAUTH_WEBHOOK_SECRET was not in .env');
     }
   } else {
     logStep(
       'Webhook receiver',
       'skipped (local)',
-      'LumoAuth requires a public https:// URL; set WEBHOOK_PUBLIC_URL or run `lumo tunnel --to http://localhost:4000/webhooks`',
+      'LumoAuth requires a public https:// URL; set WEBHOOK_PUBLIC_URL to the address of /webhooks',
     );
   }
 
   // ── 9. Print env additions and Portal SSO steps ──────────────────────────
+  if (createdAccounts.length > 0) envAdditions.DEMO_PASSWORD = demoPassword;
   printEnvBlock(envAdditions);
 
   if (createdAccounts.length > 0) {
-    console.log('\n# Initial password for the newly created studio/customer demo accounts:');
-    console.log(`#   Accounts: ${createdAccounts.join(', ')}`);
-    console.log(`#   Password: ${demoPassword}`);
+    console.log('\n# DEMO_PASSWORD signs in these new demo accounts:');
+    console.log(`#   ${createdAccounts.join(', ')}`);
   }
 
-  const idpConfigPath = path.join(ROOT_DIR, 'mock-idp', 'idp-config.json');
-  const idpConfig = fs.existsSync(idpConfigPath)
-    ? JSON.parse(fs.readFileSync(idpConfigPath, 'utf8'))
-    : null;
-
-  console.log('\n# Complete enterprise SSO connections in the LumoAuth Portal:');
-  console.log('# (SAML and OIDC identity providers are configured in the Portal, not via REST.)');
-  console.log(`# 1. Acme SAML 2.0 SSO (domain route: acme.test)`);
+  console.log('\n# Enterprise SSO connections are created in the LumoAuth Portal, not through the Admin API.');
+  console.log('# 1. Acme, SAML 2.0 (acme.test)');
+  console.log('#    Metadata:   docker compose up -d saml-idp');
+  console.log(`#                curl ${samlMetadataUrl}`);
   console.log(`#    Portal:     ${admin.portalUrl}/saml-idps/new`);
-  console.log(`#    Entity ID:  ${idpConfig?.saml?.entityId ?? 'http://localhost:8080/simplesaml/saml2/idp/metadata.php'}`);
-  console.log(`#    SSO URL:    ${idpConfig?.saml?.ssoUrl ?? 'http://localhost:8080/simplesaml/saml2/idp/SSOService.php'}`);
-  console.log('#    Domains:    acme.test  (enable "Just-in-time provisioning" and "Send people with these email domains here")');
-  console.log('#    Cert/SHA:   docker compose up -d saml-idp && docker compose exec saml-idp cat /var/www/simplesamlphp/cert/server.crt > mock-idp/idp.crt && openssl x509 -in mock-idp/idp.crt -noout -fingerprint -sha256');
-  console.log(`# 2. Globex OpenID Connect SSO (domain route: globex.test)`);
+  console.log('#                Paste the metadata XML, choose "Fetch from metadata URL", set "Allowed email domains" to acme.test');
+  console.log('#                and turn on "Send people with these email domains here".');
+  console.log('# 2. Globex, OpenID Connect (globex.test), optional');
   console.log(`#    Portal:     ${admin.portalUrl}/oidc-idps/new`);
   console.log(`#    Callback:   ${baseUrl}/orgs/${orgId}/oidc/rp/callback`);
-  console.log('#    Domains:    globex.test  (link existing accounts via `lumo api POST /users/{id}/identities` before turning on domain routing)');
 
   console.log('\n# Customer Admin Portal links (for owners and admins of each customer organization):');
   for (const org of CUSTOMER_ORGS) {

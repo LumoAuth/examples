@@ -17,34 +17,30 @@
   "languages": [
     {
       "key": "js",
-      "files": ["manifest.yaml", "js/agent.mjs"],
+      "files": ["manifest.yaml", "js/Dockerfile", "js/agent.mjs"],
       "run": "node agents/kubernetes-and-cloud-workloads/js/agent.mjs",
-      "checked": "compiled",
-      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+      "checked": "run"
     },
     {
       "key": "python",
       "files": ["manifest.yaml", "python/agent.py"],
       "run": "python agents/kubernetes-and-cloud-workloads/python/agent.py",
-      "checked": "compiled",
-      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+      "checked": "run"
     },
     {
       "key": "go",
       "files": ["manifest.yaml", "go/main.go"],
       "run": "go run ./agents/kubernetes-and-cloud-workloads/go",
-      "checked": "compiled",
-      "note": "The program ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+      "checked": "run"
     },
     {
       "key": "http",
       "files": ["manifest.yaml", "http/agent.sh"],
       "run": "sh agents/kubernetes-and-cloud-workloads/http/agent.sh",
-      "checked": "compiled",
-      "note": "The script ran against an organization with a token from an unknown issuer, and LumoAuth refused it with `attestation_rejected`. The accepted exchange needs a Kubernetes cluster."
+      "checked": "run"
     }
   ],
   "output": "workload: k8s:agents/order-sync\ntoken: Bearer, valid for 900 seconds\nscope: orders:read orders:sync\nagent: agt_3f9a51c07be24d18 (active)",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The setup script and the refusal of a wrong token were run against an organization. The accepted exchange was not run: it needs a cluster. The manifest was not applied to a cluster. The output below follows the response format of the docs."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The manifest ran in a k3s cluster with the image of the Node.js program. The other programs ran with a token from `kubectl create token` of the same cluster. Tokens of another service account and of another namespace were refused. The cloud platforms were not tried."
 }

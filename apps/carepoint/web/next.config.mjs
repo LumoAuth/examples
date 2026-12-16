@@ -28,6 +28,11 @@ if (fs.existsSync(rootEnv)) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Keep the authorization codes of the sign-in out of the development log.
+  logging: { incomingRequests: { ignore: [/^\/api\/auth\//] } },
+  // `next dev` writes no AGENTS.md into this folder.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default nextConfig;

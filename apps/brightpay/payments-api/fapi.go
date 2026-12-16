@@ -160,7 +160,7 @@ func (f *FAPIClient) StartPAR(ctx context.Context, dpop *lumoauth.DPoPSigner, ac
 		return url.Values{"request": {requestObject}}
 	}, &parResp)
 	if err != nil {
-		f.traces.Record(FlowStep{
+		f.traces.Record(ctx, FlowStep{
 			Title:    "Pushed authorization request (PAR) failed",
 			State:    "failed",
 			Request:  &FlowRequest{Method: http.MethodPost, URL: parURL},
@@ -182,7 +182,7 @@ func (f *FAPIClient) StartPAR(ctx context.Context, dpop *lumoauth.DPoPSigner, ac
 	if acrValues != "" {
 		note = fmt.Sprintf("Step-up PAR pushed with acr_values=%s and max_age=%d. Browser carries only request_uri.", acrValues, maxAge)
 	}
-	f.traces.Record(FlowStep{
+	f.traces.Record(ctx, FlowStep{
 		Title:    "Pushed signed authorization request (PAR + JAR + private_key_jwt)",
 		State:    "done",
 		Request:  &FlowRequest{Method: http.MethodPost, URL: parURL},
@@ -272,7 +272,7 @@ func (f *FAPIClient) VerifyJARM(ctx context.Context, responseJWT, expectedState 
 		return nil, fmt.Errorf("JARM state mismatch")
 	}
 
-	f.traces.Record(FlowStep{
+	f.traces.Record(ctx, FlowStep{
 		Title:    "Verified signed authorization response (JARM + RFC 9207)",
 		State:    "done",
 		Request:  &FlowRequest{Method: http.MethodGet, URL: "/auth/callback"},
@@ -309,7 +309,7 @@ func (f *FAPIClient) ExchangeCode(ctx context.Context, dpop *lumoauth.DPoPSigner
 		}
 	}, &bundle)
 	if err != nil {
-		f.traces.Record(FlowStep{
+		f.traces.Record(ctx, FlowStep{
 			Title:    "Token exchange with private_key_jwt + DPoP failed",
 			State:    "failed",
 			Request:  &FlowRequest{Method: http.MethodPost, URL: tokenURL},
@@ -323,7 +323,7 @@ func (f *FAPIClient) ExchangeCode(ctx context.Context, dpop *lumoauth.DPoPSigner
 	// Confirm the issued access token carries cnf.jkt bound to this session's DPoP key.
 	jkt := extractCnfJKT(bundle.AccessToken)
 	bound := jkt != "" && jkt == dpop.Thumbprint()
-	f.traces.Record(FlowStep{
+	f.traces.Record(ctx, FlowStep{
 		Title:    "Exchanged code for DPoP-bound access token",
 		State:    "done",
 		Request:  &FlowRequest{Method: http.MethodPost, URL: tokenURL},
@@ -334,6 +334,53 @@ func (f *FAPIClient) ExchangeCode(ctx context.Context, dpop *lumoauth.DPoPSigner
 		DocsHref: "https://docs.lumoauth.dev/oauth/security",
 	})
 	return &bundle, nil
+}
+
+// Refresh trades the refresh token for new tokens. The refresh token belongs to
+// the same DPoP key as the first tokens, so a stolen copy is of no use.
+func (f *FAPIClient) Refresh(ctx context.Context, dpop *lumoauth.DPoPSigner, refreshToken string) (*TokenBundle, error) {
+	tokenURL := f.issuer + "/oauth/token"
+	var bundle TokenBundle
+	status, err := f.postWithAssertionAndDPoP(ctx, tokenURL, dpop, func() url.Values {
+		return url.Values{
+			"grant_type":    {"refresh_token"},
+			"refresh_token": {refreshToken},
+			"resource":      {f.resourceURI},
+		}
+	}, &bundle)
+	step := FlowStep{
+		Title:    "Refreshed the access token with private_key_jwt + DPoP",
+		State:    "done",
+		Request:  &FlowRequest{Method: http.MethodPost, URL: tokenURL},
+		Status:   status,
+		Note:     "The refresh token works only with the DPoP key of this session.",
+		Token:    bundle.AccessToken,
+		DocsHref: "https://docs.lumoauth.dev/oauth/token-management",
+	}
+	if err != nil {
+		step.State, step.Note, step.Error = "failed", "", err.Error()
+	}
+	f.traces.Record(ctx, step)
+	if err != nil {
+		return nil, err
+	}
+	return &bundle, nil
+}
+
+// EndSessionURL builds the OpenID Connect logout address. LumoAuth ends its own
+// session there and returns the browser to postLogoutURI.
+func (f *FAPIClient) EndSessionURL(idToken, postLogoutURI, state string) string {
+	q := url.Values{
+		"client_id":                {f.clientID},
+		"post_logout_redirect_uri": {postLogoutURI},
+	}
+	if idToken != "" {
+		q.Set("id_token_hint", idToken)
+	}
+	if state != "" {
+		q.Set("state", state)
+	}
+	return f.issuer + "/oauth/logout?" + q.Encode()
 }
 
 // Introspect calls RFC 7662 /oauth/introspect with a fresh private_key_jwt assertion.
@@ -354,7 +401,7 @@ func (f *FAPIClient) Introspect(ctx context.Context, token string) (map[string]a
 		errMsg = err.Error()
 		note = ""
 	}
-	f.traces.Record(FlowStep{
+	f.traces.Record(ctx, FlowStep{
 		Title:    "Introspected token at LumoAuth (RFC 7662)",
 		State:    state,
 		Request:  &FlowRequest{Method: http.MethodPost, URL: introspectURL},
@@ -386,7 +433,7 @@ func (f *FAPIClient) Revoke(ctx context.Context, token, hint string) error {
 		state = "failed"
 		errMsg = err.Error()
 	}
-	f.traces.Record(FlowStep{
+	f.traces.Record(ctx, FlowStep{
 		Title:    fmt.Sprintf("Revoked %s via RFC 7009", hint),
 		State:    state,
 		Request:  &FlowRequest{Method: http.MethodPost, URL: revokeURL},
@@ -457,7 +504,7 @@ func (f *FAPIClient) postWithAssertionAndDPoP(
 		_ = json.Unmarshal(rawBody, &oauthErr)
 
 		if attempt == 0 && dpop != nil && oauthErr.Error == "use_dpop_nonce" && dpop.RememberNonce(resp) {
-			f.traces.Record(FlowStep{
+			f.traces.Record(ctx, FlowStep{
 				Title:    "Retried with LumoAuth DPoP-Nonce",
 				State:    "done",
 				Request:  &FlowRequest{Method: http.MethodPost, URL: endpoint},

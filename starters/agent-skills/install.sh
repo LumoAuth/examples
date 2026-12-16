@@ -5,7 +5,8 @@ set -eu
 # and verify that the skill files are present on disk.
 #
 # Examples:
-#   sh install.sh                          # install all 45 skills in this project
+#   sh install.sh                          # install every skill in this project
+#   sh install.sh -y                       # the same, without questions
 #   sh install.sh --skill lumoauth-nextjs  # install one skill
 #   sh install.sh -g                       # install for all projects
 #   sh install.sh -a claude-code           # install for Claude Code only
@@ -14,6 +15,7 @@ set -eu
 REPO="lumoauth/agent-skills"
 VERIFY_ONLY=0
 GLOBAL_INSTALL=0
+ALL_SKILLS=1
 
 usage() {
   cat <<'EOF'
@@ -28,8 +30,10 @@ Options:
 
 Common flags passed through to `npx skills add`:
   --skill <name>        Install one skill, for example `lumoauth-nextjs`.
+                        Without this flag, the script installs every skill.
   -g, --global          Install for all projects under your home directory.
   -a <agent>            Install for one agent, for example `claude-code`.
+  -y, --yes             Ask no questions, for example in CI.
 EOF
 }
 
@@ -45,6 +49,9 @@ for arg do
     -g|--global)
       GLOBAL_INSTALL=1
       ;;
+    -s|--skill|--skill=*|--all)
+      ALL_SKILLS=0
+      ;;
   esac
 done
 
@@ -55,11 +62,10 @@ if [ "$VERIFY_ONLY" -eq 0 ]; then
   fi
 
   printf 'Installing skills from %s...\n' "$REPO"
-  if [ "$#" -gt 0 ]; then
-    npx skills add "$REPO" "$@"
-  else
-    npx skills add "$REPO"
+  if [ "$ALL_SKILLS" -eq 1 ]; then
+    set -- --skill '*' "$@"
   fi
+  npx skills add "$REPO" "$@"
 fi
 
 FOUND_LIST=""
@@ -111,7 +117,8 @@ else
   check_dir ".cursor/skills"
   check_dir ".codex/skills"
   check_dir ".github/skills"
-  if [ "$FOUND_COUNT" -eq 0 ]; then
+  # Skills for all projects count only when the script installed nothing itself.
+  if [ "$FOUND_COUNT" -eq 0 ] && [ "$VERIFY_ONLY" -eq 1 ]; then
     check_global_dirs
   fi
 fi

@@ -44,12 +44,12 @@
     .badge-approved { background: var(--ok-bg); color: var(--ok-text); }
     .badge-denied, .badge-expired, .badge-failed { background: var(--err-bg); color: var(--err-text); }
     .alert-err { background: var(--err-bg); color: var(--err-text); padding: 11px 14px; border-radius: 10px; margin-bottom: 16px; font-weight: 500; }
-    .req-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+    .req-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .req-item { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
     .req-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
     .binding-box { background: #f1f5f9; border-left: 3px solid var(--primary); padding: 8px 10px; border-radius: 4px; font-size: 0.86rem; margin: 8px 0; }
     .claims-pre { background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.74rem; overflow-x: auto; margin: 8px 0 0; }
-    .htw-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+    .htw-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 10px; }
     .htw-item { border-top: 1px solid var(--border); padding-top: 10px; font-size: 0.85rem; }
     .htw-item:first-child { border-top: none; padding-top: 0; }
     .method-pill { background: #edf1f6; padding: 1px 6px; border-radius: 4px; font-family: var(--mono); font-size: 0.74rem; font-weight: 700; margin-right: 6px; }
@@ -92,8 +92,10 @@
         <section class="card">
           <h2>Start a phone-approved bill payment</h2>
           <p class="muted">
-            The caller has no browser session with the desk. Enter the customer's email and read the
-            binding message aloud so they can verify it on their LumoAuth mobile app.
+            The caller has no browser session with the desk. Enter the customer's email, and read the
+            binding message aloud. The customer compares it with the message on their own device.
+            LumoAuth asks them in the LumoAuth app, or by email with a link to the
+            <a href="{{.ApprovalURL}}" target="_blank" rel="noreferrer">Sign-in requests page</a>.
           </p>
           <form method="POST" action="/ciba/start" class="form-grid">
             <label>
@@ -112,13 +114,13 @@
               <span>Reference</span>
               <input type="text" name="reference" value="CALL-4821" />
             </label>
-            <label class="full">
-              <span>Binding message (read aloud on the phone &amp; shown on phone prompt)</span>
-              <input type="text" name="binding_message" value="Pay Globex Telecom $185.00 - Ref CALL-4821" maxlength="255" />
-            </label>
+            <div class="full">
+              <span class="muted">Message that you read aloud, and that the customer sees</span>
+              <div class="binding-box"><strong id="binding-preview">Pay Globex Telecom $185.00 - Ref CALL-4821</strong></div>
+            </div>
             <div class="full">
               <button type="submit" class="btn btn-primary" {{if not .Configured}}disabled{{end}}>
-                Send phone approval prompt (CIBA)
+                Ask the customer to approve
               </button>
             </div>
           </form>
@@ -173,6 +175,17 @@
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       })[ch]);
     }
+
+    // The server writes the same message from the same three values.
+    const form = document.querySelector('form');
+    function previewBinding() {
+      const amount = Number(form.amount.value || 0).toFixed(2);
+      const reference = form.reference.value.trim() || 'CALL-4821';
+      document.getElementById('binding-preview').textContent =
+        `Pay ${form.payee.value.trim()} $${amount} - Ref ${reference}`;
+    }
+    form.addEventListener('input', previewBinding);
+    previewBinding();
 
     async function refreshStatus() {
       try {

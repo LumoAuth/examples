@@ -3,9 +3,12 @@ services:
     build:
       context: ./document-service
     ports:
-      - "${DOCUMENT_SERVICE_PORT:-8080}:8080"
+      - "127.0.0.1:${DOCUMENT_SERVICE_PORT:-8080}:8080"
     environment:
+      HOST: "0.0.0.0"
       PORT: "8080"
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-5173}
+      LUMOAUTH_CLIENT_ID: ${LUMOAUTH_CLIENT_ID:-}
       LUMOAUTH_URL: ${LUMOAUTH_URL:-https://app.lumoauth.dev}
       LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID:-}
       DOCUMENT_SERVICE_AUDIENCE: ${DOCUMENT_SERVICE_AUDIENCE:-https://documents.northwind.example.com}
@@ -25,16 +28,16 @@ services:
     build:
       context: ./crew
     ports:
-      - "${CREW_API_PORT:-8090}:8090"
+      - "127.0.0.1:${CREW_API_PORT:-8090}:8090"
     depends_on:
       document-service:
         condition: service_healthy
     environment:
+      HOST: "0.0.0.0"
       CREW_API_PORT: "8090"
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-5173}
       LUMOAUTH_URL: ${LUMOAUTH_URL:-https://app.lumoauth.dev}
       LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID:-}
-      LUMOAUTH_CLIENT_ID: ${LUMOAUTH_CLIENT_ID:-}
-      USER_ACCESS_TOKEN: ${USER_ACCESS_TOKEN:-}
       COORDINATOR_CLIENT_ID: ${COORDINATOR_CLIENT_ID:-}
       COORDINATOR_CLIENT_SECRET: ${COORDINATOR_CLIENT_SECRET:-}
       SEARCHER_CLIENT_ID: ${SEARCHER_CLIENT_ID:-}
@@ -46,18 +49,20 @@ services:
       DOCUMENT_SERVICE_URL: http://document-service:8080
       DOCUMENT_SERVICE_AUDIENCE: ${DOCUMENT_SERVICE_AUDIENCE:-https://documents.northwind.example.com}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
   web:
     build:
       context: ./web
     ports:
-      - "${WEB_PORT:-5173}:5173"
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
     depends_on:
       - document-service
       - crew
     environment:
+      HOST: "0.0.0.0"
       VITE_LUMOAUTH_URL: ${LUMOAUTH_URL:-https://app.lumoauth.dev}
       VITE_LUMOAUTH_ORG_ID: ${LUMOAUTH_ORG_ID:-}
       VITE_LUMOAUTH_CLIENT_ID: ${LUMOAUTH_CLIENT_ID:-}
@@ -66,11 +71,10 @@ services:
 
   # Optional local OpenTelemetry trace viewer. Start with:
   #   docker compose --profile tracing up --build
+  # and set OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces in .env.
   jaeger:
-    image: jaegertracing/all-in-one:1.62
+    image: jaegertracing/jaeger:2.13.0
     profiles: ["tracing"]
     ports:
-      - "16686:16686"
-      - "4318:4318"
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"

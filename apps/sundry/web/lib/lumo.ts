@@ -31,8 +31,7 @@ export function lumoApiBase(): string {
 }
 
 export function lumoAccountSecurityUrl(): string {
-  const org = lumoOrgId() || '<org>';
-  return `${lumoBaseUrl()}/orgs/${org}/account/security`;
+  return `${lumoBaseUrl()}/account/security`;
 }
 
 export function lumoPortalUrl(path = ''): string {

@@ -72,10 +72,11 @@ export async function askForApproval(taskId: string, action: string, onBehalfOf:
 
 | What the pattern shows | Call |
 |---|---|
-| Start the request | `agent.approvals.require({ taskId, reason, impact, onBehalfOf })` |
+| Start the request and wait | `agent.approvals.require({ taskId, reason, impact, onBehalfOf })` |
+| Start without waiting | `agent.approvals.create()`. The status `email_fallback_sent` means that the person has no phone with the app. |
 | Follow a request | `agent.approvals.getStatus()`, `agent.approvals.wait()` |
 | The outcomes | `LumoAuthApprovalDeniedError`, `LumoAuthApprovalTimeoutError`, `LumoAuthApprovalNotDeliveredError` |
-| A backchannel request | `POST /oauth/bc-authorize`, then the token endpoint |
+| A backchannel request | `POST /oauth/bc-authorize`, then the token endpoint, which answers `authorization_pending` until the person decides. The application needs `cibaEnabled`. |
 
 ## States
 

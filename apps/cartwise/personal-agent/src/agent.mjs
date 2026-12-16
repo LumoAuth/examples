@@ -1075,7 +1075,13 @@ Global options:
         server.close();
         resolvePromise(Object.fromEntries(url.searchParams));
       });
-      server.on('error', reject);
+      server.on('error', (error) =>
+        reject(
+          error.code === 'EADDRINUSE'
+            ? new Problem(`Port ${port} is in use. Stop the other sign-in command first.`)
+            : error,
+        ),
+      );
       server.listen(port, '127.0.0.1', () => {
         console.log(`\nOpen this link in the customer's browser on this computer:\n\n  ${authorize}\n`);
         console.log('Waiting for the redirect...');

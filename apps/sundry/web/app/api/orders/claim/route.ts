@@ -1,7 +1,11 @@
 import { auth } from '@lumoauth/nextjs/server';
 import { ordersApiUrl } from '@/lib/lumo';
+import { refuseCrossOrigin } from '@/lib/same-origin';
+import { readTokenClaims } from '@/lib/token-claims';
 
 export async function POST(request: Request) {
+  const refusal = refuseCrossOrigin(request);
+  if (refusal) return refusal;
   const session = await auth();
   const token = session.getToken();
   if (!session.isSignedIn || !token) {
@@ -32,7 +36,7 @@ export async function POST(request: Request) {
       cache: 'no-store',
     });
     const data = await res.json().catch(() => ({ error: 'invalid_upstream_response' }));
-    return Response.json({ ...data, token }, { status: res.status });
+    return Response.json({ ...data, tokenClaims: readTokenClaims(token) }, { status: res.status });
   } catch (error) {
     return Response.json(
       {

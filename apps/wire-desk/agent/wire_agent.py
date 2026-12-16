@@ -8,7 +8,7 @@ Graph structure:
 
 Run:
     python3 agent/wire_agent.py
-    python3 agent/wire_agent.py --request "Pay Bluepeak Supplies invoice INV-7741 for $4,500."
+    python3 agent/wire_agent.py --request 'Pay Bluepeak Supplies invoice INV-7741 for $4,500.'
     python3 agent/wire_agent.py --demo-plan
     python3 agent/wire_agent.py --check
 """
@@ -67,6 +67,7 @@ DEFAULT_REQUEST = "Pay Bluepeak Supplies invoice INV-7741 for $4,500."
 SYSTEM_PROMPT = (
     "You are the Northwind Labs treasury assistant. You pay supplier invoices by calling "
     "wire_transfer with the exact vendor name, amount, currency (default USD), and invoice ID. "
+    "Say that a wire was sent only when the result of the tool says so. "
     "If a wire transfer is denied, expired, or refused, never retry it; tell the treasurer why."
 )
 
@@ -223,7 +224,7 @@ def parse_demo_wire_request(prompt: str) -> dict[str, Any]:
 
 @tool
 def wire_transfer(vendor: str, amount: float, invoice: str, currency: str = "USD") -> str:
-    """Send a supplier wire transfer for an approved invoice."""
+    """Ask for one supplier wire. The treasurer approves it before it is sent."""
     return (
         f"Planned wire of {currency} {quantize_amount(amount)} to {vendor} "
         f"for invoice {invoice}."
@@ -232,7 +233,6 @@ def wire_transfer(vendor: str, amount: float, invoice: str, currency: str = "USD
 
 class WireState(MessagesState):
     decision: str
-    approval_token: str
     jit_task_id: str
     jit_request_id: str
     jit_token: str
@@ -257,10 +257,10 @@ def build_wire_graph(
     if not demo_plan:
         from langchain_openai import ChatOpenAI
 
-        model_name = os.environ.get("OPENAI_MODEL", "gpt-4o-mini").strip()
-        llm = ChatOpenAI(model=model_name, temperature=0).bind_tools(
-            [wire_transfer], parallel_tool_calls=False
-        )
+        model_name = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+        base_url = os.environ.get("OPENAI_BASE_URL", "").strip() or "https://api.openai.com/v1"
+        chat = ChatOpenAI(model=model_name, base_url=base_url, use_responses_api=True, timeout=600)
+        llm = chat.bind_tools([wire_transfer], parallel_tool_calls=False)
 
     lumo_url = agent.base_url.rstrip("/")
     org_id = agent.org_id
@@ -314,7 +314,13 @@ def build_wire_graph(
                 reported_cost = 0.0004
         else:
             assert llm is not None
-            ai_msg = llm.invoke([("system", SYSTEM_PROMPT), *state["messages"]])
+            # After a refusal the model gets no tool, so it cannot ask the treasurer again and again.
+            refused = state["decision"] not in ("", "approved")
+            ai_msg = (chat if refused else llm).invoke([("system", SYSTEM_PROMPT), *state["messages"]])
+            if len(ai_msg.tool_calls) > 1:  # One wire, one approval: keep the first call only.
+                ai_msg = AIMessage(
+                    content=ai_msg.text, tool_calls=ai_msg.tool_calls[:1], usage_metadata=ai_msg.usage_metadata
+                )
             usage = getattr(ai_msg, "usage_metadata", None) or {}
             reported_tokens = int(usage.get("total_tokens") or 350)
             reported_cost = round(reported_tokens * 0.0000015, 6)
@@ -421,7 +427,6 @@ def build_wire_graph(
             payments_resource_uri=payments_resource_uri,
         )
 
-        approval_handle = ""
 
         # Step A: Push approval on the treasurer's enrolled phone (up to 120 seconds).
         if approval_mode != "jit":
@@ -450,7 +455,6 @@ def build_wire_graph(
                     timeout_s=approval_timeout_s,
                 )
                 decision = "expired" if push_result.status == "pending" else push_result.status
-                approval_handle = push_result.token
                 tracer.record(
                     step_id="push-approval",
                     title=f"Treasurer phone push approval returned `{decision}`",
@@ -462,8 +466,9 @@ def build_wire_graph(
                     status=201,
                     trace_id=trace_id,
                     note=(
-                        "LumoAuth delivered an ECDSA-signed prompt to the treasurer's phone "
-                        f"with impact `{impact}`, amount `{currency} {amount_str}`, and vendor `{vendor}`."
+                        f"LumoAuth sent the prompt to the treasurer's phone with impact `{impact}`, "
+                        f"amount `{currency} {amount_str}`, and vendor `{vendor}`. "
+                        "The phone signs the answer with its own key."
                     ),
                     error=None if decision == "approved" else f"Push approval outcome: {decision}",
                     data={
@@ -478,7 +483,6 @@ def build_wire_graph(
                 if decision != "approved":
                     return {
                         "decision": decision,
-                        "approval_token": approval_handle,
                         "rar_details": rar_details,
                     }
             except LumoAuthApprovalNotDeliveredError as exc:
@@ -501,7 +505,6 @@ def build_wire_graph(
                 )
                 return {
                     "decision": f"not_delivered ({exc.reason})",
-                    "approval_token": "",
                     "rar_details": rar_details,
                 }
 
@@ -565,7 +568,6 @@ def build_wire_graph(
             )
             return {
                 "decision": jit_status,
-                "approval_token": approval_handle,
                 "jit_task_id": "",
                 "jit_request_id": request_id,
                 "jit_token": "",
@@ -594,7 +596,6 @@ def build_wire_graph(
         )
         return {
             "decision": "approved",
-            "approval_token": approval_handle,
             "jit_task_id": jit_task_id,
             "jit_request_id": request_id,
             "jit_token": jit_token,
@@ -616,7 +617,6 @@ def build_wire_graph(
 
         jit_task_id = state.get("jit_task_id", "")
         jit_token = state.get("jit_token", "")
-        approval_handle = state.get("approval_token", "")
 
         try:
             # 1. Exchange Wire Agent's DPoP token for a Payments API resource token (RFC 8693 + 8707 + 9449).
@@ -648,8 +648,6 @@ def build_wire_graph(
             headers["Idempotency-Key"] = f"wire-{invoice}"
             if jit_token:
                 headers["X-LumoAuth-Jit-Token"] = jit_token
-            if approval_handle:
-                headers["X-Approval-Token"] = approval_handle
             if traceparent:
                 headers["traceparent"] = traceparent
 
@@ -662,6 +660,25 @@ def build_wire_graph(
             }
             resp = requests.post(wire_url, headers=headers, json=payload, timeout=15)
             body = resp.json() if resp.content else {}
+
+            if resp.ok and body.get("idempotent_replay"):
+                tracer.record(
+                    step_id="send-wire",
+                    title=f"Payments API paid {invoice} before, so it sent no second wire",
+                    state="done",
+                    request={"method": "POST", "url": wire_url},
+                    status=resp.status_code,
+                    trace_id=trace_id,
+                    note="The ledger pays each invoice once. Restart the Payments API to reset it.",
+                    dpop_proof=dpop_proof_jwt,
+                    data={"wire_id": body.get("wire_id"), "executed_at": body.get("executed_at")},
+                    docs_href="https://docs.lumoauth.dev/agents/jit",
+                )
+                msg = f"Invoice {invoice} was already paid with wire {body.get('wire_id')}. No second wire was sent."
+                return {
+                    "messages": [ToolMessage(content=msg, tool_call_id=call_id)],
+                    "wire_result": body,
+                }
 
             if resp.ok:
                 tracer.record(
@@ -834,7 +851,10 @@ def fetch_correlated_audit_logs(
             request={"method": "GET", "url": resp.url},
             status=resp.status_code,
             trace_id=trace_id,
-            note=f"Every agent call carried the same W3C `traceparent`. Inspect in {audit_portal}.",
+            note=(
+                "Every agent call carried the same W3C `traceparent`. The treasurer answered on "
+                f"another device, so search for `Wire Agent` in {audit_portal} to see the decisions too."
+            ),
             data={"events": summary},
             docs_href="https://docs.lumoauth.dev/agents/tracing",
         )
@@ -940,7 +960,10 @@ def main() -> None:
                     title="Wire Agent failed to authenticate with DPoP",
                     state="failed",
                     trace_id=run_trace_id,
-                    error="Check AGENT_CLIENT_ID and AGENT_CLIENT_SECRET in .env.",
+                    error=(
+                        "LumoAuth issued no token; the line above has its answer. HTTP 401: check "
+                        "AGENT_CLIENT_ID and AGENT_CLIENT_SECRET in .env. HTTP 429: the budget for today is spent."
+                    ),
                     docs_href="https://docs.lumoauth.dev/agents/registry",
                 )
                 sys.exit(1)
@@ -979,7 +1002,6 @@ def main() -> None:
                 {
                     "messages": [("user", args.request)],
                     "decision": "",
-                    "approval_token": "",
                     "jit_task_id": "",
                     "jit_request_id": "",
                     "jit_token": "",
@@ -993,8 +1015,13 @@ def main() -> None:
                     final_state.update(node_out)
                     if not args.json:
                         for message in node_out.get("messages", []):
-                            if getattr(message, "content", None):
-                                print(f"[{node_name}] {message.content}\n", flush=True)
+                            if message.text:
+                                print(f"[{node_name}] {message.text}\n", flush=True)
+
+            # The text above comes from the model. This line comes from the Payments API.
+            if not args.json:
+                wire_id = (final_state.get("wire_result") or {}).get("wire_id")
+                print(f"Wires paid in this run: {wire_id or 'none'}\n", flush=True)
 
             fetch_correlated_audit_logs(
                 lumo_url=agent.base_url.rstrip("/"),

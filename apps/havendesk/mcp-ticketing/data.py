@@ -6,6 +6,8 @@ from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
 
+from fastmcp.exceptions import ToolError
+
 INITIAL_TICKETS: dict[str, dict[str, Any]] = {
     "HD-1042": {
         "id": "HD-1042",
@@ -140,13 +142,13 @@ class TicketStore:
     def get(self, ticket_id: str) -> dict[str, Any]:
         ticket = self._tickets.get(ticket_id)
         if ticket is None:
-            raise ValueError(f"Unknown ticket ID: {ticket_id}")
+            raise ToolError(f"Unknown ticket ID: {ticket_id}")
         return deepcopy(ticket)
 
     def save_draft(self, ticket_id: str, body: str, attribution: dict[str, Any]) -> dict[str, Any]:
         ticket = self._tickets.get(ticket_id)
         if ticket is None:
-            raise ValueError(f"Unknown ticket ID: {ticket_id}")
+            raise ToolError(f"Unknown ticket ID: {ticket_id}")
         draft = {
             "body": body.strip(),
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -158,7 +160,7 @@ class TicketStore:
     def post_reply(self, ticket_id: str, body: str, attribution: dict[str, Any]) -> dict[str, Any]:
         ticket = self._tickets.get(ticket_id)
         if ticket is None:
-            raise ValueError(f"Unknown ticket ID: {ticket_id}")
+            raise ToolError(f"Unknown ticket ID: {ticket_id}")
         message = {
             "id": f"msg-{len(ticket['messages']) + 1}",
             "author": attribution.get("label", "Havendesk Support"),

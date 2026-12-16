@@ -117,12 +117,16 @@ export function RelationshipPanel({
   const [loading, setLoading] = React.useState(false);
   const [matrixLoading, setMatrixLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // Answers can arrive out of order: only the newest question may be drawn.
+  const latestRequest = React.useRef(0);
 
   const runExplain = React.useCallback(
     async (subjectId: string, rel: 'viewer' | 'editor' | 'owner') => {
       if (!token || !documentId) return;
+      const request = ++latestRequest.current;
       setLoading(true);
       setError(null);
+      setExplain(null);
       try {
         const qs = new URLSearchParams({ subject_id: subjectId, relation: rel });
         const { data } = await apiFetch<ExplainResponse>(
@@ -130,9 +134,10 @@ export function RelationshipPanel({
           `/documents/${encodeURIComponent(documentId)}/explain?${qs.toString()}`,
           { token },
         );
-        setExplain(data);
         onTrace(data.trace);
+        if (request === latestRequest.current) setExplain(data);
       } catch (err) {
+        if (request !== latestRequest.current) return;
         if (err instanceof ApiRequestError) {
           onTrace(err.trace);
           setError(err.message);
@@ -140,7 +145,7 @@ export function RelationshipPanel({
           setError(err instanceof Error ? err.message : 'Explain request failed.');
         }
       } finally {
-        setLoading(false);
+        if (request === latestRequest.current) setLoading(false);
       }
     },
     [apiUrl, token, documentId, onTrace],

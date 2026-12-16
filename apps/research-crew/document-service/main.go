@@ -75,6 +75,7 @@ func main() {
 	audience := envOr("DOCUMENT_SERVICE_AUDIENCE", "https://documents.northwind.example.com")
 	docClientID := strings.TrimSpace(os.Getenv("DOCUMENT_SERVICE_CLIENT_ID"))
 	docClientSecret := strings.TrimSpace(os.Getenv("DOCUMENT_SERVICE_CLIENT_SECRET"))
+	analystClientID := strings.TrimSpace(os.Getenv("LUMOAUTH_CLIENT_ID"))
 
 	issuer := ""
 	if orgID != "" {
@@ -85,7 +86,9 @@ func main() {
 	store := NewEventStore(directory)
 
 	var txnManager *TransactionTokenManager
-	var requireToken func(http.Handler) http.Handler
+	// requireToken accepts the delegated tokens of the agents. requireAnalyst accepts the token that
+	// the analyst got at sign-in: its audience is the chain view application.
+	requireToken, requireAnalyst := notConfigured, notConfigured
 	if issuer != "" {
 		keyCache := lumoauth.NewAccessTokenKeyCache(issuer, time.Hour, nil)
 		txnManager = &TransactionTokenManager{
@@ -100,13 +103,11 @@ func main() {
 			Resource: audience,
 			KeyCache: keyCache,
 		})
-	} else {
-		requireToken = func(_ http.Handler) http.Handler {
-			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-					"error":             "service_not_configured",
-					"error_description": "Set LUMOAUTH_ORG_ID in .env and restart document-service.",
-				})
+		if analystClientID != "" {
+			requireAnalyst = lumoauth.RequireAccessToken(lumoauth.AccessTokenVerifyOptions{
+				Issuer:   issuer,
+				Resource: analystClientID,
+				KeyCache: keyCache,
 			})
 		}
 	}
@@ -125,6 +126,9 @@ func main() {
 		if docClientSecret == "" {
 			missing = append(missing, "DOCUMENT_SERVICE_CLIENT_SECRET")
 		}
+		if analystClientID == "" {
+			missing = append(missing, "LUMOAUTH_CLIENT_ID")
+		}
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status":           "ok",
 			"service":          "northwind-document-service",
@@ -132,7 +136,7 @@ func main() {
 			"audience":         audience,
 			"txnTokensReady":   txnManager != nil && txnManager.Configured(),
 			"missingEnv":       missing,
-			"registeredAgents": len(directory),
+			"registeredAgents": countAgents(directory),
 		})
 	})
 
@@ -141,20 +145,7 @@ func main() {
 		handleProtectedRead(w, r, "documents:read", "document_read", "search-internal-documents",
 			[]string{"document-gateway", "policy-index", "blob-storage"},
 			directory, txnManager, store, func(r *http.Request) any {
-				query := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-				matched := make([]documentRecord, 0, len(northwindDocuments))
-				for _, doc := range northwindDocuments {
-					if query == "" ||
-						strings.Contains(strings.ToLower(doc.Title), query) ||
-						strings.Contains(strings.ToLower(doc.Excerpt), query) ||
-						strings.Contains(strings.ToLower(doc.Region), query) {
-						matched = append(matched, doc)
-					}
-				}
-				if len(matched) == 0 {
-					matched = northwindDocuments
-				}
-				return map[string]any{"documents": matched}
+				return map[string]any{"documents": searchDocuments(r.URL.Query().Get("q"))}
 			})
 	})))
 
@@ -162,8 +153,8 @@ func main() {
 	mux.Handle("GET /api/warehouse", requireToken(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handleProtectedRead(w, r, "warehouse:query", "warehouse_query", "query-warehouse-metrics",
 			[]string{"document-gateway", "query-planner", "warehouse-store"},
-			directory, txnManager, store, func(_ *http.Request) any {
-				return map[string]any{"metrics": northwindWarehouseMetrics}
+			directory, txnManager, store, func(r *http.Request) any {
+				return map[string]any{"metrics": metricsFor(r.URL.Query().Get("region"))}
 			})
 	})))
 
@@ -225,12 +216,12 @@ func main() {
 			Summary  string   `json:"summary"`
 			Findings []string `json:"findings"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_json"})
 			return
 		}
 
-		hops, txnSummary, _ := txnManager.RunInternalHops(
+		hops, txnSummary, txnErr := txnManager.RunInternalHops(
 			r.Context(),
 			rawToken,
 			"publish-market-report",
@@ -238,6 +229,15 @@ func main() {
 			traceparent,
 			[]string{"document-gateway", "report-validator", "report-archive"},
 		)
+
+		if txnErr != nil {
+			log.Printf("report refused: %v", txnErr)
+			writeJSON(w, http.StatusBadGateway, map[string]any{
+				"error":             "transaction_token_failed",
+				"error_description": "The internal services did not accept the request, so no report was saved.",
+			})
+			return
+		}
 
 		report := MarketReport{
 			ID:         fmt.Sprintf("RPT-%d", time.Now().Unix()),
@@ -281,9 +281,10 @@ func main() {
 		})
 	})))
 
-	// GET /api/chain-events — read by the React Chain Viewer UI.
-	mux.HandleFunc("GET /api/chain-events", func(w http.ResponseWriter, _ *http.Request) {
-		events, reports, agents := store.Snapshot()
+	// GET /api/chain-events — read by the chain view. Analysts see their own requests only.
+	mux.Handle("GET /api/chain-events", requireAnalyst(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := lumoauth.AccessTokenFromContext(r.Context())
+		events, reports, agents := store.Snapshot(claims.Subject)
 		allowedCount := 0
 		deniedCount := 0
 		traces := map[string]struct{}{}
@@ -312,40 +313,111 @@ func main() {
 				"traces":  traceList,
 			},
 		})
-	})
+	})))
 
-	// POST /api/chain-events — allows the Crew service to record A2A card
-	// checks, Ask API denials, and agent budget snapshots alongside HTTP calls.
-	mux.HandleFunc("POST /api/chain-events", func(w http.ResponseWriter, r *http.Request) {
+	// POST /api/chain-events — the crew records Ask API denials and budget
+	// snapshots here. The analyst and the agents come from the verified token.
+	mux.Handle("POST /api/chain-events", requireToken(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := lumoauth.AccessTokenFromContext(r.Context())
+		actors, rawChain, chainErr := ExtractDelegationChain(claims, directory)
+		if chainErr != nil || len(actors) == 0 {
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "invalid_delegation_chain"})
+			return
+		}
 		var payload struct {
 			Event  *ChainEvent     `json:"event"`
 			Agents []AgentSnapshot `json:"agents"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&payload); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_json"})
 			return
 		}
 		if payload.Event != nil {
-			store.AddEvent(*payload.Event)
-			logChain(*payload.Event)
+			event := *payload.Event
+			event.Subject = claims.Subject
+			event.SubjectLabel = "Analyst (" + claims.Subject + ")"
+			event.Actors, event.RawActorChain = actors, rawChain
+			event.Scopes = claims.Scopes()
+			event.Traceparent = r.Header.Get("traceparent")
+			event.TraceID = ParseTraceID(event.Traceparent)
+			store.AddEvent(event)
+			logChain(event)
 		}
 		if len(payload.Agents) > 0 {
 			store.UpdateAgents(payload.Agents)
 		}
 		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true})
-	})
+	})))
 
-	mux.HandleFunc("DELETE /api/chain-events", func(w http.ResponseWriter, _ *http.Request) {
-		store.Clear()
+	mux.Handle("DELETE /api/chain-events", requireAnalyst(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := lumoauth.AccessTokenFromContext(r.Context())
+		store.Clear(claims.Subject)
 		writeJSON(w, http.StatusOK, map[string]any{"cleared": true})
-	})
+	})))
 
 	port := envOr("PORT", "8080")
 	log.Printf("Northwind Document Service listening on http://localhost:%s (audience=%s)", port, audience)
 	if issuer == "" {
 		log.Printf("WARNING: LUMOAUTH_ORG_ID is unset. Run `npm run seed` and copy values into .env.")
 	}
-	log.Fatal(http.ListenAndServe(":"+port, withCORS(mux)))
+	webOrigin := envOr("WEB_ORIGIN", "http://localhost:"+envOr("WEB_PORT", "5173"))
+	server := &http.Server{
+		Addr:              envOr("HOST", "127.0.0.1") + ":" + port,
+		Handler:           withCORS(webOrigin, mux),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Fatal(server.ListenAndServe())
+}
+
+// maxBodyBytes limits each JSON request body.
+const maxBodyBytes = 1 << 20
+
+// notConfigured refuses every request until .env names the organization.
+func notConfigured(_ http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			"error":             "service_not_configured",
+			"error_description": "Run `npm run seed`, copy the values into .env, and restart the document service.",
+		})
+	})
+}
+
+// searchDocuments returns the briefs that contain at least one word of the query.
+func searchDocuments(query string) []documentRecord {
+	words := strings.Fields(strings.ToLower(query))
+	matched := make([]documentRecord, 0, len(northwindDocuments))
+	for _, doc := range northwindDocuments {
+		text := strings.ToLower(strings.Join([]string{doc.ID, doc.Title, doc.Region, doc.Excerpt}, " "))
+		found := len(words) == 0
+		for _, word := range words {
+			found = found || (len(word) > 2 && strings.Contains(text, word))
+		}
+		if found {
+			matched = append(matched, doc)
+		}
+	}
+	return matched
+}
+
+func metricsFor(region string) []warehouseMetric {
+	region = strings.ToLower(strings.TrimSpace(region))
+	matched := make([]warehouseMetric, 0, len(northwindWarehouseMetrics))
+	for _, row := range northwindWarehouseMetrics {
+		if region == "" || strings.Contains(strings.ToLower(row.Region), region) {
+			matched = append(matched, row)
+		}
+	}
+	return matched
+}
+
+func countAgents(directory map[string]AgentMeta) int {
+	count := 0
+	for key, meta := range directory {
+		if key == meta.ID {
+			count++
+		}
+	}
+	return count
 }
 
 func handleProtectedRead(
@@ -457,24 +529,28 @@ func handleProtectedRead(
 			TokenClaims: txnSummary,
 			DocsHref:    "https://docs.lumoauth.dev/agents/delegation",
 		})
-	} else if txnErr != nil {
+	} else {
 		steps = append(steps, FlowStep{
 			ID:       fmt.Sprintf("txn-err-%d", time.Now().UnixNano()),
 			Title:    "Transaction token exchange for internal hops",
 			State:    "failed",
 			Request:  &FlowRequest{Method: "POST", URL: "/oauth/token (txn_token)"},
-			Status:   http.StatusBadGateway,
 			Error:    txnErr.Error(),
 			DocsHref: "https://docs.lumoauth.dev/agents/delegation",
 		})
 	}
 
+	status, reason := http.StatusOK, ""
+	if txnErr != nil {
+		status, reason = http.StatusBadGateway, "The internal services did not accept the request: "+txnErr.Error()
+	}
 	event := ChainEvent{
 		Kind:              kind,
 		Method:            r.Method,
 		Path:              r.URL.Path,
-		Status:            http.StatusOK,
-		Allowed:           true,
+		Status:            status,
+		Allowed:           txnErr == nil,
+		Reason:            reason,
 		TraceID:           traceID,
 		Traceparent:       traceparent,
 		Subject:           claims.Subject,
@@ -490,6 +566,11 @@ func handleProtectedRead(
 	}
 	store.AddEvent(event)
 	logChain(event)
+	if txnErr != nil {
+		// No data without a verified Transaction Token.
+		writeJSON(w, status, map[string]any{"error": "transaction_token_failed", "traceId": traceID})
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data":        dataFn(r),
@@ -580,9 +661,11 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-func withCORS(next http.Handler) http.Handler {
+// withCORS lets the chain view call this service from the browser, and no other site.
+func withCORS(webOrigin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Origin", webOrigin)
+		w.Header().Set("Vary", "Origin")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, traceparent, tracestate")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		if r.Method == http.MethodOptions {

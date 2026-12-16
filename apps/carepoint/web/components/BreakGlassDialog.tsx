@@ -16,8 +16,8 @@ export interface StepUpStatus {
 export interface BreakGlassDialogProps {
   open: boolean;
   recordId: string;
-  patientName: string;
-  networkZone: string;
+  ward: string;
+  view: string;
   stepUpStatus?: StepUpStatus | null;
   onClose: () => void;
   onGranted: (payload: Record<string, unknown>) => void;
@@ -27,8 +27,8 @@ export interface BreakGlassDialogProps {
 export function BreakGlassDialog({
   open,
   recordId,
-  patientName,
-  networkZone,
+  ward,
+  view,
   stepUpStatus,
   onClose,
   onGranted,
@@ -62,7 +62,7 @@ export function BreakGlassDialog({
 
     try {
       const response = await fetch(
-        `/api/records/${encodeURIComponent(recordId)}/break-glass?network_zone=${encodeURIComponent(networkZone)}`,
+        `/api/records/${encodeURIComponent(recordId)}/break-glass${view}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -81,9 +81,7 @@ export function BreakGlassDialog({
           parsedChallenge,
           typeof body.wwwAuthenticate === 'string' ? body.wwwAuthenticate : null,
         );
-        setError(
-          'Fresh second-factor authentication is required before Carepoint can grant break-glass access (RFC 9470).',
-        );
+        setError('Carepoint needs a fresh second factor before it can grant the override.');
         return;
       }
 
@@ -110,13 +108,14 @@ export function BreakGlassDialog({
   function startStepUpRedirect() {
     const acrValues = challenge?.acr_values || 'urn:lumoauth:acr:mfa';
     const maxAge = challenge?.max_age || '300';
-    const returnTo = `/records/${encodeURIComponent(recordId)}`;
+    const returnTo = `/records/${encodeURIComponent(recordId)}${view}`;
     const params = new URLSearchParams({
+      purpose: 'break_glass',
       acr_values: acrValues,
       max_age: maxAge,
       return_to: returnTo,
     });
-    window.location.assign(`/api/auth/step-up?${params.toString()}`);
+    window.location.assign(`/api/auth/elevate?${params.toString()}`);
   }
 
   return (
@@ -126,7 +125,7 @@ export function BreakGlassDialog({
           <div className="cp-inline">
             <ShieldAlert size={20} color="#b91c1c" aria-hidden="true" />
             <h2 id="bg-title" style={{ margin: 0, fontSize: 17 }}>
-              Emergency Break-Glass Override
+              Override in an emergency
             </h2>
           </div>
           <button
@@ -141,21 +140,18 @@ export function BreakGlassDialog({
         </div>
 
         <p className="cp-muted cp-small" style={{ marginTop: 8 }}>
-          You are requesting <strong>1-hour read-only emergency access</strong> to{' '}
-          <strong>{patientName}</strong> (<code>{recordId}</code>). This action requires a recent
-          second factor (RFC 9470) and immediately alerts the hospital privacy officer via webhook
-          and SIEM log stream.
+          You ask for <strong>read access for one hour</strong> to <code>{recordId}</code>
+          {ward && <> ({ward})</>}. Carepoint needs a second factor from the last minutes, and it
+          alerts the privacy officer at once.
         </p>
 
         <div className="cp-attr-box" style={{ marginBottom: 14 }}>
           <div className="cp-row">
             <span className="cp-small" style={{ fontWeight: 600 }}>
-              Current MFA Step-Up Status
+              Your second factor
             </span>
-            <span
-              className={`cp-pill ${stepUpStatus?.satisfied ? 'cp-pill-ok' : 'cp-pill-warn'}`}
-            >
-              {stepUpStatus?.satisfied ? 'Fresh MFA verified' : 'Step-up MFA needed'}
+            <span className={`cp-pill ${stepUpStatus?.satisfied ? 'cp-pill-ok' : 'cp-pill-warn'}`}>
+              {stepUpStatus?.satisfied ? 'Recent enough' : 'Needed'}
             </span>
           </div>
           <p className="cp-muted cp-small cp-mono" style={{ margin: '4px 0 0' }}>
@@ -179,9 +175,7 @@ export function BreakGlassDialog({
               <option value="critical_clinical_emergency">
                 Critical clinical emergency (life or limb threat)
               </option>
-              <option value="unplanned_cross_coverage">
-                Unplanned cross-ward coverage
-              </option>
+              <option value="unplanned_cross_coverage">Unplanned cross-ward coverage</option>
               <option value="urgent_medication_reconciliation">
                 Urgent allergy or medication verification
               </option>
@@ -190,7 +184,7 @@ export function BreakGlassDialog({
 
           <div>
             <label htmlFor="bg-reason" className="cp-small" style={{ fontWeight: 600 }}>
-              Mandatory clinical justification (logged to privacy officer and SIEM)
+              Reason (the privacy officer reads it)
             </label>
             <textarea
               id="bg-reason"
@@ -205,15 +199,19 @@ export function BreakGlassDialog({
 
           {error && (
             <div className="cp-deny-box" style={{ padding: 12 }}>
-              <p className="cp-inline" style={{ margin: 0, color: '#b91c1c', fontWeight: 600, fontSize: 13 }}>
+              <p
+                className="cp-inline"
+                style={{ margin: 0, color: '#b91c1c', fontWeight: 600, fontSize: 13 }}
+              >
                 <AlertTriangle size={14} aria-hidden="true" />
                 {error}
               </p>
               {challenge && (
                 <div style={{ marginTop: 10 }}>
                   <p className="cp-small cp-mono cp-muted" style={{ margin: '0 0 8px' }}>
-                    WWW-Authenticate: acr_values=&quot;{challenge.acr_values || 'urn:lumoauth:acr:mfa'}&quot;,
-                    max_age=&quot;{challenge.max_age || '300'}&quot;
+                    WWW-Authenticate: acr_values=&quot;
+                    {challenge.acr_values || 'urn:lumoauth:acr:mfa'}&quot;, max_age=&quot;
+                    {challenge.max_age || '300'}&quot;
                   </p>
                   <button
                     type="button"
@@ -234,17 +232,13 @@ export function BreakGlassDialog({
             </button>
             <div className="cp-inline">
               {!stepUpStatus?.satisfied && !challenge && (
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-warn"
-                  onClick={startStepUpRedirect}
-                >
+                <button type="button" className="cp-btn cp-btn-warn" onClick={startStepUpRedirect}>
                   <KeyRound size={14} aria-hidden="true" />
-                  Pre-verify MFA step-up
+                  Verify the second factor first
                 </button>
               )}
               <button type="submit" className="cp-btn cp-btn-danger" disabled={submitting}>
-                {submitting ? 'Verifying override...' : 'Invoke 1-hour break-glass'}
+                {submitting ? 'Asking…' : 'Start the override'}
               </button>
             </div>
           </div>

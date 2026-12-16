@@ -4,11 +4,19 @@
     "LUMOAUTH_ORG_ID",
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An API key (`lmk_…`) for `npm run seed` with scopes `admin:agents:read`, `admin:agents:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, `admin:users:write`, and optionally `admin:audit:read` for Flow 6."
+      "text": "An API key (`lmk_…`) for `npm run seed` with scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:roles:read`, `admin:roles:write`, `admin:users:read`, `admin:users:write`, and optionally `admin:audit:read` for Flow 6."
     },
     {
       "name": "LUMOAUTH_MCP_SERVER_ID",
       "text": "The ID of the registered Invoices MCP server (`mcp_…`). The seed script prints it."
+    },
+    {
+      "name": "MCP_CLIENT_ID",
+      "text": "Client ID of the application \"Invoices MCP server\". Before a refund, the server asks LumoAuth with it whether the approval is still live. The seed script prints it."
+    },
+    {
+      "name": "MCP_CLIENT_SECRET",
+      "text": "Secret for `MCP_CLIENT_ID`. The seed script prints it."
     },
     "AGENT_CLIENT_ID",
     "AGENT_CLIENT_SECRET",
@@ -46,12 +54,11 @@
       "id": "mcp",
       "label": "Invoices MCP server (TypeScript)",
       "dir": "mcp",
-      "checked": "compiled",
-      "note": "Verified with `tsc --noEmit` against published `@lumoauth/mcp` and `@modelcontextprotocol/sdk`.",
+      "checked": "run",
       "files": [
         {
           "path": "mcp/src/server.ts",
-          "description": "Serves RFC 9728 metadata, verifies Bearer and `X-LumoAuth-Jit-Token` JWTs with `@lumoauth/mcp`, exposes invoice tools, and serves `/how-this-works`."
+          "description": "Serves RFC 9728 metadata, verifies Bearer and `X-LumoAuth-Jit-Token` JWTs with `@lumoauth/mcp`, introspects the JIT token before a refund, exposes invoice tools, and serves `/how-this-works`."
         },
         {
           "path": "mcp/src/invoices.ts",
@@ -67,8 +74,7 @@
       "id": "agent-js",
       "label": "Invoice Copilot agent (Node.js)",
       "dir": "agent-js",
-      "checked": "compiled",
-      "note": "Verified with `node --check` and resolved against published `@lumoauth/agent` and `@modelcontextprotocol/sdk`.",
+      "checked": "run",
       "files": [
         {
           "path": "agent-js/src/run.mjs",
@@ -88,8 +94,7 @@
       "id": "agent-py",
       "label": "Invoice Copilot agent (Python)",
       "dir": "agent-py",
-      "checked": "compiled",
-      "note": "Verified with `python3 -m py_compile`.",
+      "checked": "run",
       "files": [
         {
           "path": "agent-py/run.py",
@@ -105,12 +110,11 @@
       "id": "seed",
       "label": "Seed script (Admin API)",
       "dir": "seed",
-      "checked": "compiled",
-      "note": "Verified with `node --check`.",
+      "checked": "run",
       "files": [
         {
           "path": "seed/seed.mjs",
-          "description": "Idempotently registers the Invoices MCP server, Invoice Copilot agent, fictional owner, and `finance-approver` role."
+          "description": "Idempotently registers the Invoices MCP server, its application for token introspection, the Invoice Copilot agent, the fictional owner, and the `finance-approver` role."
         },
         {
           "path": "seed/admin.mjs",
@@ -119,7 +123,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "TypeScript MCP server passed `tsc --noEmit` and `tsc` build and booted locally against `e2e/walkthrough.mjs --check` (`/health`, `/how-this-works`, 401 challenge, RFC 9728 metadata); Node.js scripts passed `node --check`; Python agent passed `python3 -m py_compile` and `--check`; `compose.yaml` and `app.json` validated."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran the README from a clean copy on a new organization: seed twice, both agents, and every flow of the walkthrough. A person's decisions in the approvals inbox were made in a browser: approved, denied, and left unanswered. Also ran all services with Docker Compose."
 }

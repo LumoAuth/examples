@@ -33,7 +33,9 @@ const assistantPort = Number(process.env.ASSISTANT_PORT || 3000);
 const wikiPort = Number(process.env.WIKI_PORT || 8001);
 const wikiResourceUri = (process.env.WIKI_RESOURCE_URI || `http://localhost:${wikiPort}`).replace(/\/+$/, '');
 const testEmail = (process.env.TEST_USER_EMAIL || 'alex.morgan@northwind-labs.example').trim().toLowerCase();
-const testPassword = process.env.TEST_USER_PASSWORD?.trim() || undefined;
+// The employee signs in at Organization A only, so only that account gets a password.
+const configuredPassword = process.env.TEST_USER_PASSWORD?.trim() || undefined;
+const testPassword = configuredPassword || `Deskmate-${crypto.randomBytes(10).toString('base64url')}#9a`;
 
 const missing = [];
 if (!idpOrgId) missing.push('NEXT_PUBLIC_LUMOAUTH_ORG_ID (Organization A slug)');
@@ -82,14 +84,15 @@ async function ensureAuthSettings(client, label, desired) {
   }
 }
 
-async function ensureClient(client, label, config, existingSecretEnv) {
+async function ensureClient(client, label, config) {
   const { item, created } = await client.ensure(
     '/admin/clients',
     (c) => c.name === config.name,
     config,
   );
 
-  let secret = created ? item.secret : existingSecretEnv || null;
+  // Only a new secret is printed. One that is already in .env stays there.
+  let secret = created ? item.secret : null;
   if (!created) {
     await client.call('PATCH', `/admin/clients/${item.clientId}`, {
       redirectUris: config.redirectUris,
@@ -113,7 +116,7 @@ async function ensureClient(client, label, config, existingSecretEnv) {
   return { clientId: item.clientId, secret };
 }
 
-async function ensureVerifiedEmployee(client, label) {
+async function ensureVerifiedEmployee(client, label, password) {
   const { item: user, created } = await client.ensure(
     `/admin/users?search=${encodeURIComponent(testEmail)}`,
     (u) => typeof u.email === 'string' && u.email.toLowerCase() === testEmail,
@@ -124,13 +127,13 @@ async function ensureVerifiedEmployee(client, label) {
       familyName: 'Morgan',
       emailVerified: true,
       isActive: true,
-      ...(testPassword ? { password: testPassword } : {}),
+      ...(password ? { password } : {}),
     },
   );
 
   if (created) {
     console.log(`[created] ${label}: employee ${testEmail} (${user.id}, email verified)`);
-    return user;
+    return { user, created };
   }
 
   if (!user.emailVerified) {
@@ -139,7 +142,7 @@ async function ensureVerifiedEmployee(client, label) {
   } else {
     console.log(`[ok] ${label}: employee ${testEmail} already verified (${user.id})`);
   }
-  return user;
+  return { user, created };
 }
 
 async function main() {
@@ -170,10 +173,9 @@ async function main() {
       accessTokenFormat: 'jwt',
       tokenExchangeEnabled: true,
     },
-    process.env.LUMOAUTH_CLIENT_SECRET,
   );
 
-  await ensureVerifiedEmployee(orgA, `Org A (${orgA.orgId})`);
+  const employee = await ensureVerifiedEmployee(orgA, `Org A (${orgA.orgId})`, testPassword);
 
   // --- Organization B (Wiki Resource Authorization Server) ---
   await ensureAuthSettings(orgB, `Org B (${orgB.orgId})`, {
@@ -201,25 +203,17 @@ async function main() {
     {
       name: 'Northwind Wiki',
       isConfidential: true,
-      requiresPkce: true,
-      redirectUris: [callbackUri],
-      postLogoutRedirectUris: [postLogoutUri],
-      grantTypes: [
-        'authorization_code',
-        'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      ],
-      scopes: ['openid', 'email', 'wiki:read'],
+      // This client only redeems assertions. Nobody signs in with it.
+      grantTypes: ['urn:ietf:params:oauth:grant-type:jwt-bearer'],
+      scopes: ['wiki:read'],
       accessTokenFormat: 'jwt',
     },
-    process.env.WIKI_CLIENT_SECRET,
   );
 
   await ensureVerifiedEmployee(orgB, `Org B (${orgB.orgId})`);
 
   const cookieSecret =
-    process.env.LUMOAUTH_SECRET && process.env.LUMOAUTH_SECRET.length >= 32
-      ? process.env.LUMOAUTH_SECRET
-      : crypto.randomBytes(32).toString('hex');
+    (process.env.LUMOAUTH_SECRET ?? '').length >= 32 ? undefined : crypto.randomBytes(32).toString('hex');
 
   const wikiIssuer = (process.env.WIKI_ISSUER || orgB.issuer).replace(/\/+$/, '');
 
@@ -228,18 +222,27 @@ async function main() {
     NEXT_PUBLIC_LUMOAUTH_DOMAIN: baseUrl,
     NEXT_PUBLIC_LUMOAUTH_ORG_ID: orgA.orgId,
     NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: assistantClient.clientId,
-    LUMOAUTH_CLIENT_SECRET:
-      assistantClient.secret || '<existing secret — re-run with --rotate-secrets to issue a new one>',
+    LUMOAUTH_CLIENT_SECRET: assistantClient.secret,
     LUMOAUTH_SECRET: cookieSecret,
     WIKI_ORG_ID: orgB.orgId,
     WIKI_ISSUER: wikiIssuer,
     WIKI_CLIENT_ID: wikiClient.clientId,
-    WIKI_CLIENT_SECRET:
-      wikiClient.secret || '<existing secret — re-run with --rotate-secrets to issue a new one>',
+    WIKI_CLIENT_SECRET: wikiClient.secret,
     WIKI_RESOURCE_URI: wikiResourceUri,
     WIKI_API_URL: process.env.WIKI_API_URL || wikiResourceUri,
     TEST_USER_EMAIL: testEmail,
+    TEST_USER_PASSWORD: employee.created && !configuredPassword ? testPassword : undefined,
   });
+  const unknown = [
+    !assistantClient.secret && !process.env.LUMOAUTH_CLIENT_SECRET && 'LUMOAUTH_CLIENT_SECRET',
+    !wikiClient.secret && !process.env.WIKI_CLIENT_SECRET && 'WIKI_CLIENT_SECRET',
+  ].filter(Boolean);
+  if (unknown.length > 0) {
+    console.log(
+      `\n${unknown.join(' and ')}: LumoAuth shows a client secret only once. ` +
+        'Run `npm run seed -- --rotate-secrets` to issue new ones.',
+    );
+  }
 
   // Cross App Access per-client toggles, grant policies, and trusted issuers are
   // trust decisions configured on the Cross-app access page of each portal.
@@ -247,18 +250,19 @@ async function main() {
 Next: complete the two Cross App Access trust links in the portal (takes 1 minute):
 
 1. Organization A (${orgA.orgId}) -> ${orgA.portalUrl}/delegation
-   - Step 3 (Applications): turn on "Can obtain assertions" for "Deskmate Assistant" (${assistantClient.clientId}).
-   - Step 4 (Policies): add a policy for "Deskmate Assistant":
+   - Step 3 (Applications): turn on "Can obtain assertions" for "Deskmate Assistant" (${assistantClient.clientId}) and save.
+   - Step 4 (Which app may reach which service): click "Add your first policy":
+       Application:                 Deskmate Assistant
        Target authorization server: ${wikiIssuer}
        Client ID at the target:     ${wikiClient.clientId}
        Allowed scopes:              wiki:read
 
 2. Organization B (${orgB.orgId}) -> ${orgB.portalUrl}/delegation
-   - Step 3 (Applications): turn on "Can redeem assertions" for "Northwind Wiki" (${wikiClient.clientId}).
-   - Step 2 (Trusted identity providers): register a trusted provider:
+   - Step 3 (Applications): turn on "Can redeem assertions" for "Northwind Wiki" (${wikiClient.clientId}) and save.
+   - Step 2 (Trusted identity providers): click "Register your first provider":
        Issuer URL:                  ${orgA.issuer}
        Keys (JWKS URL):             (leave empty — resolved through OIDC discovery)
-       Who may redeem assertions:   Northwind Wiki (${wikiClient.clientId})
+       Who may redeem these assertions: Northwind Wiki (${wikiClient.clientId})
 
 Then start both parts with: npm run dev
 `);

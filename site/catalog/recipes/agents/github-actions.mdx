@@ -48,7 +48,7 @@ The log of the job shows these lines:
 <RecipeOutput recipe={recipe} />
 
 - Run the same workflow on another branch. The job prints `refused: attestation_rejected`, because the binding names `refs/heads/main`.
-- The answer never says which check failed. In the portal, open **Audit logs** under **Security** and filter for the event `agent.attestation.rejected`. The `reason` of the entry names the check.
+- The answer never says which check failed. In the portal, open **Audit logs** under **Security**, and select **Agent / Attestation / Rejected** under **Event type**. The entry names the check.
 - Search the repository settings: there is no LumoAuth secret. The agent ID is a variable, and it is of no use without a job of this repository.
 
 ## Limits

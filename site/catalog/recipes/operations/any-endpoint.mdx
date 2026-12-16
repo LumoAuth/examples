@@ -1,15 +1,15 @@
 ---
 title: "Call any endpoint of the API"
-description: "Reach an endpoint that the hand-written SDK does not wrap: with the generated client in JavaScript and Python, and with the request method of the SDK in PHP, Java and C#."
+description: "Reach an endpoint that the hand-written SDK does not wrap: with the generated client for the whole REST API, or with the request method of the SDK in PHP, Java and C#."
 catalog:
   type: "recipe"
   status: "ready"
   group: "Operations"
   order: 120
-  packages: ["@lumoauth/backend", "@lumoauth/api-client", "lumoauth", "lumoauth-api-client", "lumoauth/lumoauth", "io.lumoauth:lumo-auth-java", "LumoAuth"]
+  packages: ["@lumoauth/backend", "@lumoauth/api-client", "lumoauth", "lumoauth-api-client", "lumoauth/lumoauth", "lumoauth/api-client", "io.lumoauth:lumo-auth-java", "io.lumoauth:lumoauth-api-client", "LumoAuth", "LumoAuth.ApiClient"]
   sdks: ["js", "python", "php", "java", "csharp"]
   features: ["generated-clients", "admin-api"]
-  docs: ["developer/sdks", "api-reference/index", "api-reference/users", "api-reference/pagination"]
+  docs: ["developer/sdks", "api-reference", "api-reference/users", "api-reference/pagination"]
   source: "examples/recipes/operations/any-endpoint"
 ---
 
@@ -22,17 +22,17 @@ import recipe from '@site/src/generated/recipes/operations/any-endpoint.json';
 3. It reads the answer as typed data: each user, and the `pagination` object.
 4. It asks for the next page until `hasNextPage` is false.
 
-Each language reaches the endpoint in its own way:
+There are two ways to reach the endpoint. The generated client has one class for each group of endpoints, and typed models for the answers. The request method of the SDK takes a path and needs no second package.
 
-| Language | What the program uses |
-| --- | --- |
-| JavaScript | `lumo.api.create(AdminUsersApi)` on `LumoAuthBackend`. It needs the package `@lumoauth/api-client`. |
-| Python | `AdminUsersApi(lumo.api)`. It needs the package `lumoauth-api-client`, which `pip install "lumoauth[api]"` installs. |
-| PHP | `$lumo->http()->request(...)` with `$lumo->http()->orgPath(...)`. The answer is an array. |
-| Java | `lumo.request(method, path, body, type)` with `lumo.orgPath(...)`. The answer becomes your own record type. |
-| C# | `lumo.RequestAsync<T>(method, path)` with `lumo.OrgPath(...)`. The answer becomes your own record type. |
+| Language | Generated client | Request method of the SDK |
+| --- | --- | --- |
+| JavaScript | `lumo.api.create(AdminUsersApi)` on `LumoAuthBackend`, with the package `@lumoauth/api-client` | Not shown here |
+| Python | `AdminUsersApi(lumo.api)`, with the package `lumoauth-api-client`, which `pip install "lumoauth[api]"` installs | Not shown here |
+| PHP | `new AdminUsersApi(config: $lumo->api())`, with the package `lumoauth/api-client` | `$lumo->http()->request(...)` with `$lumo->http()->orgPath(...)`. The answer is an array. |
+| Java | `new AdminUsersApi(client)`, with the settings of `lumo.apiClientConfig()` and the library `io.lumoauth:lumoauth-api-client` | `lumo.request(method, path, body, type)` with `lumo.orgPath(...)`. The answer becomes your own record type. |
+| C# | `new AdminUsersApi(httpClient, configuration)`, with the settings of `lumo.ApiClientConfigAsync()` and the package `LumoAuth.ApiClient` | `lumo.RequestAsync<T>(method, path)` with `lumo.OrgPath(...)`. The answer becomes your own record type. |
 
-In every language the call sends the API key, and an error status becomes one of the typed errors of the SDK.
+In every version the call sends the API key. The request method turns an error status into one of the typed errors of the SDK. The generated client has its own error type, `ApiException`, with the status and the body of the answer.
 
 ## Before you start
 
@@ -56,5 +56,7 @@ In every language the call sends the API key, and an error status becomes one of
 ## Limits
 
 - In the generated clients, many calls that create or change something have no parameter for the request body. Examples are `createUser`, `updateUser` and `adminGroupsCreate`. For such a call, use the request method of the SDK, or plain HTTP, and send the JSON body that the [API reference](https://docs.lumoauth.dev/api-reference) describes.
+- The generated Java client refuses an answer with a field that its models do not have. LumoAuth adds fields over time, so the Java program replaces the JSON reader with one that ignores such fields.
+- The generated clients build every path with `/orgs/{orgId}`. A custom domain answers 404 to those paths, so give the SDK the platform address for them.
 - A page holds at most 100 users.
 - The search text is case-sensitive.

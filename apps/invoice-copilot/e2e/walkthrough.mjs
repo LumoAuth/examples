@@ -4,14 +4,20 @@
 // Modes:
 //   node e2e/walkthrough.mjs --check   Validates app files, manifest, .env, and
 //                                      local MCP server health/401/metadata if running.
-//   node e2e/walkthrough.mjs           Runs live Flows 1–4 against a configured
-//                                      LumoAuth organization and local MCP server.
-//   node e2e/walkthrough.mjs --full    Also runs Flows 5–6 (human approval in portal).
+//   node e2e/walkthrough.mjs           Runs Flows 1–4 against your LumoAuth organization and
+//                                      the running MCP server. Goes on with Flows 5–6 when it
+//                                      can answer the approvals itself (see e2e/approver.mjs):
+//                                        - a denied refund leaves the invoice as it was
+//                                        - an approved refund runs once, for one invoice only
+//                                        - the revoked approval is refused
+//                                        - the Python agent does the same for a second invoice
+//   node e2e/walkthrough.mjs --full    Runs Flows 1–6 and waits for you to answer in the portal.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openInbox } from './approver.mjs';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK_MODE = process.argv.includes('--check');
@@ -139,6 +145,7 @@ async function runCheckMode() {
     'agent-js/src/run.mjs',
     'agent-py/requirements.txt',
     'agent-py/run.py',
+    'e2e/approver.mjs',
     'e2e/walkthrough.mjs',
   ];
 
@@ -167,6 +174,8 @@ async function runCheckMode() {
   const requiredEnv = [
     ['LUMOAUTH_ORG_ID', `${baseUrl}/orgs/${org}/portal/onboarding`],
     ['LUMOAUTH_MCP_SERVER_ID', `${baseUrl}/orgs/${org}/portal/mcp-servers`],
+    ['MCP_CLIENT_ID', `${baseUrl}/orgs/${org}/portal/applications`],
+    ['MCP_CLIENT_SECRET', `${baseUrl}/orgs/${org}/portal/applications`],
     ['AGENT_CLIENT_ID', `${baseUrl}/orgs/${org}/portal/agents`],
     ['AGENT_CLIENT_SECRET', `${baseUrl}/orgs/${org}/portal/agents`],
   ];
@@ -185,6 +194,88 @@ async function runCheckMode() {
   console.log('\nCheck mode passed.');
 }
 
+/** Runs one agent with --json and answers its request. Returns the steps of its trace by ID. */
+async function runAgent(command, args, { invoiceId, inbox, decision }) {
+  const child = spawn(command, [...args, '--json'], {
+    cwd: APP_ROOT,
+    env: { ...process.env, INVOICE_ID: invoiceId },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => (stdout += chunk));
+  child.stderr.on('data', (chunk) => {
+    stderr += chunk;
+    if (!inbox) process.stderr.write(chunk); // tells you where to answer
+  });
+  const exited = new Promise((resolve) => child.on('close', resolve));
+  if (inbox && decision) {
+    try {
+      await inbox.answer(decision, invoiceId);
+    } catch (error) {
+      child.kill();
+      throw new Error(`${error.message}\n${stderr}`);
+    }
+  }
+  assert.equal(await exited, 0, `The agent failed:\n${stderr}`);
+  const { steps } = JSON.parse(stdout);
+  return Object.fromEntries(steps.map((step) => [step.id, step]));
+}
+
+function assertRefunded(steps, invoiceId) {
+  assert.equal(steps['jit-approval']?.data?.status, 'approved', 'Expected an approved request');
+  const details = steps['jit-approval'].token.claims.permissions.authorization_details;
+  assert.deepEqual(details.map((d) => d.identifier), [invoiceId], 'The JIT token must name one invoice');
+  assert.equal(steps['refund-approved']?.data?.invoice?.status, 'refunded', 'Expected a refunded invoice');
+  assert.equal(steps['refund-isolation']?.state, 'done', 'The approval must not cover another invoice');
+  assert.equal(steps['complete-task']?.state, 'done', 'Expected the task to be completed');
+  assert.equal(steps['revoked-token']?.state, 'done', 'The revoked approval must be refused');
+}
+
+async function runApprovalFlows(inbox, invoiceId) {
+  const node = [path.join(APP_ROOT, 'agent-js', 'src', 'run.mjs')];
+  const otherId = invoiceId === 'INV-88232' ? 'INV-88231' : 'INV-88232';
+
+  if (inbox) {
+    const denied = await runAgent(process.execPath, node, { invoiceId, inbox, decision: 'deny' });
+    assert.equal(denied['jit-approval']?.data?.status, 'denied', 'Expected a denied request');
+    assert.ok(!denied['refund-approved'], 'A denied request must not lead to a refund');
+    console.log(`  [ok] Flow 5a: The approver denied ${invoiceId}. The agent made no refund.`);
+  } else {
+    console.log(`\nFlows 5–6: approve the request for ${invoiceId} in the portal.\n`);
+  }
+
+  const approved = await runAgent(process.execPath, node, { invoiceId, inbox, decision: 'approve' });
+  assertRefunded(approved, invoiceId);
+  console.log(`  [ok] Flow 5b: The approver approved ${invoiceId}. LumoAuth issued a token for this invoice.`);
+  console.log(`  [ok] Flow 6: ${invoiceId} was refunded, ${otherId} was refused, and so was the revoked approval.`);
+  const events = approved['audit-logs']?.data?.events?.map((event) => event.eventType);
+  if (events) {
+    for (const type of ['agent.capability_check_denied', 'jit.permission_approved', 'jit.token_issued', 'jit.task_completed']) {
+      assert.ok(events.includes(type), `Expected ${type} in the audit log, got ${events.join(', ')}`);
+    }
+    console.log(`  [ok] Flow 6: The audit log has ${events.length} entries for this run.`);
+  }
+
+  const again = await runAgent(process.execPath, node, { invoiceId, inbox: null });
+  assert.ok(again['not-refundable'] && !again['jit-approval'], 'A refunded invoice must not be requested again');
+  console.log(`  [ok] Second run: the agent asks nobody to approve ${invoiceId} again.`);
+
+  const python = process.env.PYTHON || 'python3';
+  if (spawnSync(python, ['-c', 'import fastmcp, lumoauth']).status !== 0) {
+    console.log('  - Python agent skipped: install agent-py/requirements.txt, or set PYTHON to its virtual environment.');
+    return;
+  }
+  if (!inbox) console.log(`\nPython agent: approve the request for ${otherId} in the portal.\n`);
+  const twin = await runAgent(python, [path.join(APP_ROOT, 'agent-py', 'run.py')], {
+    invoiceId: otherId,
+    inbox,
+    decision: 'approve',
+  });
+  assertRefunded(twin, otherId);
+  console.log(`  [ok] Python agent: the same six flows for ${otherId}.`);
+}
+
 async function runLiveWalkthrough() {
   loadDotEnv();
 
@@ -201,7 +292,7 @@ async function runLiveWalkthrough() {
     process.exit(1);
   }
 
-  console.log('Invoice Copilot — live walkthrough (Flows 1–4)\n');
+  console.log('Invoice Copilot — live walkthrough\n');
 
   // Flow 1: 401 challenge + RFC 9728 metadata discovery
   const running = await checkLocalMcpIfRunning(mcpUrl);
@@ -267,6 +358,7 @@ async function runLiveWalkthrough() {
   assert.equal(listResp.status, 200, `list_invoices returned HTTP ${listResp.status}`);
   const listRpc = await parseMcpResponse(listResp);
   assert.ok(!listRpc.result?.isError, `list_invoices unexpectedly failed: ${JSON.stringify(listRpc)}`);
+  const invoices = JSON.parse(listRpc.result.content[0].text).invoices;
   console.log('  [ok] Flow 3: list_invoices accepted the verified MCP token.');
 
   // Flow 4: Ask API denies invoices:refund, and MCP server returns RFC 9396 hint
@@ -308,16 +400,26 @@ async function runLiveWalkthrough() {
   );
   console.log('  [ok] Flow 4b: MCP server refused refund_invoice and returned RFC 9396 authorization_details_hint.');
 
-  if (FULL_MODE) {
-    console.log('\nRunning full interactive walkthrough (Flows 1–6) via agent-js/src/run.mjs...\n');
-    const result = spawnSync('node', [path.join(APP_ROOT, 'agent-js', 'src', 'run.mjs')], {
-      stdio: 'inherit',
-      env: process.env,
-    });
-    process.exit(result.status ?? 1);
+  const inbox = FULL_MODE
+    ? null
+    : await openInbox({
+        baseUrl,
+        orgId,
+        email: (process.env.APPROVER_EMAIL || '').trim(),
+        password: process.env.APPROVER_PASSWORD || '',
+      });
+  if (!inbox && !FULL_MODE) {
+    console.log('\nFlows 1–4 verified. Pass `--full` to run Flows 5–6 and answer the request yourself.');
+    return;
   }
-
-  console.log('\nFlows 1–4 verified. Pass `--full` to run Flows 5–6 with live portal approval.');
+  const used = invoices.filter((invoice) => invoice.status === 'refunded').map((invoice) => invoice.id);
+  assert.equal(used.length, 0, `${used.join(', ')} already refunded. Restart the MCP server to reset its invoices.`);
+  try {
+    await runApprovalFlows(inbox, invoiceId);
+  } finally {
+    await inbox?.close();
+  }
+  console.log('\nAll six flows verified.');
 }
 
 (CHECK_MODE ? runCheckMode() : runLiveWalkthrough()).catch((error) => {

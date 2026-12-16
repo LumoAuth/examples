@@ -16,8 +16,8 @@
  *       3. Verifies seeded OIDC app ("Northgrid Wiki"), MFA policy, groups,
  *          and sample employees (Ada Lindholm, Omar Hassan)
  *       4. When ACCESS_TOKEN is set, verifies its signature and `kid` against JWKS
- *       5. When local ERP is running with SCIM_OUTBOUND_TOKEN, runs a live
- *          Outbound SCIM 2.0 create -> deactivate (`active: false`) -> cleanup check
+ *       5. Reads the SCIM service description of the running ERP
+ *       6. Drives the walkthrough of the README in a browser (e2e/browser.mjs)
  */
 
 import assert from 'node:assert/strict';
@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createAdminClient, decodeJwtParts, loadEnvFile, ROOT_DIR, traceStep } from '../seed/admin.mjs';
 import { verifyJwtWithJwk } from '../seed/rotate-key.mjs';
+import { runBrowserWalkthrough } from './browser.mjs';
 
 const args = new Set(process.argv.slice(2));
 const checkOnly = args.has('--check');
@@ -61,6 +62,8 @@ async function runCheckMode() {
     'app.json',
     'scripts/dev.mjs',
     'directory/users.ldif',
+    'e2e/browser.mjs',
+    'e2e/hosted-pages.mjs',
     'seed/admin.mjs',
     'seed/seed.mjs',
     'seed/rotate-key.mjs',
@@ -87,6 +90,7 @@ async function runCheckMode() {
     'wiki/lib/config.ts',
     'wiki/lib/jwt.ts',
     'wiki/lib/revoked-sessions.ts',
+    'wiki/lib/status.ts',
     'wiki/lib/types.ts',
   ];
 
@@ -123,14 +127,13 @@ async function runCheckMode() {
     'mail: omar.hassan@northgrid.example.com',
     'dn: uid=tessa,ou=people,dc=northgrid,dc=example,dc=com',
     'mail: tessa.brooks@northgrid.example.com',
-    'dn: cn=readonly,ou=service,dc=northgrid,dc=example,dc=com',
     'dn: cn=engineering,ou=groups,dc=northgrid,dc=example,dc=com',
     'dn: cn=finance,ou=groups,dc=northgrid,dc=example,dc=com',
     'dn: cn=it-admins,ou=groups,dc=northgrid,dc=example,dc=com',
   ]) {
     assert.ok(ldif.includes(expected), `directory/users.ldif is missing "${expected}"`);
   }
-  console.log('[pass] directory/users.ldif defines Ada Lindholm, Omar Hassan, Tessa Brooks, bind account, and groups.');
+  console.log('[pass] directory/users.ldif defines Ada Lindholm, Omar Hassan, Tessa Brooks, and the groups.');
 
   // Verify zero-dependency RSA-SHA256 JWT JWKS verification helper (valid + tampered).
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -216,38 +219,34 @@ async function runCheckMode() {
         idpMetadata: parsedMeta,
         expectedAudience: spEntity,
         expectedRecipient: acsUrl,
+        expectedRequestId: reqId,
         pendingRequests: pending,
       });
-      assert.equal(spVerified.initiation, 'sp-initiated');
       assert.equal(spVerified.nameId, 'ada.lindholm@northgrid.example.com');
       assert.equal(spVerified.signatures.assertionSigned, true);
 
-      // Verify unsolicited IdP-initiated assertion works too
-      const unsignedIdpInitXml = unsignedSpXml
-        .replace(` InResponseTo="${reqId}"`, '')
-        .replace(` InResponseTo="${reqId}"`, '');
-      const signedIdpInitXml = samlMod.signSamlElementForTest(unsignedIdpInitXml, idpPair.privateKeyPem, idpPair.certPem, 'Assertion');
-      const idpInitVerified = samlMod.verifySamlResponse({
-        samlResponseBase64: Buffer.from(signedIdpInitXml, 'utf8').toString('base64'),
-        idpMetadata: parsedMeta,
-        expectedAudience: spEntity,
-        expectedRecipient: acsUrl,
-        pendingRequests: new Map(),
-      });
-      assert.equal(idpInitVerified.initiation, 'idp-initiated');
-
-      // Confirm tampered NameID is rejected
-      const tamperedXml = signedIdpInitXml.replace('ada.lindholm@northgrid.example.com', 'evil@northgrid.example.com');
-      assert.throws(() => {
+      const verifyAgain = (xml, expectedRequestId) =>
         samlMod.verifySamlResponse({
-          samlResponseBase64: Buffer.from(tamperedXml, 'utf8').toString('base64'),
+          samlResponseBase64: Buffer.from(xml, 'utf8').toString('base64'),
           idpMetadata: parsedMeta,
           expectedAudience: spEntity,
           expectedRecipient: acsUrl,
-          pendingRequests: new Map(),
+          expectedRequestId,
+          pendingRequests: new Map([[reqId, { expiresAt: Date.now() + 60_000 }]]),
         });
-      }, /signature/i);
-      console.log('[pass] SAML 2.0 XML-DSig verifier passed SP-initiated, IdP-initiated, and tamper rejection tests.');
+
+      // The same response in a browser that did not start the sign-in.
+      assert.throws(() => verifyAgain(signedSpXml, '_req_of_another_browser'), /this browser started/);
+
+      // A response without InResponseTo: nobody asked for it.
+      const unsolicited = unsignedSpXml.replaceAll(` InResponseTo="${reqId}"`, '');
+      const signedUnsolicited = samlMod.signSamlElementForTest(unsolicited, idpPair.privateKeyPem, idpPair.certPem, 'Assertion');
+      assert.throws(() => verifyAgain(signedUnsolicited, null), /this browser started/);
+
+      // A changed NameID breaks the signature.
+      const tamperedXml = signedSpXml.replace('ada.lindholm@northgrid.example.com', 'evil@northgrid.example.com');
+      assert.throws(() => verifyAgain(tamperedXml, reqId), /signature/i);
+      console.log('[pass] The SAML verifier accepts a requested assertion and rejects one that is unsolicited, for another browser, or changed.');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -386,50 +385,37 @@ async function runLiveWalkthrough() {
     const spcRes = await fetch(`${erpUrl}/scim/v2/ServiceProviderConfig`, { headers });
     assert.equal(spcRes.status, 200, 'SCIM ServiceProviderConfig check failed');
 
-    const probeEmail = `walkthrough.probe.${Date.now()}@northgrid.example.com`;
-    const createRes = await fetch(`${erpUrl}/scim/v2/Users`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
-        userName: probeEmail,
-        displayName: 'Walkthrough Probe',
-        active: true,
-      }),
-    });
-    assert.equal(createRes.status, 201, `SCIM POST /Users returned ${createRes.status}`);
-    const created = await createRes.json();
-
-    const patchRes = await fetch(`${erpUrl}/scim/v2/Users/${encodeURIComponent(created.id)}`, {
-      method: 'PATCH',
-      headers,
-      body: JSON.stringify({
-        schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'],
-        Operations: [{ op: 'replace', path: 'active', value: false }],
-      }),
-    });
-    assert.equal(patchRes.status, 200, `SCIM PATCH /Users/:id returned ${patchRes.status}`);
-    const patched = await patchRes.json();
-    assert.equal(patched.active, false, 'Expected SCIM PATCH to set active=false');
-
-    const delRes = await fetch(`${erpUrl}/scim/v2/Users/${encodeURIComponent(created.id)}`, {
-      method: 'DELETE',
-      headers,
-    });
-    assert.equal(delRes.status, 204, `SCIM DELETE /Users/:id returned ${delRes.status}`);
-
     traceStep({
       step: '5',
-      title: 'Verified ERP Outbound SCIM 2.0 receiver (create -> deactivate -> delete)',
-      method: 'PATCH',
-      url: `${erpUrl}/scim/v2/Users/${created.id}`,
-      status: patchRes.status,
-      note: 'Bearer-authenticated SCIM receiver created user, set active=false for leaver, and cleaned up.',
+      title: 'Verified the SCIM 2.0 receiver of the ERP',
+      method: 'GET',
+      url: `${erpUrl}/scim/v2/ServiceProviderConfig`,
+      status: spcRes.status,
+      note: 'The receiver answers to SCIM_OUTBOUND_TOKEN.',
       docs: DOCS.scim,
     });
   } else {
-    console.log('\nLive LumoAuth checks passed. Start `npm run dev` to also exercise the local ERP SCIM receiver.');
+    console.log('\n[skip] Browser walkthrough: start Northgrid with `npm run dev`.');
+    return;
   }
+
+  // 6. The walkthrough of the README. SAML, logout tokens, and outbound SCIM need public addresses.
+  const wikiPublicUrl = (process.env.WIKI_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  const erpPublicUrl = (process.env.ERP_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  const demoPassword = process.env.DEMO_PASSWORD?.trim();
+  if (!wikiPublicUrl || !erpPublicUrl || !demoPassword) {
+    console.log('\n[skip] Browser walkthrough: set WIKI_PUBLIC_URL, ERP_PUBLIC_URL, and DEMO_PASSWORD in .env.');
+    return;
+  }
+  const ldif = fs.readFileSync(path.join(ROOT_DIR, 'directory/users.ldif'), 'utf8');
+  console.log('\n[6] Browser walkthrough');
+  await runBrowserWalkthrough({
+    wikiUrl: wikiPublicUrl,
+    erpUrl: erpPublicUrl,
+    demoPassword,
+    directoryPassword: ldif.match(/uid: tessa[\s\S]*?userPassword: (\S+)/)[1],
+    log: (line) => console.log(`    ${line}`),
+  });
 }
 
 (checkOnly ? runCheckMode() : runLiveWalkthrough()).catch((err) => {

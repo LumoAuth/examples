@@ -52,8 +52,7 @@ export interface WikiStatusPayload {
     sub: string;
     email: string | null;
     name: string | null;
-    preferredUsername: string | null;
-    sid: string | null;
+    signedInAt: string | null;
   } | null;
   tokenKid: string | null;
   tokenAlg: string | null;

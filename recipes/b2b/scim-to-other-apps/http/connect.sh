@@ -27,11 +27,11 @@ body=$(jq -n --arg preset "$TARGET_PRESET" --arg url "$TARGET_URL" --arg token "
 }')
 
 # LumoAuth stores the token encrypted and never returns it.
-curl --silent --show-error --fail-with-body --request PATCH \
+curl --silent --show-error --request PATCH \
   "$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1/admin/settings/scim" \
   --header "X-API-Key: $LUMOAUTH_API_KEY" \
   --header "Content-Type: application/json" \
   --data "$body" \
-  | jq -r '.data.outbound
+  | jq -r 'if .data then .data.outbound else "refused: \(.message // .error)\n" | halt_error(1) end
       | "target: \(.preset) at \(.endpoint_url), enabled \(.enabled)",
         "push: creations \(.push_user_creates), updates \(.push_user_updates), deletions \(.push_user_deletes), groups \(.push_group_changes)"'

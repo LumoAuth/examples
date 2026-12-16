@@ -35,6 +35,21 @@
     "kind": "web"
   },
   {
+    "key": "sveltekit",
+    "label": "SvelteKit",
+    "kind": "web"
+  },
+  {
+    "key": "nuxt",
+    "label": "Nuxt",
+    "kind": "web"
+  },
+  {
+    "key": "react-router",
+    "label": "React Router",
+    "kind": "web"
+  },
+  {
     "key": "express",
     "label": "Express",
     "kind": "backend"
@@ -72,6 +87,26 @@
   {
     "key": "laravel",
     "label": "Laravel",
+    "kind": "backend"
+  },
+  {
+    "key": "nestjs",
+    "label": "NestJS",
+    "kind": "backend"
+  },
+  {
+    "key": "hono",
+    "label": "Hono",
+    "kind": "backend"
+  },
+  {
+    "key": "django",
+    "label": "Django",
+    "kind": "backend"
+  },
+  {
+    "key": "flask",
+    "label": "Flask",
     "kind": "backend"
   },
   {

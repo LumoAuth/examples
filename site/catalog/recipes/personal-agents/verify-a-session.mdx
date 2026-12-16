@@ -3,7 +3,7 @@ title: "Verify a personal agent's session in your API"
 description: "Check the session header of each request from a personal agent, with one helper in each framework."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Personal agents"
   order: 60
   packages: ["@lumoauth/express", "@lumoauth/nextjs", "lumoauth", "github.com/lumoauth/lumo-auth-go", "lumoauth/symfony-bundle", "lumoauth/laravel", "LumoAuth.AspNetCore"]
@@ -44,6 +44,7 @@ Start one version and send a request without the session header. LumoAuth refuse
 
 <RecipeOutput recipe={recipe} />
 
+- To send a signed request, use the [test personal agent of Cartwise](https://github.com/LumoAuth/examples/tree/main/apps/cartwise/personal-agent). It needs a public HTTPS address for its two files, and it calls your API at `PUBLIC_ORIGIN`.
 - A request from a personal agent that signed its user in reaches the handler. The answer holds the agent's `client_id`, its name for the user, the id of the Session and the user's id in your organization.
 - The same request without an access token gets `401` with `WWW-Authenticate: Bearer scope="orders:read"`. The agent then signs its user in for that scope.
 - In the portal, open **Personal agents**, then **Sessions**. The Session of the agent is listed, and you can end it there. Its next request gets `session_ended`.

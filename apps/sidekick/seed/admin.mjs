@@ -96,23 +96,3 @@ export async function list(reqPath) {
     if (!answer?.pagination?.hasNextPage) return items;
   }
 }
-
-/**
- * Idempotent helper: returns the first item matching `matches`, or creates it
- * with POST `reqPath`. Running the seed script twice creates no duplicates.
- */
-export async function ensure(reqPath, matches, createBody) {
-  const existing = (await list(reqPath)).find(matches);
-  if (existing) return { item: existing, created: false };
-  const response = await call('POST', reqPath, createBody);
-  return { item: response?.data ?? response, created: true };
-}
-
-/** Prints .env lines to add or verify after seeding. */
-export function printEnv(values) {
-  console.log('\n# Add or verify in .env:');
-  for (const [name, value] of Object.entries(values)) {
-    if (value === undefined || value === null || value === '') continue;
-    console.log(`${name}=${String(value)}`);
-  }
-}

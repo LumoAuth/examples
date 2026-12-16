@@ -3,7 +3,7 @@ title: "Reach another app with no consent screen"
 description: "An assistant in one enterprise app gets a token for a second app, through the identity provider that both trust."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Delegation and connections"
   order: 40
   sdks: ["http"]
@@ -25,26 +25,27 @@ import recipe from '@site/src/generated/recipes/delegation/cross-app-access.json
 ## Before you start
 
 - Two organizations. The examples call them `acme-corp` (identity provider) and `northwind-wiki` (resource side).
-- A person with an account in both, with the same email address, verified in both. A redemption does not create an account.
+- A person with an account in both, with the same email address, verified in both. A redemption does not create an account. In a test, create the person in each organization with `POST /admin/users` and `"emailVerified": true`.
 - Check that your plan includes Cross App Access in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix), for both organizations.
+- An API key in each organization, with the scopes `admin:clients:read` and `admin:clients:write`. The key of `northwind-wiki` also needs `admin:permissions:read` and `admin:permissions:write`.
 
-In `northwind-wiki`, first create a confidential application for the wiki, for example with the scope `wiki:read`. Its client ID is the "client ID at the target" below.
+Run the two setup scripts first. They register "Northwind Wiki" in `northwind-wiki` and "Acme Assistant" in `acme-corp`. The client ID of "Northwind Wiki" is the "client ID at the target" below.
 
-In `acme-corp`, run the setup script. It registers "Acme Assistant". Then open **AI Agents**, **Agent rules**, **Cross-app access**, and work through the steps:
+In `acme-corp`, open **AI Agents**, **Agent rules**, **Cross-app access**, and work through the steps:
 
 1. In **Step 1 · Roles**, turn on **Issue identity assertions**, and click **Save switches**.
 2. In **Step 3 · Applications**, turn on **Can obtain assertions** in the row of "Acme Assistant".
-3. In **Step 4**, click **Add your first policy**. Select "Acme Assistant" as **Application**. Enter the issuer of `northwind-wiki` as **Target authorization server**, the client ID of the wiki application as **Client ID at the target**, and `wiki:read` as **Allowed scopes**. Click **Add policy**.
+3. In **Step 4**, click **Add your first policy**. Select "Acme Assistant" as **Application**. Enter the issuer of `northwind-wiki` as **Target authorization server**, the client ID of "Northwind Wiki" as **Client ID at the target**, and `wiki:read` as **Allowed scopes**. Click **Add policy**.
 
 In `northwind-wiki`, open the same page:
 
 4. In **Step 1 · Roles**, turn on **Accept identity assertions**, and click **Save switches**.
-5. In **Step 3 · Applications**, turn on **Can redeem assertions** in the row of the wiki application.
+5. In **Step 3 · Applications**, turn on **Can redeem assertions** in the row of "Northwind Wiki".
 6. In **Step 2**, click **Register your first provider**. Enter the issuer of `acme-corp` as **Issuer URL**, for example `https://app.lumoauth.dev/orgs/acme-corp/api/v1`. Leave **Keys (JWKS URL)** empty, and click **Register provider**.
 
 <RecipeSetup recipe={recipe} />
 
-Sign the person in to "Acme Assistant" with the scope `openid`, and set `USER_ID_TOKEN` to the ID token of that sign-in.
+`signin.mjs` stands in for the sign-in of your app. It prints the ID token so that the script below can read it. Your app keeps the token in the session of the person instead.
 
 ## Code
 

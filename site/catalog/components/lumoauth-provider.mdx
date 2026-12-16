@@ -1,0 +1,106 @@
+---
+title: LumoAuthProvider
+description: The provider that holds the session. It knows your organization and your application, and every component and hook reads its state from it.
+catalog:
+  type: component
+  status: ready
+  group: Get started
+  order: 12
+  packages: ['@lumoauth/react']
+  frameworks: [react]
+  features: [auth-code-pkce, sessions, refresh-tokens, custom-domains]
+  standards: [rfc7636]
+  docs: [quickstarts/react]
+  source: sdk-js/packages/react/src/provider.tsx
+---
+
+This component has no preview of its own: it shows nothing, and every other preview on this site runs inside it.
+
+## Installation
+
+```bash npm2yarn
+npm install @lumoauth/react
+```
+
+## Usage
+
+```tsx title="src/main.tsx"
+import { createRoot } from 'react-dom/client';
+import { LumoAuthProvider } from '@lumoauth/react';
+import { App } from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <LumoAuthProvider
+    domain="https://app.lumoauth.dev"
+    orgId="acme-corp"
+    clientId="YOUR_CLIENT_ID"
+    redirectUri="http://localhost:3000/auth/callback"
+    afterSignInUrl="/dashboard"
+  >
+    <App />
+  </LumoAuthProvider>,
+);
+```
+
+Put one provider around the whole app. Register `redirectUri` with the application, and put [`AuthCallback`](/components/auth-callback) on that page.
+
+## Examples
+
+### Ask for more scopes
+
+```tsx
+<LumoAuthProvider scope="openid profile email abac:read" /* … */>
+```
+
+The application must also be allowed to ask for each scope. `useAbac` and `<Protect abac>` need `abac:read`. A list of the permissions of the person needs `authz:read`.
+
+### Use your custom domain
+
+```tsx
+<LumoAuthProvider customDomain="auth.acme.com" clientId="YOUR_CLIENT_ID" redirectUri="https://acme.com/auth/callback">
+```
+
+Leave out `domain` and `orgId`. Sign-in, sign-out, the hosted pages and every API call then use your domain.
+
+### Choose where tokens are kept
+
+```tsx
+import { memoryStorageAdapter } from '@lumoauth/client';
+
+const storage = memoryStorageAdapter();
+
+<LumoAuthProvider storage={storage} /* … */>
+```
+
+Create the adapter once, outside the component.
+
+| Adapter | Where the tokens are | After a page load |
+|---|---|---|
+| `sessionStorageAdapter` (default) | In this tab. Every script of the page can read them. | Still signed in |
+| `localStorageAdapter` | In this browser, for every tab. Every script of the page can read them. | Still signed in, also after a restart |
+| `memoryStorageAdapter` | In the memory of the page. | Signed out, until LumoAuth signs the person in again |
+| `cookieStorageAdapter` | In an httpOnly cookie that your own server sets. | Still signed in |
+
+The cookie adapter needs two routes on your server: `/auth/session` answers with the access token as JSON, and `/auth/logout` ends the session. Set other addresses with `sessionEndpoint` and `logoutEndpoint`. The recipe [Choose where tokens are stored](/recipes/sign-in/token-storage) compares them.
+
+### Several tabs
+
+With `crossTab`, a sign-out in one tab signs out the others, and one tab at a time refreshes the token. With the two web storage adapters, the new tokens travel on a `BroadcastChannel`, which every script of the same origin can read. The memory and the cookie adapter send a signal without a token.
+
+## Props
+
+<PropsTable rows={[
+  {name: 'clientId', type: 'string', required: true, description: 'The client ID of your application.'},
+  {name: 'domain', type: 'string', description: 'The LumoAuth host, for example https://app.lumoauth.dev. Required unless customDomain is set.'},
+  {name: 'orgId', type: 'string', description: 'Your organization ID, for example acme-corp. Required on the LumoAuth host.'},
+  {name: 'customDomain', type: 'string', description: 'The custom domain of your organization, for example auth.acme.com. When it is set, domain is not used.'},
+  {name: 'redirectUri', type: 'string', default: "'/auth/callback' of the same origin", description: 'The address of your callback page.'},
+  {name: 'scope', type: 'string', default: "'openid profile email'", description: 'The scopes to ask for, separated by spaces.'},
+  {name: 'afterSignInUrl', type: 'string', default: "'/'", description: 'Where AuthCallback goes after sign-in.'},
+  {name: 'afterSignUpUrl', type: 'string', default: "'/sign-up'", description: 'The address of your sign-up page, for SignUpButton and for the link of the SignIn card.'},
+  {name: 'afterSignOutUrl', type: 'string', default: "'/'", description: 'Where to go after sign-out.'},
+  {name: 'storage', type: 'TokenStorage', default: 'sessionStorageAdapter()', description: 'Where tokens are kept. The adapters come from @lumoauth/client.'},
+  {name: 'crossTab', type: 'boolean', default: 'true', description: 'Share the session between browser tabs.'},
+  {name: 'authStrategy', type: "'pkce' | 'password'", default: "'pkce'", description: 'Keep the default. The value password is deprecated, and LumoAuth refuses such a sign-in.'},
+  {name: 'children', type: 'ReactNode', required: true, description: 'Your app.'},
+]} />

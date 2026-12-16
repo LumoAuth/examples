@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Atlas Ops — workload-attested agent fleet with DPoP, Zanzibar, CIBA/push approval, budgets, kill switch, and CAEP revocation.",
+  "description": "Atlas Ops: a fleet of agents that prove where they run, ask a person before production, and stop with one switch.",
   "scripts": {
     "seed": "node seed/seed.mjs",
+    "tokens": "node seed/tokens.mjs",
     "dev": "docker compose up --build",
+    "triage": "npm run tokens && docker compose --profile triage run --rm --build triage-agent",
+    "manifests": "node seed/manifests.mjs",
     "test:e2e": "node e2e/walkthrough.mjs",
     "test:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "^1.60.0"
   }
 }

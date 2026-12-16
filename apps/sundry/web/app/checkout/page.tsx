@@ -59,10 +59,10 @@ export default function CheckoutPage() {
   } = useShop();
 
   const [email, setEmail] = React.useState('');
-  const [captchaToken, setCaptchaToken] = React.useState('');
   const [checkoutError, setCheckoutError] = React.useState<string | null>(null);
   const [claimedOrder, setClaimedOrder] = React.useState<ClaimedOrder | null>(null);
   const [claiming, setClaiming] = React.useState(false);
+  const requestedClaim = React.useRef<string | null>(null);
   const [accountSecurityUrl, setAccountSecurityUrl] = React.useState<string | null>(null);
 
   const orgId = process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID || '<org>';
@@ -82,14 +82,15 @@ export default function CheckoutPage() {
 
   // Automatically claim a guest order once the shopper returns signed in.
   React.useEffect(() => {
-    if (!isLoaded || !isSignedIn || claiming || claimedOrder) return;
+    if (!isLoaded || !isSignedIn) return;
     const params =
       typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const claimIdFromUrl = params?.get('claim') || null;
     const targetOrderId = claimIdFromUrl || pendingOrder?.orderId || null;
-    if (!targetOrderId) return;
+    // One request for each order, also when this effect runs again.
+    if (!targetOrderId || requestedClaim.current === targetOrderId) return;
+    requestedClaim.current = targetOrderId;
 
-    let cancelled = false;
     setClaiming(true);
     setCheckoutError(null);
 
@@ -112,7 +113,9 @@ export default function CheckoutPage() {
     })
       .then(async (res) => {
         const data = await res.json();
-        if (cancelled) return;
+        // The next order of this page must not meet the old address or the old order.
+        window.history.replaceState(null, '', '/checkout');
+        if (res.ok || res.status === 403 || res.status === 404) setPendingOrder(null);
         if (!res.ok) {
           setCheckoutError(data.message || data.error || 'Could not claim guest order.');
           recordStep({
@@ -127,7 +130,6 @@ export default function CheckoutPage() {
           return;
         }
         setClaimedOrder(data.order);
-        setPendingOrder(null);
         clearBasket();
         recordStep({
           id: 'claim-order',
@@ -136,22 +138,17 @@ export default function CheckoutPage() {
           request: { method: 'POST', url: `/orders/${data.order.id}/claim` },
           status: res.status,
           note: `Orders API verified the Bearer token via LumoAuth (${data.verificationMethod}) and attached the order.`,
-          token: typeof data.token === 'string' ? data.token : undefined,
+          tokenClaims: data.tokenClaims,
           docsHref: DOCS_MAGIC,
         });
       })
       .catch((err) => {
-        if (cancelled) return;
         setCheckoutError(err instanceof Error ? err.message : 'Network error claiming order.');
       })
       .finally(() => {
-        if (!cancelled) setClaiming(false);
+        setClaiming(false);
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isLoaded, isSignedIn, claiming, claimedOrder, pendingOrder, setPendingOrder, clearBasket, recordStep]);
+  }, [isLoaded, isSignedIn, pendingOrder, setPendingOrder, clearBasket, recordStep]);
 
   async function handleEmailCheck(event: React.FormEvent) {
     event.preventDefault();
@@ -261,11 +258,7 @@ export default function CheckoutPage() {
       docsHref: DOCS_MAGIC,
     });
 
-    await sendMagicLink(
-      trimmed,
-      returnTo,
-      captchaToken.trim() ? { captchaToken: captchaToken.trim() } : undefined,
-    );
+    await sendMagicLink(trimmed, returnTo);
   }
 
   // Reflect useMagicLink outcome in HowThisWorks once it settles.
@@ -503,16 +496,16 @@ export default function CheckoutPage() {
 
                 {(magicLinkErrorCode === 'captcha_required' ||
                   magicLinkErrorCode === 'captcha_failed') && (
-                  <label className="sn-label">
-                    CAPTCHA token (organization requires bot verification on magic links)
-                    <input
-                      type="text"
-                      value={captchaToken}
-                      onChange={(e) => setCaptchaToken(e.target.value)}
-                      placeholder="Paste token from Turnstile / hCaptcha / reCAPTCHA widget"
-                      className="sn-input"
-                    />
-                  </label>
+                  <p className="sn-small">
+                    The shop asks for a security check first.{' '}
+                    <a
+                      href={`/api/auth/login?return_to=/checkout&login_hint=${encodeURIComponent(email)}`}
+                      className="sn-link-inline"
+                    >
+                      Continue on the sign-in page
+                    </a>
+                    . It shows the check, and your order {pendingOrder?.orderId} waits for you here.
+                  </p>
                 )}
 
                 <div className="sn-method-actions">

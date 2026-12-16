@@ -1,0 +1,94 @@
+---
+title: "Hono"
+description: "A Hono API with middleware for LumoAuth access tokens and permissions."
+catalog:
+  type: "starter"
+  status: "ready"
+  group: "APIs and services"
+  order: 90
+  packages: ["@lumoauth/agent", "@lumoauth/backend"]
+  sdks: ["js"]
+  frameworks: ["hono"]
+  features: ["token-verification", "resource-indicators", "authz-check", "api-keys", "device-flow"]
+  standards: ["rfc6750", "rfc9068", "rfc8707", "rfc8628"]
+  docs: ["oauth/resource-indicators", "oauth/device", "authorization/check"]
+  source: "examples/starters/hono"
+---
+
+import starter from '@site/src/generated/starters/hono.json';
+
+## What you get
+
+- The middleware `requireToken` and `requirePermission()` for any route or group of routes.
+- A check of the access token on every protected route: signature, issuer, audience and expiry.
+- `401` with a `WWW-Authenticate` header for a missing or wrong token.
+- `403` for a person who does not hold the permission `documents.edit`. LumoAuth answers for each request.
+- `npm run token`, which signs you in and prints an access token for `curl`.
+
+## Create it
+
+In the portal of your organization:
+
+1. Open **Developer tools**, **API keys**, and create a key with the permission `authz:check`. The API uses it to ask LumoAuth about the person that a token names.
+2. Open **Applications**, **Starter App**. On the **Configuration** tab, turn on **Device flow** under **Grant types**, and click **Save configuration**. Copy the client ID. Only `npm run token` uses this application.
+
+Then get the starter:
+
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples/starters/hono
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Put the values in `.env` before you start the server.
+
+In a second terminal, get a token and call the API. The script prints a link: open it, sign in, and approve the request.
+
+```bash
+TOKEN=$(npm run --silent token)
+
+curl -i http://localhost:3000/me                                                     # 401
+curl -i http://localhost:3000/me -H "Authorization: Bearer $TOKEN"                   # 200
+curl -i -X PUT http://localhost:3000/documents/7 -H "Authorization: Bearer $TOKEN"   # 403
+```
+
+The token is for this API because the script asks for it with `resource`. Your own client does the same when it signs a person in.
+
+## Try the permission
+
+A new organization has no permission `documents.edit`, so the last request gets `403`. To open it for yourself:
+
+1. Open **Access control**, **Roles & permissions**, **Permissions**, and click **Create custom permission**. Enter the resource `documents`, the action `edit` and a display name, and click **Create Permission**.
+2. Open **Roles** and click **Create role**. Give the role a name, select the permission, and click **Create role**.
+3. Open your user under **Identity**, **Users**. Select the role on the **Roles** tab, and click **Save changes**.
+
+Send the last request again, with the same token. The answer is now `200`.
+
+## Settings
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
+
+## Run it in production
+
+```bash
+npm run build
+npm start
+```
+
+Set `API_AUDIENCE` to the public address of the API. Clients then ask for a token with this address as `resource`.
+
+## Limits
+
+- A token stays valid until it expires, also after a sign-out. Keep access tokens short.
+- An application's own token has no person in it. `/me` answers `200` for such a token, and `PUT /documents/7` answers `403`.
+
+## Next steps
+
+- See the same guard in other frameworks: [Protect routes in each framework](/recipes/authorization/protect-routes).
+- Ask for permissions in other languages: [Check a permission](/recipes/authorization/check-a-permission).

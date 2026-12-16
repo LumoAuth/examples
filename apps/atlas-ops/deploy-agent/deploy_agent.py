@@ -1,15 +1,14 @@
-"""Atlas Ops Deploy Agent — Google ADK agent running on Kubernetes with zero static secrets.
+"""Atlas Deploy Agent: a Google ADK agent on Kubernetes that stores no secret.
 
-Flows demonstrated:
-1. Workload attestation: exchanges a Kubernetes projected ServiceAccount JWT (or SPIFFE
-   JWT-SVID) for a 15-minute DPoP-bound LumoAuth agent access token.
-2. Resource-scoped token exchange (RFC 8693 + RFC 8707 + RFC 9449): exchanges the attested
-   token for a DPoP-bound token whose `aud` is the Go remediation service.
-3. Autonomous staging rollback: calls POST /api/rollbacks for `checkout-staging` with a
-   per-request DPoP proof; the Go service verifies DPoP and Zanzibar `deployer`.
-4. Production rollback with human approval: initiates OpenID CIBA backchannel authorization
-   (or zero-secret push + JIT approval) to the engineer on call's phone and passes the signed
-   approval token in X-LumoAuth-Approval-Token.
+1. The pod's service account token is the proof of identity. The agent exchanges
+   it for a LumoAuth access token that is valid for 15 minutes and bound to a key
+   that exists only in memory (DPoP).
+2. It exchanges that token for one whose audience is the remediation service.
+3. It rolls back `checkout-staging` by itself.
+4. For `checkout-prod` it asks the engineer on call. After the person approves,
+   LumoAuth issues an approval token for exactly this rollback.
+
+`POST /incidents` starts the work. Only the triage agent may call it.
 """
 
 from __future__ import annotations
@@ -17,525 +16,469 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import requests
-from fastapi import FastAPI, HTTPException
-from google.adk.agents import Agent
-from google.adk.runners import InMemoryRunner
-from google.adk.tools import ToolContext
-from google.genai import types
-from lumoauth import DpopProofSigner, LumoAuth
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from lumoauth import DpopProofSigner, LumoAuth, LumoAuthApiError, LumoAuthAuthenticationError
 from lumoauth.dpop import wants_new_nonce
-from pydantic import BaseModel
+from lumoauth.fastapi import AccessTokenClaims, require_access_token
+from pydantic import BaseModel, Field
 
 from tracer import FlowTracer
 
-LUMOAUTH_URL = os.environ.get("LUMOAUTH_URL", "https://app.lumoauth.dev").rstrip("/")
-LUMOAUTH_ORG_ID = os.environ.get("LUMOAUTH_ORG_ID", "")
-DEPLOY_AGENT_ID = os.environ.get("DEPLOY_AGENT_ID", "")
-ONCALL_ENGINEER_EMAIL = os.environ.get(
-    "ONCALL_ENGINEER_EMAIL", "marcus.okafor@northwind-labs.example.com"
-)
-REMEDIATION_SERVICE_URL = os.environ.get("REMEDIATION_SERVICE_URL", "http://localhost:8080").rstrip("/")
-REMEDIATION_RESOURCE_URI = os.environ.get(
-    "REMEDIATION_RESOURCE_URI", "https://remediation.northwind-labs.test/api/rollbacks"
-)
-WORKLOAD_TOKEN_FILE = os.environ.get("WORKLOAD_TOKEN_FILE", "/var/run/secrets/lumoauth/token")
-CIBA_CLIENT_ID = os.environ.get("CIBA_CLIENT_ID", "")
-CIBA_CLIENT_SECRET = os.environ.get("CIBA_CLIENT_SECRET", "")
-GOOGLE_MODEL = os.environ.get("GOOGLE_MODEL", "gemini-2.5-flash")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+logger = logging.getLogger("atlas.deploy")
 
 
-class IncidentPayload(BaseModel):
-    incident_id: str = "INC-0300"
-    service: str = "checkout"
-    suspect_revision: str = "v2.14.3"
-    target_revision: str = "v2.14.2"
-    root_cause: str = "Checkout 5xx regression after release v2.14.3"
-    triaged_by: Optional[str] = None
+def setting(name: str, default: str = "") -> str:
+    return os.environ.get(name, "").strip() or default
+
+
+LUMOAUTH_URL = setting("LUMOAUTH_URL", "https://app.lumoauth.dev").rstrip("/")
+LUMOAUTH_ORG_ID = setting("LUMOAUTH_ORG_ID")
+DEPLOY_AGENT_ID = setting("DEPLOY_AGENT_ID")
+TRIAGE_AGENT_ID = setting("TRIAGE_AGENT_ID")
+ONCALL_ENGINEER_EMAIL = setting("ONCALL_ENGINEER_EMAIL", "marcus.okafor@northwind-labs.example.com")
+WORKLOAD_TOKEN_FILE = setting("WORKLOAD_TOKEN_FILE", "/var/run/secrets/lumoauth/token")
+REMEDIATION_SERVICE_URL = setting("REMEDIATION_SERVICE_URL", "http://localhost:8080").rstrip("/")
+REMEDIATION_RESOURCE_URI = setting("REMEDIATION_RESOURCE_URI", "https://remediation.northwind-labs.example.com")
+# The audience of tokens for this agent's own API, and its public address when a
+# proxy with HTTPS stands in front of it.
+DEPLOY_AGENT_RESOURCE_URI = setting("DEPLOY_AGENT_RESOURCE_URI", "https://deploy-agent.northwind-labs.example.com")
+DEPLOY_AGENT_PUBLIC_URL = setting("DEPLOY_AGENT_PUBLIC_URL").rstrip("/")
+GOOGLE_API_KEY = setting("GOOGLE_API_KEY")
+GOOGLE_MODEL = setting("GOOGLE_MODEL", "gemini-3.8-flash")
+# Any server with the OpenAI API works here, a local one too.
+OPENAI_API_KEY = setting("OPENAI_API_KEY")
+OPENAI_BASE_URL = setting("OPENAI_BASE_URL", "https://api.openai.com/v1")
+OPENAI_MODEL = setting("OPENAI_MODEL")
+
+API_BASE = f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/api/v1"
+
+
+class Incident(BaseModel):
+    incident_id: str = Field(pattern=r"^[A-Za-z0-9-]{1,40}$")
+    target_revision: str = Field(pattern=r"^v[0-9.]{1,20}$")
+    root_cause: str = Field(default="", max_length=300)
     include_production: bool = True
 
 
 class WorkloadSession:
-    """Holds the in-memory DPoP key and short-lived attested tokens for one incident run."""
+    """The DPoP key and the tokens of this pod. All of them stay in memory.
 
-    def __init__(self, tracer: FlowTracer) -> None:
-        if not LUMOAUTH_ORG_ID or not DEPLOY_AGENT_ID:
-            raise RuntimeError(
-                "Set LUMOAUTH_ORG_ID and DEPLOY_AGENT_ID (run `npm run seed` at the repository root)."
-            )
-        self.tracer = tracer
-        self.api_base = f"{LUMOAUTH_URL}/orgs/{LUMOAUTH_ORG_ID}/api/v1"
+    LumoAuth accepts each platform token once. Kubernetes writes a new one before
+    the old one expires, so the session keeps its LumoAuth tokens between two
+    incidents and reads the file again only when they are about to expire.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._reset()
+
+    def _reset(self) -> None:
         self.dpop = DpopProofSigner()
-        self.client = LumoAuth(base_url=LUMOAUTH_URL, org_id=LUMOAUTH_ORG_ID)
-        self.attested_token: str = ""
-        self.remediation_token: str = ""
+        self._agent_token = ""
+        self._service_token = ""
+        self._expires_at = 0.0
 
-    def read_platform_token(self) -> str:
-        """Read the projected Kubernetes service account JWT or SPIFFE JWT-SVID."""
-        token_path = Path(WORKLOAD_TOKEN_FILE)
-        if not token_path.is_file():
+    def forget(self) -> None:
+        with self._lock:
+            self._reset()
+
+    def authenticate(self, tracer: FlowTracer) -> None:
+        with self._lock:
+            if self._service_token and time.monotonic() < self._expires_at - 60:
+                return
+            self._reset()
+            self._attest(tracer)
+            self._exchange(tracer)
+
+    def _attest(self, tracer: FlowTracer) -> None:
+        client = LumoAuth(base_url=LUMOAUTH_URL, org_id=LUMOAUTH_ORG_ID)
+        try:
+            attested = client.agents.attest(DEPLOY_AGENT_ID, read_platform_token, dpop=self.dpop)
+        except LumoAuthAuthenticationError as exc:
             raise RuntimeError(
-                f"Projected workload token not found at {token_path}. "
-                "Mount a projected serviceAccountToken volume in Kubernetes or set WORKLOAD_TOKEN_FILE."
-            )
-        return token_path.read_text(encoding="utf-8").strip()
-
-    def authenticate_workload(self) -> None:
-        """Exchange the pod's platform JWT for a 15-minute DPoP-bound LumoAuth token."""
-        attested = self.client.agents.attest(
-            DEPLOY_AGENT_ID,
-            self.read_platform_token,
-            dpop=self.dpop,
-        )
-        self.attested_token = attested.access_token
-        self.tracer.record(
-            title="Exchange Kubernetes service account token for a DPoP-bound LumoAuth token",
+                "LumoAuth refused the platform token. It was used before, it has expired, it is for "
+                "another agent, or the agent is suspended. The audit log of the organization has the reason."
+            ) from exc
+        self._agent_token = attested.access_token
+        self._expires_at = time.monotonic() + (attested.expires_in or 900)
+        tracer.record(
+            title="Exchange the service account token for a LumoAuth token",
             method="POST",
-            url=f"{self.api_base}/agents/{DEPLOY_AGENT_ID}/attest",
+            url=f"{API_BASE}/agents/{DEPLOY_AGENT_ID}/attest",
             status=200,
-            note=(
-                f"Attested workload {attested.identity.get('subject', 'k8s')} with no stored secret. "
-                f"Issued {attested.token_type} token valid for {attested.expires_in or 900}s "
-                f"(cnf.jkt={self.dpop.thumbprint})."
-            ),
-            token=self.attested_token,
+            note=f"LumoAuth verified the workload {attested.identity.get('subject')}. No secret was sent.",
+            token=self._agent_token,
             docs_href="https://docs.lumoauth.dev/agents/workload-federation",
         )
 
-        # Exchange the org-API token via RFC 8693 + RFC 8707 for a DPoP-bound token scoped
-        # specifically to the Go remediation service (`aud` = REMEDIATION_RESOURCE_URI).
-        token_url = f"{self.api_base}/oauth/token"
-        form_data = {
-            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
-            "subject_token": self.attested_token,
-            "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
-            "resource": REMEDIATION_RESOURCE_URI,
-            "scope": "deployments:rollback",
-        }
-        resp = self._post_with_dpop_retry(token_url, data=form_data, use_access_token=False)
-        body = resp.json()
-        if not resp.ok or "access_token" not in body:
-            raise RuntimeError(f"Resource token exchange failed ({resp.status_code}): {body}")
-        self.remediation_token = body["access_token"]
-        self.tracer.record(
-            title="Exchange attested token for a remediation-service DPoP token (RFC 8693 + RFC 8707)",
+    def _exchange(self, tracer: FlowTracer) -> None:
+        url = f"{API_BASE}/oauth/token"
+        answer = self.call(
+            "POST",
+            url,
+            data={
+                "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+                "subject_token": self._agent_token,
+                "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                "resource": REMEDIATION_RESOURCE_URI,
+                "scope": "deployments:rollback",
+            },
+        )
+        body = json_of(answer)
+        if not answer.ok:
+            raise RuntimeError(f"The token exchange failed: HTTP {answer.status_code} {body.get('error')}")
+        self._service_token = body["access_token"]
+        tracer.record(
+            title="Exchange it for a token for the remediation service",
             method="POST",
-            url=token_url,
-            status=resp.status_code,
-            note=(
-                f"Bound token audience to {REMEDIATION_RESOURCE_URI} with key thumbprint "
-                f"{self.dpop.thumbprint}."
-            ),
-            token=self.remediation_token,
+            url=url,
+            status=answer.status_code,
+            note="The new token has one audience and one scope.",
+            token=self._service_token,
             docs_href="https://docs.lumoauth.dev/oauth/resource-indicators",
         )
 
-    def _post_with_dpop_retry(
-        self,
-        url: str,
-        *,
-        data: Optional[Dict[str, Any]] = None,
-        json_body: Optional[Dict[str, Any]] = None,
-        extra_headers: Optional[Dict[str, str]] = None,
-        access_token: Optional[str] = None,
-        use_access_token: bool = True,
+    def lumoauth(self, method: str, path: str, **kwargs: Any) -> requests.Response:
+        """Call the LumoAuth API as this agent."""
+        return self.call(method, API_BASE + path, token=self._agent_token, **kwargs)
+
+    def remediation(self, path: str, **kwargs: Any) -> requests.Response:
+        """Call the remediation service as this agent."""
+        return self.call("POST", REMEDIATION_SERVICE_URL + path, token=self._service_token, **kwargs)
+
+    def call(
+        self, method: str, url: str, *, token: Optional[str] = None, headers: Optional[Dict[str, str]] = None, **kwargs: Any
     ) -> requests.Response:
-        tok = access_token if access_token is not None else (self.attested_token if use_access_token else None)
-        for attempt in range(2):
-            headers = self.dpop.headers("POST", url, access_token=tok)
-            headers["Accept"] = "application/json"
-            if extra_headers:
-                headers.update(extra_headers)
-            resp = requests.post(url, headers=headers, data=data, json=json_body, timeout=30)
-            self.dpop.observe_response(url, resp.headers)
-            parsed = resp.json() if resp.content else {}
-            if attempt == 0 and wants_new_nonce(resp.status_code, resp.headers, parsed):
-                continue
-            return resp
-        return resp  # pragma: no cover
-
-    def execute_rollback(
-        self,
-        *,
-        incident_id: str,
-        service: str,
-        target_revision: str,
-        reason: str,
-        approval_token: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        rollback_url = f"{REMEDIATION_SERVICE_URL}/api/rollbacks"
-        extra = {"X-LumoAuth-Approval-Token": approval_token} if approval_token else None
-        resp = self._post_with_dpop_retry(
-            rollback_url,
-            json_body={
-                "incident_id": incident_id,
-                "service": service,
-                "target_revision": target_revision,
-                "reason": reason,
-            },
-            extra_headers=extra,
-            access_token=self.remediation_token,
-        )
-        body = resp.json() if resp.content else {}
-        self.tracer.record(
-            title=f"Call Go remediation service to roll back {service}",
-            method="POST",
-            url=rollback_url,
-            status=resp.status_code,
-            note=(
-                f"Sent DPoP-bound token"
-                + (" plus signed production approval JWT." if approval_token else " (autonomous staging rollback).")
-                + f" Response: {body.get('rollback', {}).get('id', body.get('error', resp.status_code))}"
-            ),
-            docs_href="https://docs.lumoauth.dev/oauth/security",
-        )
-        if not resp.ok:
-            return {"ok": False, "status": resp.status_code, "error": body}
-        return {"ok": True, "status": resp.status_code, "result": body}
-
-    def request_production_approval(self, incident_id: str, target_revision: str) -> Dict[str, Any]:
-        """Request approval on the on-call engineer's phone before rolling back checkout-prod.
-
-        Uses agent-initiated OpenID CIBA when CIBA_CLIENT_ID/CIBA_CLIENT_SECRET are configured,
-        or zero-secret push + JIT approval using the pod's DPoP-bound attested token.
-        """
-        detail = {
-            "type": "deployments",
-            "actions": ["rollback"],
-            "identifier": "checkout-prod",
-        }
-        binding_message = f"{incident_id}: Roll back checkout-prod to {target_revision}"
-
-        if CIBA_CLIENT_ID and CIBA_CLIENT_SECRET:
-            return self._request_approval_via_ciba(binding_message, detail)
-        return self._request_approval_via_push_and_jit(incident_id, binding_message, detail)
-
-    def _request_approval_via_ciba(
-        self, binding_message: str, detail: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        bc_url = f"{self.api_base}/oauth/bc-authorize"
-        resp = self._post_with_dpop_retry(
-            bc_url,
-            data={
-                "client_id": CIBA_CLIENT_ID,
-                "client_secret": CIBA_CLIENT_SECRET,
-                "agent_id": DEPLOY_AGENT_ID,
-                "login_hint": ONCALL_ENGINEER_EMAIL,
-                "binding_message": binding_message,
-                "authorization_details": json.dumps(detail),
-                "requested_ttl": "300",
-            },
-            access_token=self.attested_token,
-        )
-        bc_body = resp.json() if resp.content else {}
-        self.tracer.record(
-            title="Send CIBA backchannel authorization request to engineer on call",
-            method="POST",
-            url=bc_url,
-            status=resp.status_code,
-            note=f"Sent phone approval prompt to {ONCALL_ENGINEER_EMAIL}: {binding_message}",
-            docs_href="https://docs.lumoauth.dev/agents/async-authorization",
-        )
-        if not resp.ok or "auth_req_id" not in bc_body:
-            return {"status": "error", "error": bc_body}
-
-        auth_req_id = bc_body["auth_req_id"]
-        interval = int(bc_body.get("interval", 5))
-        deadline = time.monotonic() + min(int(bc_body.get("expires_in", 300)), 300)
-        token_url = f"{self.api_base}/oauth/token"
-
-        while time.monotonic() < deadline:
-            time.sleep(interval)
-            poll = requests.post(
-                token_url,
-                data={
-                    "grant_type": "urn:openid:params:grant-type:ciba",
-                    "auth_req_id": auth_req_id,
-                    "client_id": CIBA_CLIENT_ID,
-                    "client_secret": CIBA_CLIENT_SECRET,
-                },
-                timeout=30,
+        """Send a request with a new DPoP proof. Repeat it once when the server asks for a nonce."""
+        for attempt in (1, 2):
+            proof = self.dpop.headers(method, url, access_token=token)
+            answer = requests.request(
+                method, url, headers={"Accept": "application/json", **(headers or {}), **proof}, timeout=30, **kwargs
             )
-            poll_body = poll.json() if poll.content else {}
-            error_code = poll_body.get("error")
-            if error_code == "slow_down":
-                interval += 5
-                continue
-            if error_code == "authorization_pending":
-                continue
-            if error_code:
-                self.tracer.record(
-                    title="Production CIBA approval did not succeed",
-                    method="POST",
-                    url=token_url,
-                    status=poll.status_code,
-                    note=f"CIBA decision: {error_code}",
-                    docs_href="https://docs.lumoauth.dev/agents/async-authorization",
-                )
-                return {"status": error_code, "error": poll_body}
-
-            approval_token = poll_body["access_token"]
-            self.tracer.record(
-                title="Receive signed approval token after engineer approves on phone",
-                method="POST",
-                url=token_url,
-                status=poll.status_code,
-                note="Engineer approved the exact production rollback action.",
-                token=approval_token,
-                docs_href="https://docs.lumoauth.dev/agents/async-authorization",
-            )
-            return {"status": "approved", "approval_token": approval_token}
-
-        return {"status": "expired_token"}
-
-    def _request_approval_via_push_and_jit(
-        self, incident_id: str, binding_message: str, detail: Dict[str, Any]
-    ) -> Dict[str, Any]:
-        # 1. Send a push approval prompt directly to the engineer's LumoAuth mobile app.
-        push_url = f"{self.api_base}/agents/me/approvals"
-        push_resp = self._post_with_dpop_retry(
-            push_url,
-            json_body={
-                "task_id": f"rollback-{incident_id}",
-                "reason": binding_message,
-                "impact": "high",
-                "on_behalf_of": ONCALL_ENGINEER_EMAIL,
-                "expires_in": 300,
-                "meta": {
-                    "kind": "tool_call",
-                    "tool": "rollback_production",
-                    "title": binding_message,
-                    "why": "Automated staging rollback succeeded; production requires engineer approval.",
-                },
-            },
-            access_token=self.attested_token,
-        )
-        push_body = push_resp.json() if push_resp.content else {}
-        self.tracer.record(
-            title="Send push approval prompt to the engineer on call's phone",
-            method="POST",
-            url=push_url,
-            status=push_resp.status_code,
-            note=f"Delivery channels: {push_body.get('delivery', [push_body.get('status', 'unknown')])}",
-            docs_href="https://docs.lumoauth.dev/agents/push-approval",
-        )
-        if not push_resp.ok or "approval_token" not in push_body:
-            return {"status": "not_delivered", "error": push_body}
-
-        # 2. Poll the push approval until approved, denied, or expired.
-        approval_id = push_body["approval_token"]
-        status_url = f"{self.api_base}/agents/me/approvals/{approval_id}/status"
-        deadline = time.monotonic() + 180
-        push_decision = "pending"
-        while time.monotonic() < deadline:
-            time.sleep(3)
-            hdrs = self.dpop.headers("GET", status_url, access_token=self.attested_token)
-            st = requests.get(status_url, headers=hdrs, timeout=30)
-            st_body = st.json() if st.content else {}
-            push_decision = str(st_body.get("status", "pending"))
-            if push_decision != "pending":
+            self.dpop.observe_response(url, answer.headers)
+            if attempt == 2 or not wants_new_nonce(answer.status_code, answer.headers, json_of(answer)):
                 break
-        if push_decision != "approved":
-            return {"status": push_decision}
+        return answer
 
-        # 3. Mint a short-lived signed JIT approval token scoped to checkout-prod.
-        task_url = f"{self.api_base}/jit/tasks"
-        task_resp = self._post_with_dpop_retry(
-            task_url,
-            json_body={"name": binding_message, "task_type": "production-rollback"},
-            access_token=self.attested_token,
-        )
-        task_id = (task_resp.json() or {}).get("task_id")
-        req_url = f"{self.api_base}/jit/request"
-        jit_resp = self._post_with_dpop_retry(
-            req_url,
-            json_body={
-                "task_id": task_id,
-                "authorization_details": [detail],
-                "justification": binding_message,
-            },
-            access_token=self.attested_token,
-        )
-        jit_body = jit_resp.json() if jit_resp.content else {}
-        request_id = jit_body.get("request_id")
-        if not request_id:
-            return {"status": "jit_error", "error": jit_body}
 
-        token_url = f"{self.api_base}/jit/request/{request_id}/token"
-        tok_resp = self._post_with_dpop_retry(token_url, json_body={}, access_token=self.attested_token)
-        tok_body = tok_resp.json() if tok_resp.content else {}
-        if not tok_resp.ok or "access_token" not in tok_body:
-            return {"status": jit_body.get("status", "pending"), "error": tok_body}
+def read_platform_token() -> str:
+    """Read the service account token that Kubernetes keeps in the pod."""
+    path = Path(WORKLOAD_TOKEN_FILE)
+    if not path.is_file():
+        raise RuntimeError(f"There is no service account token at {path}. Run `npm run tokens`, or mount the projected volume.")
+    return path.read_text(encoding="utf-8").strip()
 
-        approval_jwt = tok_body["access_token"]
-        self.tracer.record(
-            title="Issue scoped JIT approval token for production rollback",
-            method="POST",
-            url=token_url,
-            status=tok_resp.status_code,
-            note="Minted short-lived approval JWT bound to deployments:rollback on checkout-prod.",
-            token=approval_jwt,
+
+def json_of(answer: requests.Response) -> Dict[str, Any]:
+    try:
+        body = answer.json()
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+session = WorkloadSession()
+
+
+def roll_back(tracer: FlowTracer, incident: Incident, service: str, approval_token: Optional[str] = None) -> Dict[str, Any]:
+    """Ask the remediation service for one rollback."""
+    answer = session.remediation(
+        "/api/rollbacks",
+        json={"incident_id": incident.incident_id, "service": service, "target_revision": incident.target_revision},
+        headers={"X-LumoAuth-Approval-Token": approval_token} if approval_token else None,
+    )
+    body = json_of(answer)
+    rollback = body.get("rollback") or {}
+    tracer.record(
+        title=f"Roll back {service}",
+        method="POST",
+        url=f"{REMEDIATION_SERVICE_URL}/api/rollbacks",
+        status=answer.status_code,
+        note=(
+            f"Rolled back to {rollback.get('to_revision')} ({rollback.get('id')})."
+            if answer.ok
+            else f"Refused with {body.get('error')}: {body.get('error_description')}"
+        ),
+        docs_href="https://docs.lumoauth.dev/oauth/security",
+    )
+    if answer.status_code == 401:
+        # The token was revoked. Start again with a new platform token.
+        session.forget()
+    return {"ok": answer.ok, "status": answer.status_code, "error": body.get("error"), "rollback": rollback or None}
+
+
+def roll_back_staging(tracer: FlowTracer, incident: Incident) -> Dict[str, Any]:
+    staging = roll_back(tracer, incident, "checkout-staging")
+    if staging["error"] != "token_revoked":
+        return staging
+    # An agent that was resumed gets new tokens. A suspended one gets none.
+    try:
+        session.authenticate(tracer)
+    except RuntimeError as exc:
+        return {**staging, "detail": str(exc)}
+    return roll_back(tracer, incident, "checkout-staging")
+
+
+def ask_engineer(tracer: FlowTracer, incident: Incident, service: str) -> Dict[str, Any]:
+    """Ask the engineer on call to approve one rollback, and wait for the answer."""
+    reason = f"{incident.incident_id}: roll back {service} to {incident.target_revision}"
+    # A task that acts for a named person: every request in it needs the consent of that person.
+    task = session.lumoauth("POST", "/jit/task", json={"name": reason, "type": "production-rollback", "on_behalf_of": ONCALL_ENGINEER_EMAIL})
+    if not task.ok:
+        return {"status": "error", "error": json_of(task).get("error_description")}
+    task_id = json_of(task)["task_id"]
+
+    created = session.lumoauth(
+        "POST",
+        "/jit/request",
+        json={
+            "task_id": task_id,
+            "authorization_details": {"type": "deployments", "actions": ["rollback"], "identifier": service},
+            "justification": reason,
+            "requested_ttl": 300,
+        },
+    )
+    body = json_of(created)
+    tracer.record(
+        title="Ask the engineer on call to approve",
+        method="POST",
+        url=f"{API_BASE}/jit/request",
+        status=created.status_code,
+        note=(
+            f"Waiting for {ONCALL_ENGINEER_EMAIL}. The request is in the LumoAuth app, in an email, "
+            f"and at {LUMOAUTH_URL}/account/my-agents."
+        ),
+        docs_href="https://docs.lumoauth.dev/agents/jit",
+    )
+    if not created.ok:
+        return {"status": "error", "error": body.get("error_description") or body.get("error"), "task_id": task_id}
+
+    request_id, status = body["request_id"], body["status"]
+    deadline = time.monotonic() + 330
+    while status == "pending" and time.monotonic() < deadline:
+        time.sleep(3)
+        polled = session.lumoauth("GET", f"/jit/request/{request_id}/status")
+        if polled.status_code == 401:
+            return {"status": "revoked", "task_id": task_id}
+        if polled.ok:
+            status = json_of(polled).get("status", status)
+    if status != "approved":
+        tracer.record(
+            title="No approval",
+            note=f"The request is {status}. Production stays as it is.",
             docs_href="https://docs.lumoauth.dev/agents/jit",
         )
-        return {"status": "approved", "approval_token": approval_jwt}
+        return {"status": status, "task_id": task_id}
+
+    issued = session.lumoauth("POST", f"/jit/request/{request_id}/token")
+    token = json_of(issued).get("access_token")
+    if not issued.ok or not token:
+        return {"status": "error", "error": json_of(issued).get("error_description"), "task_id": task_id}
+    tracer.record(
+        title="Receive the approval token",
+        method="POST",
+        url=f"{API_BASE}/jit/request/{request_id}/token",
+        status=issued.status_code,
+        note="It names the person, the agent and the one rollback that was approved.",
+        token=token,
+        docs_href="https://docs.lumoauth.dev/agents/jit",
+    )
+    return {"status": "approved", "approval_token": token, "task_id": task_id}
 
 
-def build_adk_agent(session: WorkloadSession, incident: IncidentPayload) -> Agent:
-    """Create the Google ADK deploy agent with a before_tool_callback approval guard."""
+def roll_back_production(tracer: FlowTracer, incident: Incident) -> Dict[str, Any]:
+    decision = ask_engineer(tracer, incident, "checkout-prod")
+    try:
+        if decision["status"] != "approved":
+            return {"ok": False, "approval": decision["status"], "error": decision.get("error")}
+        return roll_back(tracer, incident, "checkout-prod", decision["approval_token"])
+    finally:
+        # The end of the task revokes its approval tokens.
+        if decision.get("task_id"):
+            session.lumoauth("POST", f"/jit/task/{decision['task_id']}/complete")
 
-    def rollback_staging(target_revision: str) -> dict:
-        """Roll back the checkout-staging deployment autonomously."""
-        return session.execute_rollback(
-            incident_id=incident.incident_id,
-            service="checkout-staging",
-            target_revision=target_revision,
-            reason=incident.root_cause,
-        )
 
-    def rollback_production(target_revision: str, tool_context: ToolContext) -> dict:
-        """Roll back checkout-prod after the engineer on call approves on their phone."""
-        approval_token = tool_context.state.get("production_approval_token")
-        return session.execute_rollback(
-            incident_id=incident.incident_id,
-            service="checkout-prod",
-            target_revision=target_revision,
-            reason=incident.root_cause,
-            approval_token=approval_token,
-        )
+def configured_model() -> Any:
+    """The model that picks the tools, or None for the fixed order."""
+    if GOOGLE_API_KEY:
+        return GOOGLE_MODEL
+    if OPENAI_API_KEY and OPENAI_MODEL:
+        from google.adk.models.lite_llm import LiteLlm
 
-    def guard_before_tool(tool: Any, args: dict, tool_context: ToolContext) -> Optional[dict]:
-        """Require phone approval before any production rollback tool executes."""
-        if tool.name != "rollback_production":
-            return None
-        target_rev = str(args.get("target_revision") or incident.target_revision)
-        decision = session.request_production_approval(incident.incident_id, target_rev)
-        if decision.get("status") != "approved":
-            return {
-                "ok": False,
-                "error": f"Production rollback refused: approval status was {decision.get('status')}",
-            }
-        tool_context.state["production_approval_token"] = decision["approval_token"]
-        return None
+        # The Responses API: current OpenAI models call tools through it.
+        return LiteLlm(model=f"openai/responses/{OPENAI_MODEL}", api_base=OPENAI_BASE_URL, api_key=OPENAI_API_KEY, timeout=600)
+    return None
+
+
+def build_adk_agent(tracer: FlowTracer, incident: Incident, model: Any, results: Dict[str, Any]) -> Any:
+    """The same two steps as tools of a Google ADK agent.
+
+    The approval is inside the production tool, so no choice of the model skips it.
+    The remediation service checks the approval token in any case.
+    """
+    from google.adk.agents import Agent
+
+    def rollback_staging() -> dict:
+        """Roll back the checkout-staging deployment to the previous revision."""
+        results["staging"] = roll_back_staging(tracer, incident)
+        return results["staging"]
+
+    def rollback_production() -> dict:
+        """Ask the engineer on call for approval, then roll back checkout-prod."""
+        if not incident.include_production:
+            return {"ok": False, "error": "this incident does not include production"}
+        if not (results.get("staging") or {}).get("ok"):
+            return {"ok": False, "error": "roll back checkout-staging first"}
+        if results.get("production"):
+            return results["production"]  # one question to the engineer for each incident
+        results["production"] = roll_back_production(tracer, incident)
+        return results["production"]
 
     return Agent(
         name="atlas_deploy_agent",
-        model=GOOGLE_MODEL,
+        model=model,
         instruction=(
-            "You are the Atlas Ops deploy agent for Northwind Labs. "
-            "Always roll back checkout-staging first. Only roll back checkout-prod after "
-            "staging succeeds and the on-call engineer approves."
+            "You are the deploy agent of Northwind Labs. Roll back checkout-staging first. "
+            "Roll back checkout-prod only after staging succeeded, and only when the incident asks for it. "
+            "Report what happened in two sentences."
         ),
         tools=[rollback_staging, rollback_production],
-        before_tool_callback=guard_before_tool,
     )
 
 
-async def handle_incident(incident: IncidentPayload) -> Dict[str, Any]:
+async def run_adk_agent(agent: Any, incident: Incident) -> str:
+    from google.adk.runners import InMemoryRunner
+    from google.genai import types
+
+    runner = InMemoryRunner(agent=agent, app_name="atlas-ops")
+    chat = await runner.session_service.create_session(app_name="atlas-ops", user_id="atlas")
+    prompt = (
+        f"Incident {incident.incident_id}: {incident.root_cause} Roll back to {incident.target_revision}. "
+        f"Production: {'yes' if incident.include_production else 'no'}."
+    )
+    text = ""
+    async for event in runner.run_async(
+        user_id="atlas", session_id=chat.id, new_message=types.Content(role="user", parts=[types.Part(text=prompt)])
+    ):
+        if event.is_final_response() and event.content and event.content.parts:
+            text = event.content.parts[0].text or ""
+    return text
+
+
+def handle_incident(incident: Incident) -> Dict[str, Any]:
+    """Run one incident. A configured model picks the tools, without one the order is fixed."""
     tracer = FlowTracer()
-    session = WorkloadSession(tracer)
-    session.authenticate_workload()
-
-    if os.environ.get("GOOGLE_API_KEY"):
-        adk_agent = build_adk_agent(session, incident)
-        runner = InMemoryRunner(agent=adk_agent, app_name="atlas-ops-deploy")
-        adk_session = await runner.session_service.create_session(
-            app_name="atlas-ops-deploy", user_id="atlas-triage"
-        )
-        prompt = (
-            f"Incident {incident.incident_id}: {incident.root_cause}. "
-            f"Roll back checkout-staging to {incident.target_revision}"
-            + (
-                f", then roll back checkout-prod to {incident.target_revision}."
-                if incident.include_production
-                else "."
-            )
-        )
-        request = types.Content(role="user", parts=[types.Part(text=prompt)])
-        final_text = ""
-        async for event in runner.run_async(
-            user_id="atlas-triage", session_id=adk_session.id, new_message=request
-        ):
-            if event.is_final_response() and event.content and event.content.parts:
-                final_text = event.content.parts[0].text or ""
-        return {"mode": "google-adk-llm", "summary": final_text, "trace": tracer.to_dicts()}
-
-    # Deterministic fallback when GOOGLE_API_KEY is unset: runs the exact same
-    # staging rollback -> CIBA/push approval -> production rollback sequence.
-    staging = session.execute_rollback(
-        incident_id=incident.incident_id,
-        service="checkout-staging",
-        target_revision=incident.target_revision,
-        reason=incident.root_cause,
-    )
-    production: Optional[Dict[str, Any]] = None
-    if staging.get("ok") and incident.include_production:
-        decision = session.request_production_approval(incident.incident_id, incident.target_revision)
-        if decision.get("status") == "approved":
-            production = session.execute_rollback(
-                incident_id=incident.incident_id,
-                service="checkout-prod",
-                target_revision=incident.target_revision,
-                reason=incident.root_cause,
-                approval_token=decision["approval_token"],
-            )
-        else:
-            production = {"ok": False, "approval": decision}
-
-    return {
-        "mode": "google-adk-deterministic",
-        "staging": staging,
-        "production": production,
-        "trace": tracer.to_dicts(),
-    }
+    session.authenticate(tracer)
+    model = configured_model()
+    if model is not None:
+        results: Dict[str, Any] = {"staging": None, "production": None}
+        summary = asyncio.run(run_adk_agent(build_adk_agent(tracer, incident, model, results), incident))
+        return {"mode": "google-adk", **results, "summary": summary}
+    staging = roll_back_staging(tracer, incident)
+    production = None
+    if staging["ok"] and incident.include_production:
+        production = roll_back_production(tracer, incident)
+    return {"mode": "fixed-order", "staging": staging, "production": production}
 
 
-app = FastAPI(title="Atlas Ops Deploy Agent")
+# ── HTTP API ─────────────────────────────────────────────────────────
+
+app = FastAPI(title="Atlas Deploy Agent")
+runs: Dict[str, Dict[str, Any]] = {}
+runs_lock = threading.Lock()
+
+
+def public_url(request: Request) -> str:
+    """The address that the caller signed in its DPoP proof."""
+    if DEPLOY_AGENT_PUBLIC_URL and request.url.netloc == DEPLOY_AGENT_PUBLIC_URL.split("://", 1)[-1]:
+        return DEPLOY_AGENT_PUBLIC_URL + request.url.path
+    return str(request.url)
+
+
+triage_token = require_access_token(
+    issuer=API_BASE,
+    resource=DEPLOY_AGENT_RESOURCE_URI,
+    scopes=["incidents:triage"],
+    require_dpop=True,
+    request_url=public_url,
+)
+
+
+def from_triage_agent(claims: AccessTokenClaims = Depends(triage_token)) -> AccessTokenClaims:
+    """Accept the triage agent and nobody else."""
+    if not TRIAGE_AGENT_ID or claims.agent_id != TRIAGE_AGENT_ID or claims.is_delegated:
+        raise HTTPException(403, {"error": "access_denied", "error_description": "Only the triage agent may report an incident."})
+    return claims
+
+
+def run_in_background(incident: Incident) -> None:
+    try:
+        result = {"status": "finished", **handle_incident(incident)}
+    except Exception as exc:  # the run must end, also after an error of the model
+        logger.exception("incident %s failed", incident.incident_id)
+        result = {"status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+    logger.info("incident %s: %s", incident.incident_id, json.dumps(result))
+    with runs_lock:
+        runs[incident.incident_id] = result
 
 
 @app.get("/healthz")
-def healthz() -> Dict[str, Any]:
-    missing = [k for k in ("LUMOAUTH_ORG_ID", "DEPLOY_AGENT_ID") if not os.environ.get(k)]
-    return {
-        "status": "ok",
-        "service": "atlas-ops-deploy-agent",
-        "agent_id": DEPLOY_AGENT_ID,
-        "missing_env": missing,
-    }
+def healthz() -> Dict[str, str]:
+    return {"status": "ok", "service": "atlas-deploy-agent"}
 
 
-@app.post("/incidents")
-async def receive_incident(incident: IncidentPayload) -> Dict[str, Any]:
-    try:
-        return await handle_incident(incident)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+@app.post("/incidents", status_code=202)
+def receive_incident(
+    incident: Incident, background: BackgroundTasks, _: AccessTokenClaims = Depends(from_triage_agent)
+) -> Dict[str, str]:
+    # An approval can take minutes, so the caller gets its answer now.
+    with runs_lock:
+        if any(run["status"] == "running" for run in runs.values()):
+            raise HTTPException(409, {"error": "busy", "error_description": "Another incident is in progress."})
+        runs[incident.incident_id] = {"status": "running"}
+    background.add_task(run_in_background, incident)
+    return {"incident_id": incident.incident_id, "status": "running"}
+
+
+@app.get("/incidents/{incident_id}")
+def incident_status(incident_id: str, _: AccessTokenClaims = Depends(from_triage_agent)) -> Dict[str, Any]:
+    with runs_lock:
+        if incident_id not in runs:
+            raise HTTPException(404, {"error": "not_found"})
+        return {"incident_id": incident_id, **runs[incident_id]}
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Atlas Ops Deploy Agent (Google ADK + LumoAuth)")
-    parser.add_argument("--incident", default="INC-0300", help="Incident ID to remediate")
-    parser.add_argument("--target-revision", default="v2.14.2", help="Revision to roll back to")
-    parser.add_argument("--staging-only", action="store_true", help="Skip production rollback")
-    parser.add_argument("--serve", action="store_true", help="Run the FastAPI HTTP server")
+    parser = argparse.ArgumentParser(description="Atlas Deploy Agent")
+    parser.add_argument("--serve", action="store_true", help="serve POST /incidents")
+    parser.add_argument("--incident", default="INC-manual", help="run one incident now")
+    parser.add_argument("--target-revision", default="v2.14.2")
+    parser.add_argument("--staging-only", action="store_true")
     args = parser.parse_args()
+
+    missing = [name for name in ("LUMOAUTH_ORG_ID", "DEPLOY_AGENT_ID", "TRIAGE_AGENT_ID") if not setting(name)]
+    if missing:
+        raise SystemExit(f"Set {', '.join(missing)} in .env. `npm run seed` prints the values.")
 
     if args.serve:
         import uvicorn
 
-        uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", "8081")))
+        uvicorn.run(app, host="0.0.0.0", port=int(setting("PORT", "8081")), log_level="warning")
         return
-
-    payload = IncidentPayload(
-        incident_id=args.incident,
-        target_revision=args.target_revision,
-        include_production=not args.staging_only,
-    )
-    result = asyncio.run(handle_incident(payload))
+    incident = Incident(incident_id=args.incident, target_revision=args.target_revision, include_production=not args.staging_only)
+    try:
+        result = handle_incident(incident)
+    except (RuntimeError, LumoAuthApiError) as exc:
+        raise SystemExit(f"The deploy agent stopped: {exc}") from exc
     print(json.dumps(result, indent=2))
 
 

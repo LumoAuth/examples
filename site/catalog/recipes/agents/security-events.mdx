@@ -3,7 +3,7 @@ title: "Receive security events"
 description: "Let your services learn at once that a session or an agent was revoked, with signed events in a standard format."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent permissions"
   order: 70
   sdks: ["js", "python", "go"]
@@ -30,14 +30,18 @@ The events follow the OpenID Shared Signals Framework and its CAEP profile. Any 
 
 - Check that your plan includes shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - A public https address for the receiver. LumoAuth refuses local and private addresses. For local work, use a tunnel service that gives a port of your machine a public https address.
-- The setup script needs an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`, from a person who holds `settings.manage`. Create it in the portal under **Developer tools**, **API keys**.
-- You can also create the stream in the portal: open **AI Agents**, **Agent activity**, **Security signals**, and click **Create stream** on the **Streams (outbound)** tab. Enter the same three values under **Delivery endpoint**, **Audience** and **Bearer token**.
+- A person who holds `settings.manage`, for the stream.
+
+Start one of the receivers below. Then create the stream in the portal:
+
+1. Open **AI Agents**, **Agent activity**, **Security signals**. Click **Create stream** on the **Streams (outbound)** tab.
+2. Enter the value of `RECEIVER_URL` under **Delivery endpoint**, `SSF_AUDIENCE` under **Audience** and `SSF_BEARER_TOKEN` under **Bearer token**.
+3. Keep **Agent session revoked** selected. The receivers accept the other event types and do nothing with them.
+4. Click **Create stream**. Then click **Send verification** on the new stream.
 
 <RecipeSetup recipe={recipe} />
 
 ## Code
-
-Start one receiver, then run the setup script in a second terminal.
 
 <RecipeCode recipe={recipe} />
 
@@ -45,7 +49,7 @@ Start one receiver, then run the setup script in a second terminal.
 
 <RecipeOutput recipe={recipe} />
 
-- The line `verification` arrives after the setup script. In the portal, **Send verification** on the stream sends the same event.
+- The line `verification` arrives a few seconds after **Send verification**.
 - Suspend an agent, for example with the [kill switch recipe](/recipes/agents/kill-switch). The receiver logs `session-revoked` with the subject `agent_` followed by the ID of the agent. That subject is the `sub` claim of the agent's access tokens.
 - The audit log holds `ssf.set_delivered` for each delivery, and `ssf.set_delivery_failed` for each failed attempt.
 
@@ -54,4 +58,5 @@ Start one receiver, then run the setup script in a second terminal.
 - LumoAuth delivers by push only. A receiver cannot poll a stream.
 - The receivers of this recipe keep the IDs of the events in memory. A service with more than one instance needs a shared store for them.
 - The stream of this recipe asks for `session-revoked` only. The other event types are in the [event catalog](https://docs.lumoauth.dev/agents/shared-signals#event-catalog).
-- LumoAuth never returns the bearer token of a stream. The setup script therefore replaces the stream when you run it again.
+- LumoAuth never shows the bearer token of a stream again. To change it, open **Edit** in the actions of the stream and enter a new one.
+- The stream API (`/ssf/stream`) answers `401` to an API key. It accepts the access token of an administrator with the scope `admin:webhooks:write`. The portal needs no such token.

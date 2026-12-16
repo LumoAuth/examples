@@ -4,7 +4,7 @@
 #
 #   sh oauth/client-attestation/http/attest.sh
 #
-# The script needs curl, openssl, xxd and jq.
+# The script needs curl and openssl.
 set -eu
 
 ISSUER="$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1"
@@ -25,7 +25,10 @@ sign() {
 # 1. The app instance makes its own key pair. The private key stays in the
 #    instance; the attester sees only the public key.
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$WORK/instance.pem" 2>/dev/null
-MODULUS=$(openssl rsa -in "$WORK/instance.pem" -noout -modulus | cut -d= -f2 | xxd -r -p | b64url)
+#    In the DER form of a 2048-bit RSA public key, the modulus is the 256
+#    bytes from byte 34 on.
+openssl pkey -in "$WORK/instance.pem" -pubout -outform DER -out "$WORK/instance.der"
+MODULUS=$(tail -c +34 "$WORK/instance.der" | head -c 256 | b64url)
 INSTANCE_JWK=$(printf '{"kty":"RSA","e":"AQAB","n":"%s"}' "$MODULUS")
 
 # 2. The attester checks the instance (on a phone: with the attestation of

@@ -10,10 +10,10 @@ Every prompt uses fictional names such as `acme-corp` and `Northwind Labs`. Repl
 
 | Coding agent | Install skills | Optional: connect the LumoAuth MCP server |
 |---|---|---|
-| **Claude Code** | `npx skills add lumoauth/agent-skills -a claude-code` or `/plugin install lumoauth --marketplace lumoauth/agent-skills` | `claude mcp add --transport http lumoauth https://app.lumoauth.dev/mcp`, then run `/mcp` and select `lumoauth` |
-| **Cursor** | `npx skills add lumoauth/agent-skills` | Add `{"mcpServers": {"lumoauth": {"url": "https://app.lumoauth.dev/mcp"}}}` to `.cursor/mcp.json` |
-| **Codex** | `npx skills add lumoauth/agent-skills` | `codex mcp add lumoauth --url https://app.lumoauth.dev/mcp`, then `codex mcp login lumoauth` |
-| **GitHub Copilot (VS Code)** | `npx skills add lumoauth/agent-skills` | Add `{"servers": {"lumoauth": {"type": "http", "url": "https://app.lumoauth.dev/mcp"}}}` to `.vscode/mcp.json` |
+| **Claude Code** | `npx skills add lumoauth/agent-skills --skill '*' -a claude-code` or `/plugin install lumoauth --marketplace lumoauth/agent-skills` | `claude mcp add --transport http lumoauth https://app.lumoauth.dev/mcp`, then run `/mcp` and select `lumoauth` |
+| **Cursor** | `npx skills add lumoauth/agent-skills --skill '*'` | Add `{"mcpServers": {"lumoauth": {"url": "https://app.lumoauth.dev/mcp"}}}` to `.cursor/mcp.json` |
+| **Codex** | `npx skills add lumoauth/agent-skills --skill '*'` | `codex mcp add lumoauth --url https://app.lumoauth.dev/mcp`, then `codex mcp login lumoauth` |
+| **GitHub Copilot (VS Code)** | `npx skills add lumoauth/agent-skills --skill '*'` | Add `{"servers": {"lumoauth": {"type": "http", "url": "https://app.lumoauth.dev/mcp"}}}` to `.vscode/mcp.json` |
 
 For an organization in the EU region, replace `https://app.lumoauth.dev/mcp` with `https://eu.app.lumoauth.dev/mcp`.
 

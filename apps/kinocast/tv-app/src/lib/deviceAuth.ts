@@ -10,6 +10,9 @@ import {
 } from '@lumoauth/client';
 import type { FlowStep } from './api';
 
+let stepCounter = 0;
+const stepId = (kind: string) => `${kind}-${(stepCounter += 1)}`;
+
 export interface PollUpdate {
   attempt: number;
   status: 'waiting' | 'slow_down';
@@ -65,7 +68,7 @@ export function createTvAuthRuntime({
 
     if (url.endsWith('/oauth/device_authorization')) {
       onStep({
-        id: `device-auth-${Date.now()}`,
+        id: stepId('device-auth'),
         title: 'TV requested a device code and user code (RFC 8628)',
         state: response.ok ? 'done' : 'failed',
         request: { method, url },
@@ -91,7 +94,7 @@ export function createTvAuthRuntime({
 
       if (response.ok) {
         onStep({
-          id: `device-token-ok-${Date.now()}`,
+          id: stepId('device-token-ok'),
           title: `TV poll #${pollAttempt} approved — received JWT access token and rotating refresh token`,
           state: 'done',
           request: { method, url },
@@ -109,7 +112,7 @@ export function createTvAuthRuntime({
           intervalSeconds: currentInterval,
         });
         onStep({
-          id: `device-poll-pending-${Date.now()}-${pollAttempt}`,
+          id: stepId('device-poll-pending'),
           title: `TV polled /oauth/token (attempt #${pollAttempt}): authorization_pending`,
           state: 'done',
           request: { method, url },
@@ -127,7 +130,7 @@ export function createTvAuthRuntime({
           intervalSeconds: currentInterval,
         });
         onStep({
-          id: `device-poll-slowdown-${Date.now()}-${pollAttempt}`,
+          id: stepId('device-poll-slowdown'),
           title: `TV polled too quickly (attempt #${pollAttempt}): slow_down`,
           state: 'done',
           request: { method, url },
@@ -138,7 +141,7 @@ export function createTvAuthRuntime({
         });
       } else {
         onStep({
-          id: `device-poll-err-${Date.now()}`,
+          id: stepId('device-poll-err'),
           title: `Device sign-in ended (${errCode || `HTTP ${response.status}`})`,
           state: 'failed',
           request: { method, url },
@@ -150,7 +153,7 @@ export function createTvAuthRuntime({
       }
     } else if (url.endsWith('/oauth/token') && grantType === 'refresh_token') {
       onStep({
-        id: `refresh-rotate-${Date.now()}`,
+        id: stepId('refresh-rotate'),
         title: response.ok
           ? 'Rotated refresh token for a fresh TV access token'
           : 'Refresh token rejected (session revoked or token already spent)',
@@ -167,7 +170,7 @@ export function createTvAuthRuntime({
       });
     } else if (url.endsWith('/oauth/revoke')) {
       onStep({
-        id: `revoke-${Date.now()}`,
+        id: stepId('revoke'),
         title: 'Revoked TV refresh token (RFC 7009)',
         state: response.ok ? 'done' : 'failed',
         request: { method, url },

@@ -1,14 +1,24 @@
+// Command remediation-service rolls back deployments for the Atlas Ops agents.
+//
+// It holds no session. Each request carries a LumoAuth access token, and each
+// rollback passes four checks: the DPoP-bound token of the agent, the list of
+// revoked agents, the relationship "deployer" on the service, and, for
+// production, the approval of a person.
 package main
 
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,7 +27,7 @@ import (
 	lumoauth "github.com/lumoauth/lumo-auth-go"
 )
 
-type DeploymentState struct {
+type Deployment struct {
 	Service          string    `json:"service"`
 	Environment      string    `json:"environment"`
 	CurrentRevision  string    `json:"current_revision"`
@@ -27,21 +37,21 @@ type DeploymentState struct {
 	LastUpdated      time.Time `json:"last_updated"`
 }
 
-type RollbackRecord struct {
-	ID            string    `json:"id"`
-	IncidentID    string    `json:"incident_id"`
-	Service       string    `json:"service"`
-	Environment   string    `json:"environment"`
-	FromRevision  string    `json:"from_revision"`
-	ToRevision    string    `json:"to_revision"`
-	AgentID       string    `json:"agent_id"`
-	DPoPKeyJKT    string    `json:"dpop_key_jkt"`
-	ApprovedBy    string    `json:"approved_by,omitempty"`
-	ApprovalReqID string    `json:"approval_request_id,omitempty"`
-	ExecutedAt    time.Time `json:"executed_at"`
+type Rollback struct {
+	ID                string    `json:"id"`
+	IncidentID        string    `json:"incident_id"`
+	Service           string    `json:"service"`
+	Environment       string    `json:"environment"`
+	FromRevision      string    `json:"from_revision"`
+	ToRevision        string    `json:"to_revision"`
+	AgentID           string    `json:"agent_id"`
+	DPoPThumbprint    string    `json:"dpop_thumbprint"`
+	ApprovedBy        string    `json:"approved_by,omitempty"`
+	ApprovalRequestID string    `json:"approval_request_id,omitempty"`
+	ExecutedAt        time.Time `json:"executed_at"`
 }
 
-type AlertIncident struct {
+type Alert struct {
 	ID              string    `json:"id"`
 	Service         string    `json:"service"`
 	Severity        string    `json:"severity"`
@@ -52,337 +62,204 @@ type AlertIncident struct {
 	Status          string    `json:"status"`
 }
 
-type RollbackRequest struct {
-	IncidentID     string `json:"incident_id"`
-	Service        string `json:"service"`
-	TargetRevision string `json:"target_revision"`
-	Reason         string `json:"reason"`
-}
-
 type Service struct {
-	lumoURL       string
-	orgID         string
-	apiKey        string
-	issuer        string
-	resourceURI   string
-	triageAgentID string
-	deployAgentID string
-	corsOrigin    string
+	issuer      string
+	resourceURI string
+	apiKey      string
+	fleet       []string // the IDs of the two agents
+	corsOrigin  string
 
-	lumoClient  *lumoauth.Client
+	lumo        *lumoauth.Client
 	httpClient  *http.Client
 	guard       *TokenGuard
 	revocations *RevocationCache
-	sessions    *SessionTracker
-	ssfHandler  *SSFHandler
 
-	mu          sync.RWMutex
-	deployments map[string]*DeploymentState
-	rollbacks   []RollbackRecord
-	alerts      []AlertIncident
+	mu          sync.Mutex
+	deployments map[string]Deployment
+	rollbacks   []Rollback
+	alerts      []Alert
 }
 
-func main() {
-	ctx := context.Background()
+// The services that the sample data knows, in the order of the console.
+var serviceNames = []string{"checkout-staging", "checkout-prod"}
 
-	lumoURL := strings.TrimRight(envOrDefault("LUMOAUTH_URL", "https://app.lumoauth.dev"), "/")
-	orgID := strings.TrimSpace(os.Getenv("LUMOAUTH_ORG_ID"))
-	apiKey := strings.TrimSpace(os.Getenv("LUMOAUTH_API_KEY"))
-	resourceURI := envOrDefault("REMEDIATION_RESOURCE_URI", "https://remediation.northwind-labs.test/api/rollbacks")
-	ssfAudience := envOrDefault("SSF_AUDIENCE", "https://remediation.northwind-labs.test")
-	ssfBearer := strings.TrimSpace(os.Getenv("SSF_BEARER_TOKEN"))
-	port := envOrDefault("PORT", "8080")
-	corsOrigin := envOrDefault("CORS_ALLOWED_ORIGIN", "http://localhost:5173")
+func main() {
+	lumoURL := strings.TrimRight(env("LUMOAUTH_URL", "https://app.lumoauth.dev"), "/")
+	orgID := env("LUMOAUTH_ORG_ID", "")
+	apiKey := env("LUMOAUTH_API_KEY", "")
+	triageAgentID := env("TRIAGE_AGENT_ID", "")
+	deployAgentID := env("DEPLOY_AGENT_ID", "")
+	consoleClientID := env("CONSOLE_CLIENT_ID", "")
+	resourceURI := env("REMEDIATION_RESOURCE_URI", "https://remediation.northwind-labs.example.com")
+
+	for name, value := range map[string]string{
+		"LUMOAUTH_ORG_ID": orgID, "LUMOAUTH_API_KEY": apiKey, "TRIAGE_AGENT_ID": triageAgentID,
+		"DEPLOY_AGENT_ID": deployAgentID, "CONSOLE_CLIENT_ID": consoleClientID,
+	} {
+		if value == "" {
+			log.Fatalf("%s is not set. Run `npm run seed` and copy its values to .env.", name)
+		}
+	}
 
 	issuer := fmt.Sprintf("%s/orgs/%s/api/v1", lumoURL, orgID)
 	jwksURL := issuer + "/.well-known/jwks.json"
-
-	keyCache := jwk.NewCache(ctx)
-	if orgID != "" {
-		if err := keyCache.Register(jwksURL, jwk.WithMinRefreshInterval(5*time.Minute)); err != nil {
-			log.Fatalf("failed to register JWKS cache: %v", err)
-		}
+	client, err := lumoauth.New(lumoauth.WithBaseURL(lumoURL), lumoauth.WithOrgID(orgID), lumoauth.WithAPIKey(apiKey))
+	if err != nil {
+		log.Fatalf("could not create the LumoAuth client: %v", err)
 	}
-
-	var lumoClient *lumoauth.Client
-	if orgID != "" && apiKey != "" {
-		client, err := lumoauth.New(
-			lumoauth.WithBaseURL(lumoURL),
-			lumoauth.WithOrgID(orgID),
-			lumoauth.WithAPIKey(apiKey),
-		)
-		if err != nil {
-			log.Fatalf("failed to initialize LumoAuth client: %v", err)
-		}
-		lumoClient = client
-	} else {
-		log.Println("WARNING: LUMOAUTH_ORG_ID or LUMOAUTH_API_KEY is unset; Zanzibar checks and Admin API calls will return 503 until configured.")
+	keys := jwk.NewCache(context.Background())
+	if err := keys.Register(jwksURL, jwk.WithMinRefreshInterval(5*time.Minute)); err != nil {
+		log.Fatalf("could not register the key set: %v", err)
 	}
 
 	revocations := NewRevocationCache()
-	sessions := NewSessionTracker()
-	guard := NewTokenGuard(issuer, orgID, resourceURI, jwksURL, keyCache, revocations)
-	ssfHandler := NewSSFHandler(issuer, jwksURL, ssfAudience, ssfBearer, keyCache, revocations, sessions)
-
 	now := time.Now().UTC()
 	svc := &Service{
-		lumoURL:       lumoURL,
-		orgID:         orgID,
-		apiKey:        apiKey,
-		issuer:        issuer,
-		resourceURI:   resourceURI,
-		triageAgentID: strings.TrimSpace(os.Getenv("TRIAGE_AGENT_ID")),
-		deployAgentID: strings.TrimSpace(os.Getenv("DEPLOY_AGENT_ID")),
-		corsOrigin:    corsOrigin,
-		lumoClient:    lumoClient,
-		httpClient:    &http.Client{Timeout: 15 * time.Second},
-		guard:         guard,
-		revocations:   revocations,
-		sessions:      sessions,
-		ssfHandler:    ssfHandler,
-		deployments: map[string]*DeploymentState{
-			"checkout-staging": {
-				Service:          "checkout-staging",
-				Environment:      "staging",
-				CurrentRevision:  "v2.14.3",
-				PreviousRevision: "v2.14.2",
-				ErrorRatePct:     0.2,
-				Status:           "healthy",
-				LastUpdated:      now,
-			},
-			"checkout-prod": {
-				Service:          "checkout-prod",
-				Environment:      "production",
-				CurrentRevision:  "v2.14.3",
-				PreviousRevision: "v2.14.2",
-				ErrorRatePct:     0.1,
-				Status:           "healthy",
-				LastUpdated:      now,
-			},
+		issuer:      issuer,
+		resourceURI: resourceURI,
+		apiKey:      apiKey,
+		fleet:       []string{triageAgentID, deployAgentID},
+		corsOrigin:  env("CORS_ALLOWED_ORIGIN", "http://localhost:5173"),
+		lumo:        client,
+		httpClient:  &http.Client{Timeout: 15 * time.Second},
+		revocations: revocations,
+		guard: &TokenGuard{
+			issuer:          issuer,
+			resourceURI:     resourceURI,
+			consoleClientID: consoleClientID,
+			lumo:            client,
+			replayCache:     lumoauth.NewMemoryReplayCache(),
+			revocations:     revocations,
+		},
+		deployments: map[string]Deployment{
+			"checkout-staging": {Service: "checkout-staging", Environment: "staging", CurrentRevision: "v2.14.3", PreviousRevision: "v2.14.2", ErrorRatePct: 0.2, Status: "healthy", LastUpdated: now},
+			"checkout-prod":    {Service: "checkout-prod", Environment: "production", CurrentRevision: "v2.14.3", PreviousRevision: "v2.14.2", ErrorRatePct: 0.1, Status: "healthy", LastUpdated: now},
 		},
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", svc.handleHealth)
-	mux.HandleFunc("GET /api/deployments", svc.handleListDeployments)
-	mux.HandleFunc("POST /api/alerts", svc.handleTriggerAlert)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "atlas-ops-remediation"})
+	})
+	// For LumoAuth: security events.
+	mux.Handle("POST /ssf/events", &SSFHandler{
+		issuer:      issuer,
+		jwksURL:     jwksURL,
+		audience:    env("SSF_AUDIENCE", resourceURI),
+		bearer:      env("SSF_BEARER_TOKEN", ""),
+		keys:        keys,
+		revocations: revocations,
+	})
+	// For the agents: DPoP-bound access tokens.
+	mux.HandleFunc("GET /api/deployments", svc.handleDeployments)
 	mux.HandleFunc("POST /api/rollbacks", svc.handleRollback)
-	mux.Handle("POST /ssf/events", ssfHandler)
+	// For the Fleet Console: the access token of the person who is signed in.
+	mux.HandleFunc("GET /api/fleet/overview", svc.operator(svc.handleOverview))
+	mux.HandleFunc("POST /api/fleet/alerts", svc.operator(svc.handleTriggerAlert))
+	mux.HandleFunc("POST /api/fleet/agents/{agentId}/suspend", svc.operator(svc.handleAgentStatus("disable")))
+	mux.HandleFunc("POST /api/fleet/agents/{agentId}/resume", svc.operator(svc.handleAgentStatus("enable")))
+	mux.HandleFunc("POST /api/fleet/kill-switch", svc.operator(svc.handleKillSwitch))
 
-	// Fleet Console BFF endpoints (authenticated with the signed-in engineer's LumoAuth token)
-	mux.HandleFunc("GET /api/fleet/overview", svc.handleFleetOverview)
-	mux.HandleFunc("GET /api/fleet/events", svc.handleFleetEvents)
-	mux.HandleFunc("POST /api/fleet/agents/{agentId}/suspend", svc.handleSuspendAgent)
-	mux.HandleFunc("POST /api/fleet/agents/{agentId}/resume", svc.handleResumeAgent)
-	mux.HandleFunc("POST /api/fleet/kill-switch", svc.handleFleetKillSwitch)
-
-	handler := svc.withCORS(mux)
-	log.Printf("Atlas Ops remediation service listening on :%s (resource=%s)", port, resourceURI)
-	log.Fatal(http.ListenAndServe(":"+port, handler))
+	server := &http.Server{
+		Addr:              ":" + env("PORT", "8080"),
+		Handler:           svc.withCORS(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	log.Printf("remediation service on %s for %s", server.Addr, resourceURI)
+	log.Fatal(server.ListenAndServe())
 }
 
-func (s *Service) handleHealth(w http.ResponseWriter, r *http.Request) {
-	missing := []string{}
-	if s.orgID == "" {
-		missing = append(missing, "LUMOAUTH_ORG_ID")
+// handleDeployments gives an agent the state that it triages.
+func (s *Service) handleDeployments(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.guard.VerifyAgent(r, "deployments:read"); err != nil {
+		s.refuseAgent(w, "deployments.read", err)
+		return
 	}
-	if s.apiKey == "" {
-		missing = append(missing, "LUMOAUTH_API_KEY")
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status":       "ok",
-		"service":      "atlas-ops-remediation",
-		"org_id":       s.orgID,
-		"resource_uri": s.resourceURI,
-		"missing_env":  missing,
-	})
+	deployments, _, alerts := s.state()
+	writeJSON(w, http.StatusOK, map[string]any{"deployments": deployments, "alerts": alerts})
 }
 
-func (s *Service) handleListDeployments(w http.ResponseWriter, r *http.Request) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	list := make([]*DeploymentState, 0, len(s.deployments))
-	for _, name := range []string{"checkout-staging", "checkout-prod"} {
-		if dep, ok := s.deployments[name]; ok {
-			list = append(list, dep)
-		}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"deployments": list,
-		"rollbacks":   s.rollbacks,
-		"alerts":      s.alerts,
-	})
-}
-
-func (s *Service) handleTriggerAlert(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
-	incident := AlertIncident{
-		ID:              fmt.Sprintf("INC-%d", now.Unix()%100000),
-		Service:         "checkout",
-		Severity:        "critical",
-		Summary:         "5xx spike (8.4%) on checkout API after release v2.14.3",
-		SuspectRevision: "v2.14.3",
-		TargetRevision:  "v2.14.2",
-		TriggeredAt:     now,
-		Status:          "open",
-	}
-
-	s.mu.Lock()
-	if stg := s.deployments["checkout-staging"]; stg != nil {
-		stg.CurrentRevision = "v2.14.3"
-		stg.ErrorRatePct = 8.4
-		stg.Status = "degraded"
-		stg.LastUpdated = now
-	}
-	if prod := s.deployments["checkout-prod"]; prod != nil {
-		prod.CurrentRevision = "v2.14.3"
-		prod.ErrorRatePct = 7.9
-		prod.Status = "degraded"
-		prod.LastUpdated = now
-	}
-	s.alerts = append([]AlertIncident{incident}, s.alerts...)
-	s.mu.Unlock()
-
-	logTrace("alert.triggered", map[string]any{
-		"incident_id":      incident.ID,
-		"suspect_revision": incident.SuspectRevision,
-		"target_revision":  incident.TargetRevision,
-	})
-	writeJSON(w, http.StatusCreated, map[string]any{"incident": incident})
-}
-
-// handleRollback executes a service rollback after four checks:
-// 1. DPoP-bound access token + proof verification (RFC 9449).
-// 2. Local CAEP session-revoked cache check (SSF).
-// 3. Zanzibar relationship check: agent:<id> is deployer of service:<name>.
-// 4. For production services, signed approval JWT verification (CIBA / JIT).
 func (s *Service) handleRollback(w http.ResponseWriter, r *http.Request) {
-	if s.lumoClient == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-			"error":             "service_unconfigured",
-			"error_description": "Set LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY on remediation-service.",
-		})
-		return
-	}
-
-	claims, err := s.guard.VerifyAgentRequest(r)
+	// Checks 1 and 2: the DPoP-bound token, and the list of revoked agents.
+	claims, err := s.guard.VerifyAgent(r, "deployments:rollback")
 	if err != nil {
-		code := "invalid_token"
-		if strings.HasPrefix(err.Error(), "token_revoked:") {
-			code = "token_revoked"
-		}
-		logTrace("rollback.token_rejected", map[string]any{
-			"error": code,
-			"docs":  "https://docs.lumoauth.dev/oauth/security",
-		})
-		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`DPoP realm=%q, error=%q`, s.resourceURI, code))
-		writeJSON(w, http.StatusUnauthorized, map[string]string{
-			"error":             code,
-			"error_description": err.Error(),
-		})
+		s.refuseAgent(w, "rollback", err)
 		return
 	}
+	agentID := agentIDOf(claims)
 
-	s.sessions.Touch(claims.Subject)
-	agentID := extractAgentID(claims)
-
-	var req RollbackRequest
+	var req struct {
+		IncidentID     string `json:"incident_id"`
+		Service        string `json:"service"`
+		TargetRevision string `json:"target_revision"`
+	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+		writeError(w, http.StatusBadRequest, "invalid_json", "the body is not JSON")
 		return
 	}
-
-	s.mu.RLock()
-	dep, exists := s.deployments[req.Service]
-	s.mu.RUnlock()
+	s.mu.Lock()
+	current, exists := s.deployments[req.Service]
+	s.mu.Unlock()
 	if !exists {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown_service"})
+		writeError(w, http.StatusNotFound, "unknown_service", "no such service")
+		return
+	}
+	if req.TargetRevision != current.PreviousRevision {
+		writeError(w, http.StatusConflict, "unknown_revision", "a rollback goes to the previous revision, "+current.PreviousRevision)
 		return
 	}
 
-	// Step 3: Ask LumoAuth Zanzibar whether this agent may deploy this service.
-	object := "service:" + req.Service
-	subject := "agent:" + agentID
-	allowed, err := s.lumoClient.Zanzibar.Check(r.Context(), object, "deployer", subject)
+	// Check 3: may this agent deploy this service?
+	object, subject := "service:"+req.Service, "agent:"+agentID
+	allowed, err := s.lumo.Zanzibar.Check(r.Context(), object, "deployer", subject)
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{
-			"error":             "zanzibar_check_failed",
-			"error_description": err.Error(),
-		})
+		writeError(w, http.StatusBadGateway, "relationship_check_failed", err.Error())
 		return
 	}
-	logTrace("rollback.zanzibar_check", map[string]any{
-		"object":   object,
-		"relation": "deployer",
-		"subject":  subject,
-		"allowed":  allowed,
-		"docs":     "https://docs.lumoauth.dev/authorization/zanzibar",
+	logTrace("rollback.relationship", map[string]any{
+		"object": object, "relation": "deployer", "subject": subject, "allowed": allowed,
+		"docs": "https://docs.lumoauth.dev/authorization/zanzibar",
 	})
 	if !allowed {
-		writeJSON(w, http.StatusForbidden, map[string]any{
-			"error":             "relationship_denied",
-			"error_description": fmt.Sprintf("%s does not hold deployer on %s", subject, object),
-			"docs_href":         "https://docs.lumoauth.dev/authorization/zanzibar",
-		})
+		writeError(w, http.StatusForbidden, "relationship_denied", fmt.Sprintf("%s is not a deployer of %s", subject, object))
 		return
 	}
 
-	// Step 4: Production rollbacks also require an engineer's signed approval token.
-	var approval *VerifiedApproval
-	if dep.Environment == "production" {
-		approvalToken := r.Header.Get("X-LumoAuth-Approval-Token")
-		verified, err := s.guard.VerifyProductionApproval(r.Context(), approvalToken, agentID, req.Service)
+	// Check 4: production needs the approval of a person.
+	var approval *lumoauth.JitTokenClaims
+	if current.Environment == "production" {
+		approval, err = s.guard.VerifyApproval(r.Context(), r.Header.Get("X-LumoAuth-Approval-Token"), claims, req.Service)
 		if err != nil {
-			logTrace("rollback.approval_required", map[string]any{
-				"service": req.Service,
-				"agent":   agentID,
-				"reason":  err.Error(),
-				"docs":    "https://docs.lumoauth.dev/agents/async-authorization",
+			logTrace("rollback.approval", map[string]any{
+				"service": req.Service, "agent": agentID, "refused": err.Error(),
+				"docs": "https://docs.lumoauth.dev/agents/jit",
 			})
-			writeJSON(w, http.StatusForbidden, map[string]any{
-				"error":             "approval_required",
-				"error_description": err.Error(),
-				"required_authorization_details": map[string]any{
-					"type":       "deployments",
-					"actions":    []string{"rollback"},
-					"identifier": req.Service,
-				},
-				"docs_href": "https://docs.lumoauth.dev/agents/async-authorization",
-			})
+			writeError(w, http.StatusForbidden, "approval_required", err.Error())
 			return
 		}
-		approval = verified
 	}
 
-	targetRev := req.TargetRevision
-	if targetRev == "" {
-		targetRev = dep.PreviousRevision
-	}
-
-	now := time.Now().UTC()
-	s.mu.Lock()
-	fromRev := dep.CurrentRevision
-	dep.CurrentRevision = targetRev
-	dep.ErrorRatePct = 0.1
-	dep.Status = "healthy"
-	dep.LastUpdated = now
-
-	record := RollbackRecord{
-		ID:           fmt.Sprintf("rbk_%d", now.UnixNano()%1_000_000),
-		IncidentID:   req.IncidentID,
-		Service:      dep.Service,
-		Environment:  dep.Environment,
-		FromRevision: fromRev,
-		ToRevision:   targetRev,
-		AgentID:      agentID,
-		DPoPKeyJKT:   claims.Confirmation.JKT,
-		ExecutedAt:   now,
+	record := Rollback{
+		ID:             newID("rbk_"),
+		IncidentID:     req.IncidentID,
+		Service:        current.Service,
+		Environment:    current.Environment,
+		ToRevision:     req.TargetRevision,
+		AgentID:        agentID,
+		DPoPThumbprint: claims.Confirmation.JKT,
+		ExecutedAt:     time.Now().UTC(),
 	}
 	if approval != nil {
 		record.ApprovedBy = approval.Subject
-		record.ApprovalReqID = approval.RequestID
+		record.ApprovalRequestID = approval.RequestID
 	}
-	s.rollbacks = append([]RollbackRecord{record}, s.rollbacks...)
+	s.mu.Lock()
+	// A real service would call its deployment system here.
+	dep := s.deployments[req.Service]
+	record.FromRevision = dep.CurrentRevision
+	dep.CurrentRevision, dep.ErrorRatePct, dep.Status, dep.LastUpdated = req.TargetRevision, 0.1, "healthy", record.ExecutedAt
+	s.deployments[req.Service] = dep
+	s.rollbacks = append([]Rollback{record}, s.rollbacks...)
 	for i := range s.alerts {
 		if s.alerts[i].ID == req.IncidentID && dep.Environment == "production" {
 			s.alerts[i].Status = "resolved"
@@ -391,224 +268,162 @@ func (s *Service) handleRollback(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 
 	logTrace("rollback.executed", map[string]any{
-		"rollback_id":  record.ID,
-		"service":      record.Service,
-		"environment":  record.Environment,
-		"to_revision":  record.ToRevision,
-		"agent_id":     record.AgentID,
-		"dpop_jkt":     record.DPoPKeyJKT,
-		"approved_by":  record.ApprovedBy,
-		"docs":         "https://docs.lumoauth.dev/oauth/security",
+		"rollback": record.ID, "incident": record.IncidentID, "service": record.Service, "to": record.ToRevision,
+		"agent": agentID, "dpop_thumbprint": record.DPoPThumbprint, "approved_by": record.ApprovedBy,
+		"docs": "https://docs.lumoauth.dev/oauth/security",
 	})
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"rollback":   record,
-		"deployment": dep,
-		"verified_claims": map[string]any{
-			"sub":     claims.Subject,
-			"aud":     claims.Audience,
-			"cnf_jkt": claims.Confirmation.JKT,
-			"scope":   claims.Scope,
-		},
-	})
+	writeJSON(w, http.StatusOK, map[string]any{"rollback": record, "deployment": dep})
 }
 
-func (s *Service) handleFleetOverview(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.guard.VerifyOperatorBearer(r.Context(), r.Header.Get("Authorization")); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "error_description": err.Error()})
-		return
-	}
-
-	agents, adminStatus, err := s.fetchFleetAgents(r.Context())
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]any{
-			"error":             "lumoauth_admin_error",
-			"error_description": err.Error(),
-			"upstream_status":   adminStatus,
-		})
-		return
-	}
-
-	events, revoked := s.revocations.Snapshot()
-	s.mu.RLock()
-	deployments := []*DeploymentState{s.deployments["checkout-staging"], s.deployments["checkout-prod"]}
-	rollbacks := append([]RollbackRecord(nil), s.rollbacks...)
-	alerts := append([]AlertIncident(nil), s.alerts...)
-	s.mu.RUnlock()
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"agents":          agents,
-		"deployments":     deployments,
-		"rollbacks":       rollbacks,
-		"alerts":          alerts,
-		"caep_events":     events,
-		"revoked_cache":   revoked,
-		"upstream_status": adminStatus,
-	})
-}
-
-func (s *Service) handleFleetEvents(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.guard.VerifyOperatorBearer(r.Context(), r.Header.Get("Authorization")); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "error_description": err.Error()})
-		return
-	}
-	events, revoked := s.revocations.Snapshot()
-	s.mu.RLock()
-	rollbacks := append([]RollbackRecord(nil), s.rollbacks...)
-	s.mu.RUnlock()
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"caep_events":   events,
-		"revoked_cache": revoked,
-		"rollbacks":     rollbacks,
-	})
-}
-
-func (s *Service) handleSuspendAgent(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.guard.VerifyOperatorBearer(r.Context(), r.Header.Get("Authorization")); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "error_description": err.Error()})
-		return
-	}
-	agentID := r.PathValue("agentId")
-	status, body, err := s.adminRequest(r.Context(), http.MethodPost, "/admin/agents/"+agentID+"/disable", nil)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "admin_request_failed", "error_description": err.Error()})
-		return
-	}
-	writeJSON(w, status, map[string]any{
-		"agent_id":        agentID,
-		"action":          "suspended",
-		"upstream_status": status,
-		"response":        body,
-	})
-}
-
-func (s *Service) handleResumeAgent(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.guard.VerifyOperatorBearer(r.Context(), r.Header.Get("Authorization")); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "error_description": err.Error()})
-		return
-	}
-	agentID := r.PathValue("agentId")
-	status, body, err := s.adminRequest(r.Context(), http.MethodPost, "/admin/agents/"+agentID+"/enable", nil)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "admin_request_failed", "error_description": err.Error()})
-		return
-	}
-	if status < 400 {
-		s.revocations.Clear("agent_" + agentID)
-	}
-	writeJSON(w, status, map[string]any{
-		"agent_id":        agentID,
-		"action":          "resumed",
-		"upstream_status": status,
-		"response":        body,
-	})
-}
-
-func (s *Service) handleFleetKillSwitch(w http.ResponseWriter, r *http.Request) {
-	if _, err := s.guard.VerifyOperatorBearer(r.Context(), r.Header.Get("Authorization")); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized", "error_description": err.Error()})
-		return
-	}
-
-	targetIDs := []string{}
-	if s.triageAgentID != "" {
-		targetIDs = append(targetIDs, s.triageAgentID)
-	}
-	if s.deployAgentID != "" {
-		targetIDs = append(targetIDs, s.deployAgentID)
-	}
-	if len(targetIDs) == 0 {
-		agents, _, err := s.fetchFleetAgents(r.Context())
-		if err == nil {
-			for _, a := range agents {
-				if id, ok := a["agentId"].(string); ok && id != "" {
-					targetIDs = append(targetIDs, id)
-				}
-			}
+func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request, _ string) {
+	agents := make([]map[string]any, 0, len(s.fleet))
+	for _, id := range s.fleet {
+		status, body, err := s.admin(r.Context(), http.MethodGet, "/admin/agents/"+id)
+		if err != nil || status != http.StatusOK {
+			writeError(w, http.StatusBadGateway, "lumoauth_admin_error", fmt.Sprintf("GET /admin/agents/%s answered %d", id, status))
+			return
+		}
+		if agent, ok := body["data"].(map[string]any); ok {
+			agents = append(agents, agent)
 		}
 	}
-
-	results := make([]map[string]any, 0, len(targetIDs))
-	for _, agentID := range targetIDs {
-		status, _, err := s.adminRequest(r.Context(), http.MethodPost, "/admin/agents/"+agentID+"/disable", nil)
-		entry := map[string]any{"agent_id": agentID, "status": status}
-		if err != nil {
-			entry["error"] = err.Error()
-		}
-		results = append(results, entry)
-	}
-
-	logTrace("fleet.kill_switch", map[string]any{
-		"agents_suspended": targetIDs,
-		"docs":             "https://docs.lumoauth.dev/agents/governance",
-	})
+	events, revoked := s.revocations.Snapshot()
+	deployments, rollbacks, alerts := s.state()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"suspended": results,
+		"agents": agents, "deployments": deployments, "rollbacks": rollbacks, "alerts": alerts,
+		"caep_events": events, "revoked": revoked,
 	})
 }
 
-func (s *Service) fetchFleetAgents(ctx context.Context) ([]map[string]any, int, error) {
-	status, payload, err := s.adminRequest(ctx, http.MethodGet, "/admin/agents?limit=100", nil)
-	if err != nil {
-		return nil, status, err
+// handleTriggerAlert simulates the monitoring system at three in the morning.
+func (s *Service) handleTriggerAlert(w http.ResponseWriter, _ *http.Request, operatorID string) {
+	now := time.Now().UTC()
+	alert := Alert{
+		ID:              newID("INC-"),
+		Service:         "checkout",
+		Severity:        "critical",
+		Summary:         "8.4% of checkout requests fail since release v2.14.3",
+		SuspectRevision: "v2.14.3",
+		TargetRevision:  "v2.14.2",
+		TriggeredAt:     now,
+		Status:          "open",
 	}
-	if status >= 400 {
-		return nil, status, fmt.Errorf("GET /admin/agents returned %d", status)
+	s.mu.Lock()
+	for name, errorRate := range map[string]float64{"checkout-staging": 8.4, "checkout-prod": 7.9} {
+		dep := s.deployments[name]
+		dep.CurrentRevision, dep.ErrorRatePct, dep.Status, dep.LastUpdated = alert.SuspectRevision, errorRate, "degraded", now
+		s.deployments[name] = dep
 	}
-	dataRaw, _ := payload["data"].([]any)
-	fleet := make([]map[string]any, 0, len(dataRaw))
-	for _, item := range dataRaw {
-		agent, ok := item.(map[string]any)
-		if !ok {
+	s.alerts = append([]Alert{alert}, s.alerts...)
+	s.mu.Unlock()
+	logTrace("alert.opened", map[string]any{"incident": alert.ID, "operator": operatorID})
+	writeJSON(w, http.StatusCreated, map[string]any{"alert": alert})
+}
+
+// handleAgentStatus suspends ("disable") or resumes ("enable") one agent of the fleet.
+func (s *Service) handleAgentStatus(action string) func(http.ResponseWriter, *http.Request, string) {
+	return func(w http.ResponseWriter, r *http.Request, operatorID string) {
+		agentID := r.PathValue("agentId")
+		if !slices.Contains(s.fleet, agentID) {
+			writeError(w, http.StatusNotFound, "unknown_agent", "this agent is not in the fleet")
+			return
+		}
+		status, _, err := s.admin(r.Context(), http.MethodPost, "/admin/agents/"+agentID+"/"+action)
+		if err != nil || status >= 400 {
+			writeError(w, http.StatusBadGateway, "lumoauth_admin_error", fmt.Sprintf("LumoAuth answered %d", status))
+			return
+		}
+		logTrace("fleet."+action, map[string]any{"agent": agentID, "operator": operatorID})
+		writeJSON(w, http.StatusOK, map[string]string{"agent_id": agentID, "action": action})
+	}
+}
+
+// handleKillSwitch suspends every agent of the fleet. It goes on when one
+// agent cannot be suspended, and reports that agent.
+func (s *Service) handleKillSwitch(w http.ResponseWriter, r *http.Request, operatorID string) {
+	suspended, failed := []string{}, []string{}
+	for _, agentID := range s.fleet {
+		status, _, err := s.admin(r.Context(), http.MethodPost, "/admin/agents/"+agentID+"/disable")
+		if err != nil || status >= 400 {
+			failed = append(failed, agentID)
 			continue
 		}
-		id, _ := agent["agentId"].(string)
-		name, _ := agent["name"].(string)
-		if id == s.triageAgentID || id == s.deployAgentID || strings.HasPrefix(name, "Atlas ") {
-			fleet = append(fleet, agent)
-		}
+		suspended = append(suspended, agentID)
 	}
-	return fleet, status, nil
+	logTrace("fleet.kill_switch", map[string]any{
+		"suspended": suspended, "failed": failed, "operator": operatorID,
+		"docs": "https://docs.lumoauth.dev/agents/governance",
+	})
+	status := http.StatusOK
+	if len(failed) > 0 {
+		status = http.StatusBadGateway
+	}
+	writeJSON(w, status, map[string]any{"suspended": suspended, "failed": failed})
 }
 
-func (s *Service) adminRequest(ctx context.Context, method, path string, payload any) (int, map[string]any, error) {
-	if s.orgID == "" || s.apiKey == "" {
-		return http.StatusServiceUnavailable, nil, fmt.Errorf("LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY are required")
-	}
-	var bodyReader io.Reader
-	if payload != nil {
-		raw, err := json.Marshal(payload)
+// operator lets only a person through who may operate the fleet.
+func (s *Service) operator(next func(http.ResponseWriter, *http.Request, string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		userID, err := s.guard.VerifyOperator(r)
 		if err != nil {
-			return 0, nil, err
+			var refused *authError
+			errors.As(err, &refused)
+			writeError(w, refused.status, refused.code, refused.message)
+			return
 		}
-		bodyReader = bytes.NewReader(raw)
+		next(w, r, userID)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, s.issuer+path, bodyReader)
+}
+
+func (s *Service) refuseAgent(w http.ResponseWriter, action string, err error) {
+	var refused *authError
+	errors.As(err, &refused)
+	logTrace(action+".refused", map[string]any{
+		"status": refused.status, "error": refused.code, "reason": refused.message,
+		"docs": "https://docs.lumoauth.dev/oauth/security",
+	})
+	if refused.status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", `DPoP error="invalid_token"`)
+	}
+	writeError(w, refused.status, refused.code, refused.message)
+}
+
+func (s *Service) state() ([]Deployment, []Rollback, []Alert) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	deployments := make([]Deployment, 0, len(serviceNames))
+	for _, name := range serviceNames {
+		deployments = append(deployments, s.deployments[name])
+	}
+	return deployments, append([]Rollback{}, s.rollbacks...), append([]Alert{}, s.alerts...)
+}
+
+// admin calls the LumoAuth Admin API with the API key of this service.
+func (s *Service) admin(ctx context.Context, method, path string) (int, map[string]any, error) {
+	req, err := http.NewRequestWithContext(ctx, method, s.issuer+path, bytes.NewReader(nil))
 	if err != nil {
 		return 0, nil, err
 	}
 	req.Header.Set("X-API-Key", s.apiKey)
 	req.Header.Set("Accept", "application/json")
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-
-	var parsed map[string]any
-	_ = json.NewDecoder(resp.Body).Decode(&parsed)
-	return resp.StatusCode, parsed, nil
+	var body map[string]any
+	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body)
+	return resp.StatusCode, body, nil
 }
 
 func (s *Service) withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", s.corsOrigin)
-		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, DPoP, X-LumoAuth-Approval-Token")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		if r.Header.Get("Origin") == s.corsOrigin {
+			w.Header().Set("Access-Control-Allow-Origin", s.corsOrigin)
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+		}
+		w.Header().Add("Vary", "Origin")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -623,16 +438,26 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+func writeError(w http.ResponseWriter, status int, code, description string) {
+	writeJSON(w, status, map[string]string{"error": code, "error_description": description})
+}
+
+// logTrace writes one line of JSON for each step. It never contains a token.
 func logTrace(event string, fields map[string]any) {
 	fields["event"] = event
-	fields["timestamp"] = time.Now().UTC().Format(time.RFC3339)
 	line, _ := json.Marshal(fields)
 	log.Println(string(line))
 }
 
-func envOrDefault(key, fallback string) string {
-	if val := strings.TrimSpace(os.Getenv(key)); val != "" {
-		return val
+func newID(prefix string) string {
+	raw := make([]byte, 4)
+	_, _ = rand.Read(raw)
+	return prefix + hex.EncodeToString(raw)
+}
+
+func env(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
 	}
 	return fallback
 }

@@ -7,6 +7,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY server.py ./
 
+USER nobody
+
 ENV HOST=0.0.0.0
 ENV PORT=3001
 ENV MCP_PATH=/warehouse/mcp

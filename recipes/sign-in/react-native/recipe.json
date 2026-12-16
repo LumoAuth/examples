@@ -19,10 +19,10 @@
       "files": ["js/auth.ts", "js/App.tsx", "js/app.json", "js/package.json"],
       "run": "cd sign-in/react-native/js && npm install && npx expo run:android",
       "checked": "compiled",
-      "note": "It passes `tsc --noEmit` with Expo 58 and React Native 0.88. It did not run on a phone or a simulator: none was available."
+      "note": "It passes `tsc --noEmit`, and `expo export` builds the Android bundle, with Expo 58 and React Native 0.88. It did not run on a phone or a simulator: none was available."
     }
   ],
   "output": "Signed in as maya.chen@example.com\nUserInfo answered for maya.chen@example.com",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The app was type-checked, not run. The same SDK calls ran in Node.js against an organization, with a desktop browser in place of the system browser. The code exchange, the secure store, the refresh and the sign-out worked there. The redirect to the app's scheme came only from a second visit, after the person had signed in: right after the sign-in form, the browser blocked it."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The app was type-checked and bundled, not run. The sign-in of its application ran in a desktop browser: after the sign-in form and the consent, LumoAuth sent the browser to the scheme of the app with a code, and the code gave the tokens. The secure store, the refresh and the sign-out ran earlier with the same SDK calls in Node.js."
 }

@@ -49,8 +49,9 @@ export default function Demo() {
 
 export function States() {
   return (
-    <div className="grid w-full max-w-4xl gap-4">
+    <div className="grid w-full grid-cols-1 max-w-4xl gap-4">
       <ApprovalsInbox requests={[]} />
+      <ApprovalsInbox requests={[]} loading />
       <ApprovalsInbox requests={[]} error="The requests could not be loaded. Your session may have ended." />
     </div>
   );

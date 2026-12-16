@@ -21,7 +21,7 @@ import DemoSource from '!!raw-loader!@site/src/previews/buttons';
   <Demo />
 </ComponentPreview>
 
-The SDK adds no style. The first two buttons here use the button classes of this site, and the third wraps a link.
+The SDK adds no style. The first two buttons here use the button classes of this site, and the third wraps an element.
 
 ## Installation
 
@@ -44,6 +44,8 @@ import { buttonVariants } from '@/components/ui/button';
 
 **With children.** The component wraps your element and adds the action to it. Use this for your own label or icon. `className` is not applied in this form: style the child.
 
+The wrapper is the button, so wrap plain elements such as a `<span>` or an icon. Do not put a `<button>` or a link inside: the Enter key would then start the action twice.
+
 ```tsx
 import { SignOutButton } from '@lumoauth/react';
 
@@ -56,8 +58,8 @@ import { SignOutButton } from '@lumoauth/react';
 
 | Button | Action |
 |---|---|
-| `SignInButton` | Goes to the hosted sign-in page of your organization. (In password mode, which LumoAuth does not support, it goes to `signInUrl`.) |
-| `SignUpButton` | Goes to `signUpUrl`, your own sign-up page. Without it, to the `afterSignUpUrl` of the provider, or `/sign-up`. |
+| `SignInButton` | Goes to the hosted sign-in page of your organization. |
+| `SignUpButton` | Goes to `signUpUrl`, your own sign-up page. Without it, to the `afterSignUpUrl` of the provider, or `/sign-up`. To open the hosted sign-up page at once, call `signInWithRedirect({ prompt: 'create' })`. |
 | `SignOutButton` | Revokes the access token, clears the stored tokens, ends the session at LumoAuth, and goes to `afterSignOutUrl`. |
 
 ## Props
@@ -66,7 +68,7 @@ import { SignOutButton } from '@lumoauth/react';
 
 <PropsTable rows={[
   {name: 'children', type: 'ReactNode', description: 'Your own element. The component wraps it and adds the action.'},
-  {name: 'signInUrl', type: 'string', description: 'Used only in password mode, which LumoAuth does not support. In the default mode the button goes to the hosted sign-in page.'},
+  {name: 'signInUrl', type: 'string', description: 'Has no effect: the button goes to the hosted sign-in page.'},
   {name: 'className', type: 'string', description: 'Class name for the default button. Not applied when you pass children.'},
 ]} />
 

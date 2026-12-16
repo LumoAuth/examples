@@ -30,7 +30,7 @@
       "description": "Non-interactive script that authenticates with `LUMO_API_KEY`, runs `lumo doctor`, and lists apps, users, and agents as JSON."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified POSIX syntax with `sh -n quickstart.sh && sh -n ci-setup.sh`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Installed the published binary with the install script on Linux, and ran both scripts against an organization: a device sign-in approved and denied in the browser, a key with the four scopes, a key with one scope, and a wrong key. Homebrew was not run."
 }

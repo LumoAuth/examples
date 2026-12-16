@@ -7,7 +7,6 @@ import {
   CONSOLE_URL,
   PAYMENTS_API_URL,
   clearTrace,
-  createBrowserAuthModule,
   fetchAuditEvents,
   fetchConfig,
   fetchSession,
@@ -92,23 +91,20 @@ async function handleSignIn(): Promise<void> {
 
 async function handleSignOut(): Promise<void> {
   statusBanner.value = null;
-  const cfg = config.value;
-  await logoutSession();
-  session.value = await fetchSession();
-  await refreshTraceOnly();
-  if (cfg) {
-    const browserAuth = createBrowserAuthModule(cfg);
-    if (browserAuth) {
-      const endSessionUrl = browserAuth.buildEndSessionUrl({
-        postLogoutRedirectUri: `${window.location.origin}/`,
-      });
-      statusBanner.value = {
-        kind: 'ok',
-        text: `Tokens revoked via RFC 7009. End your LumoAuth SSO session at ${endSessionUrl}`,
-      };
-    }
-  }
+  const { endSessionUrl } = await logoutSession();
+  // The Payments API revoked the tokens. This redirect also ends the LumoAuth
+  // session, and LumoAuth returns the browser to this page.
+  window.location.href = endSessionUrl || '/';
 }
+
+const SIGN_IN_ERRORS: Record<string, string> = {
+  access_denied: 'You did not allow Brightpay to use your account.',
+  unknown_sign_in: 'This sign-in did not start in this browser, or it is too old. Start again.',
+  unsigned_response: 'The answer had no signature, so Brightpay did not use it.',
+  invalid_response: 'The signed answer could not be verified.',
+  par_failed: 'LumoAuth did not accept the pushed request.',
+  token_exchange_failed: 'LumoAuth did not accept the code.',
+};
 
 function selectPreset(kind: 'small' | 'large'): void {
   pendingStepUp.value = null;
@@ -150,6 +146,7 @@ async function handlePay(): Promise<void> {
       };
     } else {
       statusBanner.value = { kind: 'err', text: `Payment refused: ${result.error}` };
+      if (result.status === 401) session.value = await fetchSession();
     }
   } catch (err) {
     statusBanner.value = {
@@ -198,28 +195,23 @@ async function handleLoadAuditEvents(): Promise<void> {
 onMounted(async () => {
   await refreshAll();
 
-  const params = new URLSearchParams(window.location.search);
-  const authError = params.get('auth_error');
+  const authError = new URLSearchParams(window.location.search).get('auth_error');
   if (authError) {
-    statusBanner.value = { kind: 'err', text: `Sign-in failed: ${authError}` };
+    window.history.replaceState({}, '', '/');
+    statusBanner.value = {
+      kind: 'err',
+      text: `Sign-in failed. ${SIGN_IN_ERRORS[authError] ?? 'Read the last step in the panel.'}`,
+    };
+    return;
   }
 
-  // If returning from an RFC 9470 step-up flow, automatically retry the pending high-value bill.
-  if (params.get('step_up') === '1' && session.value?.signedIn) {
-    const returnedPayee = params.get('payee');
-    const returnedRef = params.get('ref');
-    const returnedCents = Number(params.get('cents') || 0);
-    if (returnedPayee && returnedCents > 0) {
-      payee.value = returnedPayee;
-      reference.value = returnedRef || 'BILL-PAY';
-      amountDollars.value = (returnedCents / 100).toFixed(2);
-      window.history.replaceState({}, '', '/');
-      await handlePay();
-      return;
-    }
-  }
-  if (params.has('signed_in') || params.has('auth_error')) {
-    window.history.replaceState({}, '', '/');
+  // After a step-up (RFC 9470) the server returns the payment that waited for it.
+  const waiting = session.value?.pendingPayment;
+  if (waiting) {
+    payee.value = waiting.payee;
+    reference.value = waiting.reference;
+    amountDollars.value = (waiting.amountCents / 100).toFixed(2);
+    await handlePay();
   }
 });
 </script>
@@ -278,7 +270,7 @@ onMounted(async () => {
             <div>
               <span class="eyebrow">Everyday Checking &middot; BP-4821-009</span>
               <p class="balance-amount">
-                {{ formatMoney(session?.balanceCents ?? 485000) }}
+                {{ session?.signedIn ? formatMoney(session.balanceCents ?? 0) : '$ ----' }}
               </p>
             </div>
             <div class="posture-pills">
@@ -384,8 +376,7 @@ onMounted(async () => {
 
         <!-- DPoP Replay Tester -->
         <ReplayTester
-          v-if="session?.signedIn && session.accessToken && session.dpopThumbprint"
-          :access-token="session.accessToken"
+          v-if="session?.signedIn && session.dpopThumbprint"
           :dpop-thumbprint="session.dpopThumbprint"
           @tested="refreshTraceOnly"
         />
@@ -412,6 +403,9 @@ onMounted(async () => {
               </tr>
             </thead>
             <tbody>
+              <tr v-if="!session?.signedIn">
+                <td colspan="4" class="muted">Sign in to see your payments.</td>
+              </tr>
               <tr v-for="item in session?.payments ?? []" :key="item.id">
                 <td>
                   <strong>{{ item.payee }}</strong>
@@ -435,7 +429,7 @@ onMounted(async () => {
             <div>
               <h3>Token introspection &amp; audit evidence</h3>
               <p class="muted">
-                Inspect token state via RFC 7662 or inspect organization audit events streamed to SIEM.
+                Read the state of your token (RFC 7662), and your own events in the audit log.
               </p>
             </div>
             <div class="preset-group">
@@ -447,7 +441,12 @@ onMounted(async () => {
               >
                 Introspect token
               </button>
-              <button type="button" class="btn btn--ghost btn--sm" @click="handleLoadAuditEvents">
+              <button
+                v-if="session?.signedIn"
+                type="button"
+                class="btn btn--ghost btn--sm"
+                @click="handleLoadAuditEvents"
+              >
                 Load audit logs
               </button>
               <a

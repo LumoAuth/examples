@@ -12,6 +12,13 @@ import {
   X,
 } from 'lucide-react';
 
+type JsonMap = Record<string, unknown>;
+
+export interface DecodedToken {
+  header: JsonMap;
+  payload: JsonMap;
+}
+
 export interface FlowStep {
   id: string;
   /** Plain-language summary of what this step does. */
@@ -25,8 +32,8 @@ export interface FlowStep {
   note?: string;
   /** Refusal message when state is `failed`. */
   error?: string;
-  /** JWT access token used in this step (decoded locally for inspection). */
-  token?: string;
+  /** Header and payload of the access token. The token itself never reaches the browser. */
+  claims?: DecodedToken | null;
   /** Verified docs.lumoauth.dev link for this feature. */
   docsHref?: string;
 }
@@ -35,28 +42,6 @@ export interface HowThisWorksProps {
   steps: FlowStep[];
   title?: string;
   defaultOpen?: boolean;
-}
-
-type JsonMap = Record<string, unknown>;
-
-function decodeBase64Url(segment: string): JsonMap | null {
-  try {
-    const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as JsonMap;
-  } catch {
-    return null;
-  }
-}
-
-function decodeJwt(token: string): { header: JsonMap; payload: JsonMap } | null {
-  const parts = token.trim().split('.');
-  if (parts.length !== 3) return null;
-  const header = decodeBase64Url(parts[0]);
-  const payload = decodeBase64Url(parts[1]);
-  return header && payload ? { header, payload } : null;
 }
 
 function formatEpoch(value: unknown): string {
@@ -84,22 +69,13 @@ const CLAIM_META: Array<{ key: string; label: string; format?: (v: unknown) => s
   { key: 'exp', label: 'Expires (exp)', format: formatEpoch },
 ];
 
-function DecodedJwtBox({ token }: { token: string }) {
-  const decoded = React.useMemo(() => decodeJwt(token), [token]);
+function DecodedJwtBox({ decoded }: { decoded: DecodedToken }) {
   const [showRaw, setShowRaw] = React.useState(false);
-
-  if (!decoded) {
-    return (
-      <div className="cp-token-card cp-muted">
-        Token is opaque; inspect claims through LumoAuth introspection.
-      </div>
-    );
-  }
 
   return (
     <div className="cp-token-card">
       <div className="cp-row">
-        <strong>Decoded JWT</strong>
+        <strong>Claims of the access token</strong>
         <div className="cp-inline">
           {Boolean(decoded.header.typ) && (
             <span className="cp-pill cp-mono">{String(decoded.header.typ)}</span>
@@ -188,8 +164,7 @@ export function HowThisWorks({
 
       {steps.length === 0 ? (
         <p className="cp-muted cp-small" style={{ padding: '14px 16px', margin: 0 }}>
-          Open a record, toggle shift status, break the glass, or export GDPR data to inspect live
-          requests, HTTP status codes, decoded JWT claims, and docs links here.
+          Use the page, and the requests to LumoAuth and to the Records API appear here.
         </p>
       ) : (
         <ol className="cp-htw-list">
@@ -243,14 +218,14 @@ export function HowThisWorks({
                       </p>
                     )}
                     <div className="cp-htw-links">
-                      {step.token && (
+                      {step.claims && (
                         <button
                           type="button"
                           className="cp-link-btn"
                           aria-expanded={isExpanded}
                           onClick={() => setExpandedId(isExpanded ? null : step.id)}
                         >
-                          {isExpanded ? 'Hide the token' : 'Show the token'}
+                          {isExpanded ? 'Hide the token claims' : 'Show the token claims'}
                         </button>
                       )}
                       {step.docsHref && (
@@ -267,7 +242,7 @@ export function HowThisWorks({
                     </div>
                   </div>
                 </div>
-                {isExpanded && step.token && <DecodedJwtBox token={step.token} />}
+                {isExpanded && step.claims && <DecodedJwtBox decoded={step.claims} />}
               </li>
             );
           })}

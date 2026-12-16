@@ -84,7 +84,7 @@
     "label": "RFC 9396",
     "title": "Rich authorization requests",
     "area": "OAuth and OpenID Connect",
-    "use": "Structured detail on JIT requests and agent CIBA requests.",
+    "use": "Consent to one exact action in a user sign-in, and structured detail on JIT requests and agent CIBA requests.",
     "url": "https://www.rfc-editor.org/rfc/rfc9396"
   },
   {
@@ -286,6 +286,14 @@
     "area": "Agents",
     "use": "A short-lived token for one transaction across services.",
     "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/"
+  },
+  {
+    "key": "wag",
+    "label": "Workload Authorization Grant",
+    "title": "Workload Authorization Grant (draft-carleton-workload-authz-grant)",
+    "area": "Agents",
+    "use": "Tokens for the agents of another platform, and grants for your own agents.",
+    "url": "https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/"
   },
   {
     "key": "attestation-client-auth",

@@ -1,50 +1,38 @@
 {
   "create": null,
-  "run": "cd starters/minimal-agent\n# Terminal 1: start the sample MCP server\nnode mcp-server.mjs\n\n# Terminal 2: run the Node or Python agent\nnode agent.mjs\n# or:\npython3 agent.py",
+  "run": "cd starters/minimal-agent\ncp .env.example .env\n# Fill in .env, then start the server in one terminal:\nset -a && source .env && set +a\nnode mcp-server.mjs\n\n# Run an agent in a second terminal:\nset -a && source .env && set +a\nnode agent.mjs\n# or:\npython3 agent.py",
   "env": [
-    "LUMO_BASE_URL",
-    "LUMO_ORG",
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
     {
-      "name": "LUMO_ADMIN_TOKEN",
-      "text": "An admin token from `lumo login`, or an API key of your organization (`lmk_...`) with `admin:agents:read` and `admin:agents:write`."
+      "name": "LUMOAUTH_API_KEY",
+      "text": "An API key of your organization (`lmk_…`) with the scopes `admin:agents:read` and `admin:agents:write`."
+    },
+    {
+      "name": "AGENT_OWNER",
+      "text": "Optional. The email address of the user who owns the agent. The owner cannot approve its requests. Leave it empty when another administrator approves."
     },
     {
       "name": "MCP_URL",
-      "text": "The address of the sample MCP server. Defaults to `http://localhost:8081/mcp`."
-    },
-    {
-      "name": "LUMO_MCP_SERVER_ID",
-      "text": "Optional. The ID of your registered MCP server (`mcp_...`), used in the metadata link that `mcp-server.mjs` serves."
-    },
-    {
-      "name": "MCP_PORT",
-      "text": "Optional. The local port that `mcp-server.mjs` listens on. Defaults to `8081`."
-    },
-    {
-      "name": "MCP_RESOURCE_URI",
-      "text": "Optional. The resource URI that `mcp-server.mjs` advertises in its metadata. Defaults to `http://localhost:8081/mcp`."
+      "text": "Optional. The address of the sample MCP server, and the audience of the tokens for it. Default: `http://localhost:8081/mcp`."
     }
   ],
   "envFile": ".env.example",
   "files": [
     {
       "path": "mcp-server.mjs",
-      "description": "Sample MCP server in Node 20 that serves RFC 9728 protected resource metadata and returns a 401 challenge without a bearer token."
+      "description": "Sample MCP server that serves RFC 9728 metadata, answers with the `401` challenge, and verifies each token with the keys of your organization."
     },
     {
       "path": "agent.mjs",
-      "description": "Node 20 script that registers an agent, mints a scoped token, calls the sample MCP server, and requests a just-in-time permission."
+      "description": "Node.js agent that registers itself once, gets a token, calls the server, and asks a person before a refund."
     },
     {
       "path": "agent.py",
-      "description": "Python 3.10 equivalent of `agent.mjs`, using only `urllib` from the standard library."
-    },
-    {
-      "path": "agent-api.http",
-      "description": "HTTP requests for the same Admin API, MCP, and just-in-time calls in VS Code REST Client or JetBrains HTTP Client."
+      "description": "The same agent in Python, with `urllib` from the standard library."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `node --check mcp-server.mjs`, `node --check agent.mjs`, and `python3 -m py_compile agent.py`, and tested `mcp-server.mjs` locally for RFC 9728 metadata and the 401 challenge."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization in both languages, each with an approval and with a denial in the portal, and once without a decision until the request expired. The server also refused no token, a garbage token, and tokens of other organizations."
 }

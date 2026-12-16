@@ -1,80 +1,95 @@
 # Toolshed local stack:
-#   - warehouse-mcp   (FastMCP Python + lumoauth-fastmcp, port 3001)
-#   - issues-mcp      (TypeScript SDK + @lumoauth/mcp + DPoP, port 3002)
-#   - vendor-upstream (unchanged legacy server, internal network only, port 3013)
-#   - vendor-mcp      (`npx lumoauth secure` wrapper in front of vendor-upstream, port 3003)
+#   - warehouse-mcp   (FastMCP + lumoauth-fastmcp, internal port 3001)
+#   - issues-mcp      (TypeScript SDK + @lumoauth/mcp + DPoP, internal port 3002)
+#   - vendor-upstream (unchanged legacy server, internal port 3013)
+#   - vendor-mcp      (`lumoauth secure` in front of vendor-upstream, port 3003)
 #   - ext-authz       (`lumoauth ext-authz` check service for Envoy, internal port 9001)
-#   - gateway         (Envoy routing /warehouse, /issues, /vendor on port 8080)
+#   - gateway         (Envoy: /warehouse/mcp, /issues/mcp, /vendor/mcp on port 8080)
+#
+# Every service receives only the settings that it reads. The Admin API key and
+# the secrets of the two calling agents never enter a container.
+
+x-lumoauth: &lumoauth
+  LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
+  LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID:-}"
+  LUMOAUTH_MCP_CLIENT_ID: "${LUMOAUTH_MCP_CLIENT_ID:-}"
+  LUMOAUTH_MCP_CLIENT_SECRET: "${LUMOAUTH_MCP_CLIENT_SECRET:-}"
 
 services:
   warehouse-mcp:
     build: ./warehouse-mcp
-    env_file:
-      - .env
+    image: toolshed/warehouse-mcp:1.0
     environment:
-      HOST: "0.0.0.0"
-      PORT: "3001"
-      MCP_PATH: "/warehouse/mcp"
-      LUMOAUTH_MCP_SERVER_ID: "${WAREHOUSE_MCP_SERVER_ID:-}"
-    ports:
-      - "3001:3001"
+      <<: *lumoauth
+      WAREHOUSE_MCP_SERVER_ID: "${WAREHOUSE_MCP_SERVER_ID:-}"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:3001/healthz')"]
+      interval: 5s
+      retries: 12
 
   issues-mcp:
     build: ./issues-mcp
-    env_file:
-      - .env
+    image: toolshed/issues-mcp:1.0
     environment:
-      HOST: "0.0.0.0"
-      PORT: "3002"
-      LUMOAUTH_MCP_SERVER_ID: "${ISSUES_MCP_SERVER_ID:-}"
-    ports:
-      - "3002:3002"
+      <<: *lumoauth
+      ISSUES_MCP_SERVER_ID: "${ISSUES_MCP_SERVER_ID:-}"
+      ISSUES_AGENT_CLIENT_ID: "${ISSUES_AGENT_CLIENT_ID:-}"
+      ISSUES_AGENT_CLIENT_SECRET: "${ISSUES_AGENT_CLIENT_SECRET:-}"
+      TRACKER_CONNECTION_ID: "${TRACKER_CONNECTION_ID:-}"
+      TRACKER_API_URL: "${TRACKER_API_URL:-https://api.github.com/issues}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/healthz"]
+      interval: 5s
+      retries: 12
 
-  # Unchanged legacy vendor MCP server — intentionally NOT published to the host
-  # so every caller must pass through Envoy + ext-authz or the lumoauth secure proxy.
+  # The unchanged legacy server checks no token, so its port is not published.
+  # Every caller passes through Envoy or through the lumoauth secure proxy.
   vendor-upstream:
     build: ./vendor-mcp
+    image: toolshed/vendor-mcp:1.0
     command: ["node", "server.mjs"]
     environment:
       VENDOR_UPSTREAM_HOST: "0.0.0.0"
       VENDOR_UPSTREAM_PORT: "3013"
 
-  # Standalone `lumoauth secure` proxy wrapping the unchanged vendor server.
+  # The second way to protect the legacy server: `lumoauth secure`, without Envoy.
   vendor-mcp:
     build: ./vendor-mcp
-    env_file:
-      - .env
+    image: toolshed/vendor-mcp:1.0
     environment:
-      PORT: "3003"
-      MCP_PATH: "/vendor/mcp"
-      LUMOAUTH_MCP_SERVER_ID: "${VENDOR_MCP_SERVER_ID:-}"
+      <<: *lumoauth
+      VENDOR_MCP_SERVER_ID: "${VENDOR_MCP_SERVER_ID:-}"
+      VENDOR_PROXY_PUBLIC_URL: "http://localhost:3003"
       VENDOR_UPSTREAM_URL: "http://vendor-upstream:3013/mcp"
     ports:
-      - "3003:3003"
+      - "127.0.0.1:3003:3003"
     depends_on:
       - vendor-upstream
 
-  # Envoy HTTP ext_authz check service (`lumoauth ext-authz`) protecting /vendor/mcp.
+  # Envoy asks this service about every request to /vendor/mcp.
   ext-authz:
     build:
       context: ./gateway
       dockerfile: Dockerfile.ext-authz
-    env_file:
-      - .env
+    image: toolshed/ext-authz:1.0
     environment:
-      PORT: "9001"
+      <<: *lumoauth
       LUMOAUTH_MCP_SERVER_ID: "${VENDOR_MCP_SERVER_ID:-}"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9001/healthz"]
+      interval: 5s
+      retries: 12
 
-  # Single entry address for all three MCP servers: http://localhost:8080
+  # One entry address for all three MCP servers: http://localhost:8080
   gateway:
-    image: envoyproxy/envoy:v1.32-latest
+    image: envoyproxy/envoy:v1.34-latest
     command: ["-c", "/etc/envoy/envoy.yaml"]
     volumes:
       - ./gateway/envoy.yaml:/etc/envoy/envoy.yaml:ro
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
-      - warehouse-mcp
-      - issues-mcp
-      - vendor-upstream
-      - ext-authz
+      warehouse-mcp: { condition: service_healthy }
+      issues-mcp: { condition: service_healthy }
+      ext-authz: { condition: service_healthy }
+      vendor-upstream: { condition: service_started }

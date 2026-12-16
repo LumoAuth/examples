@@ -1,15 +1,11 @@
-// Forgeline Deploy Service (Node.js, Express 5) — Hop 3 of the 3-service deploy chain.
+// Forgeline deploy-service (Node.js, Express 5).
 //
-// Responsibilities:
-//   1. Verify the incoming JWT locally against the organization JWKS expecting
-//      aud == DEPLOY_SERVICE_RESOURCE and scope `deployments:write`.
-//   2. Check the developer's RBAC permission (`deploy.staging` or `deploy.production`)
-//      via @lumoauth/backend (`lumo.permissions.check`) with 429 Retry-After backoff.
-//   3. Return either a release receipt (200) or a structured refusal (403), always
-//      including the complete 3-hop decoded "How this works" audit trail.
+// POST /v1/deployments releases an image. It needs a token with the audience
+// DEPLOY_SERVICE_RESOURCE and the scope deployments:write. Then it asks
+// LumoAuth whether the developer holds the permission for the environment:
+// deploy.staging or deploy.production.
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -23,27 +19,6 @@ import {
 import { LumoAuthBackend, LumoAuthRateLimitError } from '@lumoauth/backend';
 
 const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-function loadDotEnv() {
-  for (const candidate of [path.resolve(process.cwd(), '.env'), path.resolve(__dirname, '..', '..', '.env')]) {
-    if (!fs.existsSync(candidate)) continue;
-    const raw = fs.readFileSync(candidate, 'utf8');
-    for (const line of raw.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const eq = trimmed.indexOf('=');
-      if (eq <= 0) continue;
-      const key = trimmed.slice(0, eq).trim();
-      let value = trimmed.slice(eq + 1).trim();
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-        value = value.slice(1, -1);
-      }
-      if (!process.env[key]) process.env[key] = value;
-    }
-    return;
-  }
-}
 
 const ENV_PERMISSIONS = {
   staging: 'deploy.staging',
@@ -68,34 +43,23 @@ async function checkPermissionWithRetry(lumo, permission, userId) {
   return false;
 }
 
-function readTraceHeader(req) {
-  const raw = req.get('x-forgeline-trace');
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 export function createApp(envOverrides = {}) {
   const env = { ...process.env, ...envOverrides };
   const baseUrl = (env.LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
   const orgId = (env.LUMOAUTH_ORG_ID || '').trim();
-  const apiKey = (env.LUMOAUTH_API_KEY || '').trim();
+  const apiKey = (env.DEPLOY_SERVICE_API_KEY || '').trim();
   const deployResource = (env.DEPLOY_SERVICE_RESOURCE || 'https://deploy.forgeline.example.com').trim();
-  const port = Number(env.PORT || env.DEPLOY_SERVICE_PORT || 4103);
+  const port = Number(env.PORT || 4103);
 
   const portalUrl = (sub = '') => `${baseUrl}/orgs/${orgId || '<org>'}/portal${sub}`;
   const missingSettings = () => {
     const missing = [];
-    if (!orgId) missing.push({ name: 'LUMOAUTH_ORG_ID', hint: 'Sandbox organization slug', portalUrl: portalUrl('') });
+    if (!orgId) missing.push({ name: 'LUMOAUTH_ORG_ID', hint: 'Organization slug', portalUrl: portalUrl('') });
     if (!apiKey) {
       missing.push({
-        name: 'LUMOAUTH_API_KEY',
-        hint: 'API key with authz:check scope for RBAC permission checks',
-        portalUrl: portalUrl('/api-keys'),
+        name: 'DEPLOY_SERVICE_API_KEY',
+        hint: 'API key with the scope authz:check',
+        portalUrl: portalUrl('/settings/api-keys'),
       });
     }
     return missing;
@@ -109,11 +73,15 @@ export function createApp(envOverrides = {}) {
         baseUrl,
         orgId,
         secretKey: apiKey,
+        // The SDK keeps permission answers in memory by default. A release asks every
+        // time, so a role change applies to the next deploy.
+        cache: false,
       })
     : null;
 
   const app = express();
-  app.use(express.json());
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
 
   app.get(['/healthz', '/config-check'], (req, res) => {
     const missing = missingSettings();
@@ -127,7 +95,7 @@ export function createApp(envOverrides = {}) {
     });
   });
 
-  // Middleware 1: Verify the deploy-service JWT locally against JWKS and check scope.
+  // Verifies the token with the public keys of the organization.
   async function requireDeployToken(req, res, next) {
     const missing = missingSettings();
     if (missing.length > 0) {
@@ -168,29 +136,28 @@ export function createApp(envOverrides = {}) {
     next();
   }
 
-  // Final hop: verify RBAC permission for the target environment and return the 3-hop audit trail.
   app.post('/v1/deployments', requireDeployToken, async (req, res, next) => {
     try {
-      const environment = String(req.body?.environment || 'staging').toLowerCase();
-      const permission = ENV_PERMISSIONS[environment];
+      const environment = req.body?.environment;
+      const permission = Object.hasOwn(ENV_PERMISSIONS, environment) ? ENV_PERMISSIONS[environment] : null;
       if (!permission) {
         return res.status(400).json({
           ok: false,
           error: 'invalid_environment',
-          message: `Unknown environment "${environment}". Use "staging" or "production".`,
+          message: 'Use "staging" or "production".',
         });
       }
 
-      const trace = readTraceHeader(req);
+      const trace = [];
       const scopes = accessTokenScopes(req.auth);
       trace.push({
-        hop: 'hop-3 (artifact-service -> deploy-service)',
+        hop: 'gateway -> deploy-service',
         service: 'deploy-service',
-        action: 'Verified deploy-service audience token locally via JWKS (Express)',
+        action: 'Verified the token',
         method: req.method,
         url: `${req.protocol}://${req.get('host')}${req.originalUrl}`,
         status: 200,
-        verify_mode: 'local-jwks',
+        verify_mode: 'local JWKS',
         claims: {
           sub: req.auth.sub,
           aud: req.auth.aud,
@@ -203,16 +170,16 @@ export function createApp(envOverrides = {}) {
 
       const allowed = await checkPermissionWithRetry(lumo, permission, req.auth.sub);
       trace.push({
-        hop: 'authz (deploy-service -> lumoauth)',
+        hop: 'deploy-service -> lumoauth',
         service: 'deploy-service',
-        action: `Checked RBAC permission ${permission} for developer subject ${req.auth.sub}`,
+        action: `Checked the permission ${permission} of the developer`,
         method: 'POST',
         url: `${baseUrl}/orgs/${orgId}/api/v1/authz/check`,
-        status: allowed ? 200 : 403,
+        status: 200,
         note: allowed
-          ? `Allowed: subject ${req.auth.sub} holds ${permission}.`
-          : `Denied: subject ${req.auth.sub} does not hold ${permission}.`,
-        docs_href: 'https://docs.lumoauth.dev/tracks/backend',
+          ? `Allowed: the developer holds ${permission}.`
+          : `Denied: the developer does not hold ${permission}.`,
+        docs_href: 'https://docs.lumoauth.dev/api-reference/permissions',
       });
 
       if (!allowed) {
@@ -220,7 +187,7 @@ export function createApp(envOverrides = {}) {
           ok: false,
           error: 'forbidden',
           permission,
-          message: `Developer ${req.auth.sub} does not hold the "${permission}" permission for ${environment}.`,
+          message: `The developer does not hold the permission ${permission}.`,
           portal_url: portalUrl('/roles'),
           how_this_works: trace,
         });
@@ -232,11 +199,10 @@ export function createApp(envOverrides = {}) {
         release: {
           release_id: releaseId,
           environment,
-          service: req.body?.service || 'checkout-api',
-          ref: req.body?.ref || 'main',
-          build_id: req.body?.build_id || 'bld_unknown',
-          artifact_digest: req.body?.artifact_digest || null,
-          image_ref: req.body?.image_ref || null,
+          service: req.body.service ?? null,
+          ref: req.body.ref ?? null,
+          build_id: req.body.build_id ?? null,
+          image_ref: req.body.image_ref ?? null,
           deployed_by: req.auth.sub,
           deployed_at: new Date().toISOString(),
         },
@@ -248,19 +214,17 @@ export function createApp(envOverrides = {}) {
   });
 
   app.use((err, _req, res, _next) => {
-    console.error('[deploy-service] unhandled error:', err);
-    res.status(502).json({
-      ok: false,
-      error: 'deploy_service_error',
-      message: err instanceof Error ? err.message : String(err),
-    });
+    if (err?.type?.startsWith?.('entity.')) {
+      return res.status(400).json({ ok: false, error: 'invalid_request', message: 'Send a JSON body.' });
+    }
+    console.error('[deploy-service]', err?.message ?? err);
+    res.status(502).json({ ok: false, error: 'deploy_service_error', message: 'The permission check did not work. See the log of deploy-service.' });
   });
 
   return { app, port, configured, missingSettings };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
-  loadDotEnv();
   const { app, port } = createApp();
   app.listen(port, () => {
     console.log(`Forgeline deploy-service listening on http://localhost:${port}`);

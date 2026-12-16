@@ -11,8 +11,8 @@ type Json = Record<string, any>;
 
 function decodePart(part: string): Json | null {
   try {
-    const json = atob(part.replace(/-/g, '+').replace(/_/g, '/'));
-    return JSON.parse(decodeURIComponent(escape(json)));
+    const bytes = Uint8Array.from(atob(part.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     return null;
   }
@@ -81,7 +81,7 @@ export function TokenInspector({ token, verified, title = 'Token', className }: 
   if (!decoded) {
     return (
       <div className={cn('flex w-full max-w-lg items-center gap-2 rounded-lg border p-3 text-sm text-muted-foreground', className)}>
-        <CircleAlert className="size-4" aria-hidden="true" />
+        <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
         This is not a JWT. An opaque token has no claims to read: ask LumoAuth about it with token introspection.
       </div>
     );
@@ -105,7 +105,7 @@ export function TokenInspector({ token, verified, title = 'Token', className }: 
             'border-transparent',
             verified === true && 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
             verified === false && 'bg-red-500/15 text-red-700 dark:text-red-400',
-            verified === undefined && 'bg-muted text-muted-foreground',
+            verified === undefined && 'bg-muted text-foreground',
           )}
         >
           <VerifiedIcon aria-hidden="true" />
@@ -150,7 +150,7 @@ export function TokenInspector({ token, verified, title = 'Token', className }: 
       </div>
 
       <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground">
+        <CollapsibleTrigger className="flex w-full items-center gap-1.5 px-3 py-2 text-xs text-muted-foreground rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-foreground focus-visible:text-foreground">
           <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} aria-hidden="true" />
           Header and every claim
         </CollapsibleTrigger>

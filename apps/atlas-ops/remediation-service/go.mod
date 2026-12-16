@@ -4,7 +4,7 @@ go 1.22
 
 require (
 	github.com/lestrrat-go/jwx/v2 v2.1.3
-	github.com/lumoauth/lumo-auth-go v1.7.0
+	github.com/lumoauth/lumo-auth-go v1.8.0
 )
 
 require (

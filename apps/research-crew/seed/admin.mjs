@@ -46,7 +46,7 @@ export function requireAdminConfig() {
     console.error(`Missing required environment variable(s): ${missing.join(', ')}`);
     console.error('Copy .env.example to .env and fill in LUMOAUTH_ORG_ID and LUMOAUTH_API_KEY.');
     console.error(
-      `Create an API key at: ${url}/orgs/${org || '<your-org>'}/portal/api-keys`,
+      `Create an API key at: ${url}/orgs/${org || '<your-org>'}/portal/settings/api-keys`,
     );
     process.exit(1);
   }

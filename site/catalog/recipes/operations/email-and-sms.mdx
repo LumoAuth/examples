@@ -16,7 +16,7 @@ import recipe from '@site/src/generated/recipes/operations/email-and-sms.json';
 
 ## What it shows
 
-1. In the portal, you connect an email provider. Your organization's mail then comes from your own address and domain.
+1. In the portal, you connect an email provider. Mail that your organization sends from the portal, such as an invitation, then comes from your own address and domain.
 2. In the portal, you connect an SMS provider, so that people can receive one-time codes by text message.
 3. A script replaces the text of the sign-in link email (the magic link). It previews the new text, and then saves it.
 4. The script asks for a sign-in link for a test address. The email that arrives has your text.
@@ -36,10 +36,11 @@ import recipe from '@site/src/generated/recipes/operations/email-and-sms.json';
 
 1. Open **Integrations** in the portal, and go to the section **SMS & email delivery**.
 2. Click **Configure** on the card of your provider. The page **Email provider** opens with that provider chosen under **Provider**.
-3. Enter the credentials that the provider asks for, for example the **API key** for SendGrid or Resend.
+3. Enter the credentials that the provider asks for, for example the **API key** for SendGrid or Resend. **Custom SMTP** needs the **Host**, the **Port** (587), the **Username** and the **Password**.
 4. Under **Delivery**, enter the **From address**, and if you like a **From name** and a **Reply-To address**.
 5. Click **Save configuration**, then **Send test email**. The test uses the saved settings, also while your provider is not used yet.
-6. Turn on **Route this organization's email through my provider** and save again. From now on, every email of your organization goes through your provider.
+6. Turn on **Route this organization's email through my provider** and save again. With **Custom SMTP**, enter the **Username** again before you save: the form keeps the password and not the username.
+7. To see a real message, invite a person under **Users**, **Invite users**. The invitation comes from your From address.
 
 ## Connect an SMS provider
 
@@ -62,12 +63,13 @@ The script changes the sign-in link email. Change `http/magic-link.html` to your
 <RecipeOutput recipe={recipe} />
 
 - Open the mailbox of the test address. The email with the subject "Your sign-in link for Acme Corp" has your text, with the name of the person and the expiry filled in.
-- With an email provider, the email comes from your From address. Without one, it comes from a LumoAuth address.
+- The sign-in link comes from a LumoAuth address, also when your provider is on. See [Limits](#limits).
 - The portal shows the saved text under **Login page & emails**, **Email templates**, where **Customise** edits it and **Revert to default** removes it.
 - `sh operations/email-and-sms/http/revert.sh` goes back to the default text.
 
 ## Limits
 
+- The sign-in link and the email for a password reset come from a LumoAuth address. The test email and invitations go through your provider.
 - The preview fills in only the name of the organization. The link, the name of the person and the expiry stay as placeholders.
 - An SMTP server must be a public host with STARTTLS or TLS, so a mail catcher on your own machine cannot receive the mail.
 - An organization has one email provider and one SMS provider at a time. There is no failover to a second provider.

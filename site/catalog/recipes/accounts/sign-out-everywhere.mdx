@@ -3,7 +3,7 @@ title: "Sign out of every application"
 description: "End the session at LumoAuth, and tell the other applications of that session to sign the person out."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Accounts and sessions"
   order: 10
   packages: ["@lumoauth/express", "lumoauth"]
@@ -48,7 +48,7 @@ The logout addresses of an application are set in the portal. Do this for each o
 
 ## Check the result
 
-1. Open `http://localhost:3001` and sign in. Open `http://localhost:3002` and click **Sign in**: LumoAuth asks for no password.
+1. Open `http://localhost:3001` and sign in. Open `http://localhost:3002` and click **Sign in**: LumoAuth asks for no password. The first sign-in to each application shows a consent page. Click **Authorize** there.
 2. Click **Sign out** in the store. The browser returns to the store, which shows "Signed out".
 3. Reload the help center. It shows "Signed out" too.
 

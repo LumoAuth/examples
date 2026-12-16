@@ -3,14 +3,14 @@ title: "lumo CLI"
 description: "Install the command line, sign in, and check your setup."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Tools"
   order: 10
   packages: ["lumo"]
   sdks: ["cli"]
   features: ["cli", "scaffolding", "device-flow"]
   standards: ["rfc8628"]
-  docs: ["cli/install", "cli/login", "cli/doctor", "cli/init", "cli/auth", "cli/index"]
+  docs: ["cli/install", "cli/login", "cli/doctor", "cli/init", "cli/auth", "cli"]
   source: "examples/starters/lumo-cli"
 ---
 
@@ -21,7 +21,7 @@ import starter from '@site/src/generated/starters/lumo-cli.json';
 - `quickstart.sh`: an interactive script that signs in with `lumo login`, checks the session, lists resources, and scaffolds a Next.js app.
 - `ci-setup.sh`: a non-interactive script that uses `LUMO_API_KEY`, runs `lumo doctor`, and prints applications, users, and agents as JSON.
 - `lumo whoami` and `lumo doctor`: commands that show which credential is active and check connectivity and scopes.
-- `lumo init`: a command that creates a working project for Next.js, Express, FastAPI, or Go.
+- `lumo init`: a command that creates a project for Next.js, Express, FastAPI, or Go.
 - `.env.example`: the environment variables that both scripts read.
 
 ## Create it
@@ -40,9 +40,22 @@ On Linux or macOS without Homebrew, run the install script instead:
 curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
 ```
 
+The script puts `lumo` into `~/.local/bin`. Open a new terminal afterwards, so that the shell finds it.
+
 The [install guide](https://docs.lumoauth.dev/cli/install) lists Scoop, winget, release archives, and `go install`.
 
-On your first sign-in to an organization, LumoAuth creates a public `lumoauth-cli` application. An administrator must add `admin` under **Allowed scopes** in the portal before `lumo login` succeeds with its default scopes.
+### The first sign-in
+
+The first `lumo login` of an organization fails with `invalid_scope`. It creates the application of the CLI, and an administrator must allow the scope `admin` on it once:
+
+1. In the portal, open **Applications** and the tab **Provided by LumoAuth**.
+2. Open **LumoAuth CLI (first-party)**, then its tab **Configuration**.
+3. Add `admin` to the scopes, and click **Save scopes**.
+4. Run `lumo login` again. Open the address that it prints, and approve.
+
+### In CI
+
+Create an API key under **Developer tools**, **API keys**. `ci-setup.sh` needs the scopes `admin:settings:read`, `admin:clients:read`, `admin:users:read` and `admin:agents:read`. The script prints the email addresses of your users, so do not run it where the public can read the log.
 
 ## Settings
 
@@ -56,7 +69,7 @@ Interactive commands use the token that `lumo login` stores in `~/.lumoauth/cred
 
 ## Next steps
 
-- Scaffold a [Next.js](/starters/nextjs) or [Express](/starters/express) starter with `lumo init`.
+- Scaffold a [Next.js](/starters/nextjs), [Express](/starters/express) or [FastAPI](/starters/fastapi) starter with `lumo init`. The Go project needs one more command: see [Go](/starters/go).
 - Create a short-lived [sandbox organization](/starters/sandbox) for pull requests with `lumo dev start`.
 - Apply roles, applications, and webhooks from CI: [Manage configuration from CI](/recipes/operations/configuration-from-ci).
 - Forward live webhook events to your laptop: [Receive webhooks](/recipes/operations/receive-webhooks).

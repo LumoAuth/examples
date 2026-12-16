@@ -3,14 +3,14 @@ title: "Cartwise"
 description: "A shop that accepts its customers' own AI agents: an agent signs its user in, shops within the session that the shop verified, and the customer can end it."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 90
   stack: "Express shop API, Node.js test agent"
   packages: ["@lumoauth/express", "@lumoauth/backend"]
   sdks: ["js"]
   frameworks: ["express"]
-  features: ["personal-agent-protocol", "poppy-session-verification", "cimd", "device-flow", "auth-code-pkce", "dpop", "account-self-service", "audit-logs", "custom-domains"]
+  features: ["personal-agent-protocol", "poppy-session-verification", "cimd", "device-flow", "auth-code-pkce", "dpop", "account-self-service"]
   standards: ["personal-agent-protocol", "cimd", "rfc9728", "rfc8628", "rfc9449"]
   docs: ["agents/personal-agent-protocol", "agents/personal-agent-protocol-verify", "agents/personal-agent-protocol-sample"]
   source: "examples/apps/cartwise"
@@ -39,7 +39,8 @@ A customer tells their personal agent: "Order more coffee from Cartwise." The ag
 | Sign in | Maya signs in through a browser redirect or with a code on her phone. | Runs hosted sign-in and consent, then issues a DPoP-bound access token and refresh token. |
 | Shop signed in | The agent lists orders and places a coffee order. | Verifies the `Poppy-Session` header, the DPoP proof, and the `orders:read` or `orders:write` scope. |
 | Tasks | The agent asks which tasks Cartwise supports and excludes. | Serves the hosted tasks list and collects feedback reports behind session verification. |
-| End access | Maya disconnects the agent on the Authorized apps page, or Cartwise ends the session. | Rejects the agent's next request with `401 invalid_token` or `400 session_ended`. |
+| End access | Maya removes the agent on the Authorized apps page. | Rejects the agent's next request with `401 invalid_token`, and its refresh token with `invalid_grant`. |
+| End a session | Cartwise ends the session from its dashboard. | Rejects the old session with `400 session_ended`. The agent may start a new one and stays signed in. |
 
 ## Architecture
 
@@ -86,14 +87,16 @@ Running `npm run seed` twice creates no duplicates and keeps the same settings.
 ## Walkthrough
 
 1. Run `npm run install:all`, copy `.env.example` to `.env`, and add `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`.
-2. Run `npm run seed` and copy the printed `LUMOAUTH_CLIENT_ID` and `LUMOAUTH_CLIENT_SECRET` values into `.env`.
+2. Run `npm run seed` and copy the printed values into `.env`. The client secret and the customer's password are printed only on the first run.
 3. Run `npm run dev` to start the shop API, then open `http://localhost:8787/how-this-works` to confirm that setup checks pass.
 4. Run `npm run agent:self-test` to verify client assertions, delegations, Session JWTs, DPoP proofs, and PKCE offline.
-5. Run `npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json`, then host only `agent.json` and `jwks.json` at that public HTTPS address.
-6. Run `discover`, `catalog`, `cart-add`, and `tasks` with `--insecure-local` to watch signed-out session checks appear on `/how-this-works`.
-7. Run `npm run agent -- orders --insecure-local` to trigger the `401` challenge. Then run `sign-in --scope "orders:read orders:write"` (or add `--device`) and sign in as `maya.chen@example.com`.
+5. Run `npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json`, then host only `agent.json` and `jwks.json` at that public HTTPS address. Set `AGENT_CLIENT_ID` in `.env` to the address of `agent.json`.
+6. Run `npm run agent -- discover shop.example.com --insecure-local http://localhost:8787`. Then run `catalog`, `cart-add`, and `tasks` with `--insecure-local` to watch signed-out session checks appear on `/how-this-works`. Add `--hosted` to `tasks` to read the list that LumoAuth serves.
+7. Run `npm run agent -- orders --insecure-local` to trigger the `401` challenge. Then run `sign-in --scope "orders:read orders:write"`, open the printed link, sign in as `maya.chen@example.com` and click **Connect**. With `--device`, enter the printed code and click **Authorize**.
 8. Run `orders` and `order` to place a coffee order with a DPoP-bound token, and inspect the decoded claims on `/how-this-works`.
-9. Remove **Cartwise Test Agent** on the customer's Authorized apps page (`/account/consents`), or end the session from `/how-this-works`. Run `orders` again to confirm that the shop rejects the request.
+9. Click **End session in LumoAuth** on `/how-this-works` and run `orders`. The agent reports that the session ended, starts a new one and is still signed in.
+10. Open the customer's Authorized apps page (`/account/consents?orgId=<your-org>`), click **Remove access** next to **Cartwise Test Agent** and confirm. Run `orders` again: the shop answers `401`, and the agent deletes its tokens.
+11. Run `npm install`, `npx playwright install chromium` and `npm run test:e2e` to repeat the walkthrough as a test.
 
 ## Before you run it
 
@@ -101,4 +104,5 @@ Running `npm run seed` twice creates no duplicates and keeps the same settings.
 - Mediated Sign-In and a hosted conversation endpoint are not available in LumoAuth.
 - LumoAuth does not enforce a spending limit for each customer. Your shop code controls what a session may buy.
 - The shop keeps carts, orders, and browser joins in memory for the walkthrough.
+- The dashboard at `/how-this-works` has no sign-in. It answers only while `PUBLIC_ORIGIN` is a localhost address.
 - Check that your plan includes the Admin API, DPoP, custom domains, or audit logs when you use those options.

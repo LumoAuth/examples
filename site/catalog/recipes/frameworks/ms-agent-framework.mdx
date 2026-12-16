@@ -3,7 +3,7 @@ title: "Microsoft Agent Framework"
 description: "An agent in Python or .NET with an identity in the LumoAuth registry, whose tools ask LumoAuth before they run."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Agent frameworks"
   order: 60
   packages: ["lumoauth", "LumoAuth"]
@@ -27,7 +27,7 @@ import recipe from '@site/src/generated/recipes/frameworks/ms-agent-framework.js
 
 - An agent with a client ID and secret. The setup script below registers "Contract desk agent", which may read contracts and nothing else.
 - For Python: Python 3.11 or later. For .NET: the .NET 10 SDK, which runs a single `.cs` file.
-- An OpenAI API key for the model.
+- An OpenAI API key for the model. A server with the OpenAI Responses API works too, for example Ollama on your computer: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
 <RecipeSetup recipe={recipe} />
 
@@ -39,11 +39,12 @@ import recipe from '@site/src/generated/recipes/frameworks/ms-agent-framework.js
 
 <RecipeOutput recipe={recipe} />
 
+- The output is an example. The model selects the order of the calls and writes the last line, so both vary. The decisions of LumoAuth do not depend on the model.
 - The audit log shows `agent.capability_check_denied` for `contracts:sign`, with the agent as the actor.
-- Add the capability `contracts:sign` to the agent in the portal, and run again: the tool signs.
+- Open the agent in the portal, click **Edit agent**, and add `contracts:sign` under **Custom capabilities**. Run again: the program prints `sign_contract: signed CTR-2048`.
 
 ## Limits
 
 - The capabilities of the agent are the same for every person who uses it. For an action that a person must approve, see the [LangGraph recipe](/recipes/frameworks/langgraph) or [Ask a person for a permission, for one task](/recipes/approvals/just-in-time-permission).
-- In .NET, the extension `AsAIAgent()` takes an `IChatClient`. The OpenAI chat client becomes one with `AsIChatClient()`.
+- In .NET, the extension `AsAIAgent()` takes an `IChatClient`. The OpenAI client for the Responses API becomes one with `AsIChatClient()`. The OpenAI library marks that client as a preview.
 - To link the audit rows to the trace of the run, see [Link agent actions to traces](/recipes/agents/trace-correlation).

@@ -1,11 +1,10 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { LumoAuthService } from '../auth/lumo-auth.service';
 
-const EDIT_PERMISSION = 'document.edit';
+const EDIT_PERMISSION = 'documents.edit';
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
   template: `
     <h1>Dashboard</h1>
     @if (auth.user(); as user) {

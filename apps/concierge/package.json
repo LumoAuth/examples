@@ -1,17 +1,22 @@
 {
-  "name": "concierge-example",
+  "name": "lumoauth-app-concierge",
   "version": "1.0.0",
   "private": true,
-  "description": "Concierge — a personal assistant that books travel and manages a calendar through the person's own accounts via LumoAuth.",
+  "description": "Concierge: a travel assistant that uses the person's own accounts and buys nothing without their approval.",
   "type": "module",
   "scripts": {
+    "setup": "npm --prefix web install && npm --prefix agent install && npm --prefix mcp-travel install",
     "seed": "node seed/seed.mjs",
     "dev": "node scripts/dev.mjs",
+    "check": "node e2e/walkthrough.mjs --check",
     "test:e2e": "node e2e/walkthrough.mjs",
-    "test:check": "node e2e/walkthrough.mjs --check",
-    "install:all": "npm --prefix web install && npm --prefix agent install && npm --prefix mcp-travel install"
+    "typecheck": "npm --prefix web run typecheck && npm --prefix agent run typecheck && npm --prefix mcp-travel run typecheck",
+    "web:build": "npm --prefix web run build"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.9.0"
   }
 }

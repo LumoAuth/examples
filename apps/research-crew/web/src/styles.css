@@ -260,6 +260,15 @@ button {
   }
 }
 
+.workspace-grid > *,
+.stack > *,
+.htw-step,
+.htw-step > *,
+.htw-step-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .stack {
   display: grid;
   gap: 16px;

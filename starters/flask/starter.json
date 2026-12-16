@@ -1,0 +1,59 @@
+{
+  "create": null,
+  "run": "cd starters/flask\ncp .env.example .env\npython3 -m venv .venv && . .venv/bin/activate\npip install -r requirements.txt\nflask run --port 3000",
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    "LUMOAUTH_CLIENT_ID",
+    {
+      "name": "LUMOAUTH_CLIENT_SECRET",
+      "text": "The client secret of your application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+    },
+    {
+      "name": "SECRET_KEY",
+      "text": "Signs the CSRF token of the forms: a random value of at least 32 characters."
+    },
+    {
+      "name": "APP_URL",
+      "text": "The address of the app, for example `http://localhost:3000`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "app.py",
+      "description": "The app, its session settings, the pages and the routes for sign-in and sign-out."
+    },
+    {
+      "path": "auth.py",
+      "description": "The SDK client, the check of the ID token, the token refresh, and the decorators `login_required()` and `permission_required()`."
+    },
+    {
+      "path": "templates/home.html",
+      "description": "The start page, with the sign-out form and its CSRF token."
+    },
+    {
+      "path": "templates/profile.html",
+      "description": "The profile page."
+    },
+    {
+      "path": "templates/editor.html",
+      "description": "The editor page."
+    },
+    {
+      "path": "templates/error.html",
+      "description": "The error page."
+    },
+    {
+      "path": "templates/base.html",
+      "description": "The frame of the pages."
+    },
+    {
+      "path": "requirements.txt",
+      "description": "The Python packages."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against a LumoAuth server with a new organization, from a clean copy: the `pip` and `flask run` commands of the page, then gunicorn with eight threads. In a browser: sign-in, the signed-in start page, `/profile`, `/editor` with and without the permission, and sign-out that also ends the LumoAuth session. Refused as documented: a wrong `state`, the `nonce` of another sign-in, a cancelled consent, a changed cookie, and sign-out requests from another site. The production server also ran with access tokens of five minutes: eight parallel requests at each of two refreshes stayed signed in. Also run with the Starter App, which has no client secret."
+}

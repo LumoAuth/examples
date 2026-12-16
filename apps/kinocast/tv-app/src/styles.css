@@ -333,9 +333,10 @@ a:focus-visible,
 .user-code-display {
   display: inline-block;
   font-family: var(--mono);
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  font-size: clamp(1.9rem, 3.4vw, 3.4rem);
   font-weight: 800;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
   padding: 0.85rem 1.5rem;
   border-radius: 16px;
   background: #04070e;

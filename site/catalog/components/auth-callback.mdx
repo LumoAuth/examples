@@ -15,7 +15,14 @@ catalog:
   source: sdk-js/packages/react/src/components/AuthCallback.tsx
 ---
 
-This component has no preview: it works only on the address that the hosted sign-in page redirects to, with a `code` in the query string.
+import Demo from '@site/src/previews/auth-callback';
+import DemoSource from '!!raw-loader!@site/src/previews/auth-callback';
+
+<ComponentPreview code={DemoSource} auth="signed-out" minHeight={300}>
+  <Demo />
+</ComponentPreview>
+
+This page has no sign-in to finish, because its address holds no `code`. So the preview shows the default error card.
 
 ## Installation
 
@@ -41,12 +48,31 @@ export default function AuthCallbackPage() {
 }
 ```
 
+### Go on without a page load
+
+Pass the function of your router as `navigate`:
+
+```tsx title="src/pages/AuthCallback.tsx"
+import { useNavigate } from 'react-router';
+import { AuthCallback } from '@lumoauth/react';
+
+export default function AuthCallbackPage() {
+  const navigate = useNavigate();
+  return <AuthCallback afterSignInUrl="/dashboard" navigate={(to) => navigate(to, { replace: true })} />;
+}
+```
+
+Without `navigate`, the component loads the next page. When the tokens are in memory only, it changes the address without a load, so that they are not lost.
+
+An address of another origin is not followed: the person then goes to `/`.
+
 Next.js apps do not need this component. The route handler of `@lumoauth/nextjs` finishes the sign-in on the server. See the [Next.js starter](/starters/nextjs).
 
 ## Props
 
 <PropsTable rows={[
-  {name: 'afterSignInUrl', type: 'string', description: 'Where to go when sign-in is complete. Defaults to the afterSignInUrl of the provider.'},
-  {name: 'loading', type: 'ReactNode', description: 'What to show while the code is exchanged.'},
-  {name: 'error', type: 'ReactNode | (error: string) => ReactNode', description: 'What to show when the exchange fails. A function receives the reason.'},
+  {name: 'afterSignInUrl', type: 'string', description: 'Where to go when sign-in is complete. Defaults to the afterSignInUrl of the provider, then to /.'},
+  {name: 'navigate', type: '(url: string) => void', description: 'Goes to the next page with your router.'},
+  {name: 'loading', type: 'ReactNode', description: 'What to show while the code is exchanged. The default is a card with a spinner.'},
+  {name: 'error', type: 'ReactNode | (error: string) => ReactNode', description: 'What to show when the exchange fails. A function receives the reason. The default is a card with the reason and a button to /.'},
 ]} />

@@ -3,7 +3,7 @@ title: "Check tokens at the gateway"
 description: "Run the token check next to an MCP server in Kubernetes, as a sidecar or as an external authorization service for Envoy."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "MCP servers"
   order: 100
   packages: ["lumoauth (npm)"]
@@ -27,10 +27,10 @@ Both ways need no change to the code of the MCP server.
 
 ## Before you start
 
-- An MCP server registered with the address of the gateway as its resource URI. The setup script registers `Invoices (gateway)` at `http://localhost:8080/mcp`. In a cluster, use the public `https` address that routes to the Service.
+- An MCP server registered with the address of the gateway as its resource URI. The setup script registers `Invoices (gateway)` at `http://localhost:8080/mcp`. That address also works for a first try in a cluster, with `kubectl port-forward`. For real use, register the public `https` address that routes to the Service.
 - Two agents for the test client: `invoice-reader` holds `invoices:read`, and `refund-agent` does not. The setup script creates them.
 - For Envoy: Docker. The `docker run` command uses the host network, which Docker on Linux offers. Docker Desktop needs host networking switched on in its settings.
-- For the sidecar: a Kubernetes cluster. Put your organization and the server ID in the `env` of the `lumoauth` container, and your image in the `mcp-server` container.
+- For the sidecar: a Kubernetes cluster that can pull your images. Build an image of the MCP server with the `Dockerfile`, and push it to your registry. Then put its name in the `mcp-server` container of `sidecar.yaml`, and your organization and the server ID in the `env` of the `lumoauth` container.
 
 <RecipeSetup recipe={recipe} />
 
@@ -52,6 +52,6 @@ In `envoy.yaml`, the filter `header_mutation` removes the identity headers that 
 ## Limits
 
 - Without the `header_mutation` filter, Envoy passes a client's `X-LumoAuth-Actor` or `X-LumoAuth-Is-Jit` header to the server when the check service sets no value for it. Keep the filter, and add a line for each `--vault` header.
-- The check service reads the request body only for the per-tool policy (`--tool-policy`) and for `--jit`. Envoy sends at most 64 KiB of the body in this file.
+- The check service reads the request body only for the per-tool policy (`--tool-policy`) and for `--jit`. In this file, Envoy refuses a body above 64 KiB with `413`. Raise `max_request_bytes` if your tools need more.
 - `npx` downloads the package when the sidecar starts. For a cluster, build an image with `lumoauth` installed, so that a start needs no download.
 - The check service and the sidecar read the registration once, at start. Restart them after you change it.

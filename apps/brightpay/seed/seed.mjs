@@ -13,9 +13,10 @@
 //
 // Usage:
 //   npm run seed
-//   node seed/seed.mjs --new-secret   # rotates the CIBA application client secret
+//   node seed/seed.mjs --new-secret     # rotates the CIBA application client secret
+//   node seed/seed.mjs --new-password   # sets a new password on the customer account
 
-import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -23,19 +24,24 @@ import {
   ROOT_DIR,
   call,
   ensure,
+  ensureSettings,
   org,
   portalUrl,
   printEnv,
   requireAdminConfig,
+  sameValue,
   url,
 } from './admin.mjs';
 
 requireAdminConfig();
 
 const rotateCibaSecret = process.argv.includes('--new-secret');
+const newPassword = process.argv.includes('--new-password');
 const fapiRedirectUri = process.env.FAPI_REDIRECT_URI || 'http://localhost:8080/auth/callback';
 const webOrigin = (process.env.WEB_ORIGIN || 'http://localhost:5173').replace(/\/+$/, '');
-const customerEmail = process.env.CUSTOMER_EMAIL || 'maya.chen@example.com';
+const customerEmail = (process.env.CUSTOMER_EMAIL || 'maya.chen@example.com').trim().toLowerCase();
+const configuredPassword = (process.env.CUSTOMER_PASSWORD || '').trim();
+const customerPassword = configuredPassword || `${randomBytes(15).toString('base64url')}#Aa1`;
 const siemWebhookUrl = (process.env.SIEM_WEBHOOK_URL || '').trim();
 const configuredKeyPath = process.env.FAPI_CLIENT_KEY_FILE || './.keys/brightpay-fapi.pem';
 const keyFile = path.isAbsolute(configuredKeyPath)
@@ -99,7 +105,8 @@ const fapiPayload = {
   jwks,
   grantTypes: ['authorization_code', 'refresh_token'],
   redirectUris: [fapiRedirectUri],
-  postLogoutRedirectUris: [`${webOrigin}/`],
+  // The second address continues a step-up that must repeat an old sign-in.
+  postLogoutRedirectUris: [`${webOrigin}/`, fapiRedirectUri.replace('/auth/callback', '/auth/step-up')],
   allowedOrigins: [webOrigin],
   scopes: ['openid', 'profile', 'email', 'offline_access', 'payments:read', 'payments:write'],
 };
@@ -110,25 +117,19 @@ try {
   fapiClient = res.item;
   console.log(`  [${res.created ? 'created' : 'exists '}] FAPI 2.0 application "${fapiAppName}" (${fapiClient.clientId})`);
 
-  // Keep the registered inline JWKS and FAPI settings synchronized if the client already existed.
+  // Bring an existing application back to the settings above. The list leaves them
+  // out, so read the application itself.
   if (!res.created) {
-    const existingKeys = fapiClient.jwks?.keys ?? [];
-    const hasKid = existingKeys.some((k) => k.kid === kid);
-    if (!hasKid || fapiClient.fapiMode !== 'fapi2_advanced' || fapiClient.tokenEndpointAuthMethod !== 'private_key_jwt') {
-      const updated = await call('PATCH', `/admin/clients/${fapiClient.id}`, {
-        tokenEndpointAuthMethod: 'private_key_jwt',
-        fapiMode: 'fapi2_advanced',
-        requirePar: true,
-        dpopBoundAccessTokens: true,
-        accessTokenFormat: 'jwt',
-        jwks,
-        redirectUris: [fapiRedirectUri],
-        postLogoutRedirectUris: [`${webOrigin}/`],
-        allowedOrigins: [webOrigin],
-        scopes: fapiPayload.scopes,
-      });
-      fapiClient = updated?.data ?? fapiClient;
-      console.log(`  [updated] synced FAPI 2.0 Advanced profile and inline JWKS on "${fapiAppName}"`);
+    const { data: current } = await call('GET', `/admin/clients/${fapiClient.id}`);
+    const { name, isConfidential, jwks: wantedJwks, ...settings } = fapiPayload;
+    const changed = Object.fromEntries(
+      Object.entries(settings).filter(([field, value]) => !sameValue(current[field], value)),
+    );
+    const currentKids = (current.jwks?.keys ?? []).map((key) => key.kid);
+    if (!sameValue(currentKids, [kid])) changed.jwks = wantedJwks;
+    if (Object.keys(changed).length > 0) {
+      await call('PATCH', `/admin/clients/${fapiClient.id}`, changed);
+      console.log(`  [updated] "${fapiAppName}": ${Object.keys(changed).join(', ')}`);
     }
   }
 } catch (error) {
@@ -163,6 +164,7 @@ try {
     const rotated = await call('POST', `/admin/clients/${cibaClient.id}/rotate-secret`);
     cibaSecret = rotated?.data?.secret || rotated?.secret || '';
   }
+  if (cibaSecret && !res.created) console.log('  [updated] new client secret for the CIBA application');
   console.log(
     `  [${res.created ? 'created' : 'exists '}] CIBA application "${cibaAppName}" (${cibaClient.clientId})`,
   );
@@ -188,13 +190,20 @@ const customerRes = await ensure(
     familyName: 'Chen',
     name: 'Maya Chen',
     isActive: true,
-    metadata: { segment: 'retail_banking', account_ref: 'BP-4821-009' },
+    password: customerPassword,
   },
 );
 console.log(`  [${customerRes.created ? 'created' : 'exists '}] customer user ${customerEmail}`);
+let shownPassword = customerRes.created ? customerPassword : '';
+if (!customerRes.created && newPassword) {
+  await call('PUT', `/admin/users/${customerRes.item.id}/password`, { password: customerPassword });
+  shownPassword = customerPassword;
+  console.log(`  [updated] new password for ${customerEmail}`);
+}
 
 // 6. Adaptive MFA policy, risk fallback, and DPoP nonce security settings.
-await call('PUT', '/admin/policies/mfa', {
+const { data: mfaPolicy } = await call('GET', '/admin/policies/mfa');
+const mfaChanged = await ensureSettings('PUT', '/admin/policies/mfa', mfaPolicy, {
   requirement: 'risk_based',
   allowed_factors: ['passkey', 'push', 'totp'],
   min_tier_login: 4,
@@ -202,18 +211,26 @@ await call('PUT', '/admin/policies/mfa', {
   step_up_max_age_seconds: 300,
   required_factor_count: 1,
 });
-console.log('  [updated] Adaptive MFA policy (requirement=risk_based, min_tier_step_up=3, max_age=300s)');
+console.log(
+  `  [${mfaChanged ? 'updated' : 'exists '}] Adaptive MFA policy (requirement=risk_based, min_tier_step_up=3, max_age=300s)`,
+);
 
-await call('PATCH', '/admin/settings/auth', {
+const { data: settings } = await call('GET', '/admin/settings');
+const authChanged = await ensureSettings('PATCH', '/admin/settings/auth', settings?.authentication, {
   no_mfa_action: 'email',
   push_app_name: 'Brightpay',
 });
-console.log('  [updated] Auth settings (no_mfa_action=email, push_app_name=Brightpay)');
+console.log(
+  `  [${authChanged ? 'updated' : 'exists '}] Auth settings (no_mfa_action=email, push_app_name=Brightpay)`,
+);
 
-await call('PATCH', '/admin/settings/security', {
-  dpop_require_nonce: true,
-});
-console.log('  [updated] Security settings (dpop_require_nonce=true)');
+const securityChanged = await ensureSettings(
+  'PATCH',
+  '/admin/settings/security',
+  settings?.general?.security,
+  { dpop_require_nonce: true },
+);
+console.log(`  [${securityChanged ? 'updated' : 'exists '}] Security settings (dpop_require_nonce=true)`);
 
 // 7. Audit logs verification + optional SIEM webhook + portal SIEM log sink instructions.
 try {
@@ -258,11 +275,14 @@ printEnv({
   CIBA_CLIENT_ID: cibaClient.clientId,
   ...(cibaSecret ? { CIBA_CLIENT_SECRET: cibaSecret } : {}),
   CUSTOMER_EMAIL: customerEmail,
-  VITE_LUMOAUTH_URL: url,
-  VITE_LUMOAUTH_ORG_ID: org,
-  VITE_FAPI_CLIENT_ID: fapiClient.clientId,
 });
 
+if (shownPassword) {
+  console.log(`\nSign in to Brightpay as ${customerEmail}`);
+  console.log(
+    configuredPassword ? 'with the password from CUSTOMER_PASSWORD.' : `with this password (shown once): ${shownPassword}`,
+  );
+}
 if (!cibaSecret) {
   console.log('# CIBA_CLIENT_SECRET is shown only on creation. Run `node seed/seed.mjs --new-secret` to rotate it.');
 }

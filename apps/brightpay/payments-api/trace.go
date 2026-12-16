@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -32,11 +33,31 @@ type FlowStep struct {
 	DocsHref  string         `json:"docsHref,omitempty"`
 }
 
-// TraceStore keeps an in-memory ring buffer of recent FAPI 2.0 and DPoP steps.
+// traceHeader carries the visitor ID on the one request that this process makes
+// to itself: from the web backend to the protected Payments API routes.
+const traceHeader = "X-Brightpay-Visitor"
+
+type visitorKey struct{}
+
+// withVisitor returns a context whose flow steps belong to one browser.
+func withVisitor(ctx context.Context, visitorID string) context.Context {
+	return context.WithValue(ctx, visitorKey{}, visitorID)
+}
+
+func visitorFrom(ctx context.Context) string {
+	id, _ := ctx.Value(visitorKey{}).(string)
+	return id
+}
+
+// maxTracedVisitors bounds the memory that the trace uses.
+const maxTracedVisitors = 500
+
+// TraceStore keeps the recent FAPI 2.0 and DPoP steps of each browser in memory.
+// A visitor reads only the steps of their own browser.
 type TraceStore struct {
 	mu      sync.RWMutex
 	maxSize int
-	steps   []FlowStep
+	steps   map[string][]FlowStep
 	seq     atomic.Int64
 }
 
@@ -44,13 +65,19 @@ func NewTraceStore(maxSize int) *TraceStore {
 	if maxSize <= 0 {
 		maxSize = 80
 	}
-	return &TraceStore{maxSize: maxSize}
+	return &TraceStore{maxSize: maxSize, steps: map[string][]FlowStep{}}
 }
 
-// Record appends a FlowStep to the trace store and returns its assigned ID.
-func (t *TraceStore) Record(step FlowStep) string {
-	id := fmt.Sprintf("step-%d", t.seq.Add(1))
-	step.ID = id
+// Record adds a step to the trace of the visitor in ctx. A request with no
+// visitor (a curl command, for example) leaves no step. The signature of a token
+// is removed first, so nobody can use a token that the panel shows.
+func (t *TraceStore) Record(ctx context.Context, step FlowStep) {
+	visitorID := visitorFrom(ctx)
+	if visitorID == "" {
+		return
+	}
+	step.ID = fmt.Sprintf("step-%d", t.seq.Add(1))
+	step.Token = withoutSignature(step.Token)
 	if step.Timestamp == "" {
 		step.Timestamp = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -60,27 +87,40 @@ func (t *TraceStore) Record(step FlowStep) string {
 
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.steps = append(t.steps, step)
-	if len(t.steps) > t.maxSize {
-		t.steps = t.steps[len(t.steps)-t.maxSize:]
+	if _, known := t.steps[visitorID]; !known && len(t.steps) >= maxTracedVisitors {
+		t.steps = map[string][]FlowStep{}
 	}
-	return id
+	steps := append(t.steps[visitorID], step)
+	if len(steps) > t.maxSize {
+		steps = steps[len(steps)-t.maxSize:]
+	}
+	t.steps[visitorID] = steps
 }
 
-// List returns a copy of all recorded steps in chronological order.
-func (t *TraceStore) List() []FlowStep {
+// List returns a copy of the steps of one visitor in chronological order.
+func (t *TraceStore) List(visitorID string) []FlowStep {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	out := make([]FlowStep, len(t.steps))
-	copy(out, t.steps)
+	out := make([]FlowStep, len(t.steps[visitorID]))
+	copy(out, t.steps[visitorID])
 	return out
 }
 
-// Clear resets the trace timeline.
-func (t *TraceStore) Clear() {
+// Clear removes the steps of one visitor.
+func (t *TraceStore) Clear(visitorID string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.steps = nil
+	delete(t.steps, visitorID)
+}
+
+// withoutSignature keeps the header and the payload of a compact JWS, which is
+// all that the panel decodes, and replaces the signature.
+func withoutSignature(compact string) string {
+	parts := strings.Split(compact, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	return parts[0] + "." + parts[1] + ".c2lnbmF0dXJlLXJlbW92ZWQ"
 }
 
 // decodeJWTParts decodes header and payload JSON of a compact JWS without

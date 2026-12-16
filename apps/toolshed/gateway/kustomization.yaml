@@ -1,0 +1,12 @@
+# kubectl apply -k gateway
+#
+# The gateway reads the same envoy.yaml as Docker Compose.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: toolshed
+resources:
+  - k8s/gateway.yaml
+configMapGenerator:
+  - name: toolshed-envoy-config
+    files:
+      - envoy.yaml

@@ -1,6 +1,6 @@
 # Registry
 
-The agent UI patterns: the approval request, the approvals inbox, the tool call with its decision, and the other entries under "Agent patterns" on the site.
+The UI patterns: the approval request, the tool call with its decision, the members of a customer organization, the audit log, and the other entries under "Agent patterns" and "Account and admin patterns" on the site.
 
 A pattern is copied into the reader's project, not installed as a package, so the reader can change it. The folder is the source of a [shadcn registry](https://ui.shadcn.com/docs/registry). The site serves one JSON file for each pattern under `/r/`, and a reader adds a pattern with the shadcn CLI:
 
@@ -41,7 +41,9 @@ Run them in `site/`.
 
 ## Rules for a pattern
 
-**One file, plain props.** A pattern takes data and callbacks. It never calls LumoAuth itself: a secret must not reach the browser, so the reader's API route makes the call. Where LumoAuth has a known answer for the data, the file exports a function that maps it: `fromJitRequest`, `fromAskResult`, `fromAgentConnection`, `fromDeviceAuthorization`, `fromProtectedResourceMetadata`.
+**One file, plain props.** A pattern takes data and callbacks. It never calls LumoAuth itself: a secret must not reach the browser, so the reader's API route makes the call. Where LumoAuth has a known answer for the data, the file exports a function that maps it, for example `fromJitRequest`, `fromAskResult`, `fromAuditLog` or `fromMember`. Run the call against a real organization before you write the function.
+
+**The mapping runs in the browser.** Every pattern starts with `'use client'`, so a server component cannot call the functions that the file exports. The server sends the rows, and a client component maps them. Code that must run on a server, such as the check of a payment, belongs on the page as a file of its own.
 
 **Imports as in a reader's project.** `@/components/ui/<component>` for shadcn/ui, `@/lib/utils` for `cn`, `@/components/<name>` for another pattern.
 
@@ -53,7 +55,11 @@ Run them in `site/`.
 
 **It renders on a server.** Next.js prerenders client components too. Do not read the clock during render: read it in an effect (see `useNow` in `approval-request.tsx`). Put `suppressHydrationWarning` on an element that shows a time in the reader's own format.
 
-**Colour comes from the tokens.** Use the tokens of shadcn/ui (`bg-card`, `text-muted-foreground`, `border`), so a pattern follows the theme of the reader's app. For a state that has no token, use a Tailwind colour with its dark variant: `text-emerald-700 dark:text-emerald-400`.
+**Colour comes from the tokens.** Use the tokens of shadcn/ui (`bg-card`, `text-muted-foreground`, `border`), so a pattern follows the theme of the reader's app. For a state that has no token, use a Tailwind colour with its dark variant: `text-emerald-700 dark:text-emerald-400`. For amber and orange, use the 800 step in the light theme: 700 on a tinted background has too little contrast.
+
+**It fits a phone.** Start a grid with `grid-cols-1`, so that long names and addresses can wrap. Check each preview at a width of 375 pixels.
+
+**The keyboard keeps its place.** When a confirmation opens, focus goes into it. When it closes, focus goes back to the button that opened it. Give the buttons that replace each other a `key`, because React otherwise keeps the old one and `autoFocus` does nothing.
 
 **Every state has a preview.** `demo.tsx` exports the main preview as the default, and `States` with the other states: empty, refused, expired, no permission.
 
@@ -65,7 +71,7 @@ The site has no Tailwind and no shadcn/ui in its own pages. A preview runs in a 
 
 ## Check in a real project
 
-Before a release of the patterns, install them into a new project and build it. The site's own check uses the Radix copies, so only this catches a problem with the default style.
+Before a release of the patterns, install them into a new project and build it. The site's own check uses the Radix copies, so only this catches a problem with the default style. Do it again with `npx shadcn@latest init -b radix -d -y` for the Radix style.
 
 ```bash
 npx create-next-app@latest app --ts --tailwind --app --yes && cd app

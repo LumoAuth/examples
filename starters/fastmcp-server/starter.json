@@ -36,7 +36,7 @@
       "description": "Template of the environment variables for your organization, registered server ID and optional policy credentials."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Passed `python -m py_compile invoices_server.py` and verified `lumoauth_fastmcp` imports (`LumoAuthProvider`, `current_caller`, `require_scopes`, `require_user`) and FastMCP server setup."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization: Claude Code and a client on the MCP TypeScript SDK signed in, an agent token with and without the scopes, every tool, the policy check for each tool, and the refusals for no token, a wrong audience, an expired token, and a token of another organization."
 }

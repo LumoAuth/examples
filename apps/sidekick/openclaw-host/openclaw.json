@@ -1,0 +1,45 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 28789,
+    "bind": "lan",
+    "auth": { "mode": "token", "token": "${OPENCLAW_GATEWAY_TOKEN}" },
+    "controlUi": { "allowedOrigins": ["http://localhost:28789"] }
+  },
+  "plugins": {
+    "allow": ["lumoauth"],
+    "entries": {
+      "lumoauth": {
+        "enabled": true,
+        "hooks": { "timeouts": { "before_tool_call": 180000 } }
+      }
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "sidekick": {
+        "baseUrl": "${OPENAI_BASE_URL}",
+        "apiKey": "${OPENAI_API_KEY}",
+        "api": "openai-completions",
+        "models": [
+          {
+            "id": "${OPENAI_MODEL}",
+            "name": "Sidekick model",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 },
+            "contextWindow": 128000,
+            "maxTokens": 4096
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": { "primary": "sidekick/${OPENAI_MODEL}" },
+      "sandbox": { "mode": "off" }
+    }
+  }
+}

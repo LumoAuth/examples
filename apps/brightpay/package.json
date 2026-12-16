@@ -9,5 +9,8 @@
     "dev": "docker compose up --build",
     "test:e2e": "node e2e/walkthrough.mjs",
     "test:check": "node e2e/walkthrough.mjs --check"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
   }
 }

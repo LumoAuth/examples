@@ -1,9 +1,9 @@
 ---
 title: "Call an outside API from a tool"
-description: "Inside an MCP tool, get a token for the caller's GitHub or Google account from LumoAuth, and call that API."
+description: "Inside an MCP tool, get a token for the caller's Gitea or GitHub account from LumoAuth, and call that API."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: draft
   group: "MCP servers"
   order: 90
   packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "@lumoauth/agent", "lumoauth"]
@@ -18,17 +18,20 @@ import recipe from '@site/src/generated/recipes/mcp-servers/outside-apis-from-a-
 
 ## What it shows
 
-1. The tool `my_github_issues` runs only when a person stands behind the call: the person, or an agent that acts for the person.
-2. The tool asks the Token Vault of LumoAuth for a GitHub token. The packages send the person from the verified token of the call.
-3. The vault returns a short-lived token for that person's GitHub account, and the tool calls the GitHub API with it.
-4. When the person has not linked a GitHub account, the tool says where to link it.
+1. The tool `my_issues` runs only when a person stands behind the call: the person, or an agent that acts for the person.
+2. The tool asks the Token Vault of LumoAuth for a token of the person's Gitea account. The packages take the person from the verified token of the call.
+3. The vault returns a short-lived token, and the tool asks Gitea for the open issues that are assigned to the person.
+4. When the person has not linked an account, the tool says where to link it.
 
-The MCP server stores no GitHub credential, and it never sends the person's LumoAuth token to GitHub. The vault answers only to an agent, so the server signs in as its own agent, `engineering-mcp`.
+The recipe was run with Gitea, which you can run yourself. It was not run with a GitHub account. GitHub names the fields of an issue in the same way, so only the settings change.
+
+The MCP server stores no credential of a person, and it never sends the person's LumoAuth token to Gitea. The vault answers only to an agent, so the server signs in as its own agent, `engineering-mcp`.
 
 ## Before you start
 
 - Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- An OAuth app at GitHub, with its client ID and client secret.
+- A Gitea server at a public HTTPS address, with an open issue that is assigned to you. LumoAuth calls the server, so an address on your own computer does not work. The steps use `https://git.example.com`.
+- An OAuth app in Gitea: **Settings**, **Applications**, **Create a new OAuth2 Application**. Enter `https://app.lumoauth.dev/account/connections` as the redirect URI for now, and copy the client ID and the secret.
 - The registration of the server, the agents and the application of the test client. The setup script creates them. `engineering-mcp` may act for users, which the vault requires for the token of a person.
 
 <RecipeSetup recipe={recipe} />
@@ -36,16 +39,20 @@ The MCP server stores no GitHub credential, and it never sends the person's Lumo
 Then create the connection in the portal. The Admin API has no call for it.
 
 1. Go to **AI Agents**, then **Agents**, and open the tab **Connections**. Click **Add connection**.
-2. Enter a **Connection name**, for example `GitHub`, and choose `GitHub` as the **Provider template**.
+2. Enter a **Connection name**, for example `Gitea issues`, and choose "Custom OAuth 2.0 provider" as the **Provider template**.
 3. Under **Whose account is used**, choose **User-delegated**.
-4. Paste the **Client ID** and the **Client secret** of your GitHub app. Leave **Scopes** empty to use the defaults of the template.
-5. Under **Agent access**, keep **Only selected agents**, and choose `engineering-mcp` under **Permitted agents**. Click **Add Connection**.
-6. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Put the ID in `CONNECTION_ID`, and register the callback URL in the settings of your GitHub app.
+4. Paste the **Client ID** and the **Client secret** of the Gitea app, and enter `read:user read:issue` in **Scopes**.
+5. Open **Endpoints**. Enter `https://git.example.com/login/oauth/authorize` as the **Authorization endpoint** and `https://git.example.com/login/oauth/access_token` as the **Token endpoint**.
+6. Under **Agent access**, keep **Only selected agents**, and choose `engineering-mcp` under **Permitted agents**. Click **Add Connection**.
+7. The page of the connection shows the **Connection ID** (`conn_…`) and the **Callback URL**. Put the ID in `CONNECTION_ID`, and replace the redirect URI of the Gitea app with the callback URL.
+
+For GitHub, choose the template `GitHub` and leave **Scopes** and **Endpoints** as they are. Do not set `ISSUES_URL`, because the default is the GitHub API.
 
 Each person links their own account:
 
 1. Open **Accounts agents can use** in your account, at `https://app.lumoauth.dev/account/connections`.
-2. Under **Agents that may use this account once linked**, tick `engineering-mcp`, and click **Link account**. Approve on the GitHub page.
+2. Under **Agents that may use this account once linked**, tick `engineering-mcp`, and click **Link account**. If nothing happens in Chrome or Edge, use Firefox for this step.
+3. Authorize the application on the page of Gitea. You return to LumoAuth, and the card shows **Linked**.
 
 ## Code
 
@@ -58,12 +65,13 @@ The test client prints an address after `person: open`. Open it in a browser, si
 <RecipeOutput recipe={recipe} />
 
 - `agent:` is the call of `triage-bot`, which acts for nobody. The JavaScript server refuses it with the text above. The Python server hides the tool, so the answer is `Unknown tool`.
-- The last line is the answer before the person links GitHub. Link the account as described above, and run the client again: the line lists the open issues that are assigned to the person.
+- The last line lists the open issues that are assigned to the person. Before the person links an account, the line is `person: Link your account first, under Accounts agents can use: …`.
 - On the page of the connection in the portal, the table **Grants** shows the linked account and the agents that may use it.
 - In **Audit logs**, each token that the vault returns adds an event `vault.token_issued`, with the agent, the connection and the person. It never holds the token.
 
 ## Limits
 
+- Gitea keeps the scopes that a person approved first for an OAuth app. Use a separate OAuth app for each connection. Otherwise the issues API can answer `403`.
 - The vault answers only to an agent, with a token that carries all of the agent's capabilities. The token of an application is refused.
 - The person decides which agents may use the linked account. If the person did not tick `engineering-mcp`, the vault answers `403 delegation_not_allowed`.
 - **Unlink** on the account page stops the access at once. The vault then answers `404` or `409`, and the tool asks the person to link again.

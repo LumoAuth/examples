@@ -1,5 +1,5 @@
-# Starts Carepoint's FastAPI Records API, Next.js Clinical Portal, and a local
-# OpenTelemetry Collector standing in for the hospital SIEM.
+# Starts the Records API, the portal, and an OpenTelemetry Collector that
+# stands for the SIEM of the hospital.
 #
 #   cp .env.example .env
 #   npm run seed
@@ -7,30 +7,42 @@
 
 services:
   api:
-    build:
-      context: ./api
-      dockerfile: Dockerfile
+    build: ./api
     ports:
-      - "8000:8000"
-    env_file:
-      - .env
+      - "127.0.0.1:8000:8000"
+    # Each part gets only the settings that it needs.
     environment:
-      APP_URL: "http://web:3000"
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://eu.app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID}"
+      LUMOAUTH_API_KEY: "${LUMOAUTH_API_KEY}"
+      PORTAL_KEY: "${PORTAL_KEY}"
+      BREAK_GLASS_WEBHOOK_SECRET: "${BREAK_GLASS_WEBHOOK_SECRET}"
+      CLINICIAN_ELENA_USER_ID: "${CLINICIAN_ELENA_USER_ID}"
+      CLINICIAN_MARCUS_USER_ID: "${CLINICIAN_MARCUS_USER_ID}"
+      PATIENT_SOFIA_USER_ID: "${PATIENT_SOFIA_USER_ID}"
+      STEP_UP_MAX_AGE: "${STEP_UP_MAX_AGE:-300}"
+      # Docker changes the address of a browser on this computer to a private one.
+      HOSPITAL_NETWORKS: "${HOSPITAL_NETWORKS:-127.0.0.0/8,::1/128},172.16.0.0/12,192.168.0.0/16"
+      PORTAL_INTERNAL_URL: "http://web:3000"
       SIEM_COLLECTOR_URL: "http://collector:4318"
     depends_on:
       - collector
 
   web:
-    build:
-      context: ./web
-      dockerfile: Dockerfile
+    build: ./web
     ports:
-      - "3000:3000"
-    env_file:
-      - .env
+      - "127.0.0.1:3000:3000"
     environment:
+      LUMOAUTH_URL: "${LUMOAUTH_URL:-https://eu.app.lumoauth.dev}"
+      LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
+      LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID}"
+      LUMOAUTH_CLIENT_SECRET: "${LUMOAUTH_CLIENT_SECRET}"
+      LUMOAUTH_SECRET: "${LUMOAUTH_SECRET}"
+      PORTAL_KEY: "${PORTAL_KEY}"
+      BREAK_GLASS_WEBHOOK_SECRET: "${BREAK_GLASS_WEBHOOK_SECRET}"
+      APP_URL: "${APP_URL:-http://localhost:3000}"
       RECORDS_API_URL: "http://api:8000"
-      NEXT_PUBLIC_RECORDS_API_URL: "http://localhost:8000"
     depends_on:
       - api
 
@@ -40,4 +52,18 @@ services:
     volumes:
       - ./otel-collector.yaml:/etc/otelcol/config.yaml:ro
     ports:
-      - "${OTEL_COLLECTOR_PORT:-4318}:4318"
+      - "127.0.0.1:${OTEL_COLLECTOR_PORT:-4318}:4318"
+
+  # Optional: the sample SAML identity provider of the hospital.
+  #   docker compose up -d saml-idp
+  saml-idp:
+    image: kenchan0130/simplesamlphp
+    profiles: ["saml"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SIMPLESAMLPHP_SP_ENTITY_ID: "${LUMOAUTH_URL:-https://eu.app.lumoauth.dev}/orgs/${LUMOAUTH_ORG_ID}/saml/sp/metadata"
+      SIMPLESAMLPHP_SP_ASSERTION_CONSUMER_SERVICE: "${LUMOAUTH_URL:-https://eu.app.lumoauth.dev}/orgs/${LUMOAUTH_ORG_ID}/saml/sp/acs"
+    volumes:
+      - ./saml-idp/authsources.php:/var/www/simplesamlphp/config/authsources.php:ro
+      - ./saml-idp/saml20-idp-hosted.php:/var/www/simplesamlphp/metadata/saml20-idp-hosted.php:ro

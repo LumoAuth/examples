@@ -8,7 +8,6 @@ export interface StoredWebhookEvent {
   id: string;
   receivedAt: string;
   event: string;
-  verified: boolean;
   summary: string;
   data: Record<string, unknown>;
 }
@@ -17,6 +16,8 @@ const MAX_EVENTS = 50;
 const events: StoredWebhookEvent[] = [];
 
 export function recordWebhookEvent(entry: StoredWebhookEvent): void {
+  // LumoAuth sends a delivery again when it got no answer.
+  if (events.some((known) => known.id === entry.id)) return;
   events.unshift(entry);
   if (events.length > MAX_EVENTS) {
     events.length = MAX_EVENTS;

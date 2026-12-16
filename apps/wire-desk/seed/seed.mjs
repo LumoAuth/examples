@@ -227,10 +227,10 @@ async function main() {
   });
 
   if (treasurerCreated) {
-    console.log('\nTest treasurer sign-in (enroll the LumoAuth mobile app with this account):');
+    console.log('\nTest treasurer sign-in (shown once; set up the LumoAuth app on a phone with this account):');
     console.log(`  Email:        ${treasurer.email}`);
+    console.log(`  Password:     ${generatedTreasurerPassword}`);
     console.log(`  Account page: ${url}/orgs/${org}/account`);
-    console.log('  (Reset the password in Users or set APPROVER_EMAIL to your own enrolled account.)');
   }
 
   console.log('\nUseful portal pages:');

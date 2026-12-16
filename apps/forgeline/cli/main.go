@@ -1,12 +1,13 @@
-// Forgeline CLI (`forge`) — Northwind Labs internal developer platform client.
+// Forgeline CLI (`forge`).
 //
-// Commands:
+//	forge login                         Sign in with a code in the browser (RFC 8628)
+//	forge deploy <staging|production>   Deploy, and show what each service received
+//	forge cleanup                       Run the nightly job (client credentials, builds:prune)
+//	forge logout                        Revoke the tokens (RFC 7009) and delete the cache
+//	forge doctor                        Check the settings in .env
 //
-//	forge login                             Sign in with RFC 8628 device flow and cache tokens locally
-//	forge deploy <staging|production>       Call the gateway and display the 3-hop token exchange chain
-//	forge cleanup                           Run the nightly M2M job (client_credentials, builds:prune only)
-//	forge logout                            Revoke cached tokens (RFC 7009) and clear the local cache
-//	forge doctor                            Check .env settings and print portal links for missing values
+// The CLI holds no client secret for the developer's sign-in. It starts and
+// finishes the sign-in through the gateway, which adds its own credentials.
 package main
 
 import (
@@ -48,7 +49,6 @@ type cachedSession struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 	UserSub      string    `json:"user_sub,omitempty"`
 	UserEmail    string    `json:"user_email,omitempty"`
-	ClientID     string    `json:"client_id"`
 }
 
 type traceStep struct {
@@ -72,12 +72,6 @@ type deployResponse struct {
 	PortalURL   string         `json:"portal_url,omitempty"`
 	Release     map[string]any `json:"release,omitempty"`
 	HowThisWork []traceStep    `json:"how_this_works,omitempty"`
-}
-
-// m2mTokenCache keeps a client-credentials token in memory until 60s before expiry.
-var m2mCache struct {
-	token     string
-	expiresAt time.Time
 }
 
 func main() {
@@ -110,16 +104,15 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println(`forge — Forgeline CLI (Northwind Labs)
+	fmt.Println(`forge: the Forgeline command line
 
 Usage:
-  forge login [--scopes "..."]            Sign in via RFC 8628 device flow
-  forge deploy <staging|production>       Trigger a 3-hop build -> artifact -> deploy release
+  forge login                        Sign in with a code in the browser
+  forge deploy <staging|production>  Build, publish and deploy
         [--service checkout-api] [--ref main] [--refresh]
-  forge cleanup [--older-than 14d]        Run the nightly M2M build cleanup job
-        [--check-scope-refusal]
-  forge logout                            Revoke tokens (RFC 7009) and clear local cache
-  forge doctor                            Verify required .env settings and portal links`)
+  forge cleanup [--older-than 14d]   Run the nightly job
+  forge logout                       Revoke the tokens and delete the local cache
+  forge doctor                       Check the settings in .env`)
 }
 
 // ---------------------------------------------------------------------------
@@ -143,11 +136,10 @@ func runDoctor() {
 		portal   string
 		required bool
 	}{
-		{"LUMOAUTH_ORG_ID", "Sandbox organization slug", portal(""), true},
-		{"FORGE_CLI_CLIENT_ID", "Public CLI application (Device Grant + refresh tokens)", portal("/applications"), true},
-		{"CLEANUP_CLIENT_ID", "Confidential M2M application for forge cleanup", portal("/applications"), true},
-		{"CLEANUP_CLIENT_SECRET", "Client secret for the nightly M2M cleanup application", portal("/applications"), true},
-		{"GATEWAY_URL", "Forgeline gateway HTTP address (default http://localhost:4100)", "", false},
+		{"LUMOAUTH_ORG_ID", "Organization slug", portal(""), true},
+		{"CLEANUP_CLIENT_ID", "Application of the nightly job", portal("/applications"), true},
+		{"CLEANUP_CLIENT_SECRET", "Client secret of the nightly job", portal("/applications"), true},
+		{"GATEWAY_URL", "Address of the gateway (default http://localhost:4100)", "", false},
 	}
 
 	missing := 0
@@ -155,17 +147,17 @@ func runDoctor() {
 	for _, c := range checks {
 		val := strings.TrimSpace(os.Getenv(c.name))
 		if val != "" {
-			fmt.Printf("  [OK]      %s — %s\n", c.name, c.purpose)
+			fmt.Printf("  [OK]      %s: %s\n", c.name, c.purpose)
 			continue
 		}
 		if c.required {
 			missing++
-			fmt.Printf("  [MISSING] %s — %s\n", c.name, c.purpose)
+			fmt.Printf("  [MISSING] %s: %s\n", c.name, c.purpose)
 			if c.portal != "" {
-				fmt.Printf("            Create it in the portal: %s\n", c.portal)
+				fmt.Printf("            See the portal: %s\n", c.portal)
 			}
 		} else {
-			fmt.Printf("  [DEFAULT] %s — %s\n", c.name, c.purpose)
+			fmt.Printf("  [DEFAULT] %s: %s\n", c.name, c.purpose)
 		}
 	}
 
@@ -177,19 +169,33 @@ func runDoctor() {
 }
 
 // ---------------------------------------------------------------------------
-// forge login — RFC 8628 Device Authorization Grant + local token cache
+// forge login: device authorization grant, through the gateway
 // ---------------------------------------------------------------------------
 
-func postFormJSON(ctx context.Context, endpoint string, form url.Values, out any) (int, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+type tokenAnswer struct {
+	lumoauth.TokenResponse
+	Error            string `json:"error"`
+	ErrorDescription string `json:"error_description"`
+	Message          string `json:"message"`
+}
+
+func gatewayURL() string {
+	return strings.TrimRight(envOr("GATEWAY_URL", defaultGatewayURL), "/")
+}
+
+func postGateway(ctx context.Context, path string, body, out any) (int, error) {
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gatewayURL()+path, bytes.NewReader(payload))
 	if err != nil {
 		return 0, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("%w (does `npm run dev` run?)", err)
 	}
 	defer resp.Body.Close()
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
@@ -200,21 +206,9 @@ func postFormJSON(ctx context.Context, endpoint string, form url.Values, out any
 
 func runLogin(ctx context.Context, args []string) {
 	fs := flag.NewFlagSet("login", flag.ExitOnError)
-	scopeFlag := fs.String("scopes", "openid profile email builds:run artifacts:publish deployments:write", "Space-separated scopes to request")
-	resourceFlag := fs.String("resource", "", "Optional RFC 8707 resource URI for the initial CLI token")
 	_ = fs.Parse(args)
+	requireEnv("LUMOAUTH_ORG_ID", "")
 
-	clientID := requireEnv("FORGE_CLI_CLIENT_ID", "/applications")
-	issuer := lumoauth.IssuerFor(envOr("LUMOAUTH_URL", defaultBaseURL), requireEnv("LUMOAUTH_ORG_ID", ""))
-
-	// Step 1: Request a device code (RFC 8628 §3.1).
-	form := url.Values{
-		"client_id": {clientID},
-		"scope":     {strings.TrimSpace(*scopeFlag)},
-	}
-	if res := strings.TrimSpace(*resourceFlag); res != "" {
-		form.Set("resource", res)
-	}
 	var device struct {
 		DeviceCode              string `json:"device_code"`
 		UserCode                string `json:"user_code"`
@@ -224,91 +218,82 @@ func runLogin(ctx context.Context, args []string) {
 		Interval                int    `json:"interval"`
 		Error                   string `json:"error"`
 		ErrorDescription        string `json:"error_description"`
+		Message                 string `json:"message"`
 	}
-	status, err := postFormJSON(ctx, issuer+"/oauth/device_authorization", form, &device)
-	if err != nil || status != http.StatusOK || device.DeviceCode == "" {
-		fatal("device authorization failed", fmt.Errorf("status=%d error=%s %s (%v)", status, device.Error, device.ErrorDescription, err))
+	status, err := postGateway(ctx, "/v1/login/device", map[string]string{}, &device)
+	if err != nil {
+		fatal("could not start the sign-in", err)
 	}
-
+	if status != http.StatusOK || device.DeviceCode == "" {
+		fatal("could not start the sign-in", fmt.Errorf("status=%d error=%s %s%s", status, device.Error, device.ErrorDescription, device.Message))
+	}
 	printTraceStep(1, traceStep{
-		Hop:      "cli -> lumoauth",
+		Hop:      "cli -> gateway -> lumoauth",
 		Service:  "forge-cli",
-		Action:   "Start device authorization grant (RFC 8628)",
+		Action:   "Started the device authorization grant (RFC 8628)",
 		Method:   "POST",
-		URL:      issuer + "/oauth/device_authorization",
+		URL:      gatewayURL() + "/v1/login/device",
 		Status:   status,
 		Note:     fmt.Sprintf("user_code=%s expires_in=%ds interval=%ds", device.UserCode, device.ExpiresIn, device.Interval),
 		DocsHref: "https://docs.lumoauth.dev/oauth/device",
 	})
 
-	fmt.Printf("\nOpen this address in any browser and enter code %s:\n  %s\n", device.UserCode, device.VerificationURI)
+	fmt.Printf("\nOpen this address in a browser and enter the code %s:\n  %s\n", device.UserCode, device.VerificationURI)
 	if device.VerificationURIComplete != "" {
-		fmt.Printf("Direct link:\n  %s\n", device.VerificationURIComplete)
+		fmt.Printf("Or open the address that contains the code:\n  %s\n", device.VerificationURIComplete)
 	}
-	fmt.Printf("Waiting for approval (expires in %d seconds)...\n", device.ExpiresIn)
+	fmt.Printf("Waiting for your approval (the code expires in %d seconds)...\n", device.ExpiresIn)
 
-	// Step 2: Poll the token endpoint until approved, denied, or expired.
 	interval := device.Interval
 	if interval <= 0 {
 		interval = 5
 	}
 	deadline := time.Now().Add(time.Duration(device.ExpiresIn) * time.Second)
-	var tokens struct {
-		lumoauth.TokenResponse
-		Error            string `json:"error"`
-		ErrorDescription string `json:"error_description"`
-	}
+	var tokens tokenAnswer
 	for {
-		if device.ExpiresIn > 0 && time.Now().After(deadline) {
-			fmt.Fprintln(os.Stderr, "The device code expired before approval. Run `forge login` again.")
+		time.Sleep(time.Duration(interval) * time.Second)
+		if time.Now().After(deadline) {
+			fmt.Fprintln(os.Stderr, "The code expired. Run `forge login` again.")
 			os.Exit(1)
 		}
-		time.Sleep(time.Duration(interval) * time.Second)
-		tokens.Error = ""
-		tokens.ErrorDescription = ""
-		status, err := postFormJSON(ctx, issuer+"/oauth/token", url.Values{
-			"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
-			"device_code": {device.DeviceCode},
-			"client_id":   {clientID},
-		}, &tokens)
+		tokens = tokenAnswer{}
+		status, err := postGateway(ctx, "/v1/login/token", map[string]string{"device_code": device.DeviceCode}, &tokens)
 		if err != nil {
-			fatal("device token polling failed", err)
+			fatal("could not ask for the token", err)
 		}
 		if status == http.StatusOK && tokens.AccessToken != "" {
 			break
 		}
 		switch tokens.Error {
 		case "authorization_pending":
-			continue
 		case "slow_down":
 			interval += 5
-			fmt.Printf("slow_down: polling every %d seconds now\n", interval)
 		case "access_denied":
-			fmt.Fprintln(os.Stderr, "Sign-in was denied in the browser.")
+			fmt.Fprintln(os.Stderr, "The sign-in was denied in the browser.")
 			os.Exit(1)
 		case "expired_token":
-			fmt.Fprintln(os.Stderr, "The device code expired before approval. Run `forge login` again.")
+			fmt.Fprintln(os.Stderr, "The code expired. Run `forge login` again.")
 			os.Exit(1)
 		default:
-			fatal("device sign-in failed", fmt.Errorf("status=%d error=%s %s", status, tokens.Error, tokens.ErrorDescription))
+			fatal("the sign-in failed", fmt.Errorf("status=%d error=%s %s%s", status, tokens.Error, tokens.ErrorDescription, tokens.Message))
 		}
 	}
 
-	// Step 3: Read the developer's OIDC UserInfo profile with the LumoAuth Go SDK.
-	userClient, err := lumoauth.New(
+	client, err := lumoauth.New(
 		lumoauth.WithBaseURL(envOr("LUMOAUTH_URL", defaultBaseURL)),
 		lumoauth.WithOrgID(requireEnv("LUMOAUTH_ORG_ID", "")),
 		lumoauth.WithAccessToken(tokens.AccessToken),
 	)
 	if err != nil {
-		fatal("could not construct UserInfo client", err)
+		fatal("could not create the LumoAuth client", err)
 	}
-	profile, err := userClient.Auth.UserInfo(ctx, "")
+	profile, err := client.Auth.UserInfo(ctx, "")
 	if err != nil {
-		profile = &lumoauth.UserInfo{}
+		fatal("could not read the user profile", err)
 	}
 
-	session := cachedSession{
+	cachePath := tokenFilePath()
+	if err := saveSession(cachePath, cachedSession{
 		AccessToken:  tokens.AccessToken,
 		RefreshToken: tokens.RefreshToken,
 		TokenType:    tokens.TokenType,
@@ -316,35 +301,62 @@ func runLogin(ctx context.Context, args []string) {
 		ExpiresAt:    time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second),
 		UserSub:      profile.Sub,
 		UserEmail:    profile.Email,
-		ClientID:     clientID,
-	}
-	cachePath := tokenFilePath()
-	if err := saveSession(cachePath, session); err != nil {
-		fatal("could not save token cache", err)
+	}); err != nil {
+		fatal("could not save the token cache", err)
 	}
 
-	claims := safeDecodeJWT(tokens.AccessToken)
 	printTraceStep(2, traceStep{
-		Hop:      "cli -> lumoauth",
+		Hop:      "cli -> gateway -> lumoauth",
 		Service:  "forge-cli",
-		Action:   "Received access and refresh tokens",
+		Action:   "Received an access token and a refresh token",
 		Method:   "POST",
-		URL:      issuer + "/oauth/token",
+		URL:      gatewayURL() + "/v1/login/token",
 		Status:   http.StatusOK,
-		Claims:   claims,
-		Note:     fmt.Sprintf("Saved with 0600 permissions to %s (refresh_token present: %t)", cachePath, tokens.RefreshToken != ""),
+		Claims:   safeDecodeJWT(tokens.AccessToken),
+		Note:     "Saved to " + cachePath + " with file mode 0600",
 		DocsHref: "https://docs.lumoauth.dev/oauth/token",
 	})
+	fmt.Printf("\nSigned in as %s. The access token expires in %d seconds.\n", profile.Email, tokens.ExpiresIn)
+}
 
-	who := profile.Email
-	if who == "" {
-		who = fmt.Sprintf("%v", claims["sub"])
+// refreshSession redeems the refresh token through the gateway. LumoAuth
+// answers with a new refresh token, and the old one stops working.
+func refreshSession(ctx context.Context, cachePath string, session *cachedSession) {
+	if session.RefreshToken == "" {
+		fmt.Fprintln(os.Stderr, "The access token expired. Run `forge login`.")
+		os.Exit(1)
 	}
-	fmt.Printf("\nSigned in as %s. Access token expires in %d seconds.\n", who, tokens.ExpiresIn)
+	var tokens tokenAnswer
+	status, err := postGateway(ctx, "/v1/login/refresh", map[string]string{"refresh_token": session.RefreshToken}, &tokens)
+	if err != nil {
+		fatal("could not refresh the access token", err)
+	}
+	if status != http.StatusOK || tokens.AccessToken == "" {
+		fatal("could not refresh the access token (run `forge login`)", fmt.Errorf("status=%d error=%s %s%s", status, tokens.Error, tokens.ErrorDescription, tokens.Message))
+	}
+	session.AccessToken = tokens.AccessToken
+	if tokens.RefreshToken != "" {
+		session.RefreshToken = tokens.RefreshToken
+	}
+	session.ExpiresAt = time.Now().Add(time.Duration(tokens.ExpiresIn) * time.Second)
+	if err := saveSession(cachePath, *session); err != nil {
+		fatal("could not save the token cache", err)
+	}
+	printTraceStep(0, traceStep{
+		Hop:      "cli -> gateway -> lumoauth",
+		Service:  "forge-cli",
+		Action:   "Refreshed the access token and rotated the refresh token",
+		Method:   "POST",
+		URL:      gatewayURL() + "/v1/login/refresh",
+		Status:   http.StatusOK,
+		Claims:   safeDecodeJWT(session.AccessToken),
+		Note:     fmt.Sprintf("The new access token expires in %d seconds.", tokens.ExpiresIn),
+		DocsHref: "https://docs.lumoauth.dev/oauth/token#refresh-token-grant",
+	})
 }
 
 // ---------------------------------------------------------------------------
-// forge deploy <staging|production> — calls Gateway and prints 3-hop audit trail
+// forge deploy <staging|production>: calls the gateway and prints every step
 // ---------------------------------------------------------------------------
 
 func runDeploy(ctx context.Context, args []string) {
@@ -371,59 +383,16 @@ func runDeploy(ctx context.Context, args []string) {
 		os.Exit(1)
 	}
 
-	// Refresh the access token automatically via the Go SDK when near expiry.
 	if *forceRefresh || time.Now().After(session.ExpiresAt.Add(-refreshSafetyMargin)) {
-		if session.RefreshToken == "" {
-			fmt.Fprintln(os.Stderr, "Access token expired and no refresh token is cached. Run `forge login`.")
-			os.Exit(1)
-		}
-		client, err := lumoauth.New(
-			lumoauth.WithBaseURL(envOr("LUMOAUTH_URL", defaultBaseURL)),
-			lumoauth.WithOrgID(requireEnv("LUMOAUTH_ORG_ID", "")),
-			lumoauth.WithAccessToken(session.AccessToken),
-		)
-		if err != nil {
-			fatal("could not initialize LumoAuth client for refresh", err)
-		}
-		issuer, _ := client.Issuer()
-		refreshed, err := client.Auth.RefreshToken(ctx, lumoauth.RefreshTokenParams{
-			RefreshToken: session.RefreshToken,
-			ClientID:     session.ClientID,
-		})
-		if err != nil {
-			fatal("refresh token grant failed (run `forge login` again)", err)
-		}
-		session.AccessToken = refreshed.AccessToken
-		if refreshed.RefreshToken != "" {
-			session.RefreshToken = refreshed.RefreshToken
-		}
-		if refreshed.Scope != "" {
-			session.Scope = refreshed.Scope
-		}
-		session.ExpiresAt = time.Now().Add(time.Duration(refreshed.ExpiresIn) * time.Second)
-		if err := saveSession(cachePath, session); err != nil {
-			fatal("could not update token cache after refresh", err)
-		}
-		printTraceStep(0, traceStep{
-			Hop:      "cli -> lumoauth",
-			Service:  "forge-cli",
-			Action:   "Refreshed developer access token (rotating refresh token)",
-			Method:   "POST",
-			URL:      issuer + "/oauth/token",
-			Status:   http.StatusOK,
-			Claims:   safeDecodeJWT(session.AccessToken),
-			Note:     fmt.Sprintf("New access token expires in %d seconds.", refreshed.ExpiresIn),
-			DocsHref: "https://docs.lumoauth.dev/oauth/token#refresh-token-grant",
-		})
+		refreshSession(ctx, cachePath, &session)
 	}
 
-	gatewayURL := strings.TrimRight(envOr("GATEWAY_URL", defaultGatewayURL), "/")
 	payload, _ := json.Marshal(map[string]string{
 		"environment": environment,
 		"service":     *serviceName,
 		"ref":         *gitRef,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gatewayURL+"/v1/deploy", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, gatewayURL()+"/v1/deploy", bytes.NewReader(payload))
 	if err != nil {
 		fatal("could not build gateway request", err)
 	}
@@ -433,7 +402,7 @@ func runDeploy(ctx context.Context, args []string) {
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fatal("gateway request failed (is the Forgeline stack running via `npm run dev`?)", err)
+		fatal("the gateway did not answer (does `npm run dev` run?)", err)
 	}
 	defer resp.Body.Close()
 
@@ -444,7 +413,7 @@ func runDeploy(ctx context.Context, args []string) {
 		os.Exit(1)
 	}
 
-	fmt.Printf("\n=== Forgeline deploy (%s / %s@%s) -> HTTP %d ===\n", environment, *serviceName, *gitRef, resp.StatusCode)
+	fmt.Printf("\n=== Deploy %s@%s to %s: HTTP %d ===\n", *serviceName, *gitRef, environment, resp.StatusCode)
 	for i, step := range answer.HowThisWork {
 		printTraceStep(i+1, step)
 	}
@@ -455,7 +424,7 @@ func runDeploy(ctx context.Context, args []string) {
 			fmt.Printf("Required permission: %s\n", answer.Permission)
 		}
 		if answer.PortalURL != "" {
-			fmt.Printf("Grant the deploy-production role in the portal: %s\n", answer.PortalURL)
+			fmt.Printf("Roles in the portal: %s\n", answer.PortalURL)
 		}
 		os.Exit(1)
 	}
@@ -471,98 +440,104 @@ func runDeploy(ctx context.Context, args []string) {
 }
 
 // ---------------------------------------------------------------------------
-// forge cleanup — nightly M2M client_credentials job (`builds:prune` only)
+// forge cleanup: the nightly job (client credentials, builds:prune only)
 // ---------------------------------------------------------------------------
 
 func runCleanup(ctx context.Context, args []string) {
 	fs := flag.NewFlagSet("cleanup", flag.ExitOnError)
-	olderThan := fs.String("older-than", "14d", "Age threshold for pruning expired build images")
-	checkRefusal := fs.Bool("check-scope-refusal", true, "Also verify that requesting deployments:write is refused")
+	olderThan := fs.String("older-than", "14d", "Prune builds that are older than this")
 	_ = fs.Parse(args)
 
 	clientID := requireEnv("CLEANUP_CLIENT_ID", "/applications")
 	clientSecret := requireEnv("CLEANUP_CLIENT_SECRET", "/applications")
 	buildResource := envOr("BUILD_SERVICE_RESOURCE", defaultBuildResource)
-	gatewayURL := strings.TrimRight(envOr("GATEWAY_URL", defaultGatewayURL), "/")
 	issuer := lumoauth.IssuerFor(envOr("LUMOAUTH_URL", defaultBaseURL), requireEnv("LUMOAUTH_ORG_ID", ""))
 
-	// Step 1: Obtain an audience-bound client_credentials token with 429 retry handling.
-	token, fromCache, err := getCleanupToken(ctx, issuer, clientID, clientSecret, buildResource)
+	// Step 1: a token for build-service, with the only scope of the job.
+	token, err := getCleanupToken(ctx, issuer, clientID, clientSecret, buildResource)
 	if err != nil {
-		fatal("client_credentials token request failed", err)
+		fatal("could not get a token for the job", err)
 	}
 	printTraceStep(1, traceStep{
 		Hop:      "nightly-job -> lumoauth",
 		Service:  "forge-cleanup",
-		Action:   "Client credentials grant with RFC 8707 resource indicator",
+		Action:   "Requested a token with the client credentials grant",
 		Method:   "POST",
 		URL:      issuer + "/oauth/token",
 		Status:   http.StatusOK,
 		Claims:   safeDecodeJWT(token),
-		Note:     fmt.Sprintf("scope=builds:prune resource=%s cached=%t", buildResource, fromCache),
+		Note:     fmt.Sprintf("scope=builds:prune resource=%s", buildResource),
 		DocsHref: "https://docs.lumoauth.dev/oauth/token#client-credentials-grant",
 	})
 
-	// Step 2: Call POST /v1/cleanup on the gateway with the M2M token.
+	// Step 2: call the gateway with it.
 	bodyBytes, _ := json.Marshal(map[string]string{"older_than": *olderThan})
-	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, gatewayURL+"/v1/cleanup", bytes.NewReader(bodyBytes))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, gatewayURL()+"/v1/cleanup", bytes.NewReader(bodyBytes))
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fatal("gateway cleanup call failed", err)
+		fatal("the gateway did not answer (does `npm run dev` run?)", err)
 	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
+	var answer struct {
+		Message string      `json:"message"`
+		Images  int         `json:"pruned_images"`
+		Freed   int         `json:"reclaimed_mb"`
+		Steps   []traceStep `json:"how_this_works"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		fatal("the gateway sent no JSON", err)
+	}
+	if resp.StatusCode >= 400 {
+		fatal("the cleanup was refused", fmt.Errorf("status=%d %s", resp.StatusCode, answer.Message))
+	}
+	var claims map[string]any
+	if len(answer.Steps) > 0 {
+		claims = answer.Steps[0].Claims
+	}
 	printTraceStep(2, traceStep{
 		Hop:      "nightly-job -> gateway -> build-service",
 		Service:  "forge-cleanup",
-		Action:   "Prune expired build images",
+		Action:   "Pruned old builds",
 		Method:   "POST",
-		URL:      gatewayURL + "/v1/cleanup",
+		URL:      gatewayURL() + "/v1/cleanup",
 		Status:   resp.StatusCode,
-		Note:     strings.TrimSpace(string(respBody)),
+		Claims:   claims,
+		Note:     fmt.Sprintf("Pruned %d images and freed %d MB (sample numbers).", answer.Images, answer.Freed),
 		DocsHref: "https://docs.lumoauth.dev/oauth/resource-indicators",
 	})
-	if resp.StatusCode >= 400 {
-		os.Exit(1)
-	}
 
-	// Step 3: Prove least privilege via the Go SDK — deployments:write must be refused.
-	if *checkRefusal {
-		client, err := lumoauth.New(
-			lumoauth.WithBaseURL(envOr("LUMOAUTH_URL", defaultBaseURL)),
-			lumoauth.WithOrgID(requireEnv("LUMOAUTH_ORG_ID", "")),
-			lumoauth.WithClientCredentials(clientID, clientSecret),
-		)
-		if err != nil {
-			fatal("could not initialize LumoAuth client", err)
-		}
-		_, err = client.Auth.ClientCredentials(ctx, clientID, clientSecret, "deployments:write")
-		if apiErr, ok := lumoauth.AsAPIError(err); ok {
-			printTraceStep(3, traceStep{
-				Hop:      "nightly-job -> lumoauth",
-				Service:  "forge-cleanup",
-				Action:   "Verify least privilege (requesting disallowed scope deployments:write)",
-				Method:   "POST",
-				URL:      issuer + "/oauth/token",
-				Status:   apiErr.StatusCode,
-				Note:     fmt.Sprintf("Refused as expected with error=%s", apiErr.Code),
-				DocsHref: "https://docs.lumoauth.dev/oauth/scopes",
-			})
-		} else if err != nil {
-			fatal("unexpected error testing disallowed scope", err)
-		} else {
-			fmt.Fprintln(os.Stderr, "WARNING: deployments:write was granted to the cleanup app; restrict its allowed scopes to builds:prune.")
-		}
+	// Step 3: the application of the job has one scope, so any other is refused.
+	client, err := lumoauth.New(
+		lumoauth.WithBaseURL(envOr("LUMOAUTH_URL", defaultBaseURL)),
+		lumoauth.WithOrgID(requireEnv("LUMOAUTH_ORG_ID", "")),
+		lumoauth.WithClientCredentials(clientID, clientSecret),
+	)
+	if err != nil {
+		fatal("could not create the LumoAuth client", err)
 	}
+	_, err = client.Auth.ClientCredentials(ctx, clientID, clientSecret, "deployments:write")
+	if err == nil {
+		fatal("the job received the scope deployments:write", errors.New("remove every scope except builds:prune from its application"))
+	}
+	apiErr, ok := lumoauth.AsAPIError(err)
+	if !ok {
+		fatal("could not ask for the scope deployments:write", err)
+	}
+	printTraceStep(3, traceStep{
+		Hop:      "nightly-job -> lumoauth",
+		Service:  "forge-cleanup",
+		Action:   "Asked for the scope deployments:write, which the job may not have",
+		Method:   "POST",
+		URL:      issuer + "/oauth/token",
+		Status:   apiErr.StatusCode,
+		Note:     fmt.Sprintf("Refused with error=%s", apiErr.Code),
+		DocsHref: "https://docs.lumoauth.dev/oauth/scopes",
+	})
 }
 
-func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resource string) (string, bool, error) {
-	if m2mCache.token != "" && time.Now().Before(m2mCache.expiresAt.Add(-refreshSafetyMargin)) {
-		return m2mCache.token, true, nil
-	}
+func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resource string) (string, error) {
 	form := url.Values{
 		"grant_type": {"client_credentials"},
 		"scope":      {"builds:prune"},
@@ -571,7 +546,7 @@ func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resour
 	for attempt := 1; attempt <= maxRateLimitAttempts; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, issuer+"/oauth/token", strings.NewReader(form.Encode()))
 		if err != nil {
-			return "", false, err
+			return "", err
 		}
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.Header.Set("Accept", "application/json")
@@ -579,7 +554,7 @@ func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resour
 
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
-			return "", false, err
+			return "", err
 		}
 		var answer struct {
 			lumoauth.TokenResponse
@@ -590,9 +565,7 @@ func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resour
 		_ = resp.Body.Close()
 
 		if resp.StatusCode == http.StatusOK && answer.AccessToken != "" {
-			m2mCache.token = answer.AccessToken
-			m2mCache.expiresAt = time.Now().Add(time.Duration(answer.ExpiresIn) * time.Second)
-			return m2mCache.token, false, nil
+			return answer.AccessToken, nil
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && attempt < maxRateLimitAttempts {
 			wait := retryAfterDelay(resp.Header.Get("Retry-After"), attempt)
@@ -600,65 +573,49 @@ func getCleanupToken(ctx context.Context, issuer, clientID, clientSecret, resour
 			time.Sleep(wait)
 			continue
 		}
-		return "", false, fmt.Errorf("token endpoint answered %d (%s: %s)", resp.StatusCode, answer.Error, answer.ErrorDescription)
+		return "", fmt.Errorf("token endpoint answered %d (%s: %s)", resp.StatusCode, answer.Error, answer.ErrorDescription)
 	}
-	return "", false, errors.New("rate limit retries exhausted")
+	return "", errors.New("rate limit retries exhausted")
 }
 
 // ---------------------------------------------------------------------------
-// forge logout — RFC 7009 token revocation + local cache removal
+// forge logout: revoke (RFC 7009), then delete the cache
 // ---------------------------------------------------------------------------
 
 func runLogout(ctx context.Context) {
 	cachePath := tokenFilePath()
 	session, err := loadSession(cachePath)
 	if err != nil {
-		fmt.Printf("No cached session at %s.\n", cachePath)
+		fmt.Printf("There is no session at %s.\n", cachePath)
 		return
 	}
-	client, err := lumoauth.New(
-		lumoauth.WithBaseURL(envOr("LUMOAUTH_URL", defaultBaseURL)),
-		lumoauth.WithOrgID(requireEnv("LUMOAUTH_ORG_ID", "")),
-		lumoauth.WithAccessToken(session.AccessToken),
-	)
+	var answer struct {
+		Message string `json:"message"`
+	}
+	status, err := postGateway(ctx, "/v1/logout", map[string]string{"refresh_token": session.RefreshToken}, &answer)
 	if err != nil {
-		fatal("could not initialize LumoAuth client for revocation", err)
+		fatal("could not revoke the tokens, so the session stays in the cache", err)
 	}
-	issuer, _ := client.Issuer()
-
-	if session.RefreshToken != "" {
-		if err := client.Auth.Revoke(ctx, lumoauth.RevokeParams{
-			Token:         session.RefreshToken,
-			TokenTypeHint: "refresh_token",
-			ClientID:      session.ClientID,
-		}); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: refresh token revocation returned: %v\n", err)
-		}
+	if status != http.StatusOK {
+		fatal("could not revoke the tokens, so the session stays in the cache", fmt.Errorf("status=%d %s", status, answer.Message))
 	}
-	if session.AccessToken != "" {
-		if err := client.Auth.Revoke(ctx, lumoauth.RevokeParams{
-			Token:         session.AccessToken,
-			TokenTypeHint: "access_token",
-			ClientID:      session.ClientID,
-		}); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: access token revocation returned: %v\n", err)
-		}
+	if err := os.Remove(cachePath); err != nil {
+		fatal("could not delete the token cache", err)
 	}
-	_ = os.Remove(cachePath)
 	printTraceStep(1, traceStep{
-		Hop:      "cli -> lumoauth",
+		Hop:      "cli -> gateway -> lumoauth",
 		Service:  "forge-cli",
-		Action:   "Revoked refresh and access tokens (RFC 7009) and deleted local cache",
+		Action:   "Revoked the sign-in and deleted the local cache",
 		Method:   "POST",
-		URL:      issuer + "/oauth/revoke",
-		Status:   http.StatusOK,
-		Note:     "Removed " + cachePath,
+		URL:      gatewayURL() + "/v1/logout",
+		Status:   status,
+		Note:     "Every access token of this sign-in ends with the refresh token.",
 		DocsHref: "https://docs.lumoauth.dev/oauth/token#revoking-a-token",
 	})
 }
 
 // ---------------------------------------------------------------------------
-// Helpers: safe JWT decoding, Retry-After backoff, .env loader, tracer output
+// Helpers
 // ---------------------------------------------------------------------------
 
 func retryAfterDelay(header string, attempt int) time.Duration {
@@ -669,8 +626,7 @@ func retryAfterDelay(header string, attempt int) time.Duration {
 	return wait + time.Duration(rand.Float64()*float64(500*time.Millisecond))
 }
 
-// safeDecodeJWT extracts non-sensitive header and payload claims for the
-// "How this works" output without printing raw bearer strings or signatures.
+// safeDecodeJWT returns a few claims to print. It never returns the token.
 func safeDecodeJWT(token string) map[string]any {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
@@ -699,7 +655,7 @@ func safeDecodeJWT(token string) map[string]any {
 }
 
 func printTraceStep(index int, s traceStep) {
-	fmt.Printf("\n[%d] %s — %s\n", index, s.Hop, s.Action)
+	fmt.Printf("\n[%d] %s: %s\n", index, s.Hop, s.Action)
 	if s.Method != "" && s.URL != "" {
 		if s.Status > 0 {
 			fmt.Printf("    %s %s -> %d\n", s.Method, s.URL, s.Status)
@@ -740,7 +696,13 @@ func saveSession(file string, session cachedSession) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, data, 0o600)
+	// WriteFile keeps the mode of a file that exists, so write a new one.
+	tmp := file + ".tmp"
+	_ = os.Remove(tmp)
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, file)
 }
 
 func loadSession(file string) (cachedSession, error) {

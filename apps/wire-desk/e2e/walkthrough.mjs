@@ -14,17 +14,26 @@
 //                                        5. Payments API 403 refusal without RFC 9396 approval +
 //                                           `Insufficient-Authorization-Details` hint verification
 //                                        6. `/how-this-works` inspection check with trace ID
-//   node e2e/walkthrough.mjs --full    Also runs the interactive LangGraph agent (`--demo-plan`)
-//                                      for live phone push approval and wire execution.
+//                                      With APPROVER_PASSWORD set and Playwright installed it
+//                                      goes on with a stand-in for the treasurer's phone (see
+//                                      e2e/phone.mjs) and the agent with `--demo-plan`:
+//                                        7. approved wire, second run of it, denied wire,
+//                                           expired prompt
+//                                        8. an approval works for its own wire only, once,
+//                                           and not after its task ended
+//   node e2e/walkthrough.mjs --full    Runs steps 1-6, then the agent with `--demo-plan`, and
+//                                      waits for you to answer on your own phone.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setUpPhone } from './phone.mjs';
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHECK_MODE = process.argv.includes('--check');
+const PYTHON = process.env.PYTHON || 'python3';
 const FULL_MODE = process.argv.includes('--full') || process.env.RUN_HITL === '1';
 
 const PLACEHOLDERS = new Set([
@@ -131,6 +140,13 @@ async function fetchWithDpopNonceRetry(url, initFactory, signer, method, accessT
   throw new Error(`DPoP nonce retry exhausted for ${method} ${url}`);
 }
 
+/** Returns the JSON body, or fails with the status and the body of the answer. */
+async function jsonOf(resp, expectedStatus, what) {
+  const text = await resp.text();
+  assert.equal(resp.status, expectedStatus, `${what}: expected HTTP ${expectedStatus}, got ${resp.status}: ${text}`);
+  return text ? JSON.parse(text) : {};
+}
+
 async function probeLocalPaymentsApi(paymentsApiUrl) {
   let healthResp;
   try {
@@ -193,6 +209,7 @@ async function runCheckMode() {
     'agent/trace.py',
     'agent/requirements.txt',
     'agent/Dockerfile',
+    'e2e/phone.mjs',
     'e2e/walkthrough.mjs',
   ];
 
@@ -216,7 +233,7 @@ async function runCheckMode() {
   console.log(`  [ok] app.json validated (${manifest.parts.length} parts, ${manifest.env.length} env vars).`);
 
   const pyCompile = spawnSync(
-    'python3',
+    PYTHON,
     ['-m', 'py_compile', 'payments-api/main.py', 'agent/wire_agent.py', 'agent/trace.py'],
     { cwd: APP_ROOT, encoding: 'utf8' },
   );
@@ -294,8 +311,7 @@ async function runLiveWalkthrough() {
     signer,
     'POST',
   );
-  assert.equal(ccResp.status, 200, `DPoP client_credentials failed (HTTP ${ccResp.status}): ${await ccResp.text()}`);
-  const ccBody = await ccResp.json();
+  const ccBody = await jsonOf(ccResp, 200, 'DPoP client_credentials');
   assert.equal(String(ccBody.token_type).toLowerCase(), 'dpop', 'Expected DPoP-bound agent token');
   const agentClaims = decodeJwtPayload(ccBody.access_token);
   assert.equal(agentClaims.cnf?.jkt, signer.thumbprint, 'Token cnf.jkt must match DPoP key thumbprint');
@@ -371,8 +387,7 @@ async function runLiveWalkthrough() {
     signer,
     'POST',
   );
-  assert.equal(exResp.status, 200, `Resource token exchange failed (HTTP ${exResp.status}): ${await exResp.text()}`);
-  const exBody = await exResp.json();
+  const exBody = await jsonOf(exResp, 200, 'Resource token exchange');
   const resClaims = decodeJwtPayload(exBody.access_token);
   const auds = Array.isArray(resClaims.aud) ? resClaims.aud : [resClaims.aud];
   assert.ok(auds.includes(paymentsResourceUri), `Expected aud=${paymentsResourceUri}, got ${JSON.stringify(resClaims.aud)}`);
@@ -417,15 +432,165 @@ async function runLiveWalkthrough() {
   console.log(`  [ok] Step 6: /how-this-works recorded the refusal event under trace_id=${traceId}.`);
 
   if (FULL_MODE) {
-    console.log('\nRunning interactive Wire Agent walkthrough (--demo-plan) for phone approval...\n');
-    const run = spawnSync('python3', [path.join(APP_ROOT, 'agent', 'wire_agent.py'), '--demo-plan'], {
-      stdio: 'inherit',
-      env: process.env,
-    });
+    console.log('\nRunning the Wire Agent (--demo-plan). Answer both requests on your phone...\n');
+    const run = spawnSync(PYTHON, [AGENT, '--demo-plan'], { stdio: 'inherit', env: process.env });
     process.exit(run.status ?? 1);
   }
 
-  console.log('\nAutomated security checks passed. Pass `--full` (or run `npm run agent`) to test live phone approval.');
+  const approverEmail = (process.env.APPROVER_EMAIL || '').trim();
+  const phone = await setUpPhone({
+    baseUrl,
+    orgId,
+    email: approverEmail,
+    password: process.env.APPROVER_PASSWORD || '',
+  });
+  if (!phone) {
+    console.log('\nSteps 1-6 passed. Pass `--full` (or run `npm run agent:demo`) to answer on your own phone.');
+    return;
+  }
+  console.log(`  [ok] Stand-in phone set up for ${approverEmail}.`);
+  try {
+    await runAgentFlows(phone, paymentsApiUrl);
+    await runApprovalRefusals({ phone, apiBase, wireUrl, signer, agentToken: ccBody.access_token, wireToken: exBody.access_token });
+  } finally {
+    await phone.remove();
+  }
+  console.log('\nWalkthrough passed.');
+}
+
+const AGENT = path.join(APP_ROOT, 'agent', 'wire_agent.py');
+
+/** Runs the agent on one request and returns the steps of its trace by ID. */
+async function runAgent(request, answer, extraEnv = {}) {
+  const child = spawn(PYTHON, [AGENT, '--demo-plan', '--json', '--request', request], {
+    env: { ...process.env, ...extraEnv },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => (stdout += chunk));
+  child.stderr.on('data', (chunk) => (stderr += chunk));
+  const exited = new Promise((resolve) => child.on('close', resolve));
+  try {
+    await answer();
+  } catch (error) {
+    child.kill();
+    throw new Error(`${error.message}\n${stderr}`);
+  }
+  assert.equal(await exited, 0, `The agent failed:\n${stderr}`);
+  return Object.fromEntries(JSON.parse(stdout).steps.map((step) => [step.id, step]));
+}
+
+async function ledgerOf(paymentsApiUrl) {
+  return (await (await fetch(`${paymentsApiUrl}/how-this-works`)).json()).ledger;
+}
+
+async function runAgentFlows(phone, paymentsApiUrl) {
+  const approveBoth = (invoice) => async () => {
+    const prompt = await phone.answerPrompt('approve', invoice);
+    assert.ok(prompt.action_meta.vendor && prompt.action_meta.amount, 'The prompt must show vendor and amount');
+    await phone.answerPermission('approve', invoice);
+  };
+  const before = (await ledgerOf(paymentsApiUrl)).length;
+
+  const pay = 'Pay Bluepeak Supplies invoice INV-7741 for $4,500.';
+  const sent = await runAgent(pay, approveBoth('INV-7741'));
+  assert.equal(sent['push-approval'].data.status, 'approved');
+  const wireId = sent['send-wire']?.data?.wire_id;
+  assert.ok(wireId, `Expected a wire, got ${JSON.stringify(sent['send-wire'])}`);
+  console.log(`  [ok] Step 7a: The treasurer approved INV-7741 twice on the phone. Wire ${wireId} was sent.`);
+
+  const again = await runAgent(pay, approveBoth('INV-7741'));
+  assert.equal(again['send-wire'].data.wire_id, wireId, 'A paid invoice must not be paid again');
+  console.log('  [ok] Step 7b: A second run for INV-7741 sent no second wire.');
+
+  const denied = await runAgent('Pay Contoso Freight invoice INV-7742 for $1,200.', () =>
+    phone.answerPrompt('deny', 'INV-7742'),
+  );
+  assert.equal(denied['cancel-wire']?.data?.decision, 'denied');
+  console.log('  [ok] Step 7c: The treasurer denied INV-7742. The graph took `cancel`.');
+
+  console.log('       Step 7d: nobody answers for 60 seconds...');
+  const expired = await runAgent('Pay Globex Hosting invoice INV-7743 for $950.', async () => {}, {
+    APPROVAL_TIMEOUT_S: '60',
+  });
+  assert.equal(expired['cancel-wire']?.data?.decision, 'expired');
+  console.log('  [ok] Step 7d: The prompt for INV-7743 expired. The graph took `cancel`.');
+
+  const ledger = await ledgerOf(paymentsApiUrl);
+  assert.ok(!ledger.some((wire) => ['INV-7742', 'INV-7743'].includes(wire.invoice)), 'A refused wire is in the ledger');
+  assert.ok(ledger.length - before <= 1, 'More than one wire was sent');
+}
+
+/** Gets one approval for INV-7744 without the agent, and tries to use it for something else. */
+async function runApprovalRefusals({ phone, apiBase, wireUrl, signer, agentToken, wireToken }) {
+  const api = async (method, apiPath, body, expectedStatus) => {
+    const url = `${apiBase}${apiPath}`;
+    const resp = await fetchWithDpopNonceRetry(
+      url,
+      (dpop) => ({
+        method,
+        headers: { Authorization: `DPoP ${agentToken}`, DPoP: dpop, 'Content-Type': 'application/json' },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      }),
+      signer,
+      method,
+      agentToken,
+    );
+    return jsonOf(resp, expectedStatus, `${method} ${apiPath}`);
+  };
+  const wire = { vendor: 'Acme Paper', amount: '310.00', currency: 'USD', invoice: 'INV-7744' };
+  const origin = new URL(process.env.PAYMENTS_API_RESOURCE_URI || wireUrl).origin;
+  const task = await api('POST', '/jit/task', { name: 'Walkthrough check', type: 'treasury' }, 201);
+  const request = await api(
+    'POST',
+    '/jit/request',
+    {
+      task_id: task.task_id,
+      authorization_details: {
+        type: 'payment',
+        actions: ['transfer'],
+        identifier: `wire:${wire.invoice}`,
+        locations: [`${origin}/wires`],
+        datatypes: [`amount:USD:${wire.amount}`, `recipient:${wire.vendor}`, `invoice:${wire.invoice}`],
+      },
+      justification: 'Walkthrough check of one approval.',
+      ttl: 300,
+    },
+    201,
+  );
+  await phone.answerPermission('approve', wire.invoice);
+  const { access_token: jitToken } = await api('POST', `/jit/request/${request.request_id}/token`, undefined, 200);
+
+  const sendWire = (body, { key, token = wireToken, jit = jitToken } = {}) =>
+    fetch(wireUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `DPoP ${token}`,
+        DPoP: signer.proof('POST', wireUrl, { accessToken: token }),
+        'Content-Type': 'application/json',
+        'X-LumoAuth-Jit-Token': jit,
+        ...(key ? { 'Idempotency-Key': key } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
+  await jsonOf(await sendWire({ ...wire, amount: '3100.00' }), 403, 'A wire with another amount');
+  await jsonOf(await sendWire({ ...wire, vendor: 'Acme Paper Two' }), 403, 'A wire to another recipient');
+  await jsonOf(await sendWire({ ...wire, invoice: 'INV-7745' }), 403, 'A wire for another invoice');
+  await jsonOf(await sendWire(wire, { token: agentToken }), 401, 'A token for another audience');
+  console.log('  [ok] Step 8a: The approval was refused for another amount, recipient, invoice, and token.');
+
+  const first = await sendWire(wire, { key: 'walkthrough-1' });
+  assert.ok([200, 201].includes(first.status), `Expected the approved wire to be sent, got HTTP ${first.status}`);
+  const { wire_id: wireId } = await first.json();
+  const second = await jsonOf(await sendWire(wire, { key: 'walkthrough-2' }), 200, 'The same wire with another key');
+  assert.equal(second.wire_id, wireId, 'One approval must not send two wires');
+  console.log('  [ok] Step 8b: The approved wire was sent once, also with a second Idempotency-Key.');
+
+  await api('POST', `/jit/task/${task.task_id}/complete`, undefined, 200);
+  await jsonOf(await sendWire(wire), 401, 'A revoked approval');
+  console.log('  [ok] Step 8c: The approval was refused after its task ended.');
 }
 
 (CHECK_MODE ? runCheckMode() : runLiveWalkthrough()).catch((error) => {

@@ -5,66 +5,10 @@
 //
 // The program prints an address. Open it in a browser, choose your
 // organization, sign in, and give Applications the access "Read and change".
-import http from 'node:http';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { connect } from './connect.mjs';
 
-// One address for each region: https://eu.app.lumoauth.dev/mcp for the EU.
-const serverUrl = `${(process.env.LUMOAUTH_URL ?? 'https://app.lumoauth.dev').replace(/\/+$/, '')}/mcp`;
-const redirectUri = process.env.MCP_CLIENT_REDIRECT_URI ?? 'http://localhost:8765/callback';
-
-// The browser comes back to this address with the code.
-let deliverCode;
-const callback = http.createServer((req, res) => {
-  const url = new URL(req.url, redirectUri);
-  if (url.pathname !== new URL(redirectUri).pathname) return res.writeHead(404).end();
-  res.end('You can close this window.');
-  deliverCode(url.searchParams.get('code'));
-});
-callback.listen(Number(new URL(redirectUri).port));
-const code = new Promise((resolve) => (deliverCode = resolve));
-
-// The MCP SDK registers the client, runs the authorization code flow with
-// PKCE, and keeps the tokens. This client keeps everything in memory.
-let clientInformation;
-let tokens;
-let codeVerifier;
-const provider = {
-  redirectUrl: redirectUri,
-  clientMetadata: {
-    client_name: 'Organization check script',
-    redirect_uris: [redirectUri],
-    grant_types: ['authorization_code', 'refresh_token'],
-    response_types: ['code'],
-    token_endpoint_auth_method: 'none',
-  },
-  clientInformation: () => clientInformation,
-  saveClientInformation: (info) => (clientInformation = info),
-  tokens: () => tokens,
-  saveTokens: (saved) => (tokens = saved),
-  saveCodeVerifier: (verifier) => (codeVerifier = verifier),
-  codeVerifier: () => codeVerifier,
-  redirectToAuthorization: (url) => console.log(`sign in: open ${url}`),
-};
-
-// 1. Ask for read access everywhere, and for changes to applications.
-const scope = [
-  ...['users', 'groups', 'roles', 'permissions', 'clients', 'agents', 'webhooks', 'audit'].map((area) => `manage:${area}:read`),
-  'manage:clients:write',
-].join(' ');
-if ((await auth(provider, { serverUrl, scope })) === 'REDIRECT') {
-  await auth(provider, { serverUrl, authorizationCode: await code });
-}
-callback.close();
-console.log(`access: ${tokens.scope}`);
-
-const client = new Client({ name: 'organization-check', version: '1.0.0' });
-await client.connect(
-  new StreamableHTTPClientTransport(new URL(serverUrl), {
-    requestInit: { headers: { Authorization: `Bearer ${tokens.access_token}` } },
-  }),
-);
+// 1. Sign in. The program asks for read access, and for changes to applications.
+const client = await connect('Organization check script');
 const call = async (name, args = {}) => (await client.callTool({ name, arguments: args })).structuredContent;
 
 // 2. whoami names the organization and the person. Check them before a change.

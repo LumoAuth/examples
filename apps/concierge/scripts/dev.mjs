@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 /**
  * Local development runner for Concierge.
- * Starts the sample Calendar & Travel OAuth/API services, the Travel MCP server,
- * the Concierge OpenAI Agents SDK runner, and the mobile-first Next.js app from
- * one terminal, sharing the root `.env` file.
+ * Starts the two sample services, the travel tools, the agent and the Next.js app
+ * from one terminal. They share the `.env` file of this folder.
  */
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -31,9 +30,6 @@ const services = [
     args: ['run', 'dev'],
     env: {
       PORT: '4102',
-      LUMOAUTH_MCP_SERVER_ID: process.env.TRAVEL_MCP_SERVER_ID || '',
-      LUMOAUTH_MCP_CLIENT_ID: process.env.TRAVEL_MCP_CLIENT_ID || '',
-      LUMOAUTH_MCP_CLIENT_SECRET: process.env.TRAVEL_MCP_CLIENT_SECRET || '',
     },
   },
   {

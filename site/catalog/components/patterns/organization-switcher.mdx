@@ -4,9 +4,9 @@ description: "A menu that shows the customer organization that a person works in
 catalog:
   type: "pattern"
   status: "ready"
-  group: "Agent patterns"
+  group: "Account and admin patterns"
   order: 170
-  packages: []
+  packages: ["@lumoauth/nextjs"]
   frameworks: ["react", "shadcn"]
   features: ["customer-organizations"]
   docs: ["user-guide/user-management/organizations", "tracks/b2b"]
@@ -31,31 +31,60 @@ Choosing an organization calls `onSwitch`. Start sign-in again there, with the `
 
 import { OrganizationSwitcher, type CustomerOrganization } from '@/components/organization-switcher';
 
-export function HeaderOrganization({ organizations, current, loginUrl, portalUrl }: {
-  organizations: CustomerOrganization[];
-  current: string;
-  loginUrl: string;   // your own login route
-  portalUrl: string;  // https://app.lumoauth.dev/b2b/{orgId}
-}) {
+const portal = `${process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN}/b2b/${process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID}`;
+
+export function HeaderOrganization({ organizations, current }: { organizations: CustomerOrganization[]; current: string }) {
   return (
     <OrganizationSwitcher
       organizations={organizations}
       current={current}
-      onSwitch={(slug) => window.location.assign(`${loginUrl}?organization=${encodeURIComponent(slug)}`)}
-      portalHref={(slug) => `${portalUrl}/${slug}/`}
+      onSwitch={(slug) => {
+        const query = new URLSearchParams({ organization: slug, return_to: window.location.pathname });
+        window.location.assign(`/api/auth/login?${query}`);
+      }}
+      portalHref={(slug) => `${portal}/${slug}/`}
     />
   );
 }
 ```
 
-Your login route passes `organization` on to the authorization request. With one organization and nothing else to choose, the pattern renders a label and no menu. "Manage" opens the hosted [customer admin portal](/components/hosted/customer-portal), and appears for the roles in `adminRoles`.
+Your login route passes `organization` on to the authorization request. `createRouteHandler` has no option for it, so add it to the address:
+
+```ts title="app/api/auth/[...lumoauth]/route.ts"
+import { createRouteHandler } from '@lumoauth/nextjs/server';
+
+const handler = createRouteHandler();
+
+export const { POST } = handler;
+
+/** /api/auth/login?organization=harbor-freight signs the person in to that customer organization. */
+export async function GET(request: Request, context: { params: Promise<{ lumoauth?: string[] }> }) {
+  const response = await handler.GET(request, context);
+  const { pathname, searchParams } = new URL(request.url);
+  const organization = searchParams.get('organization');
+  const location = response.headers.get('location');
+  if (!organization || !location || !pathname.endsWith('/login')) return response;
+  const authorize = new URL(location);
+  authorize.searchParams.set('organization', organization);
+  const headers = new Headers(response.headers);
+  headers.set('location', authorize.href);
+  return new Response(null, { status: response.status, headers });
+}
+```
+
+After the sign-in, the access token and the ID token name the organization: `org_id`, `org_slug`, `org_name` and `org_role`. The UserInfo endpoint does not.
+
+**The list of organizations comes from your own data.** LumoAuth has no call that lists the customer organizations of one person. Keep the memberships in your database, and update them from the webhooks below. Without a list, send the person through sign-in without `organization`: LumoAuth then asks a person with several organizations to choose one.
+
+With one organization and nothing else to choose, the pattern renders a label and no menu. "Manage" opens the hosted [customer admin portal](/components/hosted/customer-portal), and appears for the roles in `adminRoles`.
 
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| The organizations of a person | Admin API, customer organizations, or the hosted page `/account/organizations` |
-| The organization of the session | The organization claims of the token |
+| The organization of the session | `org_slug`, `org_name` and `org_role` of the access token |
+| The organizations of a person | Your own data, kept current with `organization.member.added`, `organization.member.updated` and `organization.member.removed` |
+| Whether a person is in one organization | `GET /admin/organizations/{id}/members?search={email}` |
 | Change it | Sign-in with the `organization` parameter |
 | The portal of an organization | `/b2b/{orgId}/{organizationSlug}/` |
 

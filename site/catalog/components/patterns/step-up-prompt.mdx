@@ -1,0 +1,226 @@
+---
+title: "Step-up prompt"
+description: "A request to confirm it is you before a sensitive action: a code, a number to choose in the LumoAuth app, or a new sign-in."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 200
+  packages: ["@lumoauth/nextjs", "@lumoauth/react"]
+  frameworks: ["react", "shadcn"]
+  features: ["step-up", "mfa"]
+  standards: ["rfc9470"]
+  docs: ["user-guide/authentication/mfa", "api-reference/mfa"]
+  source: "examples/registry/step-up-prompt"
+---
+
+<PatternPreview name="step-up-prompt" minHeight={360} />
+
+The question that a person gets before an action that matters, such as a payment or a deletion. The person is signed in already, and confirms with a code or on the phone.
+
+## Installation
+
+<PatternInstall name="step-up-prompt" />
+
+## Usage
+
+The code below uses the helpers of [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth): `asPerson`, `asApp`, `route` and `send`.
+
+Your server starts a challenge, and it alone decides what the challenge is for. It keeps the action next to the challenge ID, and takes each approval once.
+
+```ts title="lib/step-up.ts"
+import 'server-only';
+
+import { CallError, asPerson, part } from '@/lib/lumo';
+
+/** The actions that need a confirmation, in the words that the person sees. */
+const ACTIONS: Record<string, string> = {
+  'delete-project': 'Delete the project Northwind Website',
+};
+
+// Which action each challenge is for. Use your database when your app runs on more than one server.
+const store = globalThis as typeof globalThis & { stepUps?: Map<string, string> };
+const open = (store.stepUps ??= new Map<string, string>());
+
+export async function startStepUp(action: string, methodId?: string) {
+  if (!ACTIONS[action]) throw new CallError(404, { message: 'Unknown action.' });
+  const challenge = await asPerson('POST', '/mfa/challenges', {
+    purpose: 'step_up',
+    action_description: ACTIONS[action],
+    authenticator_id: methodId,
+  });
+  open.set(challenge.id, action);
+  return challenge;
+}
+
+/** Throws unless this person approved this challenge for this action. Each approval works once. */
+export async function requireStepUp(action: string, challengeId: string) {
+  // LumoAuth answers only for a challenge of the same person and the same sign-in.
+  const challenge = await asPerson('GET', `/mfa/challenges/${part(String(challengeId))}`);
+  if (challenge.status !== 'approved' || open.get(challenge.id) !== action) {
+    throw new CallError(403, { message: 'Confirm it is you first.' });
+  }
+  open.delete(challenge.id);
+}
+```
+
+```ts title="app/api/step-up/route.ts"
+import { route } from '@/lib/lumo';
+import { startStepUp } from '@/lib/step-up';
+
+export const POST = route(async (_, request) => {
+  const { action, methodId } = await request.json();
+  return startStepUp(action, methodId);
+});
+```
+
+```ts title="app/api/step-up/[id]/route.ts"
+import { asPerson, part, route } from '@/lib/lumo';
+
+const path = (id: string) => `/mfa/challenges/${part(id)}`;
+
+// The page asks for the status while it waits for a phone.
+export const GET = route(({ id }) => asPerson('GET', path(id)));
+
+export const POST = route(async ({ id }, request) => {
+  const { code } = await request.json();
+  return asPerson('POST', `${path(id)}/verify`, { code: String(code) });
+});
+```
+
+The route of the action asks for the approval before it does anything:
+
+```ts title="app/api/project/route.ts"
+import { route } from '@/lib/lumo';
+import { requireStepUp } from '@/lib/step-up';
+
+export const DELETE = route(async (_, request) => {
+  const { challengeId } = await request.json();
+  await requireStepUp('delete-project', challengeId);
+  // Delete the project here.
+  return { deleted: true };
+});
+```
+
+The page shows the prompt, and calls the action when the challenge is approved.
+
+```tsx title="app/project/delete-project.tsx"
+'use client';
+
+import * as React from 'react';
+
+import { StepUpPrompt, fromMfaChallenge, type StepUpChallenge } from '@/components/step-up-prompt';
+import { Button } from '@/components/ui/button';
+import { send } from '@/lib/send';
+
+export function DeleteProject() {
+  const [challenge, setChallenge] = React.useState<StepUpChallenge | null>(null);
+  const [message, setMessage] = React.useState('');
+
+  const start = async (methodId?: string) => {
+    setChallenge(fromMfaChallenge(await send('/api/step-up', 'POST', { action: 'delete-project', methodId })));
+  };
+  const update = async (answer: Record<string, unknown>) => {
+    const next = fromMfaChallenge(answer);
+    setChallenge(next);
+    if (next.status !== 'approved') return;
+    await send('/api/project', 'DELETE', { challengeId: next.id });
+    setMessage('The project was deleted.');
+  };
+
+  // A push has no code to send: ask for the status until the person decided.
+  const waiting = challenge?.kind === 'push' && challenge.status === 'waiting' ? challenge.id : null;
+  React.useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => send(`/api/step-up/${waiting}`).then(update).catch(() => {}), 2000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
+  if (!challenge) {
+    return (
+      <div className="grid justify-items-start gap-2">
+        <Button variant="destructive" onClick={() => start().catch((error) => setMessage(error.message))}>Delete project</Button>
+        <p role="status">{message}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2">
+      <StepUpPrompt
+        action="Delete the project Northwind Website"
+        challenge={challenge}
+        onSubmitCode={async (code) => update(await send(`/api/step-up/${challenge.id}`, 'POST', { code }))}
+        onRestart={start}
+        onCancel={() => setChallenge(null)}
+      />
+      <p role="status">{message}</p>
+    </div>
+  );
+}
+```
+
+The session needs the scope `mfa:manage` or `mfa:challenge`.
+
+### Confirm on the sign-in page
+
+A passkey belongs to the address of LumoAuth, so your own page cannot ask for it. Leave `challenge` out, and the prompt sends the person to the sign-in page. With `@lumoauth/react`:
+
+```tsx title="src/confirm-on-sign-in.tsx"
+import { useAuth } from '@lumoauth/react';
+import { StepUpPrompt } from '@/components/step-up-prompt';
+
+export function ConfirmOnSignIn({ action }: { action: string }) {
+  const { signInWithRedirect } = useAuth();
+  return (
+    <StepUpPrompt
+      action={action}
+      onRedirect={() => signInWithRedirect({ acrValues: 'urn:lumoauth:acr:mfa', prompt: 'login' })}
+    />
+  );
+}
+```
+
+Your API then reads `acr` and `auth_time` from the new access token. `prompt: 'login'` makes the person confirm again. Without it, a person who used a second step earlier in the session sees no question.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Start a challenge | `POST /mfa/challenges` with `purpose: "step_up"`, `action_description` and `authenticator_id` |
+| The state of a challenge | `GET /mfa/challenges/{id}`: `issued`, `approved`, `denied`, `expired` or `failed` |
+| Check a code | `POST /mfa/challenges/{id}/verify` with `code`. A wrong code answers `400 invalid_code`. |
+| A new sign-in | `signInWithRedirect({ acrValues, prompt })` |
+| When LumoAuth itself asks for a step-up | `401 insufficient_user_authentication` with a `WWW-Authenticate` header (RFC 9470) |
+
+## States
+
+<PatternPreview name="step-up-prompt" story="States" minHeight={560} />
+
+- **On the phone.** The person chooses the number in the LumoAuth app.
+- **On the sign-in page**, for a passkey or when there is no open challenge.
+- **Confirmed.**
+- **Expired.** A challenge that ran out of time shows this state by itself.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "action", "type": "string", "description": "What the person is about to do, in plain words.", "required": true},
+  {"name": "challenge", "type": "StepUpChallenge | null", "description": "The open challenge. Without it, the prompt sends the person to the sign-in page."},
+  {"name": "onSubmitCode", "type": "(code: string) => void | Promise<void>", "description": "Checks a code. Throw an Error when it is wrong: its message appears under the field."},
+  {"name": "onRestart", "type": "(methodId?: string) => void | Promise<void>", "description": "Starts a new challenge, with another method when methodId is set."},
+  {"name": "onRedirect", "type": "() => void | Promise<void>", "description": "Confirms on the sign-in page of LumoAuth."},
+  {"name": "onCancel", "type": "() => void", "description": "Called for Cancel."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### StepUpChallenge
+
+<PropsTable kind="option" rows={[
+  {"name": "id", "type": "string", "description": "The challenge ID.", "required": true},
+  {"name": "kind", "type": "'code' | 'push' | 'redirect'", "description": "How the person answers.", "required": true},
+  {"name": "status", "type": "'waiting' | 'approved' | 'denied' | 'expired'", "description": "The state of the challenge.", "required": true},
+  {"name": "method", "type": "StepUpMethod", "description": "The method in use: id, type and label.", "required": true},
+  {"name": "alternatives", "type": "StepUpMethod[]", "description": "Other methods that are strong enough."},
+  {"name": "numberMatch", "type": "number | null", "description": "The number to choose in the LumoAuth app."},
+  {"name": "expiresAt", "type": "string | null", "description": "When the challenge ends."},
+]} />

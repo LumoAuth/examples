@@ -67,7 +67,8 @@ console.log(
 // its docs/ folder.
 const docsDir = process.env.LUMO_DOCS_DIR ?? path.resolve(SITE_DIR, '..', '..', 'docs', 'docs');
 if (fs.existsSync(docsDir)) {
-  const isPage = (p) => ['.md', '.mdx', '/index.md', '/index.mdx'].some((ext) => fs.existsSync(path.join(docsDir, p + ext)));
+  // `mcp/index` is a file of the docs and no address: the site serves it at `mcp`.
+  const isPage = (p) => !p.endsWith('/index') && ['.md', '.mdx', '/index.md', '/index.mdx'].some((ext) => fs.existsSync(path.join(docsDir, p + ext)));
   for (const e of entries) {
     for (const d of e.docs) if (!isPage(d)) problems.push(`${e.file}: catalog.docs has "${d}", which is not a page of the docs`);
   }

@@ -1,16 +1,16 @@
 ---
 title: "LangGraph agent with approval"
-description: "A LangGraph agent whose risky tool runs only after a person approves the action on their phone."
+description: "A LangGraph agent whose risky tool runs only after a person approves the action in LumoAuth."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "AI agents"
   order: 30
   packages: ["lumoauth"]
   sdks: ["python"]
   frameworks: ["langgraph"]
-  features: ["push-approval", "agent-registry", "delegation"]
-  docs: ["agents/push-approval", "agents/jit-langgraph"]
+  features: ["jit", "approvals-inbox", "agent-registry"]
+  docs: ["agents/jit", "agents/jit-langgraph"]
   source: "examples/starters/langgraph-agent"
 ---
 
@@ -18,28 +18,60 @@ import starter from '@site/src/generated/starters/langgraph-agent.json';
 
 ## What you get
 
-- A LangGraph graph with a `plan` node, an `ask_human` node, a `send_wire` tool node, and a `cancel` node.
-- An agent that signs in to LumoAuth with client credentials and sends a push prompt before `wire_transfer` runs.
-- Handling for denials, timeouts, and an approver who has no enrolled device (`LumoAuthApprovalNotDeliveredError`), so `cancel` returns the status to the model.
+- A LangGraph graph with a `plan` node, an `ask_human` node, a `send_wire` node, and a `cancel` node.
+- An agent that signs in to LumoAuth with client credentials and asks for a just-in-time permission before `wire_transfer` runs.
+- A token for the approved wire. It names the invoice, the amount and the vendor, it is valid for 5 minutes, and the end of the task revokes it.
+- A `cancel` node for a denial and for a request that nobody answers. It returns the status to the model.
 
 ## Create it
 
-Before you run the agent, prepare two items in your LumoAuth organization:
+You need Python 3.11 or later, and two values:
 
-- An agent with **May act on behalf of users** turned on.
-- A user in the same organization who has the LumoAuth app enrolled on their phone.
+- An API key of your LumoAuth organization with the scopes `admin:agents:read`, `admin:agents:write` and `admin:users:write`. `setup_agent.py` uses it once.
+- An OpenAI API key for the model. A server with the OpenAI Responses API works too, for example Ollama on your computer: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
-Install the Python dependencies, copy `.env.example` to `.env`, load the file, and run `wire_agent.py`:
+Install the Python dependencies and copy `.env.example` to `.env`. Fill in your organization and the two keys. Then register the agent:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
 set -a && . ./.env && set +a
+.venv/bin/python setup_agent.py
+```
+
+The script registers "Payments agent" and prints its client ID and secret. Put both in `.env` and remove the API key. The owner of an agent cannot approve its requests, so the script gives the agent to a sample user, Maya Chen. You can then approve as administrator.
+
+Load the file again and run the agent:
+
+```bash
+set -a && . ./.env && set +a
 .venv/bin/python wire_agent.py
 ```
 
-Approve the prompt on the phone, and the graph runs `send_wire`. Deny it, let 90 seconds pass, or ask a user who has no enrolled phone, and the graph runs `cancel`.
+## Approve the wire
+
+The program stops at `waiting for a person`. Open **AI Agents**, **Approvals** in the portal. The request "Wire $4,500 to Acme Supplies for invoice INV-7741" is pending. Open the menu **…** at the end of the row, and click **Approve**. The graph then runs `send_wire`:
+
+```text
+[plan]
+model selects wire_transfer: {'vendor': 'Acme Supplies', 'amount': 4500, 'invoice': 'INV-7741'}
+   waiting for a person (5 minutes at most): $4,500 to Acme Supplies for invoice INV-7741
+
+[ask_human]
+approval status: approved
+   wire sent: $4,500 to Acme Supplies for invoice INV-7741
+
+[send_wire]
+tool: Wired $4,500 to Acme Supplies for invoice INV-7741
+
+[plan]
+ai: The wire transfer of $4,500 to Acme Supplies for invoice INV-7741 has been completed successfully.
+```
+
+The last line is an example, because the model writes it. Click **Deny**, or let 5 minutes pass, and the graph runs `cancel`: no wire is sent.
+
+LumoAuth also sends the request by email to each person who may approve. A person who uses the LumoAuth app gets it on the phone.
 
 ## Settings
 
@@ -52,4 +84,5 @@ Approve the prompt on the phone, and the graph runs `send_wire`. Deny it, let 90
 ## Next steps
 
 - Check every tool with the Ask API and pause a graph with `interrupt()`: [LangChain and LangGraph](/recipes/frameworks/langgraph).
-- Compare push approval across every SDK and see its limits: [Ask the person on their phone](/recipes/approvals/push-approval).
+- Check the token in the API that sends the wire: [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).
+- Ask one person for a yes or a no on the phone, without a token: [Ask the person on their phone](/recipes/approvals/push-approval).

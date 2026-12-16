@@ -60,22 +60,22 @@ export function McpServerCard({ server, state, grantedScopes = [], missingScopes
   return (
     <Card className={cn('w-full max-w-md gap-4', className)}>
       <CardHeader>
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted">
               <ServerCog className="size-4" aria-hidden="true" />
             </span>
             <div className="grid min-w-0 gap-0.5">
               <CardTitle className="truncate text-base">{server.name}</CardTitle>
-              <CardDescription className="truncate font-mono text-xs">{server.resource}</CardDescription>
+              <CardDescription className="font-mono text-xs break-all">{server.resource}</CardDescription>
             </div>
           </div>
           {state === 'connected' && <Badge className="border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">Connected</Badge>}
-          {state === 'needs_scope' && <Badge className="border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400">More access needed</Badge>}
+          {state === 'needs_scope' && <Badge className="border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-400">More access needed</Badge>}
         </div>
       </CardHeader>
 
-      <CardContent className="grid gap-3 text-sm">
+      <CardContent className="grid grid-cols-1 gap-3 text-sm">
         {server.authorizationServers && server.authorizationServers.length > 0 && (
           <p className="flex items-center gap-2 text-muted-foreground">
             <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
@@ -101,7 +101,7 @@ export function McpServerCard({ server, state, grantedScopes = [], missingScopes
                   <Badge
                     key={scope}
                     variant={granted ? 'secondary' : 'outline'}
-                    className={cn('font-mono font-normal', missing && 'border-amber-500/60 text-amber-700 dark:text-amber-400', !granted && !missing && 'text-muted-foreground')}
+                    className={cn('font-mono font-normal', missing && 'border-amber-500/60 text-amber-800 dark:text-amber-400', !granted && !missing && 'text-muted-foreground')}
                   >
                     {scope}
                   </Badge>
@@ -109,7 +109,7 @@ export function McpServerCard({ server, state, grantedScopes = [], missingScopes
               })}
             </div>
             {state === 'needs_scope' && missingScopes.length > 0 && (
-              <p className="text-amber-700 dark:text-amber-400">
+              <p className="text-amber-800 dark:text-amber-400">
                 The tool that you called needs {missingScopes.length === 1 ? 'one more scope' : 'more scopes'}: {missingScopes.join(', ')}.
               </p>
             )}

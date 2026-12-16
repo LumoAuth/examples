@@ -1,16 +1,16 @@
 ---
 title: "Papertrail"
-description: "A document tool whose whole permission model is relationships: owners, editors and viewers, folders that pass access down, and links that anyone can open."
+description: "A document tool whose whole permission model is relationships: owners, editors and viewers, folders that pass access down, and guests who sign in with a link from an email."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Product applications"
   order: 30
   stack: "React app, FastAPI documents API"
   packages: ["@lumoauth/react", "lumoauth"]
   sdks: ["js", "python"]
   frameworks: ["react", "fastapi"]
-  features: ["rebac", "authz-check", "groups", "magic-link", "passkeys", "sessions", "account-self-service", "auth-code-pkce", "social-login", "authzen"]
+  features: ["rebac", "authz-check", "groups", "magic-link", "passkeys", "sessions", "account-self-service", "auth-code-pkce", "authzen"]
   standards: ["authzen", "rfc7636", "webauthn"]
   docs: ["authorization/zanzibar", "authorization/check", "user-guide/access-control/zanzibar", "user-guide/access-control/choosing-a-model"]
   source: "examples/apps/papertrail"
@@ -20,27 +20,27 @@ import app from '@site/src/generated/apps/papertrail.json';
 
 ## Scenario
 
-The product team at Northwind Labs writes specifications inside folders. Sharing one folder opens every document inside that folder to an entire design group. An external design partner opens a single shared document through a link sent by email, without seeing the rest of the workspace. A panel next to each document draws who can open that document and why, and replays the check for any person that you pick.
+The product team at Northwind Labs writes specifications inside folders. Sharing one folder opens every document inside that folder to an entire design group. An external design partner signs in with a link from an email and opens one shared document, without seeing the rest of the workspace. A panel next to each document draws who can open it and why. Members of the team can repeat the check there for another person.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Author (Maya Chen) | Creates folders and documents, edits them, and shares them with people or groups. | A verified user (`maya.chen@northwind-labs.example`) who holds the `owner` relation on the folders and documents that she creates. |
-| Teammate (Liam Patel) | Reads shared documents and posts review comments. | A verified user (`liam.patel@northwind-labs.example`) who belongs to the `design-team` group. |
-| Guest (Samira Reyes) | Opens one shared document from outside the company. | A verified user (`samira.reyes@partner-studio.example`) who signs in with a magic link and holds a direct `viewer` relation on one document. |
+| Author (Maya Chen) | Creates folders and documents, edits them, and shares them with people or groups. | A verified user (`maya.chen@northwind-labs.example`) who holds the `owner` relation on her folders and documents, and the `papertrail-author` role for new folders. |
+| Teammate (Liam Patel) | Reads shared documents and posts review comments. | A verified user (`liam.patel@northwind-labs.example`) who belongs to the `design-team` group. The group holds the `design-reviewer` role. |
+| Guest (Samira Reyes) | Opens one shared document from outside the company. | A verified user (`samira.reyes@partner-studio.example`) who has no password, signs in with a magic link, and holds a direct `viewer` relation on one document. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Sign-in | A team member signs in with a passkey, a password, or a social provider. | LumoAuth completes Authorization Code with PKCE and returns a signed `at+jwt` access token for the documents API. |
-| Create | Maya creates a document inside a folder. | The API checks that Maya is an `editor` of the folder. It then gives Maya the `owner` and `parent` tuples to add in the portal. |
+| Sign-in | A team member signs in with a passkey or a password. | LumoAuth completes Authorization Code with PKCE and returns a signed `at+jwt` access token for the documents API. |
+| Create | Maya creates a document inside a folder. | The API checks that Maya is an `editor` of the folder, and shows the `owner` and `parent` tuples to add in the portal. A new folder needs the permission `papertrail.folders.create`. |
 | Share | Maya shares `folder:design-specs` with `group:design-team#member`. | One folder tuple grants read access to every document whose `parent` is `folder:design-specs`. |
 | Check | Liam opens or edits a document. | The API verifies Liam's JWT locally with the organization's keys. It then queries `POST /api/v1/authz/zanzibar/check` and `POST /api/v1/authz/v1/evaluation` before it answers. |
 | Comment | Liam posts a review note on a shared document. | The API verifies both `viewer` access in Zanzibar and the `papertrail.documents.comment` permission from Liam's group role via `POST /api/v1/authz/check`. |
-| Explain | Any signed-in user inspects the relationship panel and picks a person. | The API calls `POST /api/v1/authz/zanzibar/expand` on the document and on each userset leaf. It then replays an AuthZEN batch across all three users. |
-| Guest | Maya emails a sign-in link to Samira for `document:brand-guidelines`. | `POST /orgs/{orgId}/api/v1/oauth/magic-link` mails a single-use link that returns Samira directly to that document, where only her direct `viewer` relation applies. |
+| Explain | Maya or Liam picks a person in the relationship panel. | The API calls `POST /api/v1/authz/zanzibar/expand` on the document and on each group in the answer. **Check everyone** sends one AuthZEN batch for all three people. Guests do not see the panel or the list of people. |
+| Guest | Maya emails a sign-in link to Samira for `document:brand-guidelines`. | `POST /orgs/{orgId}/api/v1/oauth/magic-link` mails a single-use link. Samira confirms it, and the app opens that document. Only her direct `viewer` relation applies. |
 
 ## Architecture
 
@@ -64,22 +64,23 @@ flowchart LR
 | Part | Built with | Job |
 |---|---|---|
 | App | React, Vite, TypeScript, `@lumoauth/react` | Renders the folder tree, document editor, share dialog, relationship panel, first-run check, and **How this works** panel. Links directly to the hosted account pages of LumoAuth for passkeys and active sessions. |
-| API | FastAPI, `lumoauth` | Verifies incoming access tokens locally with `require_access_token`. Calls Zanzibar `check`, Zanzibar `expand`, AuthZEN `evaluation` and `evaluations`, RBAC `check`, and the magic-link endpoint on every request. |
+| API | FastAPI, `lumoauth` | Verifies incoming access tokens locally with `require_access_token`. Asks LumoAuth about every document request with Zanzibar, AuthZEN and role checks, and requests the sign-in link of the guest. |
 
 ## What the seed script creates
 
-Running `npm run seed` configures the organization through the LumoAuth Admin API. Running the script twice is idempotent and creates no duplicates.
+`npm run seed` uses the Admin API. A second run creates no duplicates.
 
 - Turns on passkey sign-in (`passkey_enabled: true`) and magic-link sign-in (`magic_link_enabled: true`).
 - Creates the public PKCE application **Papertrail Web** with JWT access tokens, the local callback URI, and the local allowed origin.
-- Creates the permission `papertrail.documents.comment`, the role `design-reviewer`, and the group `design-team` holding that role.
-- Creates three verified users: Maya Chen, Liam Patel (added to `design-team`), and Samira Reyes.
-- Writes `seed/zanzibar-blueprint.json` with the validated schemas for the `group`, `folder`, and `document` namespaces and the eleven initial relation tuples that use those real user IDs.
+- Creates two permissions and two roles. `design-reviewer` holds `papertrail.documents.comment`, and the group `design-team` holds that role. `papertrail-author` also holds `papertrail.folders.create`, and Maya has that role.
+- Creates three verified users: Maya Chen, Liam Patel (a member of `design-team`), and Samira Reyes. It prints passwords for Maya and Liam once. Samira has no password.
+- Writes `seed/zanzibar-blueprint.json` with the schemas of the `group`, `folder`, and `document` namespaces and the eleven initial tuples.
+- Asks LumoAuth about each of the eleven relationships, and prints the ones that are missing.
 
-Because you create Zanzibar namespaces and tuples in the portal, finish setup in two steps after `npm run seed` prints the user IDs:
+You create Zanzibar namespaces and tuples in the portal, so two steps remain after the first run:
 
-- Create the `group`, `folder`, and `document` namespaces at `/orgs/{orgId}/portal/zanzibar/namespaces/create` from `seed/zanzibar-blueprint.json`.
-- Add the eleven initial tuples at `/orgs/{orgId}/portal/zanzibar/tuples/create`, then run `npm run seed` again to confirm that live checks pass.
+- Create the namespaces `group`, `folder`, and `document` at `/orgs/{orgId}/portal/zanzibar/namespaces/create`. Open **Schema JSON** and paste the printed line for each one.
+- Add the eleven printed tuples at `/orgs/{orgId}/portal/zanzibar/tuples/create`. Then run `npm run seed` again: it confirms all eleven.
 
 ## Settings
 
@@ -95,19 +96,27 @@ Because you create Zanzibar namespaces and tuples in the portal, finish setup in
 
 ## Walkthrough
 
-1. Open `http://localhost:5173` and sign in as Maya Chen (`maya.chen@northwind-labs.example`). Open **Add passkey / Security** in the header if you want to register a passkey on your LumoAuth account page.
-2. Open **Q4 Launch Plan** inside **Q4 Launch**. In the relationship panel on the right, pick Liam Patel and replay the `viewer` check. LumoAuth returns `allowed: false`.
-3. Click **Share** on **Q4 Launch**, pick `group:design-team#member` as `viewer`, and add the printed tuple in the portal. Click **Re-check with LumoAuth** to confirm that Liam inherits read access to **Q4 Launch Plan**.
-4. Sign out and sign in as Liam Patel (`liam.patel@northwind-labs.example`). Open **Design Tokens v3**. Notice that the editor is read-only; clicking **Save changes** sends `PUT /documents/design-tokens`, and FastAPI returns `403 Forbidden`.
-5. Post a review comment as Liam to verify group-inherited RBAC (`papertrail.documents.comment`). Inspect the visual path in the relationship panel: `user:liam` to `member` of `group:design-team`, to `viewer` of `folder:design-specs`, to `parent` of `document:design-tokens`.
-6. Click **Check everyone (viewer)** in the relationship panel. Inspect the batch request to AuthZEN and your decoded JWT claims in the **How this works** panel.
-7. Sign in as Maya Chen, open **Brand Guidelines**, click **Share**, and send a magic link to Samira Reyes (`samira.reyes@partner-studio.example`). Samira signs in through the link, opens **Brand Guidelines**, and gets `403 Forbidden` on **Design Tokens v3**.
-8. Delete the tuple that shares the folder in the portal **Tuples** tab, then click **Reload access** as Liam. Access ends immediately.
+1. Open `http://localhost:5173` and sign in as Maya Chen (`maya.chen@northwind-labs.example`) with the printed password. Select **Authorize** on the consent page.
+2. Open **Q4 Launch Plan** inside **Q4 Launch**. In the relationship panel on the right, pick Liam Patel. LumoAuth denies `viewer`, because nothing connects him to this folder.
+3. Select the share button of the **Q4 Launch** folder, keep the group `design-team` as `viewer`, and select **Record share & check LumoAuth**. Add the printed tuple in the portal, then select **Re-check with LumoAuth**. The panel now allows Liam.
+4. In another browser profile, sign in as Liam Patel (`liam.patel@northwind-labs.example`). Open **Design Tokens v3** and select **Save changes**. The API answers `403`, because Liam is only a viewer.
+5. Post a review note as Liam. His group gives him `papertrail.documents.comment`. The panel draws the path from Liam to `group:design-team`, to `viewer` of `folder:design-specs`, and to `viewer` of the document.
+6. Select **Check everyone (viewer)**. The answers are allow for Maya, allow for Liam, and deny for Samira. The **How this works** panel shows the requests and the claims of your token.
+7. As Maya, open **Brand Guidelines**, select **Share**, and send the sign-in link to Samira. Open the email, confirm the sign-in, and **Brand Guidelines** appears. The address `http://localhost:5173/?doc=design-tokens` shows her `403 Forbidden`.
+8. As Maya, open the share dialog of **Q4 Launch** again and select **Remove**. Delete the tuple on the **Tuples** page of the portal, then select **Re-check with LumoAuth**. When Liam selects **Reload access**, **Q4 Launch Plan** shows `403 Forbidden`.
+
+To try a passkey, select **Add passkey / Security** in the header and add one on the LumoAuth account page. Maya can then sign in with it.
 
 ## Before you run it
 
-- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without that add-on, every Zanzibar check returns `allowed: false`.
-- Create the API key from an administrator account that holds `policies.view`, and grant the `authz:check` scope. LumoAuth requires both for `expand` and for checking subjects other than the caller.
-- LumoAuth has no REST endpoint for writing or deleting general Zanzibar namespaces or relation tuples. Papertrail displays the exact tuple and portal link whenever you create a document, share a folder, or remove a share.
-- Zanzibar has no list-objects operation. Papertrail loads the workspace by sending one boxcarred AuthZEN batch (`POST /api/v1/authz/v1/evaluations`) for the folders and documents that are stored locally.
-- `expand` lists userset references such as `group:design-team#member` without expanding members automatically. Papertrail calls `expand` a second time on each userset leaf so the panel can display every member in the path.
+- Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, every Zanzibar check answers `allowed: false`.
+- Set `GUEST_EMAIL` to an address that you can read before the first `npm run seed`. The guest signs in only with the link from that mailbox.
+- Create the API key from an administrator account that holds `policies.view`. LumoAuth needs that permission and the scope `authz:check` for `expand` and for checks about other people.
+- `npm run test:e2e` runs the walkthrough in a browser. Run `npm install` and `npx playwright install chromium` first. It signs in with passwords, so run it before you add a passkey to Maya or Liam.
+
+## Limits
+
+- LumoAuth has no REST endpoint that writes Zanzibar namespaces or tuples. Papertrail shows the exact tuple and the portal link when you create a folder or a document, share it, or remove a share. Access changes only when the tuple changes.
+- Zanzibar has no operation that lists objects. Papertrail asks about all stored folders and documents in one AuthZEN batch, which holds at most 100 questions.
+- `expand` names a group such as `group:design-team#member` without its members. Papertrail expands each group with a second call.
+- The document store is a local SQLite file. A document that you do not know and a document that you may not open get the same `403` answer.

@@ -38,9 +38,9 @@ export function Budget({ name, budget }: { name: string; budget: AgentBudget }) 
 
 | What the pattern shows | Call |
 |---|---|
-| Limits and usage | `agent.budget()` |
+| Limits and usage | `agent.budget()`. It holds only the limits that are set. |
 | Report what a model call used | `agent.reportUsage({ tokens, costUsd })`. The answer holds the new budget. |
-| The refusal at a limit | `429 budget_exceeded`, `LumoAuthBudgetExceededError` |
+| The refusal at a limit | `429 budget_exceeded`, `LumoAuthBudgetExceededError` with `retryAfter` in seconds |
 | Tell your services | The webhook `agent.budget_exhausted` |
 
 ## States

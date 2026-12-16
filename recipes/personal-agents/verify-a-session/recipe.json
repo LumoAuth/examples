@@ -64,7 +64,7 @@
         "php/symfony/public/index.php",
         "php/symfony/composer.json"
       ],
-      "run": "cd personal-agents/verify-a-session/php/symfony && composer install && php -S localhost:3000 -t public",
+      "run": "cd personal-agents/verify-a-session/php/symfony && composer install && php -S 127.0.0.1:3000 -t public",
       "checked": "run"
     },
     {
@@ -89,7 +89,7 @@
       "checked": "run"
     }
   ],
-  "output": "$ curl -i http://localhost:3000/api/orders -H 'Poppy-Version: 1.0'\nHTTP/1.1 400 Bad Request\nCache-Control: no-store\nContent-Type: application/json\n\n{\"error\":\"invalid_session\",\"error_description\":\"The Poppy-Session header is missing.\"}",
-  "checkedOn": "2026-11-27",
-  "checkNote": "Each version ran against an organization with the protocol on. A request without a `Poppy-Session` header and one with a malformed header got the refusal of LumoAuth, relayed unchanged. A verified request needs a personal agent whose metadata document is on a public HTTPS address: none was available, so the handlers themselves did not run. The Next.js version was run with `next build` and `next start`."
+  "output": "$ curl -i http://localhost:3000/api/orders -H 'Poppy-Version: 1.0'\nHTTP/1.1 400 Bad Request\nCache-Control: no-store\nContent-Type: application/json\n\n{\"error\":\"invalid_session\",\"error_description\":\"The Poppy-Session header is missing.\"}\n\n# The answer to a personal agent that signed its user in:\n{\"agent\":\"https://agent.example.com/agent.json\",\"user\":\"usr_QO4vh3lfy7Llu_Xd\",\"session\":12,\"account\":\"01a27d8e-637d-7781-9fea-a50e82a9c621\",\"orders\":[]}",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Each version answered a signed request of a test personal agent whose user had signed in, and got `401` for the same request without an access token. A request without a `Poppy-Session` header, or with a malformed one, got the refusal of LumoAuth. After an administrator ended the Session in the portal, the agent had to start a new one."
 }

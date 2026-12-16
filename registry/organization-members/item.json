@@ -1,0 +1,6 @@
+{
+  "title": "Members and invitations",
+  "description": "The people of a customer organization, with their role, the invitations that wait, and a form to invite someone.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["avatar", "badge", "button", "input", "native-select"]
+}

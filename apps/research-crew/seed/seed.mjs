@@ -38,7 +38,7 @@ const AGENT_SPECS = [
       'Splits an analyst market research request and delegates narrowed tokens to specialist agents.',
     capabilities: ['documents:read', 'warehouse:query', 'reports:write'],
     budgetPolicy: {
-      max_api_calls_per_hour: 120,
+      max_api_calls_per_hour: 600,
       max_tokens_per_day: 60000,
       max_cost_per_day_usd: 3,
     },
@@ -51,7 +51,7 @@ const AGENT_SPECS = [
       'Searches internal Northwind Labs research briefs. Holds documents:read and nothing else.',
     capabilities: ['documents:read'],
     budgetPolicy: {
-      max_api_calls_per_hour: 60,
+      max_api_calls_per_hour: 300,
       max_tokens_per_day: 25000,
       max_cost_per_day_usd: 1.25,
     },
@@ -64,7 +64,7 @@ const AGENT_SPECS = [
       'Queries aggregated Northwind Labs shipment and revenue metrics from the data warehouse.',
     capabilities: ['warehouse:query'],
     budgetPolicy: {
-      max_api_calls_per_hour: 40,
+      max_api_calls_per_hour: 300,
       max_tokens_per_day: 20000,
       max_cost_per_day_usd: 1,
     },
@@ -77,7 +77,7 @@ const AGENT_SPECS = [
       'Drafts and saves market research reports. Holds reports:write only and cannot read documents.',
     capabilities: ['reports:write'],
     budgetPolicy: {
-      max_api_calls_per_hour: 30,
+      max_api_calls_per_hour: 300,
       max_tokens_per_day: 30000,
       max_cost_per_day_usd: 1.5,
     },
@@ -112,6 +112,7 @@ const analystRedirectUris = [
   `http://localhost:${signinPort}/auth/callback`,
 ];
 const analystOrigins = [`http://localhost:${webPort}`];
+const analystSignOutUris = [`http://localhost:${webPort}/`];
 
 const { item: analystClient, created: analystCreated } = await ensure(
   '/admin/clients',
@@ -122,6 +123,7 @@ const { item: analystClient, created: analystCreated } = await ensure(
     requiresPkce: true,
     grantTypes: ['authorization_code', 'refresh_token'],
     redirectUris: analystRedirectUris,
+    postLogoutRedirectUris: analystSignOutUris,
     allowedOrigins: analystOrigins,
     scopes: analystScopes,
     accessTokenFormat: 'jwt',
@@ -129,6 +131,7 @@ const { item: analystClient, created: analystCreated } = await ensure(
 );
 await call('PATCH', `/admin/clients/${analystClient.clientId}`, {
   redirectUris: analystRedirectUris,
+  postLogoutRedirectUris: analystSignOutUris,
   allowedOrigins: analystOrigins,
   scopes: analystScopes,
   accessTokenFormat: 'jwt',
@@ -235,13 +238,15 @@ if (reusedSecrets) {
   console.log('# Pass --rotate-secrets if you need freshly generated secrets.');
 }
 
-console.log('\n# Optional: publish A2A agent cards in the portal so the Coordinator verifies signed cards:');
+console.log('\n# Optional: publish the agent cards, so that the Coordinator can verify their signatures.');
+console.log('# Open each link, fill in the section "A2A agent card", turn on');
+console.log('# "Publish at the well-known location", and save.');
 for (const entry of cardLinks) {
   console.log(`#   ${entry.name} (${entry.agentId})`);
-  console.log(`#     Portal:   ${entry.editUrl}`);
-  console.log(`#     Endpoint: ${entry.a2aUrl}`);
-  console.log(`#     Skill:    ${entry.skill}`);
+  console.log(`#     Portal:           ${entry.editUrl}`);
+  console.log(`#     A2A endpoint URL: ${entry.a2aUrl}`);
+  console.log(`#     A2A skills:       ${entry.skill}`);
 }
 console.log(
-  `\n# Next step: obtain an analyst token with \`npm run signin\`, then run \`npm run dev\`.`,
+  `\n# Next step: copy the values into .env, then run \`npm run dev\` and sign in at http://localhost:${webPort}.`,
 );

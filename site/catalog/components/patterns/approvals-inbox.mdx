@@ -29,36 +29,65 @@ Give the inbox the pending requests and two callbacks. It keeps the selection an
 ```tsx title="app/approvals/inbox.tsx"
 'use client';
 
-import { ApprovalsInbox } from '@/components/approvals-inbox';
+import { useRouter } from 'next/navigation';
+
 import { fromJitRequest } from '@/components/approval-request';
+import { ApprovalsInbox } from '@/components/approvals-inbox';
+import { send } from '@/lib/send';
 
-// `rows` are the rows of GET /jit/pending for the signed-in approver, from your API route.
-export function Inbox({ rows, reload }: { rows: Array<Record<string, unknown>>; reload: () => Promise<void> }) {
+export function Inbox({ rows }: { rows: Array<Record<string, unknown>> }) {
+  const router = useRouter();
   const decide = (decision: 'approve' | 'deny') => async (id: string, note: string) => {
-    await fetch(`/api/approvals/${id}/${decision}`, { method: 'POST', body: JSON.stringify({ note }) });
-    await reload();
+    await send(`/api/approvals/${id}/${decision}`, 'POST', { note });
+    router.refresh();
   };
-
   return <ApprovalsInbox requests={rows.map(fromJitRequest)} onApprove={decide('approve')} onDeny={decide('deny')} />;
 }
 ```
 
-Load the rows again after each decision. To show a new request at once, receive the `jit.approval_required` webhook in your backend and push it to the browser. Your API route makes the call to LumoAuth. Never call LumoAuth from the browser with a secret.
+```tsx title="app/approvals/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asPerson } from '@/lib/lumo';
+import { Inbox } from './inbox';
+
+export default async function ApprovalsPage() {
+  await protectPage({ returnTo: '/approvals' });
+  const { data } = await asPerson('GET', '/jit/pending');
+  return <Inbox rows={data} />;
+}
+```
+
+The route that decides is the same as for the [approval request](/components/patterns/approval-request):
+
+```ts title="app/api/approvals/[id]/[decision]/route.ts"
+import { CallError, asPerson, part, route } from '@/lib/lumo';
+
+export const POST = route(async ({ id, decision }, request) => {
+  const { note } = await request.json();
+  if (decision === 'approve') return asPerson('POST', `/jit/approve/${part(id)}`, { notes: note || undefined });
+  if (decision === 'deny') return asPerson('POST', `/jit/deny/${part(id)}`, { reason: note || undefined });
+  throw new CallError(404, { message: 'Unknown decision.' });
+});
+```
+
+`router.refresh()` loads the rows again after each decision. To show a new request at once, receive the `jit.approval_required` webhook in your backend and push it to the browser.
 
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| The queue | `GET /jit/pending`, or `lumo.jit.listPendingRequests()` |
+| The queue | `GET /jit/pending`, with the token of the approver |
 | A decision | `POST /jit/approve/{id}`, `POST /jit/deny/{id}` |
 | A request as it arrives | The webhook `jit.approval_required` |
-| A request that another approver decided | The webhooks `jit.request.approved` and `jit.request.denied` |
+| A request that another approver decided | The webhooks `jit.request.approved` and `jit.request.denied`. `target_id` holds the request ID. |
 
 ## States
 
 <PatternPreview name="approvals-inbox" story="States" minHeight={420} />
 
 - **Empty.** Nothing waits for this person.
+- **Loading.**
 - **Error.** The list could not be loaded.
 - **A request disappears.** When the list changes, the inbox selects the first request that is left.
 

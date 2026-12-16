@@ -60,3 +60,9 @@ apps/**/var
 apps/**/__pycache__
 apps/**/*.tsbuildinfo
 apps/**/.pytest_cache
+
+# written by `next dev`
+starters/**/AGENTS.md
+starters/**/CLAUDE.md
+apps/**/AGENTS.md
+apps/**/CLAUDE.md

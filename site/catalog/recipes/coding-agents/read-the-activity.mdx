@@ -1,0 +1,58 @@
+---
+title: "Read what coding agents did"
+description: "List the actions that your rules blocked, and export every recorded event of your coding agents to another system, without duplicates."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Coding agents"
+  order: 30
+  packages: ["lumo-tether"]
+  sdks: ["js", "python", "http"]
+  features: ["coding-agent-activity", "admin-api"]
+  docs: ["agents/lumo-tether", "api-reference/lumo-tether", "api-reference/pagination"]
+  source: "examples/recipes/coding-agents/read-the-activity"
+---
+
+import recipe from '@site/src/generated/recipes/coding-agents/read-the-activity.json';
+
+## What it shows
+
+1. A computer sends what a coding agent did: the session, the prompt, the commands, the file changes and the blocked actions.
+2. The program lists the actions that a rule blocked, with the computer, the person and the rule.
+3. It reads every event of the last 7 days, page by page, and adds the new ones to a file. Each line is one JSON object, which most log systems can load.
+4. A second run adds nothing twice. Events that a computer sends late are added as well.
+
+## Before you start
+
+- Check that your plan includes the **Lumo Tether** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing).
+- An API key with the scope `admin:tether:read`.
+- An enrolled and approved computer with the rule "No force push". The recipes [Enroll developer computers](/recipes/coding-agents/enroll-computers) and [Block actions with rules](/recipes/coding-agents/block-actions-with-rules) set up both.
+
+Play a short session of a coding agent on the computer, so that there is something to read:
+
+```bash
+docker exec ada-laptop sh /recipes/read-the-activity/computer/work.sh
+```
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+The same endpoint takes more filters: `person`, `computer`, `repo`, `tool`, `kind`, `category`, `risk` and `to`. Combine them as you need.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+- The numbers are higher when you tried the rules on the computer before.
+- Run the program again. It reports `0 new`.
+- Open **Activity** under **Coding agents** in the portal. It lists the same events, and **Sessions** shows them in the order in which they happened.
+- The file holds no prompt and no command. The events say what happened, for example `Bash · npm`, and `has_content` says whether LumoAuth holds the text.
+
+## Limits
+
+- The text of prompts and commands comes from a second endpoint, `/admin/tether/events-with-content`. It needs the scope `admin:tether-content:read`, and each request is written to your audit log as `tether.activity.exported`. Give that scope only to a key that needs the text.
+- A computer that was offline sends its events later, with the time at which they happened. Set `DAYS` to more than the longest time that a computer stays offline.
+- The export reads what is still stored. The **Collection policy** tab shows how long LumoAuth keeps the records.
+- "Not proven" means that nobody signed in on that OS account. The name then comes from the computer itself.
+- To get each event without a program, [stream your logs to a SIEM](/recipes/operations/stream-to-a-siem). The stream carries the events of Lumo Tether too, with the recorded text that your collection policy allows.

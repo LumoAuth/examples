@@ -53,7 +53,7 @@ export function portalUrl(subpath = '') {
 export function requireAdminConfig() {
   const missing = [];
   if (!org) missing.push(['LUMOAUTH_ORG_ID', portalUrl('')]);
-  if (!apiKey) missing.push(['LUMOAUTH_API_KEY', portalUrl('api-keys')]);
+  if (!apiKey) missing.push(['LUMOAUTH_API_KEY', portalUrl('settings/api-keys')]);
   if (missing.length > 0) {
     console.error('Missing required Forgeline seed setting(s):');
     for (const [name, link] of missing) {
@@ -179,7 +179,7 @@ export function createFlowTracer(title = 'How this works') {
       };
       steps.push(entry);
       const badge = state === 'done' ? 'OK' : state === 'failed' ? 'FAIL' : 'INFO';
-      console.log(`\n[${entry.index}] ${badge} — ${stepTitle}`);
+      console.log(`\n[${entry.index}] ${badge}: ${stepTitle}`);
       if (entry.request) {
         console.log(`    ${entry.request.method} ${entry.request.url}${status !== undefined ? ` -> ${status}` : ''}`);
       }

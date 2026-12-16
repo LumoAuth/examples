@@ -13,6 +13,7 @@ export interface AppConfig {
   apiUrl: string;
   apiAudience: string;
   portalBase: string;
+  demoEmails: string[];
   missing: MissingSetting[];
   isReady: boolean;
 }
@@ -52,6 +53,7 @@ export function getAppConfig(): AppConfig {
     apiUrl,
     apiAudience,
     portalBase,
+    demoEmails: (import.meta.env.DEMO_EMAILS || '').split(',').filter(Boolean),
     missing,
     isReady: missing.length === 0,
   };

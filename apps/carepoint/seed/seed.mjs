@@ -1,25 +1,25 @@
 #!/usr/bin/env node
-// Idempotent seed script for Carepoint (Northwind General Hospital).
-// Creates every LumoAuth resource that the application uses:
+// Creates everything that Carepoint uses in your LumoAuth organization:
 //   1. ABAC attribute definitions (user, resource, and environment)
-//   2. Three fictional clinicians and one fictional patient
-//   3. ABAC policies (care-team access, break-glass emergency read, legal-hold deny)
-//   4. Confidential OAuth client for the Clinical Portal + separate Patient Portal client
-//   5. Required MFA policy (passkey, push, or TOTP with 5-minute step-up window)
-//   6. Break-glass / MFA webhook (when BREAK_GLASS_WEBHOOK_URL is public HTTPS)
-//   7. Optional initial ABAC user & record attributes (when LUMOAUTH_ADMIN_ACCESS_TOKEN is set)
-//   8. SIEM log sink setup guidance pointing to the EU/US portal
+//   2. Two clinicians, a privacy officer, and a patient (all fictional)
+//   3. The permission and the role of the privacy officer
+//   4. ABAC policies (care teams, override in an emergency, legal hold)
+//   5. The confidential OAuth application of the portal
+//   6. A webhook, when BREAK_GLASS_WEBHOOK_URL is a public HTTPS address
 //
-// Run:
-//   npm run seed
+//   npm run seed                      A second run creates no duplicates.
+//   npm run seed -- --new-passwords   Sets and prints new passwords
+//   npm run seed -- --new-secret      Rotates the secret of the application
 //
-// Running this script twice creates no duplicates.
+// The values of the attributes are not part of this script: LumoAuth accepts
+// them only from a signed-in administrator. Carepoint stores them on its
+// roster page.
 
 import { randomBytes } from 'node:crypto';
 import {
+  ApiError,
   api,
   call,
-  callWithBearer,
   ensure,
   isPublicHttpsUrl,
   list,
@@ -32,17 +32,21 @@ import {
 
 requireAdminConfig();
 
+process.on('uncaughtException', (error) => {
+  console.error(`\nSeed failed: ${error.message}`);
+  const scopes = error instanceof ApiError && error.body?.details?.required_scopes;
+  if (error.status === 403 && scopes) {
+    console.error(`Create an API key that has the scope ${scopes.join(', ')}:`);
+    console.error(`  ${portalUrl('settings/api-keys')}`);
+  }
+  process.exit(1);
+});
+
 const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
-const demoPassword =
-  process.env.DEMO_USER_PASSWORD || `Carepoint!${randomBytes(6).toString('hex')}`;
-const rotateSecrets = process.env.ROTATE_SECRETS === '1';
+const newPasswords = process.argv.includes('--new-passwords');
+const newSecret = process.argv.includes('--new-secret');
 
 console.log(`Seeding Carepoint in ${api}`);
-if (!url.includes('eu.app.lumoauth.dev')) {
-  console.log(
-    `Note: LUMOAUTH_URL is ${url}. For EU GDPR data residency, use an EU organization at https://eu.app.lumoauth.dev.`,
-  );
-}
 
 // ---------------------------------------------------------------------------
 // 1. ABAC attribute definitions (slugs are unique per organization)
@@ -53,7 +57,8 @@ const attributeDefinitions = [
     slug: 'department',
     attributeType: 'user',
     dataType: 'string',
-    description: 'The hospital department that the clinician works in (for example cardiology or oncology).',
+    description:
+      'The hospital department that the clinician works in (for example cardiology or oncology).',
   },
   {
     name: 'On shift',
@@ -69,14 +74,6 @@ const attributeDefinitions = [
     attributeType: 'user',
     dataType: 'string',
     description: 'The care team that the clinician is assigned to (for example cardiology-ward-a).',
-  },
-  {
-    name: 'Clinical clearance',
-    slug: 'clearance',
-    attributeType: 'user',
-    dataType: 'string',
-    description: 'Clinical clearance level such as attending or privacy_officer.',
-    defaultValue: 'clinician',
   },
   {
     name: 'Break-glass eligible',
@@ -113,7 +110,7 @@ const attributeDefinitions = [
     slug: 'network_zone',
     attributeType: 'environment',
     dataType: 'string',
-    description: 'Verified network zone reported by the Records API (hospital, vpn, or external).',
+    description: 'Network of the clinician, as the Records API sees it (hospital or external).',
     defaultValue: 'external',
   },
   {
@@ -121,7 +118,8 @@ const attributeDefinitions = [
     slug: 'break_glass_active',
     attributeType: 'environment',
     dataType: 'boolean',
-    description: 'True only when the Records API verified a fresh RFC 9470 MFA step-up and recorded an emergency reason.',
+    description:
+      'True only while the Records API holds a valid override for this clinician and record.',
     defaultValue: false,
   },
 ];
@@ -136,84 +134,71 @@ console.log(
 );
 
 // ---------------------------------------------------------------------------
-// 2. Three clinicians and one sample patient (fictional Northwind General Hospital)
+// 2. People of the fictional Northwind General Hospital
 // ---------------------------------------------------------------------------
 const people = [
-  {
-    envKey: 'CLINICIAN_ELENA_USER_ID',
-    email: 'elena.rossi@northwind-health.example.com',
-    name: 'Dr. Elena Rossi',
-    givenName: 'Elena',
-    familyName: 'Rossi',
-    attributes: {
-      department: 'cardiology',
-      care_team: 'cardiology-ward-a',
-      on_shift: true,
-      clearance: 'attending',
-      break_glass_eligible: true,
-    },
-  },
-  {
-    envKey: 'CLINICIAN_MARCUS_USER_ID',
-    email: 'marcus.cole@northwind-health.example.com',
-    name: 'Dr. Marcus Cole',
-    givenName: 'Marcus',
-    familyName: 'Cole',
-    attributes: {
-      department: 'cardiology',
-      care_team: 'cardiology-ward-a',
-      on_shift: false,
-      clearance: 'attending',
-      break_glass_eligible: true,
-    },
-  },
-  {
-    envKey: 'PRIVACY_OFFICER_USER_ID',
-    email: 'priya.nair@northwind-health.example.com',
-    name: 'Priya Nair',
-    givenName: 'Priya',
-    familyName: 'Nair',
-    attributes: {
-      department: 'privacy',
-      care_team: 'privacy-office',
-      on_shift: true,
-      clearance: 'privacy_officer',
-      break_glass_eligible: false,
-    },
-  },
-  {
-    envKey: 'PATIENT_SOFIA_USER_ID',
-    email: 'sofia.lindqvist@example.com',
-    name: 'Sofia Lindqvist',
-    givenName: 'Sofia',
-    familyName: 'Lindqvist',
-    attributes: {},
-  },
+  ['CLINICIAN_ELENA', 'elena.rossi@northwind-health.example.com', 'Elena', 'Rossi', 'Dr. '],
+  ['CLINICIAN_MARCUS', 'marcus.cole@northwind-health.example.com', 'Marcus', 'Cole', 'Dr. '],
+  ['PRIVACY_OFFICER', 'priya.nair@northwind-health.example.com', 'Priya', 'Nair', ''],
+  ['PATIENT_SOFIA', 'sofia.lindqvist@example.com', 'Sofia', 'Lindqvist', ''],
 ];
 
-const seededUsers = {};
+const peopleEnv = {};
 let createdUsers = 0;
-for (const person of people) {
+for (const [key, email, givenName, familyName, title] of people) {
+  const password = `${randomBytes(18).toString('base64url')}#Aa1`;
   const { item, created } = await ensure(
-    '/admin/users',
-    (u) => u.email?.toLowerCase() === person.email.toLowerCase(),
+    `/admin/users?search=${encodeURIComponent(email)}`,
+    (u) => u.email?.toLowerCase() === email,
     {
-      email: person.email,
-      name: person.name,
-      givenName: person.givenName,
-      familyName: person.familyName,
-      password: demoPassword,
+      email,
+      name: `${title}${givenName} ${familyName}`,
+      givenName,
+      familyName,
+      password,
       emailVerified: true,
-      metadata: { hospital: 'Northwind General Hospital', role: person.attributes.clearance || 'patient' },
     },
   );
-  seededUsers[person.envKey] = { ...person, id: item.id };
+  peopleEnv[`${key}_USER_ID`] = item.id;
   if (created) createdUsers++;
+  else if (newPasswords) await call('PUT', `/admin/users/${item.id}/password`, { password });
+  if (created || newPasswords) peopleEnv[`${key}_PASSWORD`] = password;
 }
-console.log(`Fictional hospital users: ${people.length} ready (${createdUsers} created).`);
+console.log(`People: ${people.length} ready (${createdUsers} created).`);
 
 // ---------------------------------------------------------------------------
-// 3. ABAC policies (care-team access, break-glass emergency read, legal-hold deny)
+// 3. The permission and the role of the privacy officer
+// ---------------------------------------------------------------------------
+const privacyPermission = 'carepoint.privacy.manage';
+const { created: permissionCreated } = await ensure(
+  '/admin/permissions',
+  (p) => p.slug === privacyPermission,
+  {
+    slug: privacyPermission,
+    name: 'Manage privacy in Carepoint',
+    description: 'Review overrides, add access policies, and answer GDPR requests.',
+  },
+);
+const { item: role, created: roleCreated } = await ensure(
+  '/admin/roles',
+  (r) => r.slug === 'carepoint-privacy-officer',
+  {
+    slug: 'carepoint-privacy-officer',
+    name: 'Carepoint privacy officer',
+    description: 'Works in the privacy console of Carepoint.',
+    permissions: [privacyPermission],
+  },
+);
+const officerId = peopleEnv.PRIVACY_OFFICER_USER_ID;
+const officerRoles = (await call('GET', `/admin/users/${officerId}/roles`)).data ?? [];
+const assign = !officerRoles.some((r) => r.slug === role.slug);
+if (assign) await call('POST', `/admin/users/${officerId}/roles`, { roleSlug: role.slug });
+console.log(
+  `Privacy officer: permission ${permissionCreated ? 'created' : 'exists'}, role ${roleCreated ? 'created' : 'exists'}, Priya Nair ${assign ? 'has it now' : 'has it already'}.`,
+);
+
+// ---------------------------------------------------------------------------
+// 4. ABAC policies
 // ---------------------------------------------------------------------------
 const policies = [
   {
@@ -257,7 +242,7 @@ const policies = [
   {
     name: 'Break-glass emergency clinical read',
     description:
-      'Allows an eligible clinician to read any clinical record during an audited 1-hour break-glass override backed by fresh RFC 9470 MFA step-up.',
+      'An eligible clinician may read any record while the Records API holds a valid override.',
     resourceType: 'patient_record',
     action: 'read',
     effect: 'allow',
@@ -273,7 +258,7 @@ const policies = [
   {
     name: 'Deny records on legal hold',
     description:
-      'Blocks all routine and emergency access to patient records placed under regulatory legal hold (deny overrides allow).',
+      'Nobody reads or writes a record on legal hold, not even with an override. A deny wins over every allow.',
     resourceType: 'patient_record',
     action: 'read,write',
     effect: 'deny',
@@ -293,220 +278,87 @@ for (const policy of policies) {
 console.log(`ABAC policies: ${policies.length} ready (${createdPolicies} created).`);
 
 // ---------------------------------------------------------------------------
-// 4. OAuth applications: Carepoint Clinical Portal & Carepoint Patient Portal
+// 5. The OAuth application of the portal
 // ---------------------------------------------------------------------------
-const portalClientName = 'Carepoint Clinical Portal';
-const portalRedirectUris = [
-  `${appUrl}/api/auth/callback`,
-  `${appUrl}/api/auth/step-up/callback`,
-];
-const portalPostLogoutUris = [`${appUrl}/`];
-const portalScopes = ['openid', 'profile', 'email', 'abac:read', 'abac:write'];
+const application = {
+  name: 'Carepoint Clinical Portal',
+  redirectUris: [`${appUrl}/api/auth/callback`, `${appUrl}/api/auth/elevate/callback`],
+  postLogoutRedirectUris: [`${appUrl}/`],
+  scopes: ['openid', 'profile', 'email', 'abac:read', 'abac:write'],
+  grantTypes: ['authorization_code', 'refresh_token'],
+  isConfidential: true,
+  requiresPkce: true,
+  accessTokenFormat: 'jwt',
+};
+const { item: client, created: clientCreated } = await ensure(
+  '/admin/clients',
+  (c) => c.name === application.name,
+  application,
+);
+let clientSecret = client.secret || process.env.LUMOAUTH_CLIENT_SECRET || '';
+if (!clientCreated) {
+  const current = (await call('GET', `/admin/clients/${client.id}`)).data;
+  const same = (a = [], b = []) => a.length === b.length && a.every((x) => b.includes(x));
+  if (
+    !same(current.redirectUris, application.redirectUris) ||
+    !same(current.postLogoutRedirectUris, application.postLogoutRedirectUris) ||
+    !same(current.scopes, application.scopes)
+  ) {
+    const { redirectUris, postLogoutRedirectUris, scopes } = application;
+    await call('PATCH', `/admin/clients/${client.id}`, {
+      redirectUris,
+      postLogoutRedirectUris,
+      scopes,
+    });
+    console.log('Application: addresses and scopes updated.');
+  }
+  if (newSecret || !clientSecret) {
+    clientSecret = (await call('POST', `/admin/clients/${client.id}/rotate-secret`)).data.secret;
+    console.log('Application: new client secret.');
+  }
+}
+console.log(`Application: ${client.clientId} ${clientCreated ? 'created' : 'exists'}.`);
 
-const existingClients = await list('/admin/clients');
-let portalClient = existingClients.find((c) => c.name === portalClientName);
-let portalClientSecret = process.env.LUMOAUTH_CLIENT_SECRET || '';
-
-if (portalClient) {
-  await call('PATCH', `/admin/clients/${portalClient.id}`, {
-    redirectUris: portalRedirectUris,
-    postLogoutRedirectUris: portalPostLogoutUris,
-    scopes: portalScopes,
-    grantTypes: ['authorization_code', 'refresh_token'],
-    accessTokenFormat: 'jwt',
-    requiresPkce: true,
+// ---------------------------------------------------------------------------
+// 6. Webhook for security events (LumoAuth delivers only to public HTTPS)
+// ---------------------------------------------------------------------------
+const webhookUrl = process.env.BREAK_GLASS_WEBHOOK_URL || '';
+let webhookSecret = process.env.BREAK_GLASS_WEBHOOK_SECRET || '';
+if (isPublicHttpsUrl(webhookUrl)) {
+  const { item: webhook, created } = await ensure('/admin/webhooks', (w) => w.url === webhookUrl, {
+    url: webhookUrl,
+    events: ['user.login', 'mfa.challenge.succeeded', 'mfa.challenge.failed', 'session.revoked'],
+    isActive: true,
   });
-  if (rotateSecrets || !portalClientSecret) {
-    const rotated = await call('POST', `/admin/clients/${portalClient.id}/rotate-secret`);
-    portalClientSecret = rotated.data?.secret || '';
+  if (created) webhookSecret = webhook.secret;
+  else if (!webhookSecret) {
+    webhookSecret = (await call('POST', `/admin/webhooks/${webhook.id}/rotate-secret`)).data.secret;
   }
-  console.log(`OAuth client "${portalClientName}" updated (${portalClient.clientId}).`);
+  console.log(`Webhook: ${webhookUrl} ${created ? 'created' : 'exists'}.`);
+} else if (webhookUrl) {
+  console.log('Webhook: skipped, because BREAK_GLASS_WEBHOOK_URL is not a public HTTPS address.');
 } else {
-  const created = await call('POST', '/admin/clients', {
-    name: portalClientName,
-    redirectUris: portalRedirectUris,
-    postLogoutRedirectUris: portalPostLogoutUris,
-    scopes: portalScopes,
-    grantTypes: ['authorization_code', 'refresh_token'],
-    isConfidential: true,
-    requiresPkce: true,
-    accessTokenFormat: 'jwt',
-  });
-  portalClient = created.data;
-  portalClientSecret = portalClient.secret || '';
-  console.log(`OAuth client "${portalClientName}" created (${portalClient.clientId}).`);
+  console.log('Webhook: skipped. Carepoint still signs and checks its own alerts.');
 }
 
-// Separate application for patients reading their own record and filing privacy requests.
-const patientClientName = 'Carepoint Patient Portal';
-let patientClient = existingClients.find((c) => c.name === patientClientName);
-if (!patientClient) {
-  const created = await call('POST', '/admin/clients', {
-    name: patientClientName,
-    redirectUris: [`${appUrl}/api/auth/callback`],
-    postLogoutRedirectUris: [`${appUrl}/`],
-    scopes: ['openid', 'profile', 'email'],
-    grantTypes: ['authorization_code', 'refresh_token'],
-    isConfidential: false,
-    requiresPkce: true,
-    accessTokenFormat: 'jwt',
-  });
-  patientClient = created.data;
-  console.log(`OAuth client "${patientClientName}" created (${patientClient.clientId}).`);
-} else {
-  console.log(`OAuth client "${patientClientName}" ready (${patientClient.clientId}).`);
-}
-
-// ---------------------------------------------------------------------------
-// 5. Required MFA policy (tier 3+ second factor, 5-minute step-up window)
-// ---------------------------------------------------------------------------
-const mfaUpdate = await call('PUT', '/admin/policies/mfa', {
-  requirement: 'required',
-  allowed_factors: ['passkey', 'push', 'totp'],
-  min_tier_login: 3,
-  min_tier_step_up: 3,
-  step_up_max_age_seconds: 300,
-  email_otp_counts_as_mfa: false,
-});
-const mfaData = mfaUpdate.data ?? {};
-console.log(
-  `MFA policy: requirement=${mfaData.requirement || 'required'}, step_up_max_age=${mfaData.step_up_max_age_seconds || 300}s.`,
-);
-
-// ---------------------------------------------------------------------------
-// 6. Break-glass and MFA webhook (when public HTTPS URL is provided)
-// ---------------------------------------------------------------------------
-const webhookEvents = [
-  'mfa.challenge.succeeded',
-  'mfa.challenge.failed',
-  'user.login',
-  'session.revoked',
-  'threat.incident.opened',
-];
-const configuredWebhookUrl = process.env.BREAK_GLASS_WEBHOOK_URL || '';
-let webhookSecret =
-  process.env.BREAK_GLASS_WEBHOOK_SECRET || randomBytes(32).toString('hex');
-
-if (isPublicHttpsUrl(configuredWebhookUrl)) {
-  const { item: webhook, created } = await ensure(
-    '/admin/webhooks',
-    (w) => w.url === configuredWebhookUrl,
-    {
-      url: configuredWebhookUrl,
-      events: webhookEvents,
-      isActive: true,
-    },
-  );
-  if (created && webhook.secret) {
-    webhookSecret = webhook.secret;
-  }
-  console.log(
-    `LumoAuth webhook ${created ? 'created' : 'ready'}: ${configuredWebhookUrl} (${webhookEvents.join(', ')}).`,
-  );
-} else {
-  console.log(
-    `LumoAuth webhook skipped (LumoAuth requires a public HTTPS URL; local break-glass notifications still post signed payloads to ${appUrl}/api/webhooks/break-glass).`,
-  );
-  console.log(
-    `  To register LumoAuth outbound webhooks, expose /api/webhooks/break-glass over HTTPS (or run \`lumo tunnel\`), set BREAK_GLASS_WEBHOOK_URL, and run \`npm run seed\` again.`,
-  );
-  console.log(`  Portal webhooks page: ${portalUrl('integrations/webhooks')}`);
-}
-
-// ---------------------------------------------------------------------------
-// 7. Optional initial ABAC attribute values (requires admin user Bearer token)
-// ---------------------------------------------------------------------------
-const adminAccessToken = process.env.LUMOAUTH_ADMIN_ACCESS_TOKEN || '';
-const sampleRecords = [
-  {
-    id: 'pat-1001',
-    attributes: {
-      record_care_team: 'cardiology-ward-a',
-      record_department: 'cardiology',
-      legal_hold: false,
-    },
-  },
-  {
-    id: 'pat-1002',
-    attributes: {
-      record_care_team: 'cardiology-ward-a',
-      record_department: 'cardiology',
-      legal_hold: true,
-    },
-  },
-  {
-    id: 'pat-2001',
-    attributes: {
-      record_care_team: 'oncology-ward-b',
-      record_department: 'oncology',
-      legal_hold: false,
-    },
-  },
-];
-
-if (adminAccessToken) {
-  for (const user of Object.values(seededUsers)) {
-    for (const [slug, value] of Object.entries(user.attributes)) {
-      await callWithBearer(
-        'PUT',
-        `/abac/users/${user.id}/attributes/${slug}`,
-        adminAccessToken,
-        { value },
-      );
-    }
-  }
-  for (const rec of sampleRecords) {
-    for (const [slug, value] of Object.entries(rec.attributes)) {
-      await callWithBearer(
-        'PUT',
-        `/abac/resources/patient_record/${rec.id}/attributes/${slug}`,
-        adminAccessToken,
-        { value },
-      );
-    }
-  }
-  console.log('Stored ABAC attributes on 3 clinicians and 3 sample patient records.');
-} else {
-  console.log(
-    'Note: User and resource ABAC value routes require a signed-in administrator access token (scope `abac:write`), not an API key.',
-  );
-  console.log(
-    '  Either set LUMOAUTH_ADMIN_ACCESS_TOKEN and re-run `npm run seed`, or click "Initialize clinical attributes" in the Carepoint portal after signing in as an administrator.',
-  );
-}
-
-// ---------------------------------------------------------------------------
-// 8. SIEM log destination & SAML SSO guidance (configured in the portal)
-// ---------------------------------------------------------------------------
-console.log('\nPortal steps that have no Admin API:');
-console.log(
-  `  - SIEM log export: start \`docker compose up collector\`, expose port 4318 over HTTPS, and add an OpenTelemetry (OTLP/HTTP) sink at ${portalUrl('integrations/log-sinks')}`,
-);
-console.log(
-  `  - Hospital SAML SSO: connect your hospital SAML IdP at ${portalUrl('saml-idps')}`,
-);
-console.log(
-  `  - GDPR Subject Requests: review patient Art. 15 / Art. 17 requests at ${portalUrl('gdpr/dsr')}`,
-);
-
-const sessionSecret = process.env.LUMOAUTH_SECRET || randomBytes(32).toString('hex');
+console.log(`
+These steps are in the LumoAuth portal and are optional:
+  SIEM log export     ${portalUrl('integrations/log-sinks')}
+  SAML single sign-on ${portalUrl('integrations?section=saml-sso')}`);
 
 printEnv({
   LUMOAUTH_URL: url,
   LUMOAUTH_ORG_ID: org,
-  NEXT_PUBLIC_LUMOAUTH_DOMAIN: url,
-  NEXT_PUBLIC_LUMOAUTH_ORG_ID: org,
-  NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: portalClient.clientId,
-  LUMOAUTH_CLIENT_ID: portalClient.clientId,
-  LUMOAUTH_CLIENT_SECRET: portalClientSecret,
-  LUMOAUTH_SECRET: sessionSecret,
-  PATIENT_PORTAL_CLIENT_ID: patientClient.clientId,
-  CLINICIAN_ELENA_USER_ID: seededUsers.CLINICIAN_ELENA_USER_ID.id,
-  CLINICIAN_MARCUS_USER_ID: seededUsers.CLINICIAN_MARCUS_USER_ID.id,
-  PRIVACY_OFFICER_USER_ID: seededUsers.PRIVACY_OFFICER_USER_ID.id,
-  PATIENT_SOFIA_USER_ID: seededUsers.PATIENT_SOFIA_USER_ID.id,
-  BREAK_GLASS_WEBHOOK_SECRET: webhookSecret,
-  ...(createdUsers > 0 && !process.env.DEMO_USER_PASSWORD
-    ? { DEMO_USER_PASSWORD: demoPassword }
-    : {}),
+  LUMOAUTH_CLIENT_ID: client.clientId,
+  LUMOAUTH_CLIENT_SECRET: clientSecret,
+  LUMOAUTH_SECRET: process.env.LUMOAUTH_SECRET || randomBytes(32).toString('hex'),
+  PORTAL_KEY: process.env.PORTAL_KEY || randomBytes(32).toString('hex'),
+  BREAK_GLASS_WEBHOOK_SECRET: webhookSecret || randomBytes(32).toString('hex'),
+  ...peopleEnv,
 });
+if (createdUsers === 0 && !newPasswords) {
+  console.log('\nFor new passwords, run: npm run seed -- --new-passwords');
+}
+console.log(`
+Next: npm run dev, open ${appUrl}/roster as an administrator of ${org},
+and select "Store attributes in LumoAuth". Without these values, LumoAuth denies every record.`);

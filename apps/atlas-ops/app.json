@@ -4,39 +4,51 @@
     "LUMOAUTH_ORG_ID",
     {
       "name": "LUMOAUTH_API_KEY",
-      "text": "An API key (`lmk_…`) with `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, `admin:users:write`, `admin:webhooks:read`, `admin:webhooks:write`, and `authz:check`."
-    },
-    {
-      "name": "GITHUB_REPO",
-      "text": "The repository (`owner/repo`) that may act as the triage agent, for example `northwind-labs/atlas-ops`."
+      "text": "An API key (`lmk_…`) with `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:users:read`, `admin:users:write`, `admin:roles:read`, `admin:roles:write`, `admin:webhooks:read`, `admin:webhooks:write` and `authz:check`. The seed script and the remediation service use it. No agent has it."
     },
     {
       "name": "K8S_ISSUER",
-      "text": "The OIDC issuer URL of the Kubernetes cluster that mints projected service account tokens for the deploy agent."
+      "text": "The issuer URL of your Kubernetes cluster. LumoAuth reads the public keys of the cluster from there, so it must be a public HTTPS address."
+    },
+    {
+      "name": "TRIAGE_WORKLOAD_PROVIDER",
+      "text": "`k8s` when the triage agent runs with a service account of the same cluster, or `github` when it runs in GitHub Actions."
+    },
+    {
+      "name": "GITHUB_REPO",
+      "text": "The repository (`owner/repo`) whose workflow may act as the triage agent. Used with `TRIAGE_WORKLOAD_PROVIDER=github`."
     },
     {
       "name": "ONCALL_ENGINEER_EMAIL",
-      "text": "The email address of the engineer on call who approves production rollbacks on the LumoAuth app."
+      "text": "The address of the engineer on call, who approves production rollbacks. LumoAuth sends each request there too."
     },
     {
       "name": "TRIAGE_AGENT_ID",
-      "text": "The agent ID (`agt_…`) of the triage agent. Printed by `npm run seed`."
+      "text": "The ID (`agt_…`) of the triage agent. Printed by `npm run seed`."
     },
     {
       "name": "DEPLOY_AGENT_ID",
-      "text": "The agent ID (`agt_…`) of the deploy agent. Printed by `npm run seed`."
+      "text": "The ID (`agt_…`) of the deploy agent. Printed by `npm run seed`."
     },
     {
-      "name": "REMEDIATION_RESOURCE_URI",
-      "text": "The RFC 8707 resource identifier that the deploy agent requests as `aud` and the Go remediation service verifies."
+      "name": "CONSOLE_CLIENT_ID",
+      "text": "The client ID of the Fleet Console. Printed by `npm run seed`."
+    },
+    {
+      "name": "REMEDIATION_PUBLIC_URL",
+      "text": "A public HTTPS address of the remediation service. LumoAuth sends the security events there."
     },
     {
       "name": "SSF_BEARER_TOKEN",
-      "text": "Shared bearer token that LumoAuth sends to `POST /ssf/events` on the remediation service when delivering CAEP events."
+      "text": "A random value that LumoAuth sends with each security event. Enter the same value in the portal."
     },
     {
-      "name": "VITE_LUMOAUTH_CLIENT_ID",
-      "text": "The public OAuth SPA client ID for the React Fleet Console. Printed by `npm run seed`."
+      "name": "GOOGLE_API_KEY",
+      "text": "Optional. With a Gemini API key, the Google ADK agent chooses its tools. Without it, the deploy agent runs the two rollbacks in a fixed order."
+    },
+    {
+      "name": "OPENAI_MODEL",
+      "text": "Optional. The model of an OpenAI-compatible server with the Responses API, used with `OPENAI_API_KEY` and `OPENAI_BASE_URL` when `GOOGLE_API_KEY` is empty."
     }
   ],
   "envFile": ".env.example",
@@ -53,7 +65,9 @@
     "git clone https://github.com/LumoAuth/examples",
     "cd examples/apps/atlas-ops",
     "cp .env.example .env",
+    "npm install",
     "npm run seed",
+    "npm run tokens",
     "npm run dev"
   ],
   "parts": [
@@ -61,100 +75,118 @@
       "id": "remediation-service",
       "label": "Remediation service (Go)",
       "dir": "remediation-service",
-      "checked": "compiled",
-      "note": "Verified with go mod tidy, go build ./..., and go vet ./....",
+      "checked": "run",
       "files": [
         {
           "path": "remediation-service/main.go",
-          "description": "HTTP server exposing rollback enforcement, Zanzibar relationship checks, and Fleet Console endpoints."
+          "description": "The HTTP API: the four checks before a rollback, and the endpoints of the Fleet Console."
         },
         {
-          "path": "remediation-service/dpop.go",
-          "description": "Verifies DPoP-bound agent access tokens, CAEP revocation cache status, and signed production approval tokens."
+          "path": "remediation-service/auth.go",
+          "description": "Verifies the DPoP-bound token of an agent, the approval token, and the token of the person in the console."
         },
         {
           "path": "remediation-service/ssf.go",
-          "description": "Receives RFC 8935 SSF/CAEP security event tokens and updates the local revocation cache."
-        },
-        {
-          "path": "remediation-service/go.mod",
-          "description": "Go module pinning github.com/lumoauth/lumo-auth-go v1.7.0 and github.com/lestrrat-go/jwx/v2."
-        }
-      ]
-    },
-    {
-      "id": "triage-agent",
-      "label": "Triage agent (GitHub Actions + TypeScript)",
-      "dir": "triage-agent",
-      "checked": "compiled",
-      "note": "Verified with npm install and tsc --noEmit, plus YAML validation on triage.yml.",
-      "files": [
-        {
-          "path": "triage-agent/.github/workflows/triage.yml",
-          "description": "GitHub Actions workflow that runs the triage agent with id-token: write and no stored secret."
-        },
-        {
-          "path": "triage-agent/triage.ts",
-          "description": "Exchanges the GitHub OIDC token for a DPoP-bound LumoAuth token, reports LLM budget usage, and dispatches rollbacks."
-        },
-        {
-          "path": "triage-agent/tracer.ts",
-          "description": "Structured CLI flow tracer logging HTTP steps, safe decoded JWT claims, and docs links."
+          "description": "Verifies security event tokens and keeps the list of revoked agents."
         }
       ]
     },
     {
       "id": "deploy-agent",
-      "label": "Deploy agent (Python + Google ADK + Kubernetes)",
+      "label": "Deploy agent (Python, Google ADK)",
       "dir": "deploy-agent",
-      "checked": "compiled",
-      "note": "Verified with python3 -m py_compile and YAML validation on k8s/deployment.yaml.",
+      "checked": "run",
       "files": [
         {
           "path": "deploy-agent/deploy_agent.py",
-          "description": "Google ADK workload agent that attests with a Kubernetes projected token, rolls back staging with DPoP, and requests phone approval for production."
-        },
-        {
-          "path": "deploy-agent/k8s/deployment.yaml",
-          "description": "Kubernetes ServiceAccount and Deployment projecting a 600-second OIDC token bound to the deploy agent audience."
+          "description": "Exchanges the service account token, rolls back staging, and asks the engineer on call before production."
         },
         {
           "path": "deploy-agent/tracer.py",
-          "description": "Structured Python flow tracer logging safe JWT claims and LumoAuth docs links."
+          "description": "Prints each step with the decoded claims of its token, never the token."
         },
         {
           "path": "deploy-agent/requirements.txt",
-          "description": "Published Python dependencies including lumoauth[dpop,verify,fastapi] and google-adk."
+          "description": "The Python packages."
+        }
+      ],
+      "note": "The two rollbacks ran in the fixed order, and through Google ADK with a local open model (Qwen 3.5 9B through Ollama), not with Gemini."
+    },
+    {
+      "id": "triage-agent",
+      "label": "Triage agent (TypeScript)",
+      "dir": "triage-agent",
+      "checked": "run",
+      "files": [
+        {
+          "path": "triage-agent/triage.ts",
+          "description": "Reads the alert, reports the model usage against the budget, and hands the incident to the deploy agent."
+        },
+        {
+          "path": "triage-agent/tracer.ts",
+          "description": "Prints each step with the decoded claims of its token, never the token."
+        }
+      ]
+    },
+    {
+      "id": "github-actions",
+      "label": "GitHub Actions workflow",
+      "dir": ".github/workflows",
+      "checked": "compiled",
+      "note": "Not run: it needs a GitHub repository whose jobs receive OIDC tokens from GitHub.",
+      "files": [
+        {
+          "path": ".github/workflows/triage.yml",
+          "description": "Runs the triage agent in GitHub Actions with `id-token: write` and no secret."
+        }
+      ]
+    },
+    {
+      "id": "k8s",
+      "label": "Kubernetes manifests",
+      "dir": "k8s",
+      "checked": "run",
+      "files": [
+        {
+          "path": "k8s/atlas-ops.yaml",
+          "description": "The remediation service and the deploy agent, with a projected service account token for LumoAuth."
+        },
+        {
+          "path": "k8s/triage-job.yaml",
+          "description": "One run of the triage agent as a Job."
+        },
+        {
+          "path": "seed/manifests.mjs",
+          "description": "Fills in the values of `.env`."
+        },
+        {
+          "path": "seed/tokens.mjs",
+          "description": "Writes service account tokens for Docker Compose with `kubectl create token`."
         }
       ]
     },
     {
       "id": "web",
-      "label": "Fleet Console (React + Vite + TypeScript)",
+      "label": "Fleet Console (React)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "Verified with npm install, tsc --noEmit, and vite build.",
+      "checked": "run",
       "files": [
         {
           "path": "web/src/pages/FleetConsole.tsx",
-          "description": "Fleet Console displaying agent status, daily budget meters, emergency kill switch, CAEP event log, and HowThisWorks panel."
+          "description": "Shows the agents, their budgets, the rollbacks and the security events."
         },
         {
           "path": "web/src/components/KillSwitchCard.tsx",
-          "description": "Typed-confirmation kill switch control for suspending one agent or the entire fleet."
+          "description": "The switch that suspends one agent or the fleet, after a typed confirmation."
         },
         {
-          "path": "web/src/components/HowThisWorks.tsx",
-          "description": "Interactive panel showing live requests, HTTP status, decoded JWT header and claims, and docs links."
-        },
-        {
-          "path": "web/src/components/MissingConfig.tsx",
-          "description": "First-run guard that names every missing setting and links to the portal page that creates it."
+          "path": "web/src/main.tsx",
+          "description": "Sets up `@lumoauth/react`, and names missing settings."
         }
       ]
     }
   ],
   "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Go remediation service built and vetted; TypeScript triage agent and React Fleet Console type-checked and built; Python deploy agent bytecode-compiled; Node.js seed and walkthrough scripts, YAML manifests, and JSON files validated."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The whole walkthrough ran in a browser on new organizations, with Docker Compose and with the manifests in a k3s cluster, using real service account tokens: seed twice, rollback of staging, approved and refused rollback of production, exhausted budget, suspended agent, suspended fleet, a person without the role, and an approver without the role. The deploy agent ran with a local open model (Qwen 3.5 9B through Ollama), not with Gemini. The remediation service refused a production rollback that the model started without an approval. The GitHub Actions workflow was not run."
 }

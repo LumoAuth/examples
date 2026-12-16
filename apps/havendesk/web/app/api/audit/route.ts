@@ -1,15 +1,13 @@
 // Returns Haven's LumoAuth audit timeline (optionally filtered by W3C traceId)
 // alongside recent webhook deliveries captured by /api/webhooks/lumoauth.
 import { NextResponse } from 'next/server';
-import { auth } from '@lumoauth/nextjs/server';
 import { lumoAdminFetch } from '@/lib/lumo';
+import { requireStaff } from '@/lib/staff';
 import { listWebhookEvents } from '@/lib/webhook-store';
 
 export async function GET(request: Request) {
-  const session = await auth();
-  if (!session.isSignedIn) {
-    return NextResponse.json({ error: 'Sign in first to inspect the audit timeline.' }, { status: 401 });
-  }
+  const staff = await requireStaff(request, 'audit.view', 'Only a support lead can read the audit timeline.');
+  if (staff instanceof NextResponse) return staff;
 
   const agentId = process.env.AGENT_CLIENT_ID;
   if (!agentId) {

@@ -191,50 +191,48 @@ class DocumentStore:
                     row,
                 )
 
-            existing_shares = conn.execute("SELECT COUNT(*) FROM tracked_shares").fetchone()[0]
-            if existing_shares == 0:
-                seed_shares = [
+            seed_shares = [
+                (
+                    "share-design-specs-group",
+                    "folder",
+                    "design-specs",
+                    "viewer",
+                    "group",
+                    design_group,
+                    "member",
+                    f"Design Team ({design_group}#member)",
+                    "active",
+                    author_id,
+                    now,
+                ),
+            ]
+            if guest_id:
+                seed_shares.append(
                     (
-                        "share-design-specs-group",
-                        "folder",
-                        "design-specs",
+                        "share-brand-guidelines-guest",
+                        "document",
+                        "brand-guidelines",
                         "viewer",
-                        "group",
-                        design_group,
-                        "member",
-                        f"Design Team ({design_group}#member)",
+                        "user",
+                        guest_id,
+                        "",
+                        "Samira Reyes (Guest)",
                         "active",
                         author_id,
                         now,
-                    ),
-                ]
-                if guest_id:
-                    seed_shares.append(
-                        (
-                            "share-brand-guidelines-guest",
-                            "document",
-                            "brand-guidelines",
-                            "viewer",
-                            "user",
-                            guest_id,
-                            "",
-                            "Samira Reyes (Guest)",
-                            "active",
-                            author_id,
-                            now,
-                        )
                     )
-                for row in seed_shares:
-                    conn.execute(
-                        """
-                        INSERT OR IGNORE INTO tracked_shares (
-                            id, object_namespace, object_id, relation,
-                            user_namespace, user_id, user_relation, label,
-                            status, created_by, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        row,
-                    )
+                )
+            for row in seed_shares:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO tracked_shares (
+                        id, object_namespace, object_id, relation,
+                        user_namespace, user_id, user_relation, label,
+                        status, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    row,
+                )
 
     # ── Folders ────────────────────────────────────────────────────────
 
@@ -383,15 +381,14 @@ class DocumentStore:
             "FROM tracked_shares"
         )
         params: List[Any] = []
-        clauses: List[str] = []
+        clauses: List[str] = ["status != 'removed'"]
         if object_namespace:
             clauses.append("object_namespace = ?")
             params.append(object_namespace)
         if object_id:
             clauses.append("object_id = ?")
             params.append(object_id)
-        if clauses:
-            query += " WHERE " + " AND ".join(clauses)
+        query += " WHERE " + " AND ".join(clauses)
         query += " ORDER BY created_at DESC"
         with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()
@@ -450,6 +447,10 @@ class DocumentStore:
                 )
             row = conn.execute("SELECT * FROM tracked_shares WHERE id = ?", (share_id,)).fetchone()
             return dict(row)
+
+    def delete_share(self, share_id: str) -> None:
+        with self._connect() as conn:
+            conn.execute("UPDATE tracked_shares SET status = 'removed' WHERE id = ?", (share_id,))
 
     def mark_share_revoked(self, share_id: str) -> Optional[Dict[str, Any]]:
         with self._connect() as conn:

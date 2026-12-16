@@ -1,0 +1,23 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`. The agent itself needs no API key." },
+    { "name": "PARTNER_ISSUER", "text": "The issuer identifier of the authorization server of the partner. For a second LumoAuth organization, it is `https://app.lumoauth.dev/orgs/partner-org/api/v1`. Set it before the setup script." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of your agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of your agent. The agent uses it at your organization only. The setup script prints it." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node agents/issue-a-workload-grant/setup.mjs",
+    "text": "The setup script registers the agent \"Incident router\" and prints the values that you and the partner enter in the portal. You can run it again at any time. Each run gives the agent a new secret."
+  },
+  "languages": [
+    { "key": "js", "files": ["js/agent.mjs"], "run": "node agents/issue-a-workload-grant/js/agent.mjs", "checked": "run" },
+    { "key": "python", "files": ["python/agent.py"], "run": "python agents/issue-a-workload-grant/python/agent.py", "checked": "run" },
+    { "key": "http", "files": ["http/agent.sh"], "run": "sh agents/issue-a-workload-grant/http/agent.sh", "checked": "run" }
+  ],
+  "output": "grant: valid for 300 s, scope tickets:read\ntoken of the partner: Bearer, 900 s, scope tickets:read\ntickets API of the partner: accepted, scope tickets:read\nthe same grant again: invalid_grant\na scope that is not listed: invalid_scope",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Run with two LumoAuth organizations, one on each side. The curl version shows what is in the token of the partner instead of a verification by the API."
+}

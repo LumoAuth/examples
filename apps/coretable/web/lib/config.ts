@@ -95,7 +95,7 @@ export function getPublicConfig(): PublicConfigStatus {
     samlPortalUrl: `${portalBase}/saml-idps/new`,
     oidcPortalUrl: `${portalBase}/oidc-idps/new`,
     scimPortalUrl: `${portalBase}/integrations/scim`,
-    webhooksPortalUrl: `${portalBase}/webhooks`,
+    webhooksPortalUrl: `${portalBase}/integrations?section=webhooks`,
     b2bPortalPrefix: `${lumoauthUrl}/b2b/${orgPlaceholder}`,
     samlIdpUrl,
   };

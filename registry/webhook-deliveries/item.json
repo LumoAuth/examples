@@ -1,0 +1,6 @@
+{
+  "title": "Webhook deliveries",
+  "description": "The calls that LumoAuth made to a webhook, with each attempt, the payload, and a button to send one again.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button"]
+}

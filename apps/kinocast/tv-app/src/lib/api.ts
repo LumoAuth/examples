@@ -28,12 +28,10 @@ export interface ViewerInfo {
   sub: string;
   email: string | null;
   name: string;
-  sid: string | null;
   clientId: string | null;
   iat: number | null;
   exp: number | null;
   scope: string;
-  verificationMethod: string;
 }
 
 export interface HouseholdInfo {
@@ -99,15 +97,8 @@ export interface ConnectedDevice {
 export interface HouseholdDevicesResponse {
   isOwner: boolean;
   devices: ConnectedDevice[];
-  lumoSessions: Array<{ id: string; createdAt?: string; ipAddress?: string; userAgent?: string }>;
-  recentLogoutEvents: Array<{
-    id: string;
-    type: string;
-    receivedAt: string;
-    affectedDevices: string[];
-    pushedStreams: number;
-  }>;
-  accountSessionsUrl: string;
+  householdUrl: string;
+  accountAppsUrl: string;
   traces: FlowStep[];
 }
 
@@ -190,6 +181,14 @@ export function registerTvDevice(
   });
 }
 
+/** Tells the API that the viewer signed out on the TV itself. */
+export async function signOutTvDevice(apiUrl: string, accessToken: string, deviceId: string): Promise<void> {
+  await fetch(`${apiUrl}/api/devices/sign-out`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'X-Kinocast-Device-Id': deviceId },
+  }).catch(() => undefined);
+}
+
 export function fetchHouseholdProfiles(apiUrl: string, accessToken: string, deviceId: string) {
   return apiJson<{
     viewer: ViewerInfo;
@@ -263,10 +262,10 @@ export function getOrCreateTvDeviceId(): string {
   try {
     const existing = window.localStorage.getItem(key);
     if (existing) return existing;
-    const generated = `tv-living-${Math.random().toString(36).slice(2, 8)}`;
+    const generated = `tv-${crypto.randomUUID()}`;
     window.localStorage.setItem(key, generated);
     return generated;
   } catch {
-    return 'tv-living-session';
+    return `tv-${crypto.randomUUID()}`;
   }
 }

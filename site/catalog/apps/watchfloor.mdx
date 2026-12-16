@@ -1,16 +1,16 @@
 ---
 title: "Watchfloor"
-description: "A security operations view of one organization: events in the SIEM, alerts in chat, incidents with their response, and signals from other systems."
+description: "A console for a security team: incidents, webhooks, the stream of audit events, a kill switch for an agent, and signed signals in both directions."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Protocol corners"
   order: 40
-  stack: "Express receiver, an OpenTelemetry collector, Slack"
-  packages: ["@lumoauth/express", "@lumoauth/backend"]
+  stack: "Express receiver, an OpenTelemetry collector"
+  packages: ["@lumoauth/express"]
   sdks: ["js", "cli"]
-  frameworks: ["express", "slack", "docker-compose"]
-  features: ["webhooks", "webhook-tunnel", "audit-logs", "siem-log-export", "observability", "alerting", "threat-detection", "shared-signals", "device-posture", "rate-limiting", "sessions", "kill-switch", "secrets-managers", "data-residency", "registry-import", "message-delivery"]
+  frameworks: ["express", "docker-compose"]
+  features: ["webhooks", "webhook-tunnel", "audit-logs", "siem-log-export", "observability", "alerting", "threat-detection", "shared-signals", "device-posture", "rate-limiting", "sessions", "kill-switch", "rbac", "api-keys"]
   standards: ["ssf-caep", "rfc8417", "rfc8935"]
   docs: ["user-guide/security/threat-detection", "integrations/siem-log-export", "integrations/alerting", "agents/shared-signals", "user-guide/integrations/webhooks", "user-guide/security/overview"]
   source: "examples/apps/watchfloor"
@@ -20,63 +20,58 @@ import app from '@site/src/generated/apps/watchfloor.json';
 
 ## Scenario
 
-Northwind Labs, a fictional company, runs a desk for security operations that watches one organization in real time. A security engineer wants to see an attack while it happens, and wants the automated response to start without delay. A script sends failed passwords to a sandbox organization. An incident opens, the attacking source is blocked, an alert reaches chat, and every audit event lands in the SIEM. When an external identity provider reports a stolen session, LumoAuth ends every active session for that person. When the engineer suspends an agent, downstream services learn about the suspension at once.
+Northwind Labs, a fictional company, has a small security team that watches one organization. A script tries one wrong password for each of five accounts. LumoAuth opens an incident, sends an alert, and blocks the address. Every audit event also reaches the log system of the team. When an analyst suspends an agent, LumoAuth revokes its tokens and sends a signed signal. When the analyst reports a stolen session, LumoAuth ends every session of that person, and the console signs the person out too.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Security engineer | Watches incoming incidents, checks device posture, and suspends agents (`maya.chen@northwind-labs.example`). | An administrator of the organization who signs in through Watchfloor. |
-| Receiver | Verifies webhooks, ingests OCSF 1.3 records, and exchanges signed security events. | An Express service with an OAuth client, an API key for the organization, and a local signing key in ES256. |
-| Watchfloor Triage Agent | A monitored agent that the engineer suspends during kill-switch drills. | A registered agent with capabilities `incidents:read` and `alerts:triage`. |
-| Spray-test accounts | Five fictional targets (`spray-test-1` through `spray-test-5@northwind-labs.example`) for sandbox drills. | Five verified user accounts that nobody signs in to. |
+| Maya Chen (security analyst) | Reads the console, suspends the agent, and reports stolen sessions. | A user (`maya.chen@northwind-labs.example.com`) with the role **SOC Analyst**, which holds the permission `watchfloor.operate`. |
+| Watchfloor Triage Agent | The agent that the kill switch suspends. | An agent with the capabilities `incidents:read` and `alerts:triage`. |
+| Spray Test 1 to 5 | The targets of the attack drill. Nobody signs in to them. | Five users (`spray-test-1@northwind-labs.example.com` and so on) with random passwords. |
+| Receiver | Takes everything that LumoAuth sends, and serves the console. | A confidential application named `Watchfloor`, and an API key with four scopes. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Stream | Every audit event leaves the organization. | Delivers each event to the collector over OTLP/HTTP or to the receiver in OCSF 1.3. |
-| Attack | A script sends wrong passwords to five sandbox accounts. | Opens a Password Spraying incident, blocks the source, and records the evidence. |
-| Alert | The incident opens with high or critical severity. | Posts a message to the alert channel and sends a signed webhook to the receiver. |
-| Signal in | Watchfloor pushes a signed CAEP `session-revoked` event to LumoAuth. | Verifies the signature against Watchfloor's JWKS, ends every session for that user, and suspends their agents. |
-| Signal out | The engineer suspends Watchfloor Triage Agent through the kill switch. | Revokes the agent's tokens and pushes a signed CAEP `session-revoked` event to the receiver. |
-| Local work | The receiver runs on a laptop without a public host. | Forwards live webhooks to localhost through `lumo tunnel`. |
+| Stream | Each audit event reaches the receiver and the collector. | Sends every event to a log sink as OCSF 1.3 over HTTPS. |
+| Attack | A script sends five wrong passwords from one address. | Opens a **Password spraying** incident, and blocks the address for an hour. |
+| Alert | The incident reaches the team. | Sends an alert to the channel, and the webhook `threat.incident.opened` with an HMAC signature. |
+| Kill switch | The analyst clicks **Suspend agent**. | Revokes the tokens of the agent, and pushes a signed CAEP `session-revoked` event. |
+| Stolen session | The analyst sends a signed `session-revoked` event about a person. | Checks the signature with the public key of the receiver, ends the sessions and tokens of the person, and sends a signal back. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  spray["Attack script (Sandbox only)"] -->|"Failed logins"| lumo[("LumoAuth Sandbox")]
-  lumo -->|"OTLP/HTTP logs"| collector["OpenTelemetry Collector (:4318)"]
-  lumo -->|"OCSF 1.3, webhooks, outbound CAEP"| receiver["Watchfloor Receiver (Express, :3000)"]
-  lumo -->|"High and critical alerts"| slack["Alert channel (Slack)"]
-  receiver -->|"OCSF bridge"| collector
-  receiver -->|"Inbound CAEP session-revoked"| lumo
-  lumo -.->|"Fetches GET /ssf/jwks.json"| receiver
-  engineer(["Security engineer"]) -->|"Kill switch and SOC console"| receiver
+  drill["Attack drill"] -->|"1. Wrong passwords"| lumo["LumoAuth organization"]
+  lumo -->|"2. Webhooks, signals, audit events"| receiver["Receiver (Express)"]
+  lumo -->|"3. Alert"| channel["Email, Slack or another channel"]
+  receiver -->|"4. OTLP log records"| collector["OpenTelemetry Collector"]
+  analyst["Analyst"] -->|"5. Console"| receiver
+  receiver -->|"6. Kill switch, signed signal"| lumo
+  lumo -->|"7. Reads the public key"| receiver
 ```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Receiver | Express 5, `@lumoauth/express`, `@lumoauth/backend`, `jose` | Verifies HMAC webhooks and outbound CAEP events, serves the SOC console, ingests OCSF 1.3 records, and sends inbound CAEP signals. |
-| Collector | OpenTelemetry Collector in Docker | Stands in for a SIEM by printing OTLP/HTTP logs and writing them to a local JSONL file. |
-| Sandbox and signal scripts | Node.js 20 | Runs a password-spray drill against a sandbox organization only and pushes standalone CAEP `session-revoked` signals. |
-| Seed script | Node.js 20 and the Admin API | Idempotently creates the test accounts, monitored agent, OAuth client, device-posture policy, webhook, and outbound SSF stream. |
+| Receiver and console | Express, `@lumoauth/express`, `jose` | Verifies webhooks, signals and audit events. Signs analysts in, checks their permission, and serves the console. |
+| Collector | OpenTelemetry Collector in Docker | Stands in for a SIEM: it writes each audit event to a JSONL file. |
+| Scripts | Node.js | Run the attack drill, and send a signed signal from a terminal. |
 
 ## What the seed script creates
 
-The seed script is idempotent, which means that running `npm run seed` a second time creates no duplicates:
+- The permission `watchfloor.operate` and the role **SOC Analyst**.
+- Maya Chen with that role and a password that the script prints, and the five accounts for the drill.
+- The agent **Watchfloor Triage Agent**.
+- A confidential application named `Watchfloor` with the authorization code grant.
+- An attribute policy that allows `suspend` on an agent only from a managed, compliant device.
+- A webhook to the receiver when `RECEIVER_PUBLIC_URL` has a value.
 
-- Five fictional spray-test users (`spray-test-1` through `spray-test-5@northwind-labs.example`) and analyst account `maya.chen@northwind-labs.example`.
-- The monitored agent **Watchfloor Triage Agent** with capabilities `incidents:read` and `alerts:triage`.
-- The confidential OAuth application **Watchfloor SOC Console** with callback `http://localhost:3000/auth/callback` and scope `abac:read`.
-- An attribute policy that requires a trusted and compliant managed device (`device.trusted` and `device.compliant`) before suspending an agent.
-- A webhook subscription for threat incidents, agent changes, failed sign-ins, and session revocations, plus an optional Slack webhook when `SLACK_WEBHOOK_URL` is set.
-- An outbound SSF stream for push delivery of CAEP events to `POST /ssf/receive`, followed by a verification event when `RECEIVER_PUBLIC_URL` is a public `https://` address.
-
-Four integrations live in the portal only and have no Admin API: the log sink for the SIEM, the alert channel, the rules for threat detection, and the inbound SSF receiver. The seed script prints direct portal links and exact field values for each one.
+A second run of `npm run seed` creates no duplicates. The log sink, the alert channel, the rule for password spraying and the two sides of the shared signals are pages in the portal. The script prints the link for each page.
 
 ## Settings
 
@@ -90,20 +85,29 @@ Four integrations live in the portal only and have no Admin API: the log sink fo
 
 <AppRun app={app} />
 
+LumoAuth calls the receiver, so port `3000` needs a public HTTPS address before you run the seed script. Steps 1 to 3 of the walkthrough describe the setup.
+
 ## Walkthrough
 
-1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` to a sandbox organization, add `LUMOAUTH_API_KEY`, and run `npm run seed`.
-2. Open the four portal links that the seed script prints to add the log sink, alert channel, password-spraying rule (`5` accounts in `10` minutes with **Block the sources** enabled), and inbound SSF receiver.
-3. Start the OpenTelemetry Collector with `docker compose up -d collector`, start the receiver with `npm run dev`, and open `http://localhost:3000`.
-4. Click **Run local self-test** on the dashboard to check HMAC verification, ES256 CAEP signing, and OCSF ingestion in the **How this works** drawer.
-5. Run `lumo tunnel --to http://localhost:3000/webhooks/lumoauth` in a second terminal when developing on a laptop without a public HTTPS endpoint.
-6. Run `npm run attack` against the sandbox organization, wait one to two minutes, and read the open incident, the alert in chat, the verified webhook in Watchfloor, and the log records in the collector.
-7. Suspend **Watchfloor Triage Agent** from the dashboard and watch the outbound CAEP `session-revoked` event arrive at `POST /ssf/receive`.
-8. Send an inbound CAEP `session-revoked` signal from the dashboard or with `npm run signal:in`, and confirm that LumoAuth returns `202 Accepted` and ends the matching sessions.
+1. Start an HTTPS tunnel to port `3000`. Copy `.env.example` to `.env`, and set `LUMOAUTH_ORG_ID`, the two API keys and `RECEIVER_PUBLIC_URL`. Run `npm run seed`, and copy the values that it prints into `.env`.
+2. Start the collector with `docker compose up -d collector`, and the receiver with `npm run dev`. Then fill in the five pages of the portal. The table in `README.md` has the values for each one.
+3. Copy the stream ID and the bearer of the inbound receiver into `.env`. The portal shows the bearer once. Start the receiver again.
+4. Open `http://localhost:3000` and sign in as `maya.chen@northwind-labs.example.com` with `ANALYST_PASSWORD`. An account without the role reads "Your account cannot use Watchfloor".
+5. Click **Suspend agent**. The console shows the webhook `agent.updated` and a verified `session-revoked` signal about the agent. **How this works** shows the claims of that signal. Click **Reactivate agent**.
+6. Read the **Audit stream**, and then `collector/data/siem-events.jsonl`. Both hold the same events.
+7. Click **Send signal** with Maya's own address. LumoAuth answers `202` and sends a signal back, and the console shows "Your session has ended". Her session at LumoAuth ended too, so the next sign-in asks for the password.
+8. Run `npm run attack -- --org <slug>` with the slug of your organization. All five sign-ins answer `401`. Within two minutes, the console shows `threat.incident.opened`, and the alert arrives in your channel.
+9. Open the incident in the portal and read **Responses**. It says which address LumoAuth blocked, or why it blocked none.
 
 ## Before you run it
 
-- Run `scripts/attack-sandbox.mjs` against a sandbox organization only. The script stops with a non-zero exit code unless `LUMOAUTH_ORG_ID` starts with `sandbox-` or you set `ALLOW_NON_SANDBOX_TEST=1`.
-- Check that your plan includes threat detection, SIEM log export, alert channels, and shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- LumoAuth delivers log sinks, deployed webhooks, and outbound SSF streams to public `https://` addresses only. Use `lumo tunnel` for local webhook deliveries, or place a public HTTPS tunnel in front of ports `3000` and `4318`.
-- Create an API key with scopes `admin:users:read`, `admin:users:write`, `admin:agents:read`, `admin:agents:write`, `admin:clients:read`, `admin:clients:write`, `admin:webhooks:read`, `admin:webhooks:write`, `admin:abac:write`, `admin:audit:read`, and `admin:sessions:read` before running `npm run seed`.
+- Use an organization that serves no real users. The drill sends wrong passwords, and the block applies to everybody at that address.
+- LumoAuth does not block an address that an administrator signed in from during the last 30 days. On the machine that you use for the portal, the incident therefore says "Not blocked". Run the drill from another network to see a block. The address is then in the **Block list**, and nobody can sign in from it until the block ends.
+- Wait 30 minutes between two drills. The JSON sign-in that the drill uses takes five attempts from one address in 15 minutes. After ten failed sign-ins in 30 minutes, LumoAuth refuses every sign-in from that address. Both answer `429`, with or without a block.
+- An API key cannot create a stream of shared signals, so you create it in the portal. The log sink, the alert channel and the threat rules have no Admin API.
+- `lumo tunnel` brings webhooks to `localhost` without a public address. Its events have no signature. The receiver takes them only with `ALLOW_UNSIGNED_TUNNEL=1`, and only from a program on the same machine. Signals and audit events still need the public address.
+- LumoAuth keeps the public key of the receiver for up to 15 minutes. If you delete `.keys/ssf-transmitter.pem`, LumoAuth refuses signals with the new key during that time.
+- The device check is off by default. With `REQUIRE_COMPLIANT_DEVICE=1` it needs an integration for device posture. Without one, the kill switch answers `403`.
+- Check that your plan includes threat detection, log export, alert channels and shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The receiver keeps the sessions and the events in memory. Use a shared store if you run more than one copy.
+- `npm run test:check` runs offline. `npm run test:e2e` plays the walkthrough in a browser while the receiver runs. It needs `npm install` and `npx playwright install chromium` first.

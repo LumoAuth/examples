@@ -36,7 +36,7 @@ export function ConfigCheck({
       name: 'VITE_LUMOAUTH_ORG_ID / LUMOAUTH_ORG_ID',
       where: '.env',
       help: 'Your organization slug from the LumoAuth portal URL.',
-      portalPath: 'settings/general',
+      portalPath: 'dashboard',
     });
   }
   if (!clientId) {
@@ -82,7 +82,7 @@ export function ConfigCheck({
       <p className="muted" style={{ margin: 0 }}>
         Copy <code>.env.example</code> to <code>.env</code>, set <code>LUMOAUTH_ORG_ID</code> and{' '}
         <code>LUMOAUTH_API_KEY</code> (from{' '}
-        <a href={portalLink(lumoUrl, orgId, 'api-keys')} target="_blank" rel="noreferrer">
+        <a href={portalLink(lumoUrl, orgId, 'settings/api-keys')} target="_blank" rel="noreferrer">
           API keys
         </a>
         ), then run <code>npm run seed</code> to populate the missing settings below.

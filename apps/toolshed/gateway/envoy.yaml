@@ -5,9 +5,15 @@
 #   /issues/mcp     -> issues-mcp:3002      (TypeScript SDK + @lumoauth/mcp, DPoP required)
 #   /vendor/mcp     -> ext-authz:9001 check -> vendor-upstream:3013 (unchanged legacy server)
 #
-# Client-supplied X-LumoAuth-* identity headers are stripped by header_mutation
-# before ext_authz runs. For /vendor/mcp, Envoy also strips Authorization, DPoP,
-# and X-LumoAuth-Jit-Token so the legacy server never receives raw tokens.
+# Docker Compose and the Kubernetes manifest both use this file: the host names
+# below are service names in both.
+#
+# The vendor route has three layers:
+#   1. header_mutation removes identity headers that a client sent.
+#   2. lua accepts plain UTF-8 JSON bodies only.
+#   3. ext_authz asks `lumoauth ext-authz` about the token and the tool.
+# The route then removes Authorization, DPoP, and X-LumoAuth-Jit-Token, so the
+# legacy server never receives a token.
 
 static_resources:
   listeners:
@@ -22,6 +28,10 @@ static_resources:
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: toolshed
+                # One spelling of a path for the route, the check service, and the server.
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
                 route_config:
                   name: toolshed_routes
                   virtual_hosts:
@@ -72,34 +82,26 @@ static_resources:
                               disabled: true
 
                         # 1. Warehouse MCP server (FastMCP verifies tokens, tool policy, and JIT itself)
-                        - match: { prefix: "/warehouse" }
-                          route: { cluster: warehouse_mcp }
+                        - match: { path: "/warehouse/mcp" }
+                          route: { cluster: warehouse_mcp, timeout: 120s }
                           typed_per_filter_config:
                             envoy.filters.http.ext_authz:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               disabled: true
 
                         # 2. Issues MCP server (@lumoauth/mcp verifies DPoP, scope step-up, tool policy, JIT, Vault)
-                        - match: { prefix: "/issues" }
-                          route: { cluster: issues_mcp }
+                        - match: { path: "/issues/mcp" }
+                          route: { cluster: issues_mcp, timeout: 120s }
                           typed_per_filter_config:
                             envoy.filters.http.ext_authz:
                               "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
                               disabled: true
 
                         # 3. Legacy Vendor MCP server (protected by Envoy ext_authz -> lumoauth ext-authz)
-                        - match: { path: "/vendor/healthz" }
+                        - match: { path: "/vendor/mcp" }
                           route:
                             cluster: vendor_upstream
-                            prefix_rewrite: "/healthz"
-                          typed_per_filter_config:
-                            envoy.filters.http.ext_authz:
-                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
-                              disabled: true
-
-                        - match: { prefix: "/vendor/mcp" }
-                          route:
-                            cluster: vendor_upstream
+                            timeout: 120s
                             prefix_rewrite: "/mcp"
                           request_headers_to_remove:
                             - "authorization"
@@ -122,13 +124,48 @@ static_resources:
                           - remove: x-lumoauth-trace-id
                           - remove: x-lumoauth-is-jit
 
+                  # The check service reads the tool name from the body, so accept plain JSON only.
+                  - name: envoy.filters.http.lua
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
+                      default_source_code:
+                        inline_string: |
+                          local function refuse(handle, status, reason)
+                            handle:respond(
+                              { [":status"] = status, ["content-type"] = "application/json" },
+                              '{"error":"invalid_request","error_description":"' .. reason .. '"}')
+                          end
+
+                          function envoy_on_request(handle)
+                            local headers = handle:headers()
+                            local path = (headers:get(":path") or ""):match("^[^?]*")
+                            if path ~= "/vendor/mcp" or headers:get(":method") ~= "POST" then
+                              return
+                            end
+                            if headers:get("content-encoding") then
+                              return refuse(handle, "415", "Send the body without compression")
+                            end
+                            local media_type = (headers:get("content-type") or ""):lower():gsub('[%s"]', "")
+                            if media_type ~= "application/json" and media_type ~= "application/json;charset=utf-8" then
+                              return refuse(handle, "415", "Send application/json in UTF-8")
+                            end
+                            local body = handle:body()
+                            local text = body and body:length() > 0 and body:getBytes(0, body:length()) or ""
+                            if not text:match("^[ \t\r\n]*[{%[]") then
+                              return refuse(handle, "400", "Send a JSON-RPC message")
+                            end
+                          end
+
                   # External authorization check service (`lumoauth ext-authz`) guarding /vendor/mcp.
                   - name: envoy.filters.http.ext_authz
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+                      # No answer from the check service means no access.
+                      failure_mode_allow: false
+                      # A larger body gets HTTP 413.
                       with_request_body:
                         max_request_bytes: 65536
-                        allow_partial_message: true
+                        allow_partial_message: false
                       http_service:
                         server_uri:
                           uri: "http://ext-authz:9001"
@@ -140,7 +177,8 @@ static_resources:
                               - exact: authorization
                               - exact: dpop
                               - exact: traceparent
-                              - exact: x-lumoauth-jit-token
+                              # The check service names every other X-LumoAuth-* header for removal.
+                              - prefix: x-lumoauth-
                               - exact: content-type
                         authorization_response:
                           allowed_upstream_headers:

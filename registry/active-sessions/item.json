@@ -1,0 +1,6 @@
+{
+  "title": "Sessions and devices",
+  "description": "Where a person is signed in and which browsers skip the second step, with a button to end each one.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button"]
+}

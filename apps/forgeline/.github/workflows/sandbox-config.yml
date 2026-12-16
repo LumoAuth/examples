@@ -1,12 +1,14 @@
-# Apply Forgeline's LumoAuth configuration to a fresh sandbox organization on
-# every pull request, verify that a second check finds zero drift, and destroy
-# the sandbox when the job ends.
+# On a pull request: create a temporary sandbox organization, run the seed
+# script in it, check that nothing is left to change, and delete the sandbox.
+# On main: apply the scopes, permissions and roles to your organization.
 #
-# Repository settings required:
+# This file works when the folder of the application is the root of a
+# repository. Settings of the repository:
 #   - Variable LUMOAUTH_URL (https://app.lumoauth.dev or https://eu.app.lumoauth.dev)
-#   - Variable LUMOAUTH_ORG_ID (your parent organization slug)
-#   - Secret   LUMOAUTH_API_KEY (API key with admin:settings:write to spawn sandboxes,
-#              and admin:clients:*, admin:permissions:*, admin:roles:* for main merges)
+#   - Variable LUMOAUTH_ORG_ID (the slug of your organization)
+#   - Secret   LUMOAUTH_API_KEY (an API key with admin:settings:read,
+#     admin:settings:write, admin:clients:read, admin:permissions:* and
+#     admin:roles:*)
 name: Forgeline sandbox configuration
 
 on:
@@ -22,6 +24,9 @@ on:
       - "deploy-service/src/ci-sync.mjs"
 
 concurrency: forgeline-lumoauth-config
+
+permissions:
+  contents: read
 
 env:
   LUMOAUTH_URL: ${{ vars.LUMOAUTH_URL }}
@@ -43,10 +48,10 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/LumoAuth/cli/main/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Install deploy-service dependencies for @lumoauth/api-client
+      - name: Install the packages of the check
         run: npm --prefix deploy-service install
 
-      - name: Spawn a temporary sandbox organization
+      - name: Create a temporary sandbox organization
         env:
           LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL }}
           LUMO_ORG: ${{ vars.LUMOAUTH_ORG_ID }}
@@ -54,29 +59,28 @@ jobs:
         run: |
           RESPONSE=$(lumo dev start --name "forgeline-pr-${{ github.event.number }}" --ttl-hours 2 -o json)
           SANDBOX_SLUG=$(printf '%s' "$RESPONSE" | jq -r '.data.slug')
-          SANDBOX_KEY=$(printf '%s' "$RESPONSE" | jq -r '.data.apiKey // empty')
+          SANDBOX_KEY=$(printf '%s' "$RESPONSE" | jq -r '.data.api_key')
+          echo "::add-mask::$SANDBOX_KEY"
           echo "SANDBOX_SLUG=$SANDBOX_SLUG" >> "$GITHUB_ENV"
-          if [ -n "$SANDBOX_KEY" ]; then
-            echo "::add-mask::$SANDBOX_KEY"
-            echo "SANDBOX_API_KEY=$SANDBOX_KEY" >> "$GITHUB_ENV"
-          fi
+          echo "SANDBOX_API_KEY=$SANDBOX_KEY" >> "$GITHUB_ENV"
 
-      - name: Seed Forgeline resources into the sandbox
+      - name: Run the seed script in the sandbox
         env:
           LUMOAUTH_ORG_ID: ${{ env.SANDBOX_SLUG }}
-          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY || secrets.LUMOAUTH_API_KEY }}
-        run: npm run seed
+          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY }}
+        # The output has client secrets, so the log does not get it.
+        run: npm run seed > /dev/null
 
-      - name: Verify idempotency with @lumoauth/api-client (zero drift)
+      - name: Check that nothing is left to change
         env:
           LUMOAUTH_ORG_ID: ${{ env.SANDBOX_SLUG }}
-          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY || secrets.LUMOAUTH_API_KEY }}
+          LUMOAUTH_API_KEY: ${{ env.SANDBOX_API_KEY }}
         run: node deploy-service/src/ci-sync.mjs --check
 
-      - name: Run Forgeline local verification checks
+      - name: Run the offline checks
         run: npm run test:check
 
-      - name: Destroy the temporary sandbox organization
+      - name: Delete the sandbox organization
         if: always() && env.SANDBOX_SLUG != ''
         env:
           LUMO_BASE_URL: ${{ vars.LUMOAUTH_URL }}
@@ -95,15 +99,15 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install deploy-service dependencies
+      - name: Install the packages of the check
         run: npm --prefix deploy-service install
 
-      - name: Preview drift against target organization
+      - name: Show what would change
         env:
           LUMOAUTH_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
         run: node deploy-service/src/ci-sync.mjs --check || [ $? = 2 ]
 
-      - name: Apply scopes, permissions and roles via @lumoauth/api-client
+      - name: Apply scopes, permissions and roles
         env:
           LUMOAUTH_API_KEY: ${{ secrets.LUMOAUTH_API_KEY }}
         run: node deploy-service/src/ci-sync.mjs

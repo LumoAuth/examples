@@ -1,5 +1,5 @@
 {
-  "create": "lumo init --framework fastapi",
+  "create": "lumo init --framework fastapi --dir my-app --client-id YOUR_CLIENT_ID",
   "run": "cd starters/fastapi && cp .env.example .env && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && uvicorn main:app --reload --port 3000",
   "env": [
     "LUMO_BASE_URL",
@@ -7,19 +7,15 @@
     "LUMO_CLIENT_ID",
     {
       "name": "LUMO_CLIENT_SECRET",
-      "text": "Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+      "text": "Optional. The client secret of an application of the type **Web application**. Leave it empty for the Starter App."
     },
     {
       "name": "SESSION_SECRET",
       "text": "The secret that Starlette `SessionMiddleware` uses to sign its session cookie. Use a random 32-byte hex value."
     },
     {
-      "name": "APP_URL",
-      "text": "Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that `/signout` returns here."
-    },
-    {
-      "name": "SIGNOUT_ALLOWED_ORIGINS",
-      "text": "Optional. Comma-separated origins whose pages may send a `POST` request to `/signout` or `/auth/logout`. Leave it empty to allow only this app."
+      "name": "SESSION_HTTPS_ONLY",
+      "text": "Optional. Set it to `true` in production, so that the browser sends the session cookie over HTTPS only."
     }
   ],
   "envFile": ".env.example",
@@ -30,10 +26,10 @@
     },
     {
       "path": "main.py",
-      "description": "Mounts Starlette `SessionMiddleware`, the CSRF guard for sign-out, `lumo_auth_router()`, the home route, the protected `/api/me` route, and `/signout`."
+      "description": "Mounts Starlette `SessionMiddleware`, `lumo_auth_router()`, the home route, and the protected `/api/me` route."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `python -m py_compile main.py`, importing `main` with placeholder environment variables, and a `TestClient` smoke test covering `/`, `/api/me`, `/auth/login`, `/auth/logout`, and `/signout`."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from a clean copy on a new organization with the Starter App set up in the portal as the page says: consent, sign-in, `/api/me` signed in and signed out, reload, a request after the access token expired (the session stays), a wrong `state`, `/auth/login?return_to=` with another site, sign-out from another site (refused), sign-out back to the app, and an email address with HTML in it. The same again in production mode behind an HTTPS proxy with a confidential application. `lumo login` and `lumo init` of the published CLI ran, and the files equal its output apart from the differences on the page."
 }

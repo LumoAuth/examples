@@ -22,6 +22,37 @@ export interface AgentIdentityData {
   capabilities?: string[];
 }
 
+/**
+ * Maps an agent of the Admin API (`GET /admin/agents/{agentId}`). The answer
+ * does not say for whom the agent works now: set `onBehalfOf` yourself, from
+ * the token of the request or from your own data.
+ */
+export function fromAdminAgent(agent: Record<string, any>): AgentIdentityData {
+  return {
+    name: agent.name,
+    id: agent.agentId,
+    identityType: agent.identityType,
+    status: agent.status,
+    capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : undefined,
+  };
+}
+
+/**
+ * Maps the claims of a VERIFIED access token of an agent, so that your API can
+ * name its caller. A delegated token carries the agent in `act`, and the
+ * person in `sub`.
+ */
+export function fromTokenClaims(claims: Record<string, any>): AgentIdentityData {
+  const actor = claims.act && typeof claims.act === 'object' ? claims.act : null;
+  const subject = String(actor?.sub ?? claims.sub ?? '');
+  return {
+    name: actor?.name ?? claims.name ?? subject,
+    id: subject.replace(/^agent_/, ''),
+    onBehalfOf: actor ? String(claims.email ?? claims.sub) : null,
+    capabilities: typeof claims.scope === 'string' ? claims.scope.split(' ').filter(Boolean) : undefined,
+  };
+}
+
 const IDENTITY: Record<AgentIdentityType, { icon: React.ElementType; label: string; text: string }> = {
   workload: { icon: Server, label: 'Workload', text: 'Proves where it runs. Holds no secret.' },
   aauth: { icon: Fingerprint, label: 'AAuth key', text: 'Signs each request with its own key.' },
@@ -33,8 +64,8 @@ const IDENTITY: Record<AgentIdentityType, { icon: React.ElementType; label: stri
 
 const STATUS: Record<AgentStatus, string> = {
   active: 'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-  inactive: 'border-transparent bg-muted text-muted-foreground',
-  suspended: 'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-400',
+  inactive: 'border-transparent bg-muted text-foreground',
+  suspended: 'border-transparent bg-amber-500/15 text-amber-800 dark:text-amber-400',
   revoked: 'border-transparent bg-red-500/15 text-red-700 dark:text-red-400',
 };
 
@@ -88,7 +119,7 @@ export function AgentIdentityCard({ agent, className }: { agent: AgentIdentityDa
           )}
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3 text-sm">
+      <CardContent className="grid grid-cols-1 gap-3 text-sm">
         {agent.registered === false ? (
           <p className="text-muted-foreground">
             This agent is not in the registry of your organization. Treat what it did as the action of an unknown caller.
@@ -114,7 +145,7 @@ export function AgentIdentityCard({ agent, className }: { agent: AgentIdentityDa
             {agent.capabilities && agent.capabilities.length > 0 && (
               <div className="flex flex-wrap gap-1 border-t pt-3">
                 {agent.capabilities.map((capability) => (
-                  <Badge key={capability} variant="secondary" className="font-mono font-normal">{capability}</Badge>
+                  <Badge key={capability} variant="secondary" className="h-auto max-w-full font-mono font-normal break-all whitespace-normal">{capability}</Badge>
                 ))}
               </div>
             )}

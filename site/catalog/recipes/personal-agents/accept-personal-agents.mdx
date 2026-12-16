@@ -3,7 +3,7 @@ title: "Accept your customers' personal agents"
 description: "Become a Company in the Personal Agent Protocol: publish the discovery documents, and let a customer's own agent sign in."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Personal agents"
   order: 50
   packages: []
@@ -43,6 +43,7 @@ In the protocol's words, your organization is a **Company**, and LumoAuth is its
 
 - In the portal, open **Personal agents**, then **Company and domains**, and click **Check** next to the domain. LumoAuth fetches both documents from your domain, as a personal agent does, and checks the link to your issuer. Each check shows as passed.
 - `GET` on the tasks endpoint without a `Poppy-Session` header answers `400 invalid_session`. A personal agent signs that header for each request.
+- To try a sign-in, use the [test personal agent of Cartwise](https://github.com/LumoAuth/examples/tree/main/apps/cartwise/personal-agent). It needs a public HTTPS address for its two files.
 - After a personal agent sent feedback, the reports are under **Feedback** on the same page.
 
 ## Limits

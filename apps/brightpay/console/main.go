@@ -8,9 +8,11 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	lumoauth "github.com/lumoauth/lumo-auth-go"
 )
@@ -32,6 +34,7 @@ type ConsoleConfig struct {
 	CIBASecret     string
 	CustomerEmail  string
 	PaymentsAPIURL string
+	Resource       string
 	WebOrigin      string
 }
 
@@ -41,6 +44,7 @@ type PageData struct {
 	Issuer        string
 	CustomerEmail string
 	WebOrigin     string
+	ApprovalURL   string
 	FlashError    string
 	Requests      []CIBARequest
 	Steps         []TraceStep
@@ -55,6 +59,7 @@ func loadConsoleConfig() ConsoleConfig {
 		CIBASecret:     strings.TrimSpace(os.Getenv("CIBA_CLIENT_SECRET")),
 		CustomerEmail:  envOr("CUSTOMER_EMAIL", "maya.chen@example.com"),
 		PaymentsAPIURL: strings.TrimRight(envOr("PAYMENTS_API_URL", "http://localhost:8080"), "/"),
+		Resource:       envOr("PAYMENTS_API_RESOURCE", "https://payments.brightpay.example.test"),
 		WebOrigin:      strings.TrimRight(envOr("WEB_ORIGIN", "http://localhost:5173"), "/"),
 	}
 }
@@ -64,7 +69,7 @@ func checkMissing(cfg ConsoleConfig) []MissingSetting {
 	if slug == "" {
 		slug = "<org>"
 	}
-	portalClients := fmt.Sprintf("%s/orgs/%s/portal/clients", cfg.LumoAuthURL, slug)
+	portalApplications := fmt.Sprintf("%s/orgs/%s/portal/applications", cfg.LumoAuthURL, slug)
 	var missing []MissingSetting
 	if cfg.OrgID == "" || cfg.OrgID == "your-sandbox-org" {
 		missing = append(missing, MissingSetting{
@@ -77,17 +82,27 @@ func checkMissing(cfg ConsoleConfig) []MissingSetting {
 		missing = append(missing, MissingSetting{
 			Name:        "CIBA_CLIENT_ID",
 			Description: "Client ID of the Brightpay Call Centre CIBA application (created by npm run seed).",
-			PortalURL:   portalClients,
+			PortalURL:   portalApplications,
 		})
 	}
 	if cfg.CIBASecret == "" {
 		missing = append(missing, MissingSetting{
 			Name:        "CIBA_CLIENT_SECRET",
 			Description: "Client secret of the Brightpay Call Centre CIBA application (run node seed/seed.mjs --new-secret if needed).",
-			PortalURL:   portalClients,
+			PortalURL:   portalApplications,
 		})
 	}
 	return missing
+}
+
+// maxAmountCents keeps the amount in a range that a person can check ($1,000,000).
+const maxAmountCents = 100_000_000
+
+// sameOrigin accepts a form post only from the console's own page. Browsers send
+// the Origin header with every POST.
+func sameOrigin(r *http.Request) bool {
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && origin.Host != "" && origin.Host == r.Host
 }
 
 func main() {
@@ -97,7 +112,10 @@ func main() {
 	if cfg.OrgID != "" {
 		issuer = lumoauth.IssuerFor(cfg.LumoAuthURL, cfg.OrgID)
 	}
-	manager := NewCIBAManager(issuer, cfg.CIBAClientID, cfg.CIBASecret, cfg.PaymentsAPIURL)
+	manager, err := NewCIBAManager(issuer, cfg.CIBAClientID, cfg.CIBASecret, cfg.PaymentsAPIURL, cfg.Resource)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	tmpl := template.Must(template.ParseFS(templateFS, "templates/index.html"))
 
@@ -111,50 +129,57 @@ func main() {
 		})
 	})
 
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	render := func(w http.ResponseWriter, status int, flashError string) {
 		reqs, steps := manager.Snapshot()
-		data := PageData{
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(status)
+		if err := tmpl.Execute(w, PageData{
 			Configured:    len(missing) == 0,
 			Missing:       missing,
 			Issuer:        issuer,
 			CustomerEmail: cfg.CustomerEmail,
 			WebOrigin:     cfg.WebOrigin,
-			FlashError:    r.URL.Query().Get("error"),
+			ApprovalURL:   fmt.Sprintf("%s/orgs/%s/sign-in-requests", cfg.LumoAuthURL, cfg.OrgID),
+			FlashError:    flashError,
 			Requests:      reqs,
 			Steps:         steps,
+		}); err != nil {
+			log.Printf("render: %v", err)
 		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := tmpl.Execute(w, data); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-		}
+	}
+
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+		render(w, http.StatusOK, "")
 	})
 
 	mux.HandleFunc("POST /ciba/start", func(w http.ResponseWriter, r *http.Request) {
+		if !sameOrigin(r) {
+			http.Error(w, "Start the payment from the console page.", http.StatusForbidden)
+			return
+		}
 		if len(missing) > 0 {
-			http.Redirect(w, r, "/?error=Configure+CIBA+settings+first", http.StatusSeeOther)
+			render(w, http.StatusServiceUnavailable, "Configure the CIBA settings first.")
 			return
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		if err := r.ParseForm(); err != nil {
-			http.Redirect(w, r, "/?error=Invalid+form+submission", http.StatusSeeOther)
+			render(w, http.StatusBadRequest, "The form could not be read.")
 			return
 		}
-		email := strings.TrimSpace(r.FormValue("customer_email"))
-		payee := strings.TrimSpace(r.FormValue("payee"))
-		ref := strings.TrimSpace(r.FormValue("reference"))
-		amountStr := strings.TrimSpace(r.FormValue("amount"))
-		binding := strings.TrimSpace(r.FormValue("binding_message"))
-
-		amountFloat, err := strconv.ParseFloat(amountStr, 64)
-		if err != nil || amountFloat <= 0 || email == "" || payee == "" {
-			http.Redirect(w, r, "/?error=Customer+email,+payee,+and+positive+amount+are+required", http.StatusSeeOther)
+		email := strings.TrimSpace(r.PostFormValue("customer_email"))
+		payee := strings.TrimSpace(r.PostFormValue("payee"))
+		ref := strings.TrimSpace(r.PostFormValue("reference"))
+		amount, err := strconv.ParseFloat(strings.TrimSpace(r.PostFormValue("amount")), 64)
+		amountCents := int64(math.Round(amount * 100))
+		if err != nil || amountCents <= 0 || amountCents > maxAmountCents || email == "" || payee == "" {
+			render(w, http.StatusBadRequest, "Enter the customer's email address, a payee and a positive amount.")
 			return
 		}
-		amountCents := int64(math.Round(amountFloat * 100))
 		if ref == "" {
 			ref = "CALL-4821"
 		}
-		if _, err := manager.Start(r.Context(), email, payee, ref, amountCents, binding); err != nil {
-			http.Redirect(w, r, "/?error="+strings.ReplaceAll(err.Error(), " ", "+"), http.StatusSeeOther)
+		if _, err := manager.Start(r.Context(), email, payee, ref, amountCents); err != nil {
+			render(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -171,7 +196,8 @@ func main() {
 
 	addr := ":" + cfg.Port
 	log.Printf("Brightpay Call-Centre Console listening on http://localhost%s (configured=%v)", addr, len(missing) == 0)
-	if err := http.ListenAndServe(addr, mux); err != nil {
+	server := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	if err := server.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

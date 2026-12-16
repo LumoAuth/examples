@@ -1,18 +1,30 @@
 {
   "env": [
     { "name": "LUMOAUTH_URL", "text": "`https://app.lumoauth.dev` for the US region, or `https://eu.app.lumoauth.dev` for the EU region. The program adds `/mcp`." },
-    { "name": "MCP_CLIENT_REDIRECT_URI", "text": "Optional. The local address that the browser returns to. The default is `http://localhost:8765/callback`." }
+    { "name": "MCP_CLIENT_REDIRECT_URI", "text": "Optional. The local address that the browser returns to. The default is `http://localhost:8765/callback`." },
+    { "name": "OPENAI_API_KEY", "text": "For the small agent only: the key of your model provider. A local server may take any value." },
+    { "name": "OPENAI_BASE_URL", "text": "For the small agent, optional. The address of a server with the OpenAI Responses API, for example `http://localhost:11434/v1` for Ollama. The default is `https://api.openai.com/v1`." },
+    { "name": "OPENAI_MODEL", "text": "For the small agent, optional. A model that can call tools. The default is `gpt-6-luna`." }
   ],
   "languages": [
     {
       "key": "js",
       "label": "Check script",
-      "files": ["js/check.mjs"],
+      "files": ["js/check.mjs", "js/connect.mjs"],
       "run": "node mcp-clients/manage-lumoauth-from-an-agent/js/check.mjs",
+      "checked": "run"
+    },
+    {
+      "key": "js",
+      "id": "small-agent",
+      "label": "Small agent",
+      "files": ["js/agent.mjs", "js/connect.mjs"],
+      "run": "node mcp-clients/manage-lumoauth-from-an-agent/js/agent.mjs",
       "checked": "run"
     }
   ],
   "output": "sign in: open https://app.lumoauth.dev/mcp/oauth/authorize?response_type=code&client_id=mcpc_5b1ba8883344aff0463a94e51ef712f8&…\naccess: manage:users:read manage:groups:read manage:roles:read manage:permissions:read manage:clients:read manage:agents:read manage:webhooks:read manage:audit:read manage:clients:write\norganization: Acme Corp (acme-corp), as avery.stone@example.com\ntools: 38\napplication: Northwind storefront\nLUMOAUTH_CLIENT_ID=client_5283981e4cfc0be9e4a5930accfaeeca\ncreate_role: refused (403)",
-  "checkedOn": "2026-11-29",
-  "checkNote": "The check script ran against an organization, and an administrator signed in and chose the access in headless Chromium. Claude Code (`claude mcp add --transport http lumoauth ...`, `claude mcp login --no-browser lumoauth`) also reached the area consent screen via CIMD, where Chromium blocked the Authorize form redirect to Claude's ephemeral loopback port (`http://localhost:<port>/callback`) because the server's CSP `form-action` header emitted `http://localhost` without `:*`."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The output is from the check script. The small agent ran with a local open model (Qwen 3.5 9B through Ollama), not with `gpt-6-luna`. Claude Code 2.1 was connected with the command of the table, signed in through Firefox, and listed the server as connected. No prompt was sent in Claude Code. Codex, Cursor and VS Code were not tried.",
+  "steps": "run"
 }

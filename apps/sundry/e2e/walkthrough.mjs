@@ -7,13 +7,17 @@
 //                                      HMAC webhook signing & deduplication, mock CRM
 //                                      forwarding, and abuse-sim --dry-run.
 //   node e2e/walkthrough.mjs           Live verification against .env + running services.
+//                                      With SHOPPER_EMAIL, also the whole walkthrough in
+//                                      a browser: checkout, passkey, profile questions.
 
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { runBrowserWalkthrough } from './browser.mjs';
 
 const ROOT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const checkOnly = process.argv.includes('--check');
@@ -95,9 +99,22 @@ async function runCheckMode() {
     return;
   }
 
+  // A receiver on this machine stands in for the marketing tool.
+  const forwarded = [];
+  const marketing = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      forwarded.push(JSON.parse(body));
+      res.end();
+    });
+  });
+  await new Promise((ready) => marketing.listen(0, '127.0.0.1', ready));
+
   const testSecret = 'whsec_test_sundry_walkthrough_secret';
   process.env.LUMOAUTH_WEBHOOK_SECRET = testSecret;
-  process.env.LUMOAUTH_API_KEY = '';
+  process.env.LUMOAUTH_API_KEY = ''; // No request to LumoAuth in this mode.
+  process.env.FORWARD_URL = `http://127.0.0.1:${marketing.address().port}/events`;
 
   const { createApp } = await import(resolve(ROOT_DIR, 'api/src/server.mjs'));
   const app = createApp();
@@ -152,6 +169,13 @@ async function runCheckMode() {
       },
     });
 
+    const unsignedRes = await fetch(`${base}/webhooks/lumoauth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-LumoAuth-Event': 'user.created' },
+      body: webhookPayload,
+    });
+    assert.equal(unsignedRes.status, 401);
+
     const badSigRes = await fetch(`${base}/webhooks/lumoauth`, {
       method: 'POST',
       headers: {
@@ -187,17 +211,19 @@ async function runCheckMode() {
     const repeatBody = await repeatDelivery.json();
     assert.equal(repeatBody.duplicate, true);
 
-    // Allow setImmediate handler to record the CRM event.
-    await new Promise((r) => setTimeout(r, 50));
-    const crm = await fetch(`${base}/crm/events`).then((r) => r.json());
-    assert.equal(crm.webhooks.length, 1);
-    assert.equal(crm.crmEvents.length, 1);
-    assert.equal(crm.crmEvents[0].payload.type, 'signed_up');
-    assert.equal(crm.crmEvents[0].payload.email, 'maya.chen@example.com');
+    // The API forwards the event after its answer.
+    for (let i = 0; i < 40 && forwarded.length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(forwarded.length, 1);
+    assert.equal(forwarded[0].type, 'signed_up');
+    assert.equal(forwarded[0].email, 'maya.chen@example.com');
+
+    // The events hold personal data, so the list needs a sign-in.
+    assert.equal((await fetch(`${base}/crm/events`)).status, 401);
 
     console.log('[4/4] Webhook HMAC-SHA256 verification, idempotent deduplication, and CRM forwarding verified.');
   } finally {
     await new Promise((resolveClose) => server.close(resolveClose));
+    marketing.close();
   }
 }
 
@@ -241,11 +267,21 @@ async function runLiveMode() {
   assert.equal(webRes.status, 200, `Next.js storefront unreachable at ${webUrl}`);
   console.log(`[3/3] Next.js Storefront responding at ${webUrl}.`);
 
-  console.log('\nInteractive browser steps to complete:');
-  console.log(`  1. Open ${webUrl}, add the Electric Kettle, and go to ${webUrl}/checkout.`);
-  console.log('  2. Enter your email, open the Sundry magic link, and confirm that the order links on return.');
-  console.log(`  3. Sign out and sign in twice more to answer full_name and phone_number, then inspect ${webUrl}/account.`);
-  console.log('  4. Optional (sandbox only): run `SANDBOX_ABUSE_OK=1 npm run abuse:sim` to test CAPTCHA and rate limits.');
+  // 4. The walkthrough of the README in a browser.
+  const email = (process.env.SHOPPER_EMAIL || '').trim().toLowerCase();
+  if (!email) {
+    console.log('\n[skip] Browser walkthrough: set SHOPPER_EMAIL to a new address of your own mailbox.');
+    console.log('  SHOPPER_EMAIL=you+sundry1@your-domain.example npm run test:e2e');
+    return;
+  }
+  console.log('\nBrowser walkthrough');
+  await runBrowserWalkthrough({
+    webUrl,
+    accountSecurityUrl: `${lumoUrl}/account/security`,
+    email,
+    webhooks: Boolean(process.env.WEBHOOK_URL && process.env.LUMOAUTH_WEBHOOK_SECRET),
+    log: (line) => console.log(`    ${line}`),
+  });
 }
 
 (checkOnly ? runCheckMode() : runLiveMode()).catch((error) => {

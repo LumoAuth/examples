@@ -1,19 +1,19 @@
 ---
 title: "Havendesk"
-description: "A support desk in which an AI copilot works tickets next to a human agent, acts for that person, and asks before it issues a large refund."
+description: "A support desk in which an AI copilot works tickets next to a representative, and waits for a lead before it issues a large refund."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 20
   tier: "flagship"
   stack: "Next.js dashboard, two FastMCP servers, LangGraph agent"
-  packages: ["@lumoauth/nextjs", "@lumoauth/react", "lumoauth-fastmcp", "lumoauth"]
+  packages: ["@lumoauth/nextjs", "lumoauth-fastmcp", "lumoauth"]
   sdks: ["js", "python"]
   frameworks: ["nextjs", "fastmcp", "langgraph"]
-  features: ["auth-code-pkce", "passkeys", "mfa", "sessions", "agent-registry", "aauth", "delegation", "token-exchange", "mcp-registration", "mcp-token-verification", "mcp-tool-authorization", "ask-api", "jit", "approvals-inbox", "push-approval", "audit-logs", "webhooks", "tracing", "rbac"]
-  standards: ["rfc7636", "oidc-core", "rfc9421", "rfc8693", "actor-profile", "rfc9728", "mcp-authorization", "rfc9396", "webauthn", "trace-context"]
-  docs: ["agents/aauth-quickstart", "agents/delegation", "agents/jit", "agents/ask-api", "mcp/index", "tracks/agents"]
+  features: ["auth-code-pkce", "sessions", "agent-registry", "aauth", "delegation", "token-exchange", "mcp-registration", "mcp-token-verification", "mcp-tool-authorization", "ask-api", "jit", "approvals-inbox", "audit-logs", "webhooks", "tracing", "rbac"]
+  standards: ["rfc7636", "oidc-core", "rfc9421", "rfc8693", "actor-profile", "rfc9728", "mcp-authorization", "rfc9396", "trace-context"]
+  docs: ["agents/delegation", "agents/jit", "agents/ask-api", "mcp/server-implementation", "tracks/agents"]
   source: "examples/apps/havendesk"
 ---
 
@@ -21,69 +21,78 @@ import app from '@site/src/generated/apps/havendesk.json';
 
 ## Scenario
 
-A support representative opens a ticket from Northwind Labs. Haven, the copilot, reads the thread, checks customer invoices, and drafts a reply. The representative reviews the draft and sends it.
+Sam works in support and opens a ticket from Northwind Labs. Haven, the copilot, reads the thread, looks up the invoices and drafts a reply. Sam checks the draft and sends it.
 
-For a refund under 100 dollars, Haven issues the credit right away. For a refund of 100 dollars or more, Haven stops and asks the representative. The representative approves or denies the request in the dashboard or on a phone. Every action that Haven takes is recorded with the person whom it acted for.
+Haven issues a refund under 100 dollars right away. From 100 dollars on, Haven stops and waits. Lena, the support lead, approves or denies the refund, and Haven tells Sam how it ended. Lena can also stop Haven completely.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Support representative | Works tickets and approves refunds. | A user with the role `support-rep`, signed in with a passkey. |
-| Support lead | Reviews every approval and can suspend Haven. | A user with the role `support-lead`. |
-| Haven | Reads tickets, drafts replies, and proposes refunds. | An agent that signs requests with AAuth and acts for the representative. |
+| Sam Rivera | Works tickets and asks Haven for refunds. Cannot approve one. | A user with the role `support-rep`. |
+| Lena Ortiz | Decides large refunds, reads the audit timeline, and can suspend Haven. | A user with the role `support-lead`. |
+| Haven | Reads tickets, drafts replies and issues refunds. | An agent that may act for users. |
 | Ticketing and billing servers | Hold the support and invoice tools. | Two registered MCP servers. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Sign-in | The representative signs in with a passkey. | Hosted sign-in with authorization code and PKCE, stored in an encrypted server session. |
-| Hand over | The representative turns Haven on for the queue. | Consent screen, then an RFC 8693 token exchange with the person as subject and Haven as actor. |
-| Read a ticket | Haven calls `get_ticket` at the ticketing server. | The server verifies the JWT and asks LumoAuth whether Haven may run that tool. |
-| Small refund | Haven refunds 20 dollars on an invoice. | An auto-approve rule approves requests under 100 dollars and records the rule in the audit log. |
-| Large refund | Haven asks to refund 400 dollars on an invoice. | A just-in-time request goes to the dashboard inbox and optionally as a push prompt to a phone. |
-| Review and stop | The support lead inspects the timeline and suspends Haven. | Audit events group by W3C trace ID, webhooks deliver updates, and suspension revokes active tokens. |
+| Sign-in | Sam signs in and agrees that Havendesk may use the account. | Hosted sign-in with authorization code and PKCE. The tokens stay in an encrypted session on the server. |
+| Read a ticket | Haven reads the ticket and the invoices for Sam. | A token exchange (RFC 8693) returns a token in which `sub` is Sam and `act.sub` is Haven. |
+| Post a reply | Haven posts the reply that Sam accepted. | The ticketing server checks the token and asks LumoAuth whether Haven may use that tool. |
+| Small refund | Haven refunds 20 dollars on an invoice. | An auto-approve rule allows the request, and the audit log names the rule. |
+| Large refund | Haven asks to refund 400 dollars and waits. | The request waits in the approvals inbox, and LumoAuth sends an email to the lead. |
+| Decision | Lena approves or denies in the dashboard. | LumoAuth checks that Lena may approve. Haven gets a short-lived token for this one refund only after that. |
+| Stop | Lena suspends Haven. | LumoAuth gives Haven no new token, so Haven can do nothing. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  Rep["Support rep or lead (Browser)"] -->|"Passkey sign-in + cookies"| Web["Dashboard (Next.js)"]
-  Web -->|"OAuth PKCE, JIT inbox, Admin API"| Lumo["LumoAuth Organization"]
-  Lumo -->|"Signed webhooks (HMAC-SHA256)"| Web
-  Web -->|"Delegated session token"| Agent["Haven (LangGraph + Python)"]
-  Agent -->|"RFC 8693 exchange, Ask API, JIT, Push"| Lumo
-  Agent -->|"Delegated JWT + traceparent"| Ticketing["Ticketing MCP (FastMCP)"]
-  Agent -->|"Delegated JWT + JIT token + AAuth sig"| Billing["Billing MCP (FastMCP)"]
-  Ticketing -->|"JWKS verify + per-tool policy"| Lumo
-  Billing -->|"JWKS verify + per-tool policy + JIT verify"| Lumo
+  People["Sam or Lena (browser)"] -->|"Sign-in, encrypted session cookie"| Web["Dashboard (Next.js)"]
+  Web -->|"PKCE sign-in, approvals, kill switch, audit"| Lumo["LumoAuth organization"]
+  Lumo -->|"Signed webhooks"| Web
+  Web -->|"Sam's token, private address"| Agent["Haven (LangGraph)"]
+  Agent -->|"Token exchange, Ask API, approval requests"| Lumo
+  Agent -->|"Token for Sam, with Haven as the actor"| Ticketing["Ticketing server (FastMCP)"]
+  Agent -->|"Haven's token, approval token, signature"| Billing["Billing server (FastMCP)"]
+  Ticketing -->|"Signing keys, tool policy"| Lumo
+  Billing -->|"Signing keys, tool policy"| Lumo
 ```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| Dashboard | Next.js, `@lumoauth/nextjs`, `@lumoauth/react` | Setup guard, ticket queue, copilot pane, approvals inbox, kill switch, webhooks, and the "How this works" panel. |
-| Ticketing server | FastMCP, `lumoauth-fastmcp` | Ticket and reply tools with checks for each tool and caller attribution. |
-| Billing server | FastMCP, `lumoauth-fastmcp` | Invoice history and refunds that require a just-in-time grant for each invoice. |
-| Haven | LangGraph, `lumoauth` | Agent graph with AAuth signing, token exchange, OpenTelemetry tracing, and a node that waits for approval. |
+| Dashboard | Next.js, `@lumoauth/nextjs` | Sign-in, ticket queue, approvals, kill switch, audit timeline, webhooks, and the panel "How this works". |
+| Ticketing server | FastMCP, `lumoauth-fastmcp` | Ticket and reply tools. Each reply records who acted for whom. |
+| Billing server | FastMCP, `lumoauth-fastmcp` | Invoices and refunds. A refund needs an approval for that invoice and that amount. |
+| Haven | LangGraph, `lumoauth` | The graph that asks LumoAuth, requests the approval, waits for a person, and then refunds or stops. |
+
+## How a refund is protected
+
+- **The model cannot refund.** It only writes the text of the reply. Sam starts a refund with a button, and LumoAuth decides whether it may go through.
+- **Haven refunds under its own name.** LumoAuth takes a request for an approval only with the agent's own token. The request and the refund record name the representative who asked.
+- **An approval counts for one invoice and one amount.** Both are in its identifier. The billing server accepts each approval once.
+- **Small refunds add up.** When the refunds on one invoice reach 100 dollars together, the next one needs a lead.
+- **Nobody approves their own refund in the dashboard.** Representatives have no right to approve. The dashboard also refuses a lead who asked for the refund.
+- **A stolen token is not enough.** The billing server checks Haven's signature (RFC 9421) over every call.
 
 ## What the seed script creates
 
-Running `npm run seed` calls the LumoAuth Admin API and is idempotent, so running it twice creates no duplicates:
+You can run `npm run seed` as often as you like. It creates only what is missing:
 
-- Custom OAuth scopes (`tickets:read`, `tickets:write`, `billing:read`, `billing:refund`) and the RFC 9396 type `billing_refund`.
-- The confidential application `Havendesk Dashboard` with the callback address for Next.js.
-- Two MCP clients for tool checks and two registered MCP servers (`Havendesk Ticketing` and `Havendesk Billing`).
-- The agent `Haven` with `canActOnBehalfOfUsers` enabled, a separate owner (`maya.chen@northwind-labs.example`), grants for both MCP servers, and a local Ed25519 key pair.
+- The application `Havendesk Dashboard` with the callback address of the dashboard.
+- The OAuth scopes `tickets:read`, `tickets:write`, `billing:read` and `billing:refund`.
+- Two registered MCP servers, and for each one an OAuth client that asks LumoAuth about tools.
+- The agent `Haven`, its access to the tools of both servers, and a local Ed25519 key for its signatures.
+- The owner of Haven, `maya.chen@havendesk.example`. Nobody signs in with this account.
 - The roles `support-rep` and `support-lead` with their permissions.
-- A webhook for approval and agent events when `WEBHOOK_URL` points to a public HTTPS address.
+- Two people with one of these roles each: `sam.rivera@havendesk.example` and `lena.ortiz@havendesk.example`. The script prints their password once.
+- A webhook for approval and agent events, if `WEBHOOK_URL` is set.
 
-Two settings exist only in the portal, and the seed script prints direct links for both:
-
-- The auto-approve rule for `Haven` on type `billing_refund` and action `write` (for refunds under 100 dollars).
-- An inline AAuth key set, if you also issue signed AAuth resource tokens.
+One thing can only be made by a person in the portal: the auto-approve rule for Haven, with the type `billing_refund` and the action `write`. The seed script prints the link.
 
 ## Settings
 
@@ -95,22 +104,30 @@ Two settings exist only in the portal, and the seed script prints direct links f
 
 ## Run it
 
+After the seed, paste the printed values into `.env` and create the auto-approve rule. Then go on with the next command.
+
 <AppRun app={app} />
+
+You need no model. Without one, Haven writes its replies from fixed texts, and every LumoAuth step is the same. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
 ## Walkthrough
 
-1. Sign in as a user who holds the `support-rep` role, and open ticket `HD-1042` from Northwind Labs.
-2. Confirm that **Delegate my session** is on (or open the consent screen), then click **Ask Haven to triage & draft**.
-3. Open the decoded token in the **How this works** panel to verify that `sub` is the representative and `act.sub` is Haven.
-4. Review the drafted reply and click **Accept & post reply**.
-5. Switch to ticket `HD-1043` from Acme Instruments and run the 20 dollar refund to observe the auto-approve rule.
-6. Return to `HD-1042`, request the 400 dollar refund, and approve it from the **Approvals** tab or on your phone.
-7. Open ticket `HD-1044` from Globex Logistics, request the 450 dollar refund, click **Deny refund**, and read how Haven explains the refusal.
-8. Sign in as a user who holds the `support-lead` role, open **Lead & Audit**, filter events by `traceId`, and suspend Haven.
+1. Sign in as Sam. LumoAuth asks once whether Havendesk may use the account. Select **Authorize**.
+2. Open ticket `HD-1042` and select **Ask Haven to triage & draft**.
+3. In the panel **How this works**, open the claims of a token exchange. `sub` is Sam and `act.sub` is Haven.
+4. Check the draft and select **Accept & post reply**. The posted reply names Sam and Haven.
+5. Open `HD-1043` and select **Refund $20**. The auto-approve rule allows it, and Haven refunds at once.
+6. Open `HD-1042` and select **Refund $400**. Haven waits for a lead.
+7. Sign in as Lena in a private window. Open **Approvals** and select **Approve refund**. Sam's page shows the finished refund after a few seconds.
+8. As Sam, ask for the 450 dollar refund on `HD-1044`. As Lena, select **Deny refund**. Haven tells Sam that it stopped.
+9. As Lena, open **Lead & Audit** and suspend Haven. Haven can do nothing until you select **Resume Haven**.
 
 ## Before you run it
 
-- Check that your plan includes just-in-time permissions, acting for users, and fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
-- Run Havendesk against a sandbox organization so that test roles, agents, and audit rows stay separate from production.
-- Auto-approve rules in LumoAuth match an authorization type and medium-risk actions such as `write`, and they expire after at most 7 days. The billing server maps refunds under 100 dollars to `write`. Refunds of 100 dollars or more map to `transfer`, which always requires a human decision.
-- Webhooks created through the Admin API require a public HTTPS address. For local development, forward deliveries to `http://localhost:3000/api/webhooks/lumoauth` with `lumo tunnel`.
+- Just-in-time approvals and agents that act for users are not in every plan. Check the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Use an organization for tests. The seed creates people, roles and an agent in it.
+- A request expires after five minutes without a decision. Ask Haven again if the lead was too late.
+- An auto-approve rule works for 7 days at most. After that, a small refund waits for a lead too.
+- A lead can also decide in the LumoAuth portal. The check of the dashboard that the lead did not ask for the refund does not run there.
+- LumoAuth sends webhooks only to a public `https://` address. Open a tunnel to port 3000 if you want to see them on your machine.
+- Tickets and invoices are sample data in memory. A restart brings them back.

@@ -10,7 +10,7 @@ catalog:
   frameworks: ["react", "shadcn"]
   features: ["mcp-registration", "mcp-authorization-flow", "scopes"]
   standards: ["rfc9728"]
-  docs: ["mcp/index", "mcp/resource-metadata"]
+  docs: ["mcp", "mcp/resource-metadata"]
   source: "examples/registry/mcp-server-card"
 ---
 
@@ -61,7 +61,7 @@ When a tool call answers `403 insufficient_scope`, set the state to `needs_scope
 |---|---|
 | Address, authorization server and scopes | The document at `/.well-known/oauth-protected-resource` of the MCP server (RFC 9728) |
 | Where to find that document | The `resource_metadata` address in the `WWW-Authenticate` header of a 401 answer |
-| The servers of your own organization | `GET /mcp/servers` |
+| The servers of your own organization | `GET /mcp/servers` with the token of a person (scope `mcp:read`, permission `agents.view`), or `GET /admin/mcp/servers` with an API key |
 | More scope | The `scope` of an `insufficient_scope` challenge |
 
 ## States

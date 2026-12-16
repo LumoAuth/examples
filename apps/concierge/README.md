@@ -1,100 +1,92 @@
 # Concierge
 
-A personal assistant that books travel and manages a calendar through the person's own accounts, and never sees their credentials.
+Concierge is a travel assistant. It reads your calendar, finds flights, and books one after you allow it. It works with your own calendar and your own travel account, and it never gets their passwords or long-lived tokens.
 
-Built with LumoAuth for Northwind Labs:
+You do not need a model. Without one, Concierge looks for a few words in your message and follows a fixed plan, and every LumoAuth step is the same. Set `OPENAI_API_KEY` if you want a model to choose the tools. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
 
-- **Mobile-first Next.js app (`web/`)** using `@lumoauth/nextjs` for passkey sign-in with magic-link fallback, a chat view, connected-account management, a **My agents** revocation panel, push approval tracking, first-run configuration checks, and a live **How this works** inspector.
-- **Concierge agent (`agent/`)** on the OpenAI Agents SDK (`@openai/agents`) and `@lumoauth/agent` for Client ID Metadata Documents (CIMD), RFC 8693 delegated token exchange, AI Gateway virtual keys, daily budget reporting, and push approvals on the phone with the flight price in `meta`.
-- **Travel MCP server (`mcp-travel/`)** on `@lumoauth/mcp` and the MCP TypeScript SDK that verifies delegated tokens, enforces per-tool authorization, and fetches short-lived Token Vault tokens for the person's linked Calendar and Travel accounts.
-- **Sample outside services (`mock-services/`)** in zero-dependency Node.js: **Northwind Calendar** (`:4103`) and **Globex Travel** (`:4104`), each with its own OAuth 2.0 authorization, PKCE, refresh-token rotation, and RFC 7009 revocation endpoints.
+## Parts
 
-## Architecture
+| Folder | What it is |
+|---|---|
+| `web/` | The app (Next.js, `@lumoauth/nextjs`): sign-in, chat, bookings, and the panel "How this works". |
+| `agent/` | Concierge (OpenAI Agents SDK, `@lumoauth/agent`). It acts for the signed-in person and asks for an approval before each purchase. |
+| `mcp-travel/` | MCP server with the calendar and travel tools (`@lumoauth/mcp`). |
+| `mock-services/` | Two sample services with their own OAuth 2.0 servers: Northwind Calendar (port 4103) and Globex Travel (port 4104). |
+| `seed/` | Creates what the application needs in your organization. |
 
-```text
-Phone / Browser (Next.js :3000)
-   ├── Passkey / Magic-link sign-in (PKCE) ──▶ LumoAuth Organization
-   ├── Hosted links: /account/connections, /account/my-agents, /account/security
-   └── Chat + Approval tracker ──▶ Concierge Agent (:4101, OpenAI Agents SDK + @lumoauth/agent)
-                                       ├── GET  /oauth/client-metadata.json (CIMD)
-                                       ├── POST /oauth/token (RFC 8693 delegation: sub=user, act.sub=Concierge)
-                                       ├── POST /agents/me/approvals (Push approval to phone with flight price)
-                                       ├── POST /agents/me/usage (Daily token & cost budget)
-                                       └── POST /mcp ──▶ Travel MCP Server (:4102, @lumoauth/mcp)
-                                                            ├── POST /agents/me/connections/{id}/token (Token Vault)
-                                                            ├── Northwind Calendar API (:4103)
-                                                            └── Globex Travel API (:4104)
+## What you need
+
+- A LumoAuth organization for tests, and an API key of it. `.env.example` lists the scopes of the key.
+- Node.js 20.9 or later. Or Docker, for the parts themselves.
+- A tunnel that gives the ports 4103 and 4104 a public `https://` address. LumoAuth stores tokens only for services with such an address. `lumo tunnel` does not do this, because it forwards webhooks only.
+- Firefox, for linking the accounts. In Chrome and Safari, the button **Link account** does not open the other service at the moment.
+
+Connections, just-in-time approvals and agents that act for people are not in every plan. See the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Set up and run
+
+```bash
+git clone https://github.com/LumoAuth/examples
+cd examples/apps/concierge
+cp .env.example .env
 ```
 
-## Setup
-
-1. Install dependencies for every part:
-
-   ```bash
-   npm run install:all
-   ```
-
-2. Copy `.env.example` to `.env` and fill in `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY` (from `https://app.lumoauth.dev/orgs/<org>/portal/settings/api-keys`).
-
-3. Run the idempotent seed script (running it twice creates no duplicates):
+1. Fill in `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY` in `.env`.
+2. Create the resources, and paste the printed values into `.env`:
 
    ```bash
    npm run seed
    ```
 
-   Paste the printed values into `.env`.
+   The seed also creates Jordan Patel (`jordan.patel@northwind-labs.example`). It prints the password once, as `DEMO_USER_PASSWORD`.
+3. Open a tunnel to port 4103 and one to port 4104.
+4. Make the two connections in the portal. Only a person can do this. Open `<portal>/connections/create` once for each service and enter the values that the seed printed, with the addresses of your tunnels:
 
-4. Start all four services locally:
+   - **Provider template**: **Custom OAuth 2.0 provider**
+   - **Whose account is used**: **User-delegated**
+   - **Endpoints**: open this section and enter the three addresses. Leave **Use PKCE** on.
+   - **Permitted agents**: **Concierge**
+
+   Paste the two IDs (`conn_…`) into `CALENDAR_CONNECTION_ID` and `TRAVEL_CONNECTION_ID`.
+5. Install the parts and start them:
 
    ```bash
+   npm run setup
    npm run dev
    ```
 
-   Or with Docker Compose:
+   With Docker, run `docker compose up --build` instead.
 
-   ```bash
-   docker compose up --build
-   ```
+Open `http://localhost:3000`. If a setting is missing, the page names it.
 
-5. **Configure the two Token Vault connections (portal-only, HTTPS required):**
-
-   LumoAuth's Token Vault requires public `https://` endpoints for custom OAuth providers. Expose the two local sample services over HTTPS (for example with `lumo tunnel`):
-
-   ```bash
-   lumo tunnel http://localhost:4103   # Northwind Calendar
-   lumo tunnel http://localhost:4104   # Globex Travel
-   ```
-
-   Open `https://app.lumoauth.dev/orgs/<org>/portal/connections/create` and add two **Custom OAuth 2.0 provider** user-delegated connections:
-
-   - **Northwind Calendar**: authorize/token/revoke endpoints under your Calendar tunnel URL, client ID `northwind-calendar-client`, secret `northwind-calendar-secret`, scopes `calendar:read calendar:write`, permitted agent **Concierge**.
-   - **Globex Travel**: authorize/token/revoke endpoints under your Travel tunnel URL, client ID `globex-travel-client`, secret `globex-travel-secret`, scopes `travel:search travel:book`, permitted agent **Concierge**.
-
-   Paste both `conn_...` IDs into `CALENDAR_CONNECTION_ID` and `TRAVEL_CONNECTION_ID` in `.env`, then restart `npm run dev`.
-
-6. **Optional — enroll your phone app and AI Gateway key:**
-
-   - Open `https://app.lumoauth.dev/account/security` as your test user to add a passkey and enroll the LumoAuth mobile app for push approvals.
-   - Open `https://app.lumoauth.dev/orgs/<org>/portal/integrations/agent-ecosystem` to connect an AI gateway and issue a per-agent key for Concierge (`AI_GATEWAY_BASE_URL` and `AI_GATEWAY_API_KEY`). Without a model key, Concierge runs a deterministic local planner that still executes every live LumoAuth call.
+You can run the seed again at any time. It changes only what is missing. If you lost a secret, `npm run seed -- --rotate` makes new ones.
 
 ## Walkthrough
 
-1. Open `http://localhost:3000` and sign in with a passkey (or magic link).
-2. Switch to **Connections**, open **Accounts agents can use**, tick **Concierge**, and link **Northwind Calendar** and **Globex Travel**.
-3. Return to **Chat** and ask: *"Book me a flight to Lisbon on Friday and put it in my calendar."* Approve the `$640 USD` push prompt on your phone, then inspect the delegated JWT (`sub` and `act.sub`) in **How this works**.
-4. Ask for the `$1,280` Zurich business upgrade and tap **Deny** on your phone. Confirm that Concierge stops without booking.
-5. Open **My agents**, remove the assistant (either via LumoAuth's hosted `/account/my-agents` page or the delegation revoke button), return to **Chat**, and ask again to see LumoAuth refuse the exchange.
+1. Sign in as Jordan in Firefox. LumoAuth asks once whether Concierge App may use the account. Select **Authorize**.
+2. Ask "What is in my calendar on Friday?" Concierge has no access yet and points to the page **Accounts agents can use**.
+3. Open that page. For each of the two services, tick **Concierge**, select **Link account**, and then **Allow access** at the service.
+4. Ask "Book flight TP-204 to Lisbon on Friday and put it in my calendar." Concierge finds the flight for 640 USD and waits.
+5. Select **Answer in LumoAuth**. The page **AI agents acting for you** shows the flight, the day and the price. Select **Allow**. After a few seconds the flight is booked and in the calendar.
+6. In the panel **How this works**, open the claims of a token. `sub` is Jordan and `act.sub` is Concierge.
+7. Ask "Book flight AC-441 to Zurich on Friday." On the LumoAuth page, select **Refuse**. Concierge does not book it.
+8. On the same page, select **Revoke** for Concierge. LumoAuth also unlinks the two accounts, because no other agent uses them. Ask for the calendar again: Concierge has no access.
 
-## Verification
+A request expires after five minutes without an answer. LumoAuth also sends an email about each request. Open bookings are kept in memory, so a restart of the agent forgets them.
 
-Run the offline wiring and sample-OAuth check without touching a live organization:
-
-```bash
-npm run test:check
-```
-
-Run the live verification once `.env` is configured and `npm run dev` is running:
+## Check it
 
 ```bash
-npm run test:e2e
+npm run check       # offline: files, settings and the sample services
+npm install && npx playwright install firefox
+npm run test:e2e    # the walkthrough above in a browser, against your organization
 ```
+
+## How a purchase is protected
+
+- **The travel tools decide, not the model.** `book_flight` refuses every call without an approval for this flight, this day and this price. It reads the price from Globex Travel. So it does not matter what a model says or how often it tries.
+- **A person must allow it.** LumoAuth takes the answer from the person for whom Concierge asks, or from a reviewer of the organization. Concierge cannot answer.
+- **An approval pays for one ticket.** It is valid for two minutes, and the travel tools accept it once. With more than one copy of the server, keep the used approvals in a shared store.
+- **Concierge never sees a token of a linked account.** Only the travel tools get one from the Token Vault, for each call again.
+- **Every token names both.** `sub` is the person and `act.sub` is Concierge. The travel tools refuse Concierge alone and the person alone.
+- **The access token of the person stays on the server.** The app keeps it in an encrypted cookie and sends it only to the agent, whose port must stay private.

@@ -218,7 +218,7 @@ export function ChatWorkspace({
                       ? employeeName
                       : msg.role === 'assistant'
                         ? 'Deskmate'
-                        : 'Grant refused'}
+                        : 'Could not answer'}
                   </div>
                   <div className="msg-text">{msg.text}</div>
                   {msg.hint && <p className="muted msg-hint">{msg.hint}</p>}

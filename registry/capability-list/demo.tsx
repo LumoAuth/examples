@@ -16,7 +16,7 @@ const many = ['accounts', 'customers', 'deployments', 'documents', 'invoices', '
 
 export function States() {
   return (
-    <div className="grid w-full max-w-3xl items-start gap-4 md:grid-cols-2">
+    <div className="grid w-full grid-cols-1 max-w-3xl items-start gap-4 md:grid-cols-2">
       <div className="grid gap-4">
         <CapabilityList capabilities={[]} />
         <CapabilityList capabilities={['*']} />

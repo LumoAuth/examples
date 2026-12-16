@@ -9,7 +9,7 @@
     "LUMOAUTH_CLIENT_ID",
     {
       "name": "USER_ACCESS_TOKEN",
-      "text": "Analyst access token printed by `npm run signin`, or supplied directly after signing in through the Chain Viewer."
+      "text": "Only for runs in the terminal: the analyst access token that `npm run signin` prints, valid for one hour. The chain view signs the analyst in by itself."
     },
     {
       "name": "COORDINATOR_CLIENT_ID",
@@ -57,11 +57,19 @@
     },
     {
       "name": "OPENAI_API_KEY",
-      "text": "Optional OpenAI API key for LLM-driven CrewAI execution. Leave empty to run the same LumoAuth flows deterministically."
+      "text": "Optional. With a key, CrewAI runs the specialists with a language model. Without one, the same tools run in a fixed order."
+    },
+    {
+      "name": "OPENAI_MODEL",
+      "text": "Model name, `gpt-6-luna` by default. The model must support tools."
+    },
+    {
+      "name": "OPENAI_BASE_URL",
+      "text": "Optional. The address of another server with the OpenAI Responses API, for example a local one."
     },
     {
       "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
-      "text": "Optional OTLP HTTP endpoint for exporting spans, such as `http://localhost:4318/v1/traces` for local Jaeger."
+      "text": "Optional OTLP HTTP endpoint for spans, such as `http://localhost:4318/v1/traces`. With Docker Compose, use `http://jaeger:4318/v1/traces`."
     }
   ],
   "envFile": ".env.example",
@@ -79,7 +87,8 @@
     "cd examples/apps/research-crew",
     "cp .env.example .env",
     "npm run seed",
-    "npm run signin",
+    "python3 -m venv crew/.venv && crew/.venv/bin/pip install -r crew/requirements.txt",
+    "npm --prefix web install",
     "npm run dev"
   ],
   "parts": [
@@ -87,12 +96,11 @@
       "id": "crew",
       "label": "Crew (CrewAI, Python)",
       "dir": "crew",
-      "checked": "compiled",
-      "note": "`python3 -m py_compile` passed on `crew.py` and `cards.py`.",
+      "checked": "run",
       "files": [
         {
           "path": "crew/crew.py",
-          "description": "Authenticates all four agents, exchanges narrowed RFC 8693 tokens, enforces Ask API checks, correlates OpenTelemetry traces, and reports model token budgets."
+          "description": "Authenticates four agents, exchanges narrowed RFC 8693 tokens, asks the Ask API before each tool call, and reports model usage. Its HTTP API needs the analyst's token."
         },
         {
           "path": "crew/cards.py",
@@ -102,18 +110,18 @@
           "path": "crew/requirements.txt",
           "description": "Published Python dependencies including `lumoauth`, `crewai`, `fastapi`, and OpenTelemetry."
         }
-      ]
+      ],
+      "note": "Ran with a local open model (Qwen 3.5 9B through Ollama, Responses API), not with gpt-6-luna, and without a model."
     },
     {
       "id": "document-service",
       "label": "Document service (Go)",
       "dir": "document-service",
-      "checked": "compiled",
-      "note": "`go mod tidy`, `go build ./...`, and `go vet ./...` passed against `github.com/lumoauth/lumo-auth-go v1.7.0`.",
+      "checked": "run",
       "files": [
         {
           "path": "document-service/main.go",
-          "description": "Verifies delegated tokens with `RequireAccessToken`, checks required scopes, records refusals, and serves `/api/documents`, `/api/warehouse`, `/api/reports`, and `/api/chain-events`."
+          "description": "Verifies delegated tokens with `RequireAccessToken`, checks the required scope, and serves documents, metrics, and reports. `/api/chain-events` shows an analyst only their own requests."
         },
         {
           "path": "document-service/chain.go",
@@ -129,8 +137,7 @@
       "id": "web",
       "label": "Chain view (React, TypeScript)",
       "dir": "web",
-      "checked": "compiled",
-      "note": "`npm install`, `npx tsc --noEmit`, and `npm run build` passed cleanly.",
+      "checked": "run",
       "files": [
         {
           "path": "web/src/App.tsx",
@@ -151,7 +158,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified Go build and vet (`document-service/`), Python bytecode compilation (`crew/`), TypeScript check and Vite production bundle (`web/`), Node.js syntax checks (`seed/`, `scripts/`, `e2e/`), YAML/JSON validation, and `e2e/walkthrough.mjs --check`."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran the README from a clean copy on a new organization, with the walkthrough in a browser: sign-in, report, chain, the three refusals, and sign-out. The crew ran without a model and with a local open model (Qwen 3.5 9B through Ollama, Responses API), not with gpt-6-luna. Told to insist on a forbidden document, the model got 403 each time. Agent cards were published in the portal and verified. Also ran all services with Docker Compose and the Jaeger profile."
 }

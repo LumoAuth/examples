@@ -1,0 +1,174 @@
+---
+title: "Payment consent"
+description: "A review of one exact payment before the person approves it at sign-in, and the result when they come back."
+catalog:
+  type: "pattern"
+  status: "ready"
+  group: "Account and admin patterns"
+  order: 260
+  packages: ["@lumoauth/nextjs", "@lumoauth/react"]
+  frameworks: ["react", "shadcn"]
+  features: ["authorization-details", "auth-code-pkce"]
+  standards: ["rfc9396"]
+  docs: ["oauth/rich-authorization-requests", "oauth/authorize"]
+  source: "examples/registry/payment-consent"
+---
+
+<PatternPreview name="payment-consent" minHeight={420} />
+
+A scope such as `payments` covers every payment. With `authorization_details`, the person approves one payment, and the token is good for that payment only. The card shows the payment before the person goes to the consent page.
+
+## Installation
+
+<PatternInstall name="payment-consent" />
+
+## Usage
+
+Define the type `payment_initiation` once in your organization, and allow it for the application. The call `POST /admin/authorization-details-types` takes these fields:
+
+```json
+{
+  "type": "payment_initiation",
+  "name": "Payment",
+  "description": "Send one payment from your account.",
+  "allowedFields": ["actions", "locations", "identifier"],
+  "allowedActions": ["initiate"]
+}
+```
+
+An entry names the payment by its `identifier`. It cannot hold an amount: LumoAuth refuses a field that it does not know with `invalid_authorization_details`. So keep the amount and the payee in your own records, and never change them under the same reference.
+
+```ts title="lib/payment-details.ts"
+/** One entry of `authorization_details` (RFC 9396). */
+export interface PaymentDetail {
+  type: string;
+  actions?: string[];
+  identifier?: string;
+  locations?: string[];
+  [key: string]: unknown;
+}
+
+/**
+ * The `authorization_details` for one payment. The detail names the payment by
+ * its reference. The amount stays in your own records, where nobody else can
+ * change it.
+ */
+export function toAuthorizationDetails(reference: string, api: string, type = 'payment_initiation'): PaymentDetail[] {
+  return [{ type, actions: ['initiate'], identifier: reference, locations: [api] }];
+}
+
+/**
+ * True when the person granted exactly this payment. Use it on your server,
+ * with the details of a VERIFIED access token.
+ */
+export function grantsPayment(granted: unknown, wanted: PaymentDetail[]): boolean {
+  if (!Array.isArray(granted)) return false;
+  const covers = (have: string[] = [], need: string[] = []) => need.every((value) => have.includes(value));
+  return wanted.every((want) =>
+    granted.some((have: PaymentDetail) =>
+      have?.type === want.type &&
+      have.identifier === want.identifier &&
+      covers(have.actions, want.actions) &&
+      covers(have.locations, want.locations)));
+}
+```
+
+The login route reads the payment from your records and adds its details to the request:
+
+```ts title="app/api/auth/[...lumoauth]/route.ts"
+import { createRouteHandler } from '@lumoauth/nextjs/server';
+
+import { toAuthorizationDetails } from '@/lib/payment-details';
+import { PAYMENTS_API, findPayment } from '@/lib/payments';
+
+export const { GET, POST } = createRouteHandler({
+  // /api/auth/login?payment=PAY-2093 asks the person to approve that payment.
+  authorizationDetails: (request) => {
+    const payment = findPayment(new URL(request.url).searchParams.get('payment'));
+    return payment ? toAuthorizationDetails(payment.reference, PAYMENTS_API) : undefined;
+  },
+});
+```
+
+```tsx title="app/pay/[reference]/pay.tsx"
+'use client';
+
+import { PaymentConsent, type PaymentConsentState, type PaymentData } from '@/components/payment-consent';
+
+export function Pay({ payment, state }: { payment: PaymentData; state: PaymentConsentState }) {
+  const query = new URLSearchParams({ payment: payment.reference, return_to: `/pay/${payment.reference}` });
+  return (
+    <PaymentConsent
+      payment={payment}
+      state={state}
+      onContinue={() => window.location.assign(`/api/auth/login?${query}`)}
+      onCancel={() => window.location.assign('/')}
+    />
+  );
+}
+```
+
+```tsx title="app/pay/[reference]/page.tsx"
+import { notFound } from 'next/navigation';
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { grantsPayment, toAuthorizationDetails } from '@/lib/payment-details';
+import { PAYMENTS_API, findPayment } from '@/lib/payments';
+import { Pay } from './pay';
+
+export default async function PayPage({ params }: { params: Promise<{ reference: string }> }) {
+  const { reference } = await params;
+  const { authorizationDetails } = await protectPage({ returnTo: `/pay/${encodeURIComponent(reference)}` });
+  const payment = findPayment(reference);
+  if (!payment) notFound();
+  const approved = grantsPayment(authorizationDetails, toAuthorizationDetails(payment.reference, PAYMENTS_API));
+  return <main className="p-6"><Pay payment={payment} state={approved ? 'approved' : 'review'} /></main>;
+}
+```
+
+The payments API must check the same thing: verify the access token, and compare its `authorization_details` claim with the payment that was asked for.
+
+- LumoAuth remembers the consent. A second request for the same reference shows no question, so start each payment once and give each payment a new reference.
+- A person who declines comes back to `afterSignOutUrl`, without a message from `@lumoauth/nextjs`.
+
+In an app without a server, call `signInWithRedirect({ authorizationDetails })` of `@lumoauth/react`. There the callback page receives `access_denied` when the person declines, and you can show the state `declined`.
+
+## Where the data comes from
+
+| What the pattern shows | Call |
+|---|---|
+| Ask for one payment | `authorization_details` in the authorization request |
+| What the person granted | `authorizationDetails` of `auth()`, and the `authorization_details` claim of the access token |
+| Define the type | `POST /admin/authorization-details-types` |
+| Allow it for an application | `authorizationDetailsTypes` of the application |
+
+## States
+
+<PatternPreview name="payment-consent" story="States" minHeight={760} />
+
+- **Approved.**
+- **Declined.** The person pressed "Cancel and go back" on the consent page.
+- **Refused.** The grant is for another payment, or your server refused this one. Pass the `reason`.
+
+## Props
+
+<PropsTable rows={[
+  {"name": "payment", "type": "PaymentData", "description": "The payment from your own records.", "required": true},
+  {"name": "state", "type": "'review' | 'approved' | 'declined' | 'refused'", "description": "The state of the consent.", "default": "'review'"},
+  {"name": "reason", "type": "string | null", "description": "Why the payment was refused, in plain words."},
+  {"name": "onContinue", "type": "() => void | Promise<void>", "description": "Opens the consent page."},
+  {"name": "onCancel", "type": "() => void", "description": "Called for Cancel, before the person leaves the page."},
+  {"name": "className", "type": "string", "description": "Class name for the outer element."},
+]} />
+
+### PaymentData
+
+<PropsTable kind="option" rows={[
+  {"name": "reference", "type": "string", "description": "The reference of the payment. The consent names it.", "required": true},
+  {"name": "payee", "type": "string", "description": "Who gets the money.", "required": true},
+  {"name": "amount", "type": "number", "description": "The amount.", "required": true},
+  {"name": "currency", "type": "string", "description": "The currency as an ISO 4217 code.", "required": true},
+  {"name": "fromAccount", "type": "string", "description": "The account that pays."},
+  {"name": "purpose", "type": "string", "description": "What the payment is for."},
+  {"name": "date", "type": "string", "description": "The date of the payment."},
+]} />

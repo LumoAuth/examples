@@ -1,5 +1,5 @@
 ---
-title: useAuth, useSession, useSignIn
+title: useAuth, useSession, useSignIn, useLumoAuth
 sidebar_label: useAuth
 description: Hooks for the session. Read whether a person is signed in, get an access token for your API, and start sign-in or sign-out from your own UI.
 catalog:
@@ -63,6 +63,34 @@ export function AccountMenu() {
 }
 ```
 
+### Ask for a second step, or for one API
+
+`signInWithRedirect` takes options for one sign-in.
+
+```tsx
+import { useAuth } from '@lumoauth/react';
+
+export function PayButton() {
+  const { signInWithRedirect } = useAuth();
+  return (
+    <button onClick={() => signInWithRedirect({ acrValues: 'urn:lumoauth:acr:mfa', prompt: 'login' })}>
+      Confirm and pay
+    </button>
+  );
+}
+```
+
+<PropsTable kind="argument" rows={[
+  {name: 'loginHint', type: 'string', description: 'The address to fill in on the sign-in page.'},
+  {name: 'prompt', type: 'string', description: "'login' asks for the credentials again, 'consent' shows the consent page, 'create' opens sign-up, 'select_account' offers another account, and 'none' shows no page."},
+  {name: 'acrValues', type: 'string', description: "The level of sign-in to ask for, for example 'urn:lumoauth:acr:mfa' for a second step."},
+  {name: 'maxAge', type: 'number', description: "The most seconds since the last sign-in. To ask for the credentials now, use prompt: 'login'."},
+  {name: 'resource', type: 'string', description: 'The address of the API that the access token is for. It becomes the audience of the token.'},
+  {name: 'authorizationDetails', type: 'AuthorizationDetail[]', description: 'What the person approves beyond the scopes, for example one payment.'},
+]} />
+
+Your API checks the result: `acr`, `auth_time` and `aud` are claims of the new access token. The [step-up prompt](/components/patterns/step-up-prompt) and the [payment consent](/components/patterns/payment-consent) use these options.
+
 ## useAuth
 
 Returns the whole auth state and every action.
@@ -72,17 +100,17 @@ Returns the whole auth state and every action.
   {name: 'isLoaded', type: 'boolean', description: 'False until the provider has read the stored session.'},
   {name: 'isSignedIn', type: 'boolean', description: 'True when a person is signed in.'},
   {name: 'user', type: 'LumoAuthUser | null', description: 'The signed-in person. See useUser.'},
-  {name: 'signIn', type: '(email?, password?) => Promise<void> | void', description: 'PKCE mode: call it with no arguments to go to the hosted sign-in page. Password mode: it calls the OAuth password grant, which LumoAuth does not offer, so it fails.'},
-  {name: 'signInWithRedirect', type: '() => void', description: 'Go to the hosted sign-in page.'},
+  {name: 'signIn', type: '() => Promise<void> | void', description: 'Go to the hosted sign-in page.'},
+  {name: 'signInWithRedirect', type: '(options?: SignInWithRedirectOptions) => void', description: 'Go to the hosted sign-in page, with the options above.'},
   {name: 'signInWithSocial', type: '(provider: string) => void', description: 'Go straight to a social provider.'},
-  {name: 'signUp', type: '({ email, password, firstName?, lastName? }) => Promise<void>', description: 'PKCE mode: go to the hosted sign-up page. Password mode: it throws, because LumoAuth has no API that creates an account from a form.'},
+  {name: 'signUp', type: '({ email, password, firstName?, lastName? }) => Promise<void>', description: "Go to the hosted sign-up page. The values are not sent: the person types them there. To come back to your app afterwards, call signInWithRedirect({ prompt: 'create' })."},
   {name: 'signOut', type: '({ afterSignOutUrl? }?) => Promise<void>', description: 'Revoke the access token, clear the stored tokens and end the session at LumoAuth.'},
   {name: 'getToken', type: '() => Promise<string | null>', description: 'A valid access token, refreshed first when needed.'},
   {name: 'handleCallback', type: '() => Promise<void>', description: 'Exchange the code on the callback page. AuthCallback calls it for you.'},
   {name: 'sendMagicLink', type: '(email, returnTo?, { captchaToken? }?) => Promise<void>', description: 'Ask for a sign-in link by email. See useMagicLink.'},
   {name: 'checkEmail', type: '(email) => Promise<EmailCheckResult>', description: 'Ask which sign-in methods the organization offers. See useEmailFirst.'},
-  {name: 'authStrategy', type: "'pkce' | 'password'", description: 'The strategy of the provider.'},
-  {name: 'config', type: 'object', description: 'The provider settings: domain, orgId, customDomain, clientId, redirectUri and the three after-URLs.'},
+  {name: 'authStrategy', type: "'pkce' | 'password'", description: 'The strategy of the provider. Only pkce signs anyone in.'},
+  {name: 'config', type: 'object', description: 'The provider settings: domain, orgId, customDomain, clientId, redirectUri and the three after-URLs. tokensSurviveReload is false when the tokens are in memory only.'},
 ]} />
 
 ## useSession
@@ -97,7 +125,27 @@ Returns the whole auth state and every action.
 ## useSignIn
 
 <PropsTable kind="return" rows={[
-  {name: 'signIn', type: '(email?, password?) => Promise<void> | void', description: 'The same function as in useAuth.'},
-  {name: 'signInWithRedirect', type: '() => void', description: 'Go to the hosted sign-in page.'},
+  {name: 'signIn', type: '() => Promise<void> | void', description: 'The same function as in useAuth.'},
+  {name: 'signInWithRedirect', type: '(options?: SignInWithRedirectOptions) => void', description: 'The same function as in useAuth.'},
   {name: 'isLoading', type: 'boolean', description: 'True while the session loads.'},
+]} />
+
+## useLumoAuth
+
+Returns the `LumoAuth` client of `@lumoauth/client`, set up with the token of the session. Use it for a call that has no hook.
+
+```tsx
+import { useLumoAuth } from '@lumoauth/react';
+
+export function useCanEdit() {
+  const lumo = useLumoAuth();
+  return (documentId: string) => lumo.permissions.check('documents.edit', { documentId });
+}
+```
+
+<PropsTable kind="return" rows={[
+  {name: 'permissions', type: 'module', description: 'Permissions of the person: check, checkBulk, checkDetailed and list.'},
+  {name: 'zanzibar', type: 'module', description: 'Relationship checks.'},
+  {name: 'abac', type: 'module', description: 'Attribute policy checks.'},
+  {name: 'auth', type: 'module', description: 'The OAuth calls that the provider makes for you.'},
 ]} />

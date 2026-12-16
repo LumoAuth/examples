@@ -2,8 +2,12 @@
 // which creates the customer organization and invites its first administrator.
 
 import { getPublicConfig } from '@/lib/config';
+import { refuseCrossOrigin } from '@/lib/same-origin';
 
 export async function POST(request: Request): Promise<Response> {
+  const refused = refuseCrossOrigin(request);
+  if (refused) return refused;
+
   const cfg = getPublicConfig();
   const payload = await request.json().catch(() => ({}));
 

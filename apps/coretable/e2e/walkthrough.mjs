@@ -11,8 +11,9 @@
  *     Live verification against your seeded LumoAuth organization:
  *       1. Checks OIDC discovery and customer organizations (acme, globex, northwind-studio)
  *       2. Verifies b2b_org_admins_may_invite_new_accounts and customer roles
- *       3. Runs SCIM 2.0 discovery and (when SCIM_TOKEN is set) user + group + deactivate check
- *       4. When USER_ACCESS_TOKEN is set, tests org-scoped projects and 403 cross-org isolation
+ *       3. Reads the SCIM 2.0 discovery document
+ *       4. Drives the walkthrough of the README in a browser (e2e/browser.mjs) when
+ *          Coretable is running and DEMO_PASSWORD is set
  */
 
 import assert from 'node:assert/strict';
@@ -21,6 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createAdminClient, loadEnvFile, ROOT_DIR } from '../seed/admin.mjs';
 import { verifyLumoAuthSignature } from '../api/src/webhooks.mjs';
+import { runBrowserWalkthrough } from './browser.mjs';
 
 const args = new Set(process.argv.slice(2));
 const checkOnly = args.has('--check');
@@ -30,48 +32,18 @@ loadEnvFile();
 const DOCS = {
   b2b: 'https://docs.lumoauth.dev/tracks/b2b',
   orgs: 'https://docs.lumoauth.dev/user-guide/user-management/organizations',
-  scim: 'https://docs.lumoauth.dev/scim/index',
+  scim: 'https://docs.lumoauth.dev/scim/',
   webhooks: 'https://docs.lumoauth.dev/user-guide/integrations/webhooks',
   saml: 'https://docs.lumoauth.dev/saml/sp',
 };
 
-function decodeJwtClaims(token) {
-  if (!token || typeof token !== 'string') return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  try {
-    const parse = (segment) => {
-      const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
-      const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-      return JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
-    };
-    return { header: parse(parts[0]), payload: parse(parts[1]) };
-  } catch {
-    return null;
-  }
-}
-
-/** Structured "How this works" CLI tracer: logs claims and docs, never raw tokens or secrets. */
-function traceStep({ step, title, method, url, status, claims, note, docs }) {
+/** Prints one step with its request and its docs page. Never prints a token or a secret. */
+function traceStep({ step, title, method, url, status, note, docs }) {
   console.log(`\n[${step}] ${title}`);
   if (method && url) {
     console.log(`    Request: ${method} ${url}${status !== undefined ? ` -> HTTP ${status}` : ''}`);
   }
   if (note) console.log(`    Detail:  ${note}`);
-  if (claims) {
-    const summary = {
-      typ: claims.header?.typ,
-      alg: claims.header?.alg,
-      iss: claims.payload?.iss,
-      sub: claims.payload?.sub,
-      aud: claims.payload?.aud,
-      org_slug: claims.payload?.org_slug,
-      org_role: claims.payload?.org_role,
-      org_name: claims.payload?.org_name,
-    };
-    const compact = Object.fromEntries(Object.entries(summary).filter(([, v]) => v !== undefined));
-    console.log(`    Claims:  ${JSON.stringify(compact)}`);
-  }
   if (docs) console.log(`    Docs:    ${docs}`);
 }
 
@@ -93,6 +65,8 @@ async function runCheckMode() {
     'README.md',
     'app.json',
     'seed/admin.mjs',
+    'e2e/browser.mjs',
+    'e2e/hosted-pages.mjs',
     'seed/seed.mjs',
     'scripts/dev.mjs',
     'api/package.json',
@@ -107,6 +81,7 @@ async function runCheckMode() {
     'web/app/api/auth/[...lumoauth]/route.ts',
     'web/app/api/workspace/route.ts',
     'web/app/api/signup/route.ts',
+    'web/lib/same-origin.ts',
     'web/components/ConfigCheck.tsx',
     'web/components/OrganizationSwitcher.tsx',
     'web/components/HowThisWorks.tsx',
@@ -187,7 +162,7 @@ async function runLiveWalkthrough() {
   const orgId = process.env.LUMOAUTH_ORG_ID?.trim();
   const apiKey = process.env.LUMOAUTH_API_KEY?.trim();
   const scimToken = process.env.SCIM_TOKEN?.trim();
-  const apiUrl = (process.env.CORETABLE_API_URL || `http://localhost:${process.env.API_PORT || 4000}`).replace(/\/+$/, '');
+  const webUrl = `http://localhost:${process.env.WEB_PORT || 3000}`;
 
   if (!orgId || !apiKey) {
     console.error('Missing LUMOAUTH_ORG_ID or LUMOAUTH_API_KEY in .env.');
@@ -265,50 +240,19 @@ async function runLiveWalkthrough() {
     docs: DOCS.scim,
   });
 
-  // 5. Optional bearer JWT isolation check against local Express API.
-  const accessToken = process.env.USER_ACCESS_TOKEN?.trim();
-  if (accessToken) {
-    const decoded = decodeJwtClaims(accessToken);
-    assert.ok(decoded?.payload?.org_slug, 'USER_ACCESS_TOKEN must be a JWT with an org_slug claim.');
-    const ownSlug = String(decoded.payload.org_slug);
-    const otherSlug = ownSlug === 'acme' ? 'globex' : 'acme';
-
-    const ownRes = await fetch(`${apiUrl}/api/orgs/${encodeURIComponent(ownSlug)}/projects`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    assert.equal(ownRes.status, 200, `Expected 200 for own org "${ownSlug}", got ${ownRes.status}`);
-    traceStep({
-      step: '5a',
-      title: `Express API served projects for active customer organization "${ownSlug}"`,
-      method: 'GET',
-      url: `${apiUrl}/api/orgs/${ownSlug}/projects`,
-      status: ownRes.status,
-      claims: decoded,
-      docs: DOCS.orgs,
-    });
-
-    const otherRes = await fetch(`${apiUrl}/api/orgs/${encodeURIComponent(otherSlug)}/projects`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    assert.equal(otherRes.status, 403, `Expected 403 cross-org refusal for "${otherSlug}", got ${otherRes.status}`);
-    const refusal = await otherRes.json();
-    assert.equal(refusal.error, 'not_your_organization');
-    traceStep({
-      step: '5b',
-      title: `Express API refused cross-organization access to "${otherSlug}"`,
-      method: 'GET',
-      url: `${apiUrl}/api/orgs/${otherSlug}/projects`,
-      status: otherRes.status,
-      note: `${refusal.error}: ${refusal.error_description}`,
-      docs: DOCS.orgs,
-    });
-  } else {
+  // 5. The browser part needs the running application and the demo password.
+  const demoPassword = process.env.DEMO_PASSWORD?.trim();
+  const web = await tryFetch(webUrl);
+  if (web.networkError || !demoPassword) {
     console.log(
-      '\nLive LumoAuth checks passed.\n' +
-        'To test the full browser walkthrough, run `npm run dev` and open http://localhost:3000.\n' +
-        'To test SCIM provisioning and offboarding from the CLI, run `npm run scim:sync`.',
+      `\n[skip] Browser walkthrough: ${
+        demoPassword ? `start Coretable with \`npm run dev\` (${webUrl} does not answer)` : 'set DEMO_PASSWORD in .env'
+      }.`,
     );
+    return;
   }
+  console.log('\n[5] Browser walkthrough');
+  await runBrowserWalkthrough({ admin, webUrl, demoPassword, log: (line) => console.log(`    ${line}`) });
 }
 
 (checkOnly ? runCheckMode() : runLiveWalkthrough()).catch((err) => {

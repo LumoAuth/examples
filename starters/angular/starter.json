@@ -1,5 +1,5 @@
 {
-  "create": "npx @angular/cli@19 new my-app --standalone --routing && cd my-app && npm install @lumoauth/client",
+  "create": "npx @angular/cli@22 new my-app --routing && cd my-app && npm install @lumoauth/client",
   "run": "cd starters/angular && npm install && npm start",
   "env": [
     "LUMOAUTH_URL",
@@ -40,19 +40,19 @@
       "description": "Displays the signed-in user's profile and a permission-checked edit button."
     },
     {
-      "path": "src/app/app.component.ts",
+      "path": "src/app/app.ts",
       "description": "Renders the page shell, navigation bar and router outlet."
     },
     {
       "path": "src/app/app.config.ts",
-      "description": "Configures the Angular router and change detection with Zone.js."
+      "description": "Configures the Angular router and the listeners for uncaught errors."
     },
     {
       "path": "package.json",
-      "description": "Lists the Angular 19 and `@lumoauth/client` dependencies and scripts."
+      "description": "Lists the Angular 22 and `@lumoauth/client` dependencies and scripts."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "`npm install`, `npm run typecheck` (`tsc --noEmit -p tsconfig.app.json`) and `npm run build` (`ng build`) passed with exit code 0."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from a clean copy on a new organization, with the application made in the portal as the page says. Development server: consent, sign-in, the dashboard signed in and signed out, reload, refresh of an expired token and before expiry, sign-out back to the app, a wrong `state` and `access_denied` on the callback, and the permission denied and then allowed. Production build (`npm run build`, served as static files): the same without the role. No console errors. The files of the page also build in a project from the `create` command."
 }

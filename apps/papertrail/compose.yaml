@@ -4,7 +4,7 @@ services:
       context: ./api
       dockerfile: Dockerfile
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     env_file:
       - .env
     environment:
@@ -25,15 +25,17 @@ services:
       context: ./web
       dockerfile: Dockerfile
     ports:
-      - "${WEB_PORT:-5173}:5173"
-    env_file:
-      - .env
+      - "127.0.0.1:${WEB_PORT:-5173}:5173"
+    # Only public values. The API key stays in the api container.
     environment:
       LUMOAUTH_URL: "${LUMOAUTH_URL:-https://app.lumoauth.dev}"
       LUMOAUTH_ORG_ID: "${LUMOAUTH_ORG_ID}"
       LUMOAUTH_CLIENT_ID: "${LUMOAUTH_CLIENT_ID}"
       API_URL: "${API_URL:-http://localhost:8000}"
       API_AUDIENCE: "${API_AUDIENCE:-http://localhost:8000}"
+      AUTHOR_EMAIL: "${AUTHOR_EMAIL:-}"
+      TEAMMATE_EMAIL: "${TEAMMATE_EMAIL:-}"
+      GUEST_EMAIL: "${GUEST_EMAIL:-}"
     depends_on:
       api:
         condition: service_healthy

@@ -1,5 +1,5 @@
 {
-  "create": "lumo init --framework express",
+  "create": "lumo init --framework express --dir my-app --client-id YOUR_CLIENT_ID",
   "run": "cd starters/express && cp .env.example .env && npm install && npm start",
   "env": [
     "LUMO_BASE_URL",
@@ -7,7 +7,7 @@
     "LUMO_CLIENT_ID",
     {
       "name": "LUMO_CLIENT_SECRET",
-      "text": "Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App."
+      "text": "Optional. The client secret of an application of the type **Web application**. Leave it empty for the Starter App."
     },
     {
       "name": "SESSION_SECRET",
@@ -16,14 +16,6 @@
     {
       "name": "PORT",
       "text": "Optional. The port that the server listens on. Default: `3000`."
-    },
-    {
-      "name": "APP_URL",
-      "text": "Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that sign-out returns here."
-    },
-    {
-      "name": "SIGNOUT_ALLOWED_ORIGINS",
-      "text": "Optional. Comma-separated origins whose pages may send a `POST` request to `/auth/logout`. Leave it empty to allow only this app."
     }
   ],
   "envFile": ".env.example",
@@ -34,10 +26,10 @@
     },
     {
       "path": "server.js",
-      "description": "Mounts `express-session`, the CSRF guard for sign-out, `lumoAuthMiddleware()`, the home route, and the protected `/api/me` route."
+      "description": "Mounts `express-session`, `lumoAuthMiddleware()`, the home route, and the protected `/api/me` route."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `npm install`, `node --check server.js`, and an HTTP boot smoke test covering `/`, `/api/me`, `/auth/login`, and `/auth/logout`."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from a clean copy on a new organization with the Starter App set up in the portal as the page says: consent, sign-in, `/api/me` signed in and signed out, reload, a request after the access token expired (the server renewed it), a wrong `state`, `/auth/login?return_to=` with another site, sign-out from another site (refused), sign-out back to the app, and an email address with HTML in it. The same again in production mode behind an HTTPS proxy with a confidential application. `lumo login` and `lumo init` of the published CLI ran, and the files equal its output apart from the differences on the page."
 }

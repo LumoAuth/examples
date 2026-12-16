@@ -1,31 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { ChevronRight, CircleAlert, Clock, ShieldCheck, ShieldQuestion } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
+import type { DecodedToken } from '@/lib/claims';
 
 type Json = Record<string, unknown>;
-
-function decodeBase64Url(part: string): Json | null {
-  try {
-    const normalized = part.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    const json = new TextDecoder().decode(bytes);
-    return JSON.parse(json) as Json;
-  } catch {
-    return null;
-  }
-}
-
-/** Splits and decodes a JWT for inspection. Always verify signatures on the server. */
-export function decodeToken(token: string): { header: Json; payload: Json } | null {
-  const parts = token.trim().split('.');
-  if (parts.length !== 3) return null;
-  const header = decodeBase64Url(parts[0]);
-  const payload = decodeBase64Url(parts[1]);
-  return header && payload ? { header, payload } : null;
-}
 
 const formatTime = (value: unknown) =>
   typeof value === 'number'
@@ -94,14 +73,8 @@ const CLAIMS: Array<{
   { key: 'iat', label: 'Issued', text: () => 'When LumoAuth issued the token.', format: formatTime },
 ];
 
-export interface TokenInspectorProps {
-  token: string;
-  verified?: boolean;
-  title?: string;
-}
-
-export function TokenInspector({ token, verified, title = 'Decoded JWT' }: TokenInspectorProps) {
-  const decoded = React.useMemo(() => decodeToken(token), [token]);
+/** Shows the claims of a token. The server decoded them and kept the token. */
+export function TokenInspector({ decoded }: { decoded: DecodedToken }) {
   const [rawOpen, setRawOpen] = React.useState(false);
   const [now, setNow] = React.useState<number | null>(null);
 
@@ -111,33 +84,19 @@ export function TokenInspector({ token, verified, title = 'Decoded JWT' }: Token
     return () => clearInterval(timer);
   }, []);
 
-  if (!decoded) {
-    return (
-      <div className="hd-token-empty">
-        <CircleAlert size={15} aria-hidden="true" />
-        <span>This token is opaque; inspect it through LumoAuth token introspection.</span>
-      </div>
-    );
-  }
-
   const { header, payload } = decoded;
   const exp = typeof payload.exp === 'number' ? payload.exp : null;
   const left = exp !== null && now !== null ? exp - now : null;
   const expired = left !== null && left <= 0;
-  const VerifiedIcon = verified ? ShieldCheck : ShieldQuestion;
 
   return (
-    <section className="hd-token" aria-label={title}>
+    <section className="hd-token" aria-label="Token claims">
       <header className="hd-token-head">
-        <strong>{title}</strong>
+        <strong>Token claims</strong>
         <div className="hd-token-badges">
           {Boolean(header.typ) && <span className="hd-pill hd-mono">{String(header.typ)}</span>}
           {Boolean(payload.act) && <span className="hd-pill hd-pill-accent">Delegated</span>}
-          {Boolean(payload.authorization_details) && <span className="hd-pill hd-pill-accent">JIT RAR</span>}
-          <span className={`hd-pill ${verified ? 'hd-pill-ok' : ''}`}>
-            <VerifiedIcon size={12} aria-hidden="true" />
-            {verified ? 'Verified' : 'Decoded locally'}
-          </span>
+          {Boolean(payload.authorization_details) && <span className="hd-pill hd-pill-accent">Approval</span>}
         </div>
       </header>
 

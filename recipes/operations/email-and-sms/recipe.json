@@ -12,6 +12,6 @@
   ],
   "steps": "no",
   "output": "placeholders: {{expires_in}} {{magic_url}} {{tenant_name}} {{user_name}}\npreview subject: Your sign-in link for Acme Corp\nsaved: magic_link\nsign-in link for email-template-user@example.com: sent",
-  "checkedOn": "2026-11-27",
-  "checkNote": "The script ran against an organization, and the sign-in link arrived with the new text. The provider steps were not followed: they need an account at an email or SMS provider."
+  "checkedOn": "2026-12-15",
+  "checkNote": "The email steps were followed with Custom SMTP and an own mail server: the test email and an invitation came through it. The script ran, and the sign-in link arrived with the new text, from a LumoAuth address. The SMS steps were read in the portal and not followed: they need an account at an SMS provider."
 }

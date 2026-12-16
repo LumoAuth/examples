@@ -33,18 +33,35 @@ npm install @lumoauth/react
 import { SignUp } from '@lumoauth/react';
 
 export default function SignUpPage() {
-  return <SignUp afterSignUpUrl="/welcome" signInUrl="/sign-in" />;
+  return <SignUp signInUrl="/sign-in" />;
 }
 ```
 
+The button opens the hosted sign-up page, which offers every method that your organization turned on.
+
+## Come back to your app after sign-up
+
+From this card, a new person ends on the account pages of LumoAuth and opens your app again from there. To bring the person back to your app by itself, start a normal sign-in that opens the sign-up page first:
+
+```tsx title="src/create-account.tsx"
+import { useAuth } from '@lumoauth/react';
+
+export function CreateAccount() {
+  const { signInWithRedirect } = useAuth();
+  return <button onClick={() => signInWithRedirect({ prompt: 'create' })}>Create an account</button>;
+}
+```
+
+The person confirms the email address, signs in, and comes back through [`AuthCallback`](/components/auth-callback).
+
 ## Sign-up in your own form
 
-The provider's `authStrategy="password"` shows fields for the name, the email address and the password. LumoAuth has no API that creates an account from such a form, so in `@lumoauth/react` 1.7.0 the button of this form throws an error. Keep the default strategy: the button opens the hosted sign-up page, which offers every method that your organization turned on.
+A web page cannot create an account through LumoAuth from a form of its own. The deprecated `authStrategy="password"` of the provider shows such a form, and its button reports an error. To create accounts from your server, see [Users with the Admin API](/recipes/accounts/users-with-the-admin-api).
 
 ## Props
 
 <PropsTable rows={[
-  {name: 'afterSignUpUrl', type: 'string', description: 'Where to go after sign-up. Defaults to the afterSignUpUrl of the provider.'},
-  {name: 'signInUrl', type: 'string', description: 'The address of your sign-in page, for the link under the card.'},
+  {name: 'afterSignUpUrl', type: 'string', description: 'Has no effect with the hosted sign-up page.'},
+  {name: 'signInUrl', type: 'string', description: 'The address of your sign-in page, for the link under the card.', default: "'/sign-in'"},
   {name: 'appearance', type: 'AppearanceProps', description: 'Theme, CSS variables and class name for this card. See Theming.'},
 ]} />

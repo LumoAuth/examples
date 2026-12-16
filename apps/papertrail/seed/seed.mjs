@@ -7,23 +7,24 @@
  *      and magic-link sign-in (`PATCH /admin/settings/branding`).
  *   2. Creates or updates the public SPA OAuth client "Papertrail Web"
  *      with PKCE, JWT access tokens, localhost redirect URI, and CORS origin.
- *   3. Creates the `papertrail.documents.comment` permission, the
- *      `design-reviewer` role holding it, and the `design-team` group holding
- *      that role.
+ *   3. Creates the permissions `papertrail.documents.comment` and
+ *      `papertrail.folders.create`, the `design-reviewer` role (comment) for the
+ *      `design-team` group, and the `papertrail-author` role (both) for Maya.
  *   4. Creates three verified fictional users:
  *        - Author:   Maya Chen    (maya.chen@northwind-labs.example)
  *        - Teammate: Liam Patel   (liam.patel@northwind-labs.example) -> member of `design-team`
  *        - Guest:    Samira Reyes (samira.reyes@partner-studio.example)
  *   5. Writes `seed/zanzibar-blueprint.json` with the exact `group`, `folder`,
  *      and `document` Zanzibar namespace schemas and initial relation tuples
- *      using the real LumoAuth user IDs, checks whether they are already
- *      active via `POST /api/v1/authz/zanzibar/check`, and prints the portal
- *      steps if any are not yet added.
+ *      using the real LumoAuth user IDs, checks each one with
+ *      `POST /api/v1/authz/zanzibar/check`, and prints the portal steps for
+ *      those that are missing.
  *
  * Running this script twice creates no duplicates.
  *
  * Usage:
  *   npm run seed
+ *   npm run seed -- --new-passwords   Sets and prints new passwords for Maya and Liam
  */
 
 import crypto from 'node:crypto';
@@ -43,6 +44,9 @@ const authorEmail = (process.env.AUTHOR_EMAIL || 'maya.chen@northwind-labs.examp
 const teammateEmail = (process.env.TEAMMATE_EMAIL || 'liam.patel@northwind-labs.example').trim().toLowerCase();
 const guestEmail = (process.env.GUEST_EMAIL || 'samira.reyes@partner-studio.example').trim().toLowerCase();
 const designGroupSlug = (process.env.DESIGN_GROUP_SLUG || 'design-team').trim();
+
+const newPasswords = process.argv.includes('--new-passwords');
+const passwords = {};
 
 const missing = [];
 if (!orgId) missing.push('LUMOAUTH_ORG_ID');
@@ -307,9 +311,10 @@ async function ensurePublicSpaClient() {
   return item.clientId;
 }
 
-async function ensureUser({ email, givenName, familyName, roleLabel }) {
+async function ensureUser({ email, givenName, familyName, roleLabel, passwordKey }) {
   const fullName = `${givenName} ${familyName}`;
-  const generatedPassword = `${crypto.randomBytes(18).toString('base64url')}#Aa1`;
+  const generated = `${crypto.randomBytes(18).toString('base64url')}#Aa1`;
+  const password = (!newPasswords && passwordKey && process.env[passwordKey]) || generated;
   const { item: user, created } = await client.ensure(
     `/admin/users?search=${encodeURIComponent(email)}`,
     (u) => typeof u.email === 'string' && u.email.toLowerCase() === email,
@@ -318,13 +323,14 @@ async function ensureUser({ email, givenName, familyName, roleLabel }) {
       name: fullName,
       givenName,
       familyName,
-      password: generatedPassword,
+      password,
       emailVerified: true,
       isActive: true,
     },
   );
 
   if (created) {
+    if (passwordKey) passwords[passwordKey] = password;
     console.log(`[created] ${roleLabel}: ${fullName} <${email}> (${user.id})`);
     return user;
   }
@@ -335,34 +341,65 @@ async function ensureUser({ email, givenName, familyName, roleLabel }) {
   } else {
     console.log(`[ok] ${roleLabel}: ${fullName} <${email}> (${user.id})`);
   }
+  if (newPasswords && passwordKey) {
+    await client.call('PUT', `/admin/users/${user.id}/password`, { password });
+    passwords[passwordKey] = password;
+    console.log(`[updated] ${roleLabel}: new password`);
+  }
   return user;
 }
 
-async function ensureGroupAndRole(teammateId) {
-  const { item: perm, created: permCreated } = await client.ensure(
-    '/admin/permissions',
-    (p) => p.slug === 'papertrail.documents.comment',
-    {
-      name: 'Comment on Papertrail documents',
-      slug: 'papertrail.documents.comment',
-      description: 'Post review notes on shared documents in Papertrail.',
-    },
-  );
-  console.log(`[${permCreated ? 'created' : 'ok'}] permission ${perm.slug}`);
-
-  const { item: role, created: roleCreated } = await client.ensure(
-    '/admin/roles',
-    (r) => r.slug === 'design-reviewer',
-    {
-      name: 'Design reviewer',
-      slug: 'design-reviewer',
-      description: 'Teammates who can comment on shared design specs.',
-    },
-  );
-  await client.call('PUT', `/admin/roles/${role.id}/permissions`, {
-    permissions: [perm.slug],
+async function ensurePermission(slug, name, description) {
+  const { item, created } = await client.ensure('/admin/permissions', (p) => p.slug === slug, {
+    name,
+    slug,
+    description,
   });
-  console.log(`[${roleCreated ? 'created' : 'ok'}] role ${role.slug} -> [${perm.slug}]`);
+  console.log(`[${created ? 'created' : 'ok'}] permission ${item.slug}`);
+}
+
+async function ensureRole(slug, name, description, permissions) {
+  const { item, created } = await client.ensure('/admin/roles', (r) => r.slug === slug, {
+    name,
+    slug,
+    description,
+  });
+  await client.call('PUT', `/admin/roles/${item.id}/permissions`, { permissions });
+  console.log(`[${created ? 'created' : 'ok'}] role ${item.slug} -> [${permissions.join(', ')}]`);
+  return item;
+}
+
+async function ensureGroupAndRoles(authorId, teammateId) {
+  await ensurePermission(
+    'papertrail.documents.comment',
+    'Comment on Papertrail documents',
+    'Post review notes on shared documents, and see who can open them.',
+  );
+  await ensurePermission(
+    'papertrail.folders.create',
+    'Create Papertrail folders',
+    'Create new folders in Papertrail.',
+  );
+  const role = await ensureRole(
+    'design-reviewer',
+    'Design reviewer',
+    'Teammates who can comment on shared design specs.',
+    ['papertrail.documents.comment'],
+  );
+  const authorRole = await ensureRole(
+    'papertrail-author',
+    'Papertrail author',
+    'People who create folders and comment on documents.',
+    ['papertrail.documents.comment', 'papertrail.folders.create'],
+  );
+
+  const authorRoles = (await client.call('GET', `/admin/users/${authorId}/roles`))?.data ?? [];
+  if (authorRoles.some((r) => r.slug === authorRole.slug)) {
+    console.log(`[ok] author already holds the role ${authorRole.slug}`);
+  } else {
+    await client.call('POST', `/admin/users/${authorId}/roles`, { roleSlug: authorRole.slug });
+    console.log(`[added] author -> role ${authorRole.slug}`);
+  }
 
   const { item: group, created: groupCreated } = await client.ensure(
     '/admin/groups',
@@ -390,29 +427,22 @@ async function ensureGroupAndRole(teammateId) {
   }
 }
 
-async function probeZanzibarLive(authorId, teammateId) {
-  try {
-    const ownerCheck = await client.callAuthz('POST', '/zanzibar/check', {
-      object: 'document:design-tokens',
-      relation: 'owner',
-      subject: `user:${authorId}`,
+/** Asks LumoAuth for each initial relationship and returns the ones that are missing. */
+async function findMissingTuples(tuples) {
+  const missing = [];
+  for (const tuple of tuples) {
+    const answer = await client.callAuthz('POST', '/zanzibar/check', {
+      object: `${tuple.objectNamespace}:${tuple.objectId}`,
+      relation: tuple.relation,
+      subject: subjectOf(tuple),
     });
-    const inheritedCheck = await client.callAuthz('POST', '/zanzibar/check', {
-      object: 'document:design-tokens',
-      relation: 'viewer',
-      subject: `user:${teammateId}`,
-    });
-    return {
-      reachable: true,
-      ownerAllowed: Boolean(ownerCheck?.allowed),
-      inheritedAllowed: Boolean(inheritedCheck?.allowed),
-    };
-  } catch (err) {
-    return {
-      reachable: false,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    if (answer?.allowed !== true) missing.push(tuple);
   }
+  return missing;
+}
+
+function subjectOf(tuple) {
+  return `${tuple.userNamespace}:${tuple.userId}${tuple.userRelation ? `#${tuple.userRelation}` : ''}`;
 }
 
 async function main() {
@@ -426,21 +456,24 @@ async function main() {
     givenName: 'Maya',
     familyName: 'Chen',
     roleLabel: 'Author',
+    passwordKey: 'AUTHOR_PASSWORD',
   });
   const teammate = await ensureUser({
     email: teammateEmail,
     givenName: 'Liam',
     familyName: 'Patel',
     roleLabel: 'Teammate',
+    passwordKey: 'TEAMMATE_PASSWORD',
   });
   const guest = await ensureUser({
     email: guestEmail,
     givenName: 'Samira',
     familyName: 'Reyes',
     roleLabel: 'Guest',
+    // No password: Samira signs in with the link from her email.
   });
 
-  await ensureGroupAndRole(teammate.id);
+  await ensureGroupAndRoles(author.id, teammate.id);
 
   const initialTuples = buildInitialTuples({
     authorId: author.id,
@@ -464,32 +497,31 @@ async function main() {
   fs.writeFileSync(blueprintPath, JSON.stringify(blueprint, null, 2) + '\n', 'utf8');
   console.log(`\n[written] Zanzibar portal blueprint -> seed/zanzibar-blueprint.json`);
 
-  const probe = await probeZanzibarLive(author.id, teammate.id);
-  console.log('\n--- Zanzibar namespaces & tuples status ---');
-  if (probe.reachable && probe.ownerAllowed && probe.inheritedAllowed) {
-    console.log('[ok] LumoAuth Zanzibar checks already pass for both direct owner and inherited group viewer.');
+  const missingTuples = await findMissingTuples(initialTuples);
+  console.log('\n--- Zanzibar namespaces and tuples ---');
+  if (missingTuples.length === 0) {
+    console.log(`[ok] LumoAuth knows all ${initialTuples.length} initial relationships.`);
   } else {
-    if (!probe.reachable) {
-      console.log(`[info] Could not probe /api/v1/authz/zanzibar/check (${probe.error}).`);
-      console.log('       Make sure your API key holds the `authz:check` scope and your user holds `policies.view`.');
+    console.log(`[action needed] ${missingTuples.length} of ${initialTuples.length} relationships are missing.`);
+    console.log('                LumoAuth has no REST API for them, so add them in the portal:');
+    if (missingTuples.length === initialTuples.length) {
+      console.log('\n  1. Create three namespaces at:');
+      console.log(`     ${blueprint.portal.createNamespace}`);
+      console.log('     For each one, enter the name, open "Schema JSON", and paste the line:');
+      for (const [name, schema] of Object.entries(ZANZIBAR_NAMESPACES)) {
+        console.log(`\n     ${name}`);
+        console.log(`     ${JSON.stringify(schema)}`);
+      }
     } else {
-      console.log('[action needed] LumoAuth does not expose a REST API for writing Zanzibar namespaces or tuples.');
-      console.log('                Add the three namespaces and initial tuples once in the portal:');
+      console.log('\n  1. The namespaces exist.');
     }
-    console.log(`\n  1. Create namespaces ("group", "folder", "document") at:`);
-    console.log(`     ${blueprint.portal.createNamespace}`);
-    console.log(`     Schemas are saved in seed/zanzibar-blueprint.json.`);
-    console.log(`\n  2. Add these ${initialTuples.length} tuples at:`);
+    console.log('\n  2. Add these tuples at:');
     console.log(`     ${blueprint.portal.createTuple}\n`);
-    for (const t of initialTuples) {
-      const subject = t.userRelation
-        ? `${t.userNamespace}:${t.userId}#${t.userRelation}`
-        : `${t.userNamespace}:${t.userId}`;
-      console.log(`     ${t.objectNamespace}:${t.objectId}#${t.relation}@${subject}`);
+    for (const t of missingTuples) {
+      console.log(`     ${t.objectNamespace}:${t.objectId}#${t.relation}@${subjectOf(t)}`);
     }
-    console.log(`\n  3. Verify inheritance in the portal Tester at:`);
-    console.log(`     ${blueprint.portal.tester}`);
-    console.log(`     (Requires the Fine-grained authorization add-on: https://docs.lumoauth.dev/pricing-matrix)`);
+    console.log('\n  3. Run `npm run seed` again. It checks every relationship.');
+    console.log('     (Requires the Fine-grained authorization add-on: https://docs.lumoauth.dev/pricing-matrix)');
   }
 
   printEnvBlock({
@@ -506,10 +538,20 @@ async function main() {
     GUEST_USER_ID: guest.id,
     GUEST_EMAIL: guestEmail,
     DESIGN_GROUP_SLUG: designGroupSlug,
+    ...passwords,
   });
+
+  if (Object.keys(passwords).length === 0) {
+    console.log('\nFor new passwords of Maya and Liam, run: npm run seed -- --new-passwords');
+  }
 }
 
 main().catch((err) => {
   console.error('\nSeed failed:', err.message);
+  const needed = err instanceof ApiError && err.status === 403 && err.body?.details?.required_scopes;
+  if (needed) {
+    console.error(`Create an API key that has the scope ${needed.join(', ')}:`);
+    console.error(`  ${client.portalUrl}/settings/api-keys`);
+  }
   process.exit(1);
 });

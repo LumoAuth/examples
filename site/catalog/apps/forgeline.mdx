@@ -1,9 +1,9 @@
 ---
 title: "Forgeline"
-description: "An internal developer platform: a CLI that signs in with a code, a gateway, and three services that pass identity along with a narrower token at each hop."
+description: "An internal developer platform: a CLI that signs in with a code, and a gateway that gives each of three services its own narrow token for the same developer."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Protocol corners"
   order: 30
   stack: "Go CLI, Go gateway, services in Go, Python and Node.js"
@@ -12,7 +12,7 @@ catalog:
   frameworks: ["go-http", "fastapi", "express", "github-actions"]
   features: ["device-flow", "client-credentials", "token-exchange", "resource-indicators", "introspection-revocation", "token-verification", "scopes", "api-keys", "rbac", "authz-check", "generated-clients", "cli", "refresh-tokens", "rate-limiting", "sandboxes", "config-as-code"]
   standards: ["rfc8628", "rfc8693", "rfc8707", "rfc7662", "rfc7009", "rfc9068", "rfc6750", "rfc6749", "rfc7519"]
-  docs: ["tracks/backend", "oauth/token", "oauth/introspect", "oauth/resource-indicators", "oauth/scopes", "user-guide/applications/api-keys", "cli/index"]
+  docs: ["tracks/backend", "oauth/token", "oauth/introspect", "oauth/resource-indicators", "oauth/scopes", "user-guide/applications/api-keys", "cli"]
   source: "examples/apps/forgeline"
 ---
 
@@ -20,64 +20,63 @@ import app from '@site/src/generated/apps/forgeline.json';
 
 ## Scenario
 
-Northwind Labs runs an internal developer platform called Forgeline. A developer types `forge deploy staging` in a terminal. The CLI holds a token for that developer. The gateway checks that token and calls the build service, which calls the artifact service, which calls the deploy service. Each service receives a token that names only itself as the audience. A nightly cleanup job runs with no person behind it and holds only one narrow scope.
+Northwind Labs runs an internal developer platform called Forgeline. A developer types `forge deploy staging` in a terminal. The CLI holds a token for that developer. The gateway checks the token and calls three services: build, artifact and deploy. Each service receives a token that names the developer, only that service as the audience, and only one scope. A nightly cleanup job runs with no person behind it and holds one narrow scope.
 
 ## People and agents
 
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
-| Developer | Runs `forge login` and `forge deploy`. | A user who holds a role for each target environment (`deploy-staging` or `deploy-production`). |
-| Nightly cleanup job | Prunes expired container layers once per night. | A confidential application that uses the client credentials grant with one scope (`builds:prune`). |
-| Three internal services | Build, artifact signing, and deployment. | Three resource audiences (`build-service`, `artifact-service`, `deploy-service`) with separate scopes. |
-| CI pipeline | Applies scopes, permissions, and roles to a sandbox on every pull request. | A scoped API key for the organization, used by the `lumo` CLI and `@lumoauth/api-client`. |
+| Developer | Runs `forge login` and `forge deploy`. | A user with a role for each target environment (`deploy-staging` or `deploy-production`). |
+| Gateway | Signs developers in for the CLI and exchanges their tokens. | A confidential application (`Forgeline`) with the device authorization grant, refresh tokens and token exchange. |
+| Three internal services | Build, publish and deploy. | Three audiences (resource indicators). The services hold no client secret. |
+| Nightly cleanup job | Removes old builds once per night. | A confidential application with the client credentials grant and one scope (`builds:prune`). |
+| CI pipeline | Tests the configuration in a sandbox on every pull request. | An API key of the organization, used by the `lumo` CLI and `@lumoauth/api-client`. |
 
 ## Flows
 
 | Flow | What happens | What LumoAuth does |
 |---|---|---|
-| Login | `forge login` prints a short code and a verification URL. | Runs the device authorization grant (RFC 8628). Issues rotating refresh tokens to keep the CLI signed in. |
-| Gateway | The gateway receives a call with a Bearer token. | Verifies JWTs locally against the organization's JWKS, and checks opaque tokens with cached RFC 7662 introspection. |
-| Hop | Each service calls the next service down the chain. | Runs RFC 8693 token exchange with an RFC 8707 `resource` indicator and narrower scopes. Keeps the developer as `sub`. |
-| Permission | The deploy service checks whether the developer may release to staging or production. | Evaluates `deploy.staging` or `deploy.production` for the developer's `sub` through `@lumoauth/backend`. |
-| Machine | `forge cleanup` prunes old builds on a schedule. | Issues a token from the client credentials grant bound to `build-service` with `builds:prune`, and rejects disallowed scopes. |
-| Pipeline | GitHub Actions starts a sandbox on a pull request and checks for drift. | Spawns a temporary sandbox with `lumo dev start`, applies configuration through `@lumoauth/api-client`, and deletes the sandbox. |
+| Login | `forge login` prints a short code and an address. | Runs the device authorization grant (RFC 8628), and issues a refresh token that changes at each use. |
+| Gateway | The gateway receives the developer's token. | Publishes the keys that verify the token, and tells through introspection (RFC 7662) whether the token was revoked. |
+| Service | The gateway calls each service with a new token. | Exchanges the token (RFC 8693) for one with a single audience (RFC 8707) and a single scope. `sub` stays the developer. |
+| Permission | The deploy service asks whether the developer may deploy to the environment. | Checks `deploy.staging` or `deploy.production`. |
+| Machine | `forge cleanup` removes old builds. | Issues a token for `build-service` with `builds:prune`, and refuses every other scope. |
+| Logout | `forge logout` ends the sign-in. | Revokes the refresh token (RFC 7009) and every access token that came from it. |
+| Pipeline | GitHub Actions tests a change of the configuration. | Creates a sandbox organization, and deletes it at the end. |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  dev["Developer (forge CLI)"] -->|"1. Device flow (RFC 8628)"| lumo["LumoAuth organization"]
-  dev -->|"2. POST /v1/deploy"| gw["Gateway (Go :4100)"]
-  gw -->|"3. JWKS verify / RFC 7662 + exchange"| lumo
-  gw -->|"4. Token aud: build-service"| build["Build service (Go :4101)"]
-  build -->|"5. RFC 8693 exchange"| lumo
-  build -->|"6. Token aud: artifact-service"| art["Artifact service (FastAPI :4102)"]
-  art -->|"7. RFC 8693 exchange"| lumo
-  art -->|"8. Token aud: deploy-service"| dep["Deploy service (Express :4103)"]
-  dep -->|"9. Check deploy.staging / deploy.production"| lumo
-  job["Nightly job (forge cleanup)"] -->|"10. client_credentials (builds:prune)"| lumo
-  job -->|"11. POST /v1/cleanup"| gw
+  dev["forge CLI"] -->|"1. Login, deploy"| gw["Gateway (Go)"]
+  gw -->|"2. Device flow, introspection, token exchange"| lumo["LumoAuth organization"]
+  gw -->|"3. builds:run"| build["Build service (Go)"]
+  gw -->|"4. artifacts:publish"| art["Artifact service (FastAPI)"]
+  gw -->|"5. deployments:write"| dep["Deploy service (Express)"]
+  dep -->|"6. Permission check"| lumo
+  job["Nightly job"] -->|"7. Client credentials"| lumo
+  job -->|"8. builds:prune"| gw
 ```
 
 ## Parts
 
 | Part | Built with | Job |
 |---|---|---|
-| CLI (`cli/`) | Go, `github.com/lumoauth/lumo-auth-go` | Runs `forge login`, `forge deploy <env>`, `forge cleanup`, `forge logout`, and `forge doctor`. Prints a structured "How this works" trace of every hop. |
-| Gateway (`gateway/`) | Go `net/http`, `github.com/lumoauth/lumo-auth-go` | Verifies JWTs locally, introspects opaque tokens with a 30-second cache, and exchanges tokens for `build-service`. |
-| Build service (`build-service/`) | Go `net/http`, `github.com/lumoauth/lumo-auth-go` | Checks audience `build-service` and scope `builds:run`, exchanges tokens for `artifact-service`, and handles `/v1/prune`. |
-| Artifact service (`artifact-service/`) | Python FastAPI, `lumoauth[fastapi,verify]` | Checks audience `artifact-service` and scope `artifacts:publish`, signs an image digest, and exchanges tokens for `deploy-service`. |
-| Deploy service and CI sync (`deploy-service/`) | Express 5, `@lumoauth/backend`, `@lumoauth/agent`, `@lumoauth/api-client` | Checks audience `deploy-service` and RBAC permissions, returns the 3-hop audit trail, and applies configuration in CI. |
-| Seed script (`seed/`) | Node.js 20+ (no external packages) | Creates the CLI application, service applications, scopes, permissions, and roles through the Admin API without creating duplicates. |
+| CLI (`cli/`) | Go, `github.com/lumoauth/lumo-auth-go` | Runs `forge login`, `deploy`, `cleanup`, `logout` and `doctor`, and prints every step with the decoded claims. |
+| Gateway (`gateway/`) | Go `net/http`, `github.com/lumoauth/lumo-auth-go` | Signs developers in for the CLI, verifies and introspects their tokens, and exchanges them for each service. |
+| Build service (`build-service/`) | Go `net/http`, `github.com/lumoauth/lumo-auth-go` | Checks the audience and the scope, runs builds, and removes old ones for the nightly job. |
+| Artifact service (`artifact-service/`) | Python FastAPI, `lumoauth[fastapi,verify]` | Checks the audience and the scope, and publishes the image. |
+| Deploy service (`deploy-service/`) | Express 5, `@lumoauth/agent`, `@lumoauth/backend`, `@lumoauth/api-client` | Checks the audience, the scope and the permission, and deploys. Also has the script for CI. |
 
 ## What the seed script creates
 
-- Four custom OAuth scopes: `builds:run`, `builds:prune`, `artifacts:publish`, and `deployments:write`.
-- A public application (`Forgeline CLI`) with the device authorization grant and refresh tokens.
-- Confidential applications for the gateway and the three services (`build-service`, `artifact-service`, `deploy-service`) with token exchange turned on.
-- A confidential application (`Forgeline Nightly Cleanup`) with the client credentials grant and the `builds:prune` scope only.
+- Four OAuth scopes: `builds:run`, `builds:prune`, `artifacts:publish` and `deployments:write`.
+- A confidential application (`Forgeline`) with the device authorization grant, refresh tokens and token exchange.
+- A confidential application (`Forgeline Nightly Cleanup`) with the client credentials grant and the scope `builds:prune` only.
 - Two permissions (`deploy.staging`, `deploy.production`) and two roles (`deploy-staging`, `deploy-production`).
-- Portal instructions for creating the scoped API key that CI and `deploy-service` use.
+- A developer account (`dev@northwind-labs.example.com`) with the role `deploy-staging`. The script prints its password.
+
+A second run creates no duplicates.
 
 ## Settings
 
@@ -91,19 +90,28 @@ flowchart LR
 
 <AppRun app={app} />
 
+The seed script prints values for `.env`. Copy them before `npm run dev`.
+
 ## Walkthrough
 
-1. Copy `.env.example` to `.env`, set `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY`, and run `npm run seed`. Copy the printed IDs and client secrets into `.env`.
-2. Start all four services with `npm run dev`, and run `cd cli && go run . doctor` to confirm that every CLI setting is present.
-3. Run `go run . login`. Open the verification URL in a browser, enter the displayed code, and approve sign-in.
-4. Run `go run . deploy staging`, and inspect the decoded claims (`sub`, `aud`, `scope`, `client_id`) for all three hops in the terminal output.
-5. Run `go run . deploy production` without the `deploy-production` role, and read the `403` refusal that names `deploy.production`.
-6. Run `go run . cleanup` to watch the nightly job prune builds with `builds:prune` and receive an `invalid_scope` error when asking for `deployments:write`.
-7. Run `npm --prefix deploy-service install && npm run ci:check` to confirm that `@lumoauth/api-client` detects zero configuration drift.
+1. Copy `.env.example` to `.env`. Set `LUMOAUTH_ORG_ID`, `LUMOAUTH_API_KEY` and `DEPLOY_SERVICE_API_KEY`. Run `npm run seed`, and copy the values that it prints into `.env`.
+2. Start the gateway and the services with `npm run dev`. In a second terminal, open the folder `cli` and run `go run . doctor`. It finds every setting.
+3. Run `go run . login`. Open the address in a browser, sign in as `dev@northwind-labs.example.com` with `DEVELOPER_PASSWORD`, and click **Authorize**. If you click **Deny**, the command ends and saves no token.
+4. Run `go run . deploy staging`. Compare the claims of the three services in the output: `sub` stays the same, and `aud` and `scope` differ each time.
+5. Run `go run . deploy production`. The command ends with `REFUSED (403)` and names the permission `deploy.production`.
+6. In the portal, give the developer the role **Deploy Production**, and run the command again. Now it deploys.
+7. Run `go run . cleanup`. The nightly job removes builds with `builds:prune`. Its request for `deployments:write` answers `invalid_scope`.
+8. Run `go run . logout`. The old access token and the old refresh token stop working at once.
+9. In the folder of the application, run `npm --prefix deploy-service install` and `npm run ci:check`. The script reports `0 change(s) needed`.
 
 ## Before you run it
 
-- RFC 8707 resource indicators must be absolute `https://` URIs (or `http://localhost`) without fragments. Forgeline uses `https://build.forgeline.example.com`, `https://artifacts.forgeline.example.com`, and `https://deploy.forgeline.example.com` as JWT `aud` values. Container addresses (`http://build-service:4101`) are kept separate for HTTP routing.
-- LumoAuth binds client-initiated RFC 8693 token exchange and RFC 7662 opaque introspection to the calling confidential client's own `client_id`. A subject token minted for a different client or for another audience URI is rejected with `invalid_grant`. An opaque token from another client returns `{ "active": false }`.
-- API keys for an organization are created only in the portal under **API Keys**, never through the Admin API. Give the key `admin:settings:read` and `admin:settings:write` when GitHub Actions spawns temporary sandboxes, plus `authz:check` for permission checks in `deploy-service`.
-- Token exchange, custom scopes, and temporary sandboxes depend on your organization's plan. Check what your plan includes in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- You need Docker with Docker Compose, Node.js 20 or later, and Go 1.22 or later.
+- LumoAuth exchanges a JWT access token only for the application that its audience names. A token with a service as its audience therefore cannot be exchanged again. That is why one gateway makes all three exchanges, and why the CLI signs in through the gateway.
+- Resource indicators are names. Use absolute `https://` addresses without a fragment. They need no DNS entry, and the services have other addresses inside Docker.
+- To limit the gateway to your three services, add their audiences under **Resource indicators** on the application `Forgeline`. With an empty list, it may name any resource.
+- `@lumoauth/backend` keeps permission answers in memory by default. The deploy service turns that off, so a role change applies to the next deploy.
+- The gateway keeps an introspection answer for 30 seconds. With more than one gateway, a revoked token can work that much longer at the others.
+- The build, the image and the deployment are sample data. No container registry and no cluster is involved.
+- The workflow file works when the folder of the application is the root of a repository.
+- Check that your plan includes token exchange, custom scopes and sandboxes in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

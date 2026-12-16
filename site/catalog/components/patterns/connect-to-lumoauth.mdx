@@ -1,0 +1,152 @@
+---
+title: "Connect a pattern to LumoAuth"
+description: "The few lines of server code between a pattern and LumoAuth: who calls, with which credential, and what a refusal looks like."
+catalog:
+  type: "guide"
+  group: "Agent patterns"
+  order: 5
+  packages: ["@lumoauth/nextjs"]
+  features: ["sessions", "admin-api", "scopes"]
+  docs: ["quickstarts/nextjs", "api-reference/authentication"]
+---
+
+A pattern takes data and callbacks, and never calls LumoAuth itself. A route on your server makes the call, so no secret and no token reaches the browser. The pages of the patterns use the two files below.
+
+This page uses Next.js. In another framework, keep the same four rules:
+
+1. **The browser calls your server**, and your server calls LumoAuth.
+2. **Use the token of the person when you can.** LumoAuth then checks what that person may do.
+3. **With an API key, check the person yourself.** A key acts for your whole organization.
+4. **Refuse a change that another site started.** The browser sends your session cookie by itself.
+
+## Set up sign-in
+
+Install the package and set the variables as in the [Next.js starter](/starters/nextjs). Ask for the scopes that your patterns need, and allow the same scopes for the application.
+
+```ts title="app/api/auth/[...lumoauth]/route.ts"
+import { createRouteHandler } from '@lumoauth/nextjs/server';
+
+export const { GET, POST } = createRouteHandler({
+  scope: 'openid profile email offline_access jit:approve mfa:read',
+});
+```
+
+| Pattern | Scopes of the person |
+|---|---|
+| Approval request, approvals inbox | `jit:approve` |
+| Kill switch, agent credentials | `admin:agents:read`, `admin:agents:write` |
+| Agent activity, audit log table | `admin:audit:read` |
+| Webhook deliveries | `admin:webhooks:read`, `admin:webhooks:write` |
+| Sign-in methods | `mfa:read` |
+| Step-up prompt, trusted browsers | `mfa:manage` |
+
+A scope alone is not enough: the person also needs the permission in LumoAuth. Ask for the `admin:` scopes only in an app for your own staff.
+
+## On the server
+
+```ts title="lib/lumo.ts"
+import 'server-only';
+import { auth } from '@lumoauth/nextjs/server';
+
+const domain = process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN ?? 'https://app.lumoauth.dev';
+const api = `${domain}/orgs/${process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID}/api/v1`;
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+/** An answer that is not a success. `route()` sends its status and message to the browser. */
+export class CallError extends Error {
+  constructor(readonly status: number, readonly body: Record<string, any>) {
+    super(body.message ?? body.error_description ?? `The call failed with status ${status}.`);
+  }
+}
+
+async function read(response: Response): Promise<any> {
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new CallError(response.status, body);
+  return body;
+}
+
+const init = (method: Method, body?: unknown): RequestInit => ({
+  method,
+  cache: 'no-store',
+  headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+/** Calls LumoAuth with the token of the signed-in person. LumoAuth checks what that person may do. */
+export async function asPerson(method: Method, path: string, body?: unknown) {
+  const session = await auth();
+  if (!session.isSignedIn) throw new CallError(401, { message: 'Sign in first.' });
+  return read(await session.fetch(api + path, init(method, body)));
+}
+
+/** Calls LumoAuth with the API key of your app. Check first that the person may do this. */
+export async function asApp(method: Method, path: string, body?: unknown) {
+  const request = init(method, body);
+  const headers = { ...request.headers, 'X-API-Key': process.env.LUMOAUTH_API_KEY! };
+  return read(await fetch(api + path, { ...request, headers }));
+}
+
+/** Puts a value from the browser into a path. */
+export const part = (value: string) => encodeURIComponent(value);
+
+type Params = Record<string, string>;
+
+/**
+ * Makes a route handler. A call that changes something must come from a page
+ * of your own app, and an error becomes JSON with a message.
+ */
+export function route(work: (params: Params, request: Request) => Promise<unknown>) {
+  return async (request: Request, context: { params: Promise<any> }): Promise<Response> => {
+    const headers = { 'Cache-Control': 'no-store' };
+    if (request.method !== 'GET' && request.headers.get('sec-fetch-site') !== 'same-origin') {
+      return Response.json({ message: 'This call must come from the app itself.' }, { status: 403, headers });
+    }
+    try {
+      return Response.json((await work(await context.params, request)) ?? {}, { headers });
+    } catch (error) {
+      if (!(error instanceof CallError)) throw error;
+      const { message, body, status } = error;
+      return Response.json({ message, error: body.error, details: body.details }, { status, headers });
+    }
+  };
+}
+```
+
+`route` refuses a change unless the browser says that the call came from the same origin. Every current browser sends `Sec-Fetch-Site` on an HTTPS page.
+
+## In the browser
+
+```ts title="lib/send.ts"
+/** A refused call. `body` holds the JSON of the answer, with `details` for a 403. */
+export class SendError extends Error {
+  constructor(readonly status: number, readonly body: Record<string, any>) {
+    super(body.message ?? 'That did not work. Try again.');
+  }
+}
+
+/** Calls a route of your own app. Throws the message of the answer when the call fails. */
+export async function send(path: string, method = 'GET', body?: unknown): Promise<any> {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new SendError(response.status, answer);
+  return answer;
+}
+```
+
+The patterns show the message of an error that a callback throws. So a refused decision stays on the card, and the person can read why.
+
+## Two things to know in Next.js
+
+- **Map the data in a client component.** A pattern file starts with `'use client'`, so a server component cannot call its `from…` function. Pass the rows as they are, and map them in the client component.
+- **Give the page a loading state.** With `cacheComponents`, the build stops at a page that reads the session without one. One file is enough:
+
+```tsx title="app/loading.tsx"
+export default function Loading() {
+  return <p className="p-6 text-sm text-muted-foreground" role="status">Loading…</p>;
+}
+```

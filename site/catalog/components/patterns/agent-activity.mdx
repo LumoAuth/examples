@@ -25,39 +25,62 @@ The audit record of one agent, in a form that a person can read. Use it on the p
 
 ## Usage
 
-Map the audit events of your organization to the events of the timeline.
+`fromAuditLog` maps a row of the audit log. Give it a second argument to say the event in your own words: the audit log names the event type, and your product knows what it means to its users.
 
 ```tsx title="app/agents/[id]/activity.tsx"
-import { AgentActivity, type ActivityEvent } from '@/components/agent-activity';
+'use client';
 
-export function Activity({ events, onLoadMore }: { events: ActivityEvent[]; onLoadMore: () => void }) {
+import { AgentActivity, fromAuditLog } from '@/components/agent-activity';
+
+const WORDS: Record<string, string> = {
+  'jit.task_created': 'Started a task',
+  'oauth.agent_token_issued': 'Signed in',
+};
+
+export function Activity({ rows }: { rows: Array<Record<string, any>> }) {
   return (
     <AgentActivity
-      events={events}
-      traceHref={(traceId) => `https://cloud.langfuse.com/trace/${traceId}`}
-      onLoadMore={onLoadMore}
+      events={rows.map((row) => fromAuditLog(row, WORDS[row.eventType]))}
+      traceHref={(traceId) => `https://traces.example.com/${traceId}`}
     />
   );
 }
 ```
 
-Your API route reads the audit log with a credential that may read it, filtered by the agent. Write the `summary` of each event in your own words: the audit log gives the event type and its data, and your product knows what they mean to its users.
+```tsx title="app/agents/[id]/page.tsx"
+import { protectPage } from '@lumoauth/nextjs/server';
+
+import { asPerson, part } from '@/lib/lumo';
+import { Activity } from './activity';
+
+export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  await protectPage({ returnTo: `/agents/${part(id)}` });
+  const { data } = await asPerson('GET', `/admin/audit-logs?limit=50&search=${part(id)}`);
+  return <Activity rows={data} />;
+}
+```
+
+`asPerson` is on the page [Connect a pattern to LumoAuth](/components/patterns/connect-to-lumoauth). The session needs the scope `admin:audit:read`.
 
 ## Where the data comes from
 
 | What the pattern shows | Call |
 |---|---|
-| The events of one agent | Admin API, audit logs, filtered by the agent |
+| The events of one agent | `GET /admin/audit-logs?search={agentId}`. It also finds the decisions that people made about the agent. |
+| Only what the agent did itself | `GET /admin/audit-logs?actorId={agentId}` |
 | From the terminal | `lumo logs` |
-| The trace of an event | The trace ID that LumoAuth stores with each audit row, from the `traceparent` header of the request |
+| The trace of an event | `traceId` of the row, from the `traceparent` header of the request |
 | New events as they happen | Webhooks, for the event types that you chose |
+
+LumoAuth records each refused answer of the Ask API as `agent.capability_check_denied`. It does not record an allowed answer.
 
 ## States
 
 <PatternPreview name="agent-activity" story="States" minHeight={460} />
 
 - **A quiet agent.** Nothing has happened yet.
-- **A run of refusals.** The filter "Refused" counts them, and each shows its reason.
+- **Rows of the audit log**, mapped with `fromAuditLog` and without words of your own.
 
 ## Props
 

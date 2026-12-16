@@ -69,10 +69,6 @@ code {
   word-break: break-all;
 }
 
-.cg-center {
-  text-align: center;
-}
-
 .cg-text-ok {
   color: var(--ok);
 }
@@ -137,12 +133,6 @@ code {
   padding: 14px 16px;
   border-bottom: 1px solid var(--border);
   background: rgba(17, 24, 39, 0.92);
-}
-
-.cg-topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .cg-brand {
@@ -298,11 +288,6 @@ code {
   border-bottom-left-radius: 4px;
 }
 
-.cg-bubble-assistant.is-revoked {
-  border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(127, 29, 29, 0.25);
-}
-
 .cg-mini-cards {
   list-style: none;
   padding: 0;
@@ -329,14 +314,6 @@ code {
 .cg-mini-card strong {
   display: block;
   font-size: 13px;
-}
-
-.cg-mini-flight {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex: 1;
 }
 
 .cg-approval-card {
@@ -453,13 +430,6 @@ code {
 .cg-list-item,
 .cg-list-empty,
 .cg-agent-card,
-.cg-note-box {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 13px;
-}
-
 .cg-list-item {
   display: flex;
   justify-content: space-between;
@@ -470,13 +440,6 @@ code {
 .cg-agent-card {
   display: grid;
   gap: 12px;
-}
-
-.cg-agent-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
 }
 
 .cg-caps {
@@ -506,11 +469,6 @@ code {
 .cg-meter-fill {
   height: 100%;
   background: linear-gradient(90deg, #38bdf8, #34d399);
-}
-
-.cg-stack {
-  display: grid;
-  gap: 10px;
 }
 
 .cg-inline-alert {
@@ -554,24 +512,10 @@ code {
   color: var(--accent-fg);
 }
 
-.cg-btn-danger {
-  background: rgba(248, 113, 113, 0.16);
-  border-color: rgba(248, 113, 113, 0.5);
-  color: #fecaca;
-}
-
 .cg-btn-outline {
   background: var(--surface);
   border-color: var(--border);
   color: var(--text);
-}
-
-.cg-btn-small {
-  padding: 5px 10px;
-  font-size: 12px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-fg);
 }
 
 .cg-btn-full {
@@ -600,16 +544,6 @@ code {
   font-weight: 600;
   background: rgba(148, 163, 184, 0.15);
   color: #cbd5e1;
-}
-
-.cg-pill-ok {
-  background: rgba(52, 211, 153, 0.16);
-  color: #6ee7b7;
-}
-
-.cg-pill-warn {
-  background: rgba(251, 191, 36, 0.16);
-  color: #fde68a;
 }
 
 .cg-pill-accent {
@@ -735,18 +669,6 @@ code {
   background: var(--surface-2);
   color: var(--accent);
   white-space: nowrap;
-}
-
-.cg-guard-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  font-size: 13px;
-  color: var(--muted);
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
 }
 
 /* HowThisWorks & TokenInspector */
@@ -912,17 +834,6 @@ code {
   gap: 6px;
   font-size: 12px;
   color: var(--muted);
-}
-
-.cg-token-empty {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--muted);
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: #0f172a;
 }
 
 .cg-token-raw-toggle {

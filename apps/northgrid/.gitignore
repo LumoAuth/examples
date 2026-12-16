@@ -3,4 +3,6 @@ node_modules/
 .next/
 dist/
 erp-sp/certs/
+directory/certs/*
+!directory/certs/.gitkeep
 *.log

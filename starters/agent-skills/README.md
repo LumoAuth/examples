@@ -15,8 +15,12 @@ Install 45 LumoAuth skills into your project so that Claude Code, Cursor, Codex 
 Install all 45 skills into your project:
 
 ```bash
-npx skills add lumoauth/agent-skills
+npx skills add lumoauth/agent-skills --skill '*'
 ```
+
+The command asks for your coding agents and for a confirmation. Without `--skill '*'`, it also shows a list from which you select the skills. Add `-y` to answer no questions.
+
+The skills land in `.agents/skills`, where Cursor, Codex and GitHub Copilot read them, and in `.claude/skills` for Claude Code.
 
 Or run the install script in this folder to install and verify them:
 
@@ -27,6 +31,7 @@ sh install.sh
 You can pass flags to `install.sh` to limit what gets installed:
 
 ```bash
+sh install.sh -y                        # every skill, without questions
 sh install.sh --skill lumoauth-nextjs   # one skill
 sh install.sh -g                        # all projects under your home directory
 sh install.sh -a claude-code            # Claude Code only

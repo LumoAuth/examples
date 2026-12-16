@@ -1,9 +1,9 @@
 ---
 title: "Social sign-in buttons"
-description: "Add \"Continue with Google\" and other providers to your own sign-in page. Each button goes straight to its provider."
+description: "Add buttons for Google, for Keycloak and for other providers to your own sign-in page. Each button goes straight to its provider."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 40
   packages: ["@lumoauth/react"]
@@ -19,20 +19,23 @@ import recipe from '@site/src/generated/recipes/sign-in/social.json';
 
 ## What it shows
 
-1. The setup script adds Google as a provider of the organization and turns it on.
-2. The sign-in card of the SDK lists the same provider in `socialProviders`. A button of your own calls `useAuth().signInWithSocial('google')`.
-3. Each button sends the browser to LumoAuth with `provider=google`. LumoAuth skips its sign-in page and goes on to Google, with PKCE.
-4. Google sends the person back to LumoAuth, which signs them in and returns to the callback of your app.
+1. The setup script adds a provider to the organization and turns it on.
+2. The sign-in card of the SDK lists the same provider in `socialProviders`. A button of your own calls `useAuth().signInWithSocial(…)`.
+3. Each button sends the browser to LumoAuth with the name of the provider. LumoAuth skips its sign-in page and goes on to the provider, with PKCE.
+4. The provider sends the person back to LumoAuth, which signs them in and returns to the callback of your app.
 5. `AuthCallback` exchanges the code, and the app shows who is signed in.
 
-The app gets tokens from LumoAuth, never from Google. A provider is set up once for the organization, and every application can offer it.
+The app gets tokens from LumoAuth, never from the provider. A provider is set up once for the organization, and every application can offer it.
+
+The recipe was run with Keycloak, which you can run yourself. With Google, it was run only up to the sign-in page of Google. [Use Google](#use-google) shows what changes.
 
 ## Before you start
 
-- An OAuth client at Google, of the type **Web application**. Its authorized redirect URI is the callback address of LumoAuth: `https://app.lumoauth.dev/orgs/<your organization>/auth/social/google/callback`. The setup script prints it.
+- A [Keycloak](https://www.keycloak.org/) server at a public HTTPS address, with a realm and a person in it. LumoAuth calls the server, so an address on your own computer does not work.
+- A client in that realm with **Client authentication** switched on, and its client secret. Its valid redirect URI is the callback address of LumoAuth: `https://app.lumoauth.dev/orgs/<your organization>/auth/social/oidc/callback`. The setup script prints it.
 - A public application with a redirect URI, and the origin of your app in its **Allowed origins**. The **Starter App** of a new organization accepts `http://localhost:5173`. [Sign in through the hosted page](/recipes/sign-in/hosted-page) has the steps for an application of your own.
 
-The setup script adds the provider through the Admin API. In the portal, the same form is under **Integrations**, **Social login**, **Add provider**. With the lumo CLI, run `lumo social create --provider google --client-id … --client-secret … --enable`.
+Set `OIDC_ISSUER` to the address of the realm, for example `https://login.example.com/realms/acme`. The setup script reads the other addresses from there and adds the provider through the Admin API.
 
 <RecipeSetup recipe={recipe} />
 
@@ -42,17 +45,32 @@ The setup script adds the provider through the Admin API. In the portal, the sam
 
 ## Check the result
 
-The setup script prints the first two lines. Open `http://localhost:5173` and click **Continue with Google**, or the button of your own. Sign in at Google. The app then shows the last line.
+The setup script prints the first two lines. Then open `http://localhost:5173`:
+
+1. Click a button, and sign in at Keycloak.
+2. On the first sign-in, LumoAuth shows "Thanks! Check your email to finish setting up your account." Open the link in the email and click **Keycloak**. This creates the account.
+3. Open `http://localhost:5173` and click a button again. Allow the access if LumoAuth asks. The app shows the last line.
 
 <RecipeOutput recipe={recipe} />
 
-- Click **Sign in with email**. The hosted page of LumoAuth also has a **Google** button.
-- Turn the provider off under **Integrations**, **Social login**, and click a button again. The hosted sign-in page opens instead of Google.
+- Click **Sign in with email**. The hosted page of LumoAuth also has a button for the provider.
+- Turn the provider off under **Settings**, **Integrations**, **Social login**, and click a button again. The hosted sign-in page opens instead of the provider.
+
+## Use Google
+
+1. At Google, create an OAuth client of the type **Web application**. Its authorized redirect URI ends in `/auth/social/google/callback` instead of `/auth/social/oidc/callback`.
+2. Run the setup script without `OIDC_ISSUER`, and start the app without `SOCIAL_PROVIDER`. The card then shows **Continue with Google**.
+
+Google tells LumoAuth that it verified the address of the person. The first sign-in then creates the account at once, with no email.
+
+You can also add Google in the portal, under **Settings**, **Integrations**, **Social login**, **Add provider**. With the lumo CLI, run `lumo social create --provider google --client-id … --client-secret … --enable`.
 
 ## Limits
 
 - The card cannot read which providers are turned on. List them yourself in `socialProviders`. Icons exist for `google`, `github`, `microsoft` and `apple`.
-- A first sign-in creates an account only when Google says that it verified the address.
-- An account that already has a password is not linked by email. The person signs in as usual, then links Google on the **Sign-in & security** page of their account.
+- The card names the button after the provider type, so your own provider gets **Continue with Oidc**. For another text, use a button of your own.
+- An organization can have one provider of the type `oidc`.
+- LumoAuth does not take the word of a provider of your own for an email address. The person confirms the address with the link in the email.
+- An account that already has a password is not linked by email. The person signs in as usual, then links the provider on the **Sign-in & security** page of their account.
 - An application can offer fewer providers than the organization: open the application, then the **Security** tab, **Choose providers**. A provider that the application does not offer opens the hosted sign-in page.
-- LumoAuth uses the tokens of Google once, to read the profile, and does not keep them. To call a Google API for the person, use the [token vault](https://docs.lumoauth.dev/agents/token-vault).
+- LumoAuth uses the tokens of the provider once, to read the profile, and does not keep them. To call an API of the provider for the person, use the [token vault](https://docs.lumoauth.dev/agents/token-vault).

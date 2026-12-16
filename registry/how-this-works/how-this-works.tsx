@@ -69,7 +69,7 @@ export function HowThisWorks({ steps, title = 'How this works', defaultOpen = tr
           const { icon: Icon, tone } = STATE[step.state];
           const expanded = shown === step.id;
           return (
-            <li key={step.id} className={cn('grid gap-2 border-b px-4 py-3 last:border-b-0', step.state === 'pending' && 'opacity-60')}>
+            <li key={step.id} className="grid gap-2 border-b px-4 py-3 last:border-b-0">
               <div className="flex items-start gap-3">
                 <span className={cn('mt-0.5 flex size-5 shrink-0 items-center justify-center', tone)}>
                   <Icon className={cn('size-4', step.state === 'active' && 'animate-spin')} aria-hidden="true" />
@@ -98,7 +98,7 @@ export function HowThisWorks({ steps, title = 'How this works', defaultOpen = tr
                         type="button"
                         aria-expanded={expanded}
                         onClick={() => setShown(expanded ? null : step.id)}
-                        className="text-xs font-medium underline underline-offset-4 outline-none hover:text-foreground focus-visible:text-foreground"
+                        className="text-xs font-medium underline underline-offset-4 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 hover:text-foreground focus-visible:text-foreground"
                       >
                         {expanded ? 'Hide the token' : 'Show the token'}
                       </button>

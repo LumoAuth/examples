@@ -1,0 +1,6 @@
+{
+  "title": "Sign-in methods",
+  "description": "The passkeys and second steps of a person, how well the account is protected, and what to add next.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["badge", "button", "card"]
+}

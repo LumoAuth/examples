@@ -1,62 +1,30 @@
-// BFF proxy for audited break-glass emergency access.
-// Relays RFC 9470 `WWW-Authenticate` step-up headers untouched on 401.
-import { getCarepointConfig } from '@/lib/config';
-import { getActiveAccessToken } from '@/lib/server-session';
+// Asks the Records API for an override, and passes its RFC 9470 challenge on.
+import { callRecordsApi, refuseOtherSites } from '@/lib/server-session';
 
 type Context = { params: Promise<{ id: string }> };
 
 function parseChallenge(header: string | null): Record<string, string> {
-  if (!header) return {};
-  const result: Record<string, string> = {};
-  for (const match of header.matchAll(/(\w+)="([^"]*)"/g)) {
-    result[match[1]] = match[2];
-  }
-  return result;
+  return Object.fromEntries(
+    [...(header ?? '').matchAll(/(\w+)="([^"]*)"/g)].map((match) => [match[1], match[2]]),
+  );
 }
 
 export async function POST(request: Request, context: Context): Promise<Response> {
-  const { id } = await context.params;
-  const cfg = getCarepointConfig();
-  const { token, source } = await getActiveAccessToken();
-  if (!token) {
-    return Response.json({ error: 'unauthenticated' }, { status: 401 });
-  }
-
-  const reqUrl = new URL(request.url);
-  const zone = reqUrl.searchParams.get('network_zone') || 'hospital';
-  const payload = await request.json().catch(() => ({}));
-
-  const upstream = await fetch(
-    `${cfg.recordsApiUrl}/api/records/${encodeURIComponent(id)}/break-glass?network_zone=${encodeURIComponent(zone)}`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'X-Network-Zone': zone,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(payload),
-      cache: 'no-store',
-    },
-  );
-
-  const body = await upstream.json().catch(() => ({}));
-  const wwwAuth = upstream.headers.get('www-authenticate');
-  const headers = new Headers({ 'Cache-Control': 'no-store' });
-  if (wwwAuth) {
-    headers.set('WWW-Authenticate', wwwAuth);
-  }
-
+  const refused = refuseOtherSites(request);
+  if (refused) return refused;
+  const input = (await request.json().catch(() => ({}))) as { reason?: string; urgency?: string };
+  const path = `/api/records/${encodeURIComponent((await context.params).id)}/break-glass`;
+  const answer = await callRecordsApi(request, path, {
+    purpose: 'break_glass',
+    body: { reason: input.reason ?? '', urgency: input.urgency },
+  });
+  const challenge = answer.headers.get('www-authenticate');
   return Response.json(
     {
-      ...body,
-      challenge: parseChallenge(wwwAuth),
-      wwwAuthenticate: wwwAuth,
-      tokenSource: source,
-      accessToken: token,
-      apiStatus: upstream.status,
+      ...answer.body,
+      ...(challenge ? { challenge: parseChallenge(challenge), wwwAuthenticate: challenge } : {}),
+      claims: answer.claims,
     },
-    { status: upstream.status, headers },
+    { status: answer.status, headers: challenge ? { 'WWW-Authenticate': challenge } : {} },
   );
 }

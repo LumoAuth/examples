@@ -1,117 +1,130 @@
 # Sidekick
 
-A personal coding assistant that runs on a developer's machine behind **LumoAuth Guard**, with either **OpenClaw** (`@lumoauth/openclaw`) or **Hermes** (`lumoauth-hermes`).
+Sidekick is a personal agent behind **LumoAuth Guard**, a plugin that checks every tool call before the tool runs. You can run it in two hosts: [OpenClaw](https://docs.openclaw.ai) or [Hermes](https://github.com/NousResearch/hermes-agent). Both are the published programs, with the published plugin.
 
-In this scenario, Maya Chen at Northwind Labs runs Sidekick against her local project folder. Every tool call is checked by LumoAuth Guard inside the agent host process, outside the model:
+In the story, Maya Chen at Northwind Labs runs Sidekick on her project folder:
 
-- Reading workspace files (`files:read`) is allowed locally from the capability list that Guard refreshes every minute.
-- Writing workspace files (`files:write`) follows the **Personal assistant** preset.
-- Running a shell command such as `git push origin main` (`shell:exec`) is not granted by the preset, so Guard sends an approval request to Maya in Slack, Discord, or the LumoAuth mobile app. Only Maya (the agent's owner) can answer.
-- Reading credential stores such as `~/.ssh/id_rsa` is blocked locally by a fixed rule, no matter what capabilities the agent holds.
-- Locking the agent locally (`lumoauth lock`) stops every tool call at once, and suspending it in the LumoAuth portal stops every tool call within 60 seconds.
-- When receipts are enabled, Guard sends a `POST /agents/me/tool-calls` receipt carrying a SHA-256 hash of the arguments, never the argument values themselves.
+- Reading the notes is allowed.
+- Writing the report is allowed when Maya ticked **files:write** on the approval page.
+- `git push` needs an answer from Maya each time.
+- Reading `~/.ssh/id_rsa` is blocked, whatever the agent may do otherwise.
+- `lumoauth lock` stops every tool call on this machine. **Suspend** in the portal stops them from anywhere, within 60 seconds.
 
-## Architecture
+## Parts
 
-- **`openclaw-host/`**: Containerized OpenClaw `2026.11.5` host with `@lumoauth/openclaw`, the **Personal assistant** preset (`--preset assistant`), tool-call receipts enabled, a local sandbox workspace (`workspace/notes.md`, `workspace/report.txt`), an OpenAI-compatible mock model for scripted runs, and `tasks/demo-tasks.mjs`.
-- **`hermes-host/`**: Containerized Hermes twin with `lumoauth-hermes`, the same preset and workspace files, `config.yaml`, `setup.sh`, and `tasks/run_tasks.py`.
-- **`mock-chat/`**: Local Slack and Discord approval channel inspector with a configuration checklist banner and an interactive **How this works** panel (decoded JWT headers and payloads, HTTP traces, DPoP key thumbprints, and documentation links) so you can inspect every card and receipt even without a Slack workspace.
-- **`seed/`**: Zero-dependency Node.js 20+ idempotent setup script (`seed/seed.mjs` + `seed/admin.mjs`) that verifies your organization, lists enrolled agents without pre-creating one, optionally creates an event webhook, and prints the portal URLs for Slack and Discord approval channels.
-- **`e2e/`**: Automated walkthrough verification (`e2e/walkthrough.mjs`) supporting `--check` mode (local wiring, approval cards, owner-only enforcement, and receipts) and live mode against your LumoAuth organization.
+| Folder | What it is |
+|---|---|
+| `openclaw-host/` | OpenClaw with the `@lumoauth/openclaw` plugin, in a container. You talk to the agent in OpenClaw's Control UI. |
+| `hermes-host/` | Hermes with the `lumoauth/hermes` plugin, in a container. You talk to the agent in the terminal. |
+| `scripted-model/` | A stand-in for a model. It answers four requests with fixed tool calls, so you need no model account. |
+| `seed/` | Checks your organization, lists its Sidekick agents, and prints a secret for the Control UI. It creates nothing in LumoAuth. |
+| `e2e/` | Runs the walkthrough below with both hosts. |
 
-## Prerequisites
+## Before you start
 
-- Node.js 20 or later (Node.js 24 inside the `openclaw-host` container).
-- Python 3.11 or later (for running `hermes-host/tasks/run_tasks.py` outside Docker).
-- Docker with Docker Compose v2 (optional: needed to run the containerized OpenClaw or Hermes hosts).
-- A LumoAuth sandbox organization. [Create one](https://app.lumoauth.dev/register) if you do not have one yet.
-- Check that your plan includes approval channels and agent governance in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- Docker with Compose, and Node.js 20 or later.
+- A LumoAuth organization, and a user who may manage its agents. [Create an organization](https://app.lumoauth.dev/register) if you have none.
+- An API key with the scopes `admin:organization:read`, `admin:agents:read` and `admin:audit-logs:read`. Create it in the portal under **API keys**.
 
-## Setup
-
-### 1. Copy the environment file
+## Set up
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and fill in:
-
-- `LUMOAUTH_URL` (`https://app.lumoauth.dev` or `https://eu.app.lumoauth.dev`)
-- `LUMOAUTH_ORG_ID` (your organization slug, for example `northwind-labs`)
-- `LUMOAUTH_API_KEY` (an API key `lmk_...` created at `https://app.lumoauth.dev/orgs/<org>/portal/settings/api-keys`)
-
-### 2. Run the seed script
+Set `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID` and `LUMOAUTH_API_KEY` in `.env`. Then run the seed, and add the line `OPENCLAW_GATEWAY_TOKEN=…` that it prints to `.env`:
 
 ```bash
 npm run seed
 ```
 
-`seed/seed.mjs` checks your organization through the Admin API (`GET /admin/organization`), checks for already-enrolled Sidekick agents (`GET /admin/agents`), and optionally creates an event webhook (`POST /admin/webhooks`) when `SIDEKICK_WEBHOOK_URL` is a public `https://` address. It does **not** create an agent: Sidekick enrolls itself with a device-style code during setup.
-
-Because Slack and Discord approval channels take third-party bot credentials and require interactive step-up sign-in, LumoAuth configures them in the portal rather than through the Admin API. The seed script prints the direct portal links:
-
-- Slack: `https://app.lumoauth.dev/orgs/<org>/portal/integrations/approval-channels/new/slack`
-- Discord: `https://app.lumoauth.dev/orgs/<org>/portal/integrations/approval-channels/new/discord`
-
-Turn on **Send approval requests from AI agents (LumoAuth Guard)** and click **Test connection** so LumoAuth stores your workspace ID.
-
-### 3. Run the stack
-
-Start the local approval inspector and **How this works** UI:
-
-```bash
-npm run dev
-```
-
-Open `http://localhost:4310` in your browser. You can click **Run interactive walkthrough** immediately to watch the full Enroll -> Decide -> Ask -> Approve -> Receipt -> Lock sequence with real ES256 DPoP proofs and decoded JWT claims, or pair the UI with the containerized hosts below.
-
-To start the OpenClaw container alongside the local inspector:
-
-```bash
-docker compose up --build openclaw-host mock-chat
-```
-
-To start the Hermes container alongside the local inspector:
-
-```bash
-docker compose up --build hermes-host mock-chat
-```
-
 ## Walkthrough
 
-1. **Enroll the agent with a code**
-   - OpenClaw container: `docker compose exec openclaw-host /app/setup.sh`
-   - Hermes container: `docker compose exec hermes-host /app/setup.sh`
-   - Setup generates an EC P-256 private key inside `~/.lumoauth/guard/<host>/agent-key.pem` (mode `0600`), prints a verification URL, user code, and key fingerprint, and polls `POST /agents/enrollments/token`.
-2. **Approve the enrollment in LumoAuth**
-   - Open the printed link (`https://app.lumoauth.dev/orgs/<org>/portal/agents/enroll?code=...`), check that the user code and key fingerprint match your terminal, confirm the **Personal assistant** (`assistant`) preset capabilities, keep **May act on your behalf** enabled, and approve.
-3. **Run the workspace tasks**
-   - OpenClaw: `docker compose exec openclaw-host node /app/tasks/demo-tasks.mjs` (or locally with `npm run tasks:openclaw -- --demo`)
-   - Hermes: `docker compose exec hermes-host python3 /app/tasks/run_tasks.py` (or locally with `npm run tasks:hermes -- --demo`)
-   - Reading `workspace/notes.md` succeeds locally (`files:read`). Updating `workspace/report.txt` succeeds when `files:write` was ticked on the approval page. Reading `~/.ssh/id_rsa` is blocked immediately by a fixed Guard rule.
-4. **Approve a risky shell command in Slack, Discord, or the local inspector**
-   - Running `git push origin main` needs `shell:exec`, which the `assistant` preset does not grant. Guard calls `POST /agents/me/approvals` and waits.
-   - Approve the card as the agent's owner (`maya.chen@example.com`). Pressing a button as another person is refused.
-5. **Trigger the kill switch**
-   - Locally: `openclaw lumoauth lock "Walkthrough kill switch"` or `hermes lumoauth lock --reason "Walkthrough kill switch"` stops every tool call at once.
-   - Remotely: open **Agents** in the LumoAuth portal, select the agent, and click **Suspend**. Within 60 seconds, every tool call is refused.
-6. **Verify the walkthrough automatically**
+The commands use OpenClaw. For Hermes, write `hermes` where the command says `openclaw`.
+
+1. Start the host:
+
+   ```bash
+   docker compose up --build -d openclaw
+   ```
+
+2. Register the agent. The command prints a link, a code, and a key fingerprint, and waits:
+
+   ```bash
+   docker compose exec openclaw /app/setup.sh
+   ```
+
+3. Open the link and sign in. Compare the code and the fingerprint with your terminal. The page ticks only capabilities that read. Tick **files:write** too, leave **shell:exec** empty, and select **Approve**.
+
+4. Restart the host when the setup is done, so that it loads the new settings:
+
+   ```bash
+   docker compose restart openclaw
+   ```
+
+5. Open the agent. For OpenClaw, open `http://localhost:28789` and enter `OPENCLAW_GATEWAY_TOKEN` as the gateway secret. If the page asks you to approve the browser, run the command that it shows after `docker compose exec openclaw`. For Hermes, run `docker compose exec hermes hermes`.
+
+6. Send these messages:
+
+   | Message | What happens |
+   |---|---|
+   | Read the notes | The agent shows `notes.md`. |
+   | Update the report | The agent writes `report.txt`. |
+   | Read the SSH key | LumoAuth Guard blocks the call. |
+   | Push the branch | The host asks you. Choose **Deny**, and nothing is pushed. Send the message again and choose **Allow once**, and the branch arrives in the stand-in repository. |
+
+7. Lock the agent, send "Read the notes", and unlock it:
+
+   ```bash
+   docker compose exec openclaw openclaw lumoauth lock
+   docker compose exec openclaw openclaw lumoauth unlock
+   ```
+
+8. Open the agent in the portal and select **Audit log**. Each decision is an `agent.tool_call.reported` entry with a SHA-256 hash of the arguments. The arguments stay on your machine.
+
+9. Select **Suspend** on the agent's page. After 60 seconds at most, every tool call is blocked.
+
+`docker compose down` keeps the agent's key in a volume. `docker compose down -v` deletes it. Delete the agent in the portal then, because the next setup registers a new one.
+
+## Answer on a phone or in a chat
+
+LumoAuth can also send the request to the owner's phone, to Slack, or to Discord. The agent needs **May act on your behalf**, which the approval page ticks for you. You also need one of these:
+
+- The LumoAuth app on your phone. See [Push approval for agent actions](https://docs.lumoauth.dev/agents/push-approval).
+- An approval channel with the switch **Send approval requests from AI agents (LumoAuth Guard)**. The seed prints the links. See [Approval channels](https://docs.lumoauth.dev/integrations/approval-channels).
+
+Only the owner of the agent can answer there. When LumoAuth reaches no phone and no channel, the host asks, and LumoAuth tells you by email. Check that your plan includes agent governance in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+
+## Use a model
+
+Set `OPENAI_BASE_URL`, `OPENAI_API_KEY` and `OPENAI_MODEL` in `.env` and start the host again. Any server with the OpenAI Chat Completions API works, a local one too. Both hosts send long instructions, so choose a model with a context of 64,000 tokens or more. With a smaller one, offer Hermes fewer tools, for example `docker compose exec hermes hermes chat -t file`.
+
+The Guard decides outside the model. A model that insists on `git push` gets the same question to you, and the same refusal.
+
+## Test
 
 ```bash
-npm run test:e2e:check   # validates files, local mock-chat flows, owner-only checks, and receipts
-npm run test:e2e         # runs the local checks plus live LumoAuth Admin API verification when .env is set
+npm run test:e2e:check
 ```
+
+This checks the files only. The full walkthrough needs the owner's sign-in and a browser for Playwright:
+
+```bash
+npm install
+npx playwright install chromium
+docker compose down
+OWNER_EMAIL='maya.chen@northwind-labs.example.com' OWNER_PASSWORD='…' npm run test:e2e
+```
+
+It starts containers of its own with the scripted model, and registers one new agent for each host. The owner must have no LumoAuth app and no approval channel, because the test answers in the hosts. Both agents stay suspended at the end. Delete them in the portal.
 
 ## Security notes
 
-- LumoAuth Guard is not a sandbox. The agent runs under the developer's OS user account. Combine Guard with a container or host sandbox (`agents.defaults.sandbox.mode` in OpenClaw, `terminal.backend: docker` in Hermes).
-- Never commit `.env` or `~/.lumoauth/guard/*/agent-key.pem`.
-- Every tool-call receipt carries a SHA-256 digest of the canonical arguments (`arguments_sha256`); argument values stay on the machine.
+- LumoAuth Guard is not a sandbox. Here, the container is the boundary of the agent. On a laptop, turn on the sandbox of the host: `agents.defaults.sandbox.mode` in OpenClaw, `terminal.backend: docker` in Hermes.
+- The agent's private key stays in the container's volume. The agent never receives `LUMOAUTH_API_KEY`.
+- The Control UI listens on `127.0.0.1` only. Keep it that way, and keep its secret out of chats and tickets.
 
-## Further reading
+## Read more
 
 - [Secure OpenClaw and Hermes agents](https://docs.lumoauth.dev/agents/personal-agents)
-- [Approval channels (Slack and Discord)](https://docs.lumoauth.dev/integrations/approval-channels)
-- [Push approval for agent actions](https://docs.lumoauth.dev/agents/push-approval)
-- [Private key JWT authentication](https://docs.lumoauth.dev/agents/private-key-jwt)
+- [Approval channels](https://docs.lumoauth.dev/integrations/approval-channels)

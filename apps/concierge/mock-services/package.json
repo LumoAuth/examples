@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Local sample Northwind Calendar API and Globex Travel API, each with an OAuth 2.0 server for LumoAuth Token Vault.",
+  "description": "Two sample outside services with their own OAuth 2.0 server: Northwind Calendar and Globex Travel.",
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=20.9.0"
   }
 }

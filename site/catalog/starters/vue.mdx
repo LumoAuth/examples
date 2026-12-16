@@ -3,7 +3,7 @@ title: "Vue"
 description: "A Vue app with sign-in through the hosted page, built on the browser client."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Web applications"
   order: 30
   packages: ["@lumoauth/client"]
@@ -20,7 +20,7 @@ import starter from '@site/src/generated/starters/vue.json';
 ## What you get
 
 - An auth service around `LumoAuth`, `AuthModule`, and `LumoAuthSession`.
-- PKCE sign-in, callback handling on `/auth/callback`, and sign-out with token revocation.
+- PKCE sign-in, callback handling on `/auth/callback`, and sign-out that revokes the refresh token and ends the LumoAuth session.
 - A route guard in Vue Router that protects `/dashboard`.
 - A permission check for `documents.edit` on one button.
 
@@ -34,7 +34,21 @@ cd my-app
 npm install @lumoauth/client vue-router
 ```
 
-In your LumoAuth organization, register a public application (**Single-page or mobile app**). Add `http://localhost:5173/auth/callback` under **Redirect URIs** and `http://localhost:5173` under **Browser CORS origins**.
+Then copy `.env.example` to `.env` and add the files below. You can also run the complete starter from `examples/starters/vue`.
+
+In the portal of your organization, open **Applications** and click **New application**. Choose **Single-page or mobile app**, and enter `http://localhost:5173/auth/callback` as the **Redirect URI**. Click **Create application**. On the **Configuration** tab of the application, fill in two more settings and click **Save configuration**:
+
+- **Browser CORS origins**: `http://localhost:5173`. The browser exchanges the code for tokens, so LumoAuth must accept calls from this address.
+- **Post-logout redirect URIs** under **Logout**: `http://localhost:5173/`, with the slash at the end. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Put the client ID in `.env`, and start the app:
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` and click **Sign in**. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The dashboard then shows your name and email address.
 
 ## Settings
 
@@ -43,6 +57,12 @@ In your LumoAuth organization, register a public application (**Single-page or m
 ## Files
 
 <StarterFiles starter={starter} />
+
+## Try the permission
+
+A new organization has no permission `documents.edit`, so the dashboard first says that you do not have it. The setup script of [Check a permission](/recipes/authorization/check-a-permission) creates the permission and the role **Editor**. Run it, then open your user under **Identity**, **Users** in the portal. Select **Editor** under **Roles**, and click **Save changes**. Reload the dashboard and click **Check documents.edit**.
+
+The check hides a part of the page. It does not protect data: your API must check the permission again.
 
 ## Next steps
 

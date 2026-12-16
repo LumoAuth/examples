@@ -3,13 +3,14 @@
 //
 // Creates every LumoAuth resource that the application needs:
 //   1. MCP server "Invoices" (http://localhost:3101/mcp)
-//   2. Agent "Invoice Copilot" with capability `invoices:read`
-//   3. Agent owner account (maya.chen@example.com) so you can approve requests in the portal
-//   4. Role "Finance Approver" (`finance-approver`) with permission `jit.approve`
+//   2. Application "Invoices MCP server": the server checks with it that an approval is still live
+//   3. Agent "Invoice Copilot" with capability `invoices:read`
+//   4. Agent owner account (maya.chen@example.com) so you can approve requests in the portal
+//   5. Role "Finance Approver" (`finance-approver`) with permission `jit.approve`
 //
 // Run it again at any time — existing resources are reused with no duplicates:
 //   npm run seed
-// Pass --rotate to generate a fresh client secret for an existing agent.
+// Pass --rotate to generate fresh client secrets for the agent and the application.
 import { randomBytes } from 'node:crypto';
 import {
   call,
@@ -47,10 +48,37 @@ async function main() {
   );
   const serverId = mcpServer.server_id;
   console.log(
-    `[1/4] MCP server "${mcpServer.name}" (${serverId}) — ${serverCreated ? 'created' : 'reused'}`,
+    `[1/5] MCP server "${mcpServer.name}" (${serverId}) — ${serverCreated ? 'created' : 'reused'}`,
   );
 
-  // 2. Register the "Invoice Copilot" agent with `invoices:read` only.
+  // 2. Register a confidential application for the MCP server. It holds no access of its
+  //    own: the server uses it for POST /oauth/introspect before each approved refund.
+  const { item: app, created: appCreated } = await ensure(
+    '/admin/clients',
+    (c) => c.name === 'Invoices MCP server',
+    {
+      name: 'Invoices MCP server',
+      isConfidential: true,
+      grantTypes: ['client_credentials'],
+      scopes: [],
+    },
+  );
+  const appId = app.clientId;
+  let appSecret = app.secret;
+  let appNote = 'created';
+  if (!appSecret) {
+    if (rotateSecret || !isConfigured(process.env.MCP_CLIENT_SECRET)) {
+      const rotated = await call('POST', `/admin/clients/${appId}/rotate-secret`);
+      appSecret = rotated?.data?.secret ?? rotated?.secret;
+      appNote = 'reused (rotated client secret)';
+    } else {
+      appSecret = process.env.MCP_CLIENT_SECRET;
+      appNote = 'reused (kept existing MCP_CLIENT_SECRET)';
+    }
+  }
+  console.log(`[2/5] Application "${app.name}" (${appId}) — ${appNote}`);
+
+  // 3. Register the "Invoice Copilot" agent with `invoices:read` only.
   //    Refunds are deliberately omitted so the Ask API denies them and triggers
   //    a just-in-time human approval request.
   const { item: agent, created: agentCreated } = await ensure(
@@ -76,19 +104,19 @@ async function main() {
       const rotated = await call('POST', `/admin/agents/${agentId}/rotate-credentials`);
       agentSecret = rotated?.data?.clientSecret ?? rotated?.clientSecret;
       console.log(
-        `[2/4] Agent "${agent.name}" (${agentId}) — reused (rotated client secret)`,
+        `[3/5] Agent "${agent.name}" (${agentId}) — reused (rotated client secret)`,
       );
     } else {
       agentSecret = process.env.AGENT_CLIENT_SECRET;
       console.log(
-        `[2/4] Agent "${agent.name}" (${agentId}) — reused (kept existing AGENT_CLIENT_SECRET; pass --rotate to replace)`,
+        `[3/5] Agent "${agent.name}" (${agentId}) — reused (kept existing AGENT_CLIENT_SECRET; pass --rotate to replace)`,
       );
     }
   } else {
-    console.log(`[2/4] Agent "${agent.name}" (${agentId}) — created`);
+    console.log(`[3/5] Agent "${agent.name}" (${agentId}) — created`);
   }
 
-  // 3. Assign a fictional owner (Maya Chen) so the developer signed into the portal
+  // 4. Assign a fictional owner (Maya Chen) so the developer signed into the portal
   //    can approve Invoice Copilot's refund requests. LumoAuth prevents an agent's own
   //    owner from approving its JIT requests (separation of duties).
   const { item: owner, created: ownerCreated } = await ensure(
@@ -106,10 +134,10 @@ async function main() {
     await call('PATCH', `/admin/agents/${agentId}`, { ownerId: owner.id });
   }
   console.log(
-    `[3/4] Agent owner ${owner.email} — ${ownerCreated ? 'created and assigned' : 'assigned'}`,
+    `[4/5] Agent owner ${owner.email} — ${ownerCreated ? 'created and assigned' : 'assigned'}`,
   );
 
-  // 4. Create the `finance-approver` role with permission `jit.approve`.
+  // 5. Create the `finance-approver` role with permission `jit.approve`.
   const { item: role, created: roleCreated } = await ensure(
     '/admin/roles',
     (r) => r.slug === 'finance-approver',
@@ -121,7 +149,7 @@ async function main() {
   );
   await call('PUT', `/admin/roles/${role.id}/permissions`, { permissions: ['jit.approve'] });
   console.log(
-    `[4/4] Role "${role.name}" (${role.slug}, permission jit.approve) — ${roleCreated ? 'created' : 'reused'}`,
+    `[5/5] Role "${role.name}" (${role.slug}, permission jit.approve) — ${roleCreated ? 'created' : 'reused'}`,
   );
 
   // Optionally assign APPROVER_EMAIL to the `finance-approver` role.
@@ -145,6 +173,8 @@ async function main() {
 
   printEnv({
     LUMOAUTH_MCP_SERVER_ID: serverId,
+    MCP_CLIENT_ID: appId,
+    MCP_CLIENT_SECRET: appSecret,
     AGENT_CLIENT_ID: agentId,
     AGENT_CLIENT_SECRET: agentSecret,
     MCP_URL: resourceUri,
@@ -153,6 +183,7 @@ async function main() {
   console.log('\nUseful portal pages:');
   console.log(`  Agents:          ${portalUrl('agents')}`);
   console.log(`  MCP servers:     ${portalUrl('mcp-servers')}`);
+  console.log(`  Applications:    ${portalUrl('applications')}`);
   console.log(`  Roles:           ${portalUrl('roles')}`);
   console.log(`  Approvals inbox: ${portalUrl('approvals')}`);
   console.log(`  Audit logs:      ${portalUrl('audit-logs')}`);

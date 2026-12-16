@@ -36,9 +36,7 @@ A retail storefront and orders API where a guest puts an electric kettle in a ba
 
    Copy the printed `NEXT_PUBLIC_LUMOAUTH_*`, `LUMOAUTH_CLIENT_ID`, `LUMOAUTH_CLIENT_SECRET`, and `LUMOAUTH_SECRET` values into `.env`.
 
-4. Optional portal-only security settings before testing risk and bot flows:
-   - **Adaptive security engine**: turn on the engine and review signals at `https://app.lumoauth.dev/orgs/<org>/portal/settings/adaptive-auth`.
-   - **CAPTCHA & bot protection**: configure Cloudflare Turnstile, hCaptcha, or reCAPTCHA Enterprise for the `magic_link` and `login` placements at `https://app.lumoauth.dev/orgs/<org>/portal/integrations/captcha`.
+4. Webhooks are optional. LumoAuth sends them only to a public `https://` address. Open a public HTTPS tunnel to port 4100, set `WEBHOOK_URL=https://<tunnel host>/webhooks/lumoauth` in `.env`, run `npm run seed` again, and copy the printed `LUMOAUTH_WEBHOOK_SECRET` into `.env`. The Orders API refuses every delivery without a valid signature.
 
 5. Start the storefront (`http://localhost:3000`) and the orders API (`http://localhost:4100`):
 
@@ -52,30 +50,35 @@ A retail storefront and orders API where a guest puts an electric kettle in a ba
    docker compose up --build
    ```
 
-6. Optional local webhook forwarding with the `lumo` CLI:
-
-   ```bash
-   ALLOW_UNSIGNED_WEBHOOKS=1 lumo tunnel \
-     --forward http://localhost:4100/webhooks/lumoauth \
-     --events user.created,user.login
-   ```
-
 ## Walkthrough
 
 1. Open `http://localhost:3000`, add the **Electric Kettle** ($89.00) to your basket, and go to **Checkout**.
-2. Type an email address in the email-first card. Watch the **How this works** panel record `POST /oauth/check-email`, `POST /api/orders/guest`, and `POST /oauth/magic-link`.
-3. Open the Sundry-branded magic link in your inbox, confirm on LumoAuth, and return to `/checkout` to see the guest order linked to your LumoAuth `sub` and inspect the decoded JWT access token.
-4. Open `/account` to see your linked orders, forwarded marketing/CRM webhook events, and the passkey enrollment prompt.
-5. Sign out and sign in a second and third time to answer the progressive-profiling prompts (`full_name` on login 2, `phone_number` on login 3), then confirm both `self_full_name` and `self_phone_number` appear on `/account`.
-6. Test CAPTCHA and rate-limit enforcement against your sandbox organization:
+2. Type an address of your own mailbox and choose **Continue with email**, and then **Place order & email sign-in link**. **How this works** records each request.
+3. Open the link from the email in the same browser and choose **Sign in**. LumoAuth asks once for your consent. Back on `/checkout`, the order belongs to your new account. A second use of the link is refused.
+4. Choose **Add a passkey**. On the LumoAuth page, choose **Add a sign-in method**, and then **Passkey**. LumoAuth also gives you recovery codes.
+5. Open `/account`. It lists your order and, with webhooks, your own marketing events.
+6. Choose **Sign out to trigger next sign-in milestone** and sign in with the passkey. LumoAuth asks for your full name. The third sign-in asks for a phone number. `/account` then shows `self_full_name` and `self_phone_number`.
+7. Turn on the adaptive security engine at `https://app.lumoauth.dev/orgs/<org>/portal/settings/adaptive-auth`, and set **Medium risk threshold** to 30. Check out with another address in another browser. LumoAuth asks for a code from a second email. The next sign-in from that browser needs none. A new browser alone scores 30, so the default threshold of 50 does not ask.
+8. Run the abuse script against your sandbox organization. It sends 5 link requests and up to 25 email checks, and stops at `429 rate_limited`:
 
    ```bash
    SANDBOX_ABUSE_OK=1 npm run abuse:sim
    ```
 
-7. Run the automated verification suite:
+9. Enter the keys of your CAPTCHA provider at `https://app.lumoauth.dev/orgs/<org>/portal/integrations/captcha`, and turn on the `magic_link` placement. Run the script again: each link request answers `400 captcha_required`. The checkout then sends shoppers to the sign-in page of LumoAuth, which shows the check.
 
-   ```bash
-   npm run test:e2e:check   # Offline & local Express route/webhook verification
-   npm run test:e2e         # Live wiring check against .env + running services
-   ```
+The profile questions and the CAPTCHA apply to the whole organization, so its administrators meet them too.
+
+## Checks
+
+```bash
+# Offline: files, guest checkout, webhook signatures, forwarding
+npm run test:e2e:check
+
+# Steps 1 to 6 in a browser, against your organization. Start `npm run dev` first.
+npm install
+npx playwright install chromium
+SHOPPER_EMAIL=you+sundry1@your-domain.example npm run test:e2e
+```
+
+The second script waits for the link from the email. Use a new address for each run, because LumoAuth asks each profile question once.

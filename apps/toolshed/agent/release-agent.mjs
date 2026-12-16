@@ -1,18 +1,20 @@
 #!/usr/bin/env node
 // Toolshed Release Agent (@lumoauth/agent).
 //
-// Walks through every Toolshed authorization flow against the running gateway:
-//   1. RFC 9728 discovery and 401 challenges (Bearer on Warehouse vs DPoP on Issues)
-//   2. RFC 9449 DPoP-bound token exchange for Issues + plain-Bearer refusal test
-//   3. Zanzibar per-tool list comparison (Release Agent vs Developer Helper)
-//   4. RFC 6750 `403 insufficient_scope` step-up on `close_issue`
-//   5. RFC 9396 JIT approval check on `delete_project` (pass --request-approval to wait for a human)
-//   6. Legacy Vendor server behind Envoy ext-authz (proves forged headers are stripped)
+// Calls the three MCP servers through the gateway and prints each decision:
+//   1. The 401 answers and their RFC 9728 metadata (Bearer on Warehouse, DPoP on Issues)
+//   2. A DPoP-bound token for Issues, and its refusal as a plain Bearer token
+//   3. The tool lists of the Release Agent and the Developer Helper
+//   4. The `403 insufficient_scope` answer for `close_issue` with a read-only token
+//   5. `delete_project`, which a person must approve for one named project
+//   6. The unchanged vendor server behind Envoy and behind `lumoauth secure`
 //
 // Usage:
 //   npm run agent
-//   npm run agent:approve
+//   npm run agent:approve                              waits for your answer
+//   npm run agent:approve -- --project=proj-analytics-v2
 
+import fs from 'node:fs';
 import { DpopProofSigner, LumoAgent, fetchWithDpop } from '@lumoauth/agent';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -31,6 +33,8 @@ const orgId = process.env.LUMOAUTH_ORG_ID;
 const gatewayUrl = (process.env.GATEWAY_PUBLIC_URL || 'http://localhost:8080').replace(/\/+$/, '');
 const vendorProxyUrl = (process.env.VENDOR_PROXY_URL || 'http://localhost:3003/vendor/mcp').replace(/\/+$/, '');
 const requestApproval = process.argv.includes('--request-approval');
+const projectId = process.argv.find((arg) => arg.startsWith('--project='))?.slice(10) || 'proj-legacy-billing';
+const otherProjectId = projectId === 'proj-checkout' ? 'proj-analytics-v2' : 'proj-checkout';
 
 const warehouseUrl = `${gatewayUrl}/warehouse/mcp`;
 const issuesUrl = `${gatewayUrl}/issues/mcp`;
@@ -47,7 +51,7 @@ const jsonRpcListTools = () => ({
   body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
 });
 
-// Load the seeded ES256 DPoP key if present, or generate a fresh ES256 key pair.
+// A new key pair for every run, unless .env names a key.
 const rawPem = (process.env.RELEASE_AGENT_DPOP_PRIVATE_KEY_PEM || '').replace(/\\n/g, '\n').trim();
 const releaseSigner = rawPem ? new DpopProofSigner({ privateKeyPem: rawPem }) : DpopProofSigner.generate('ES256');
 
@@ -316,51 +320,55 @@ async function callDeleteProject(projectId, jitToken) {
   );
 }
 
-const jitAttempt = await callDeleteProject('proj-legacy-billing');
+const jitAttempt = await callDeleteProject(projectId);
 tracer.record({
-  title: 'Calling delete_project without JIT approval returns authorization_details_hint',
+  title: `Calling delete_project for ${projectId} without an approval`,
   method: 'POST',
   url: issuesUrl,
   status: 200,
-  note: 'The tool stays discoverable but refuses execution until a human approves that exact project_id.',
-  detail: { allowed: jitAttempt.allowed, hint: jitAttempt.hint },
+  note: 'The tool is in the list, but it needs a person\'s approval for that exact project_id.',
+  detail: jitAttempt.hint ? { allowed: jitAttempt.allowed, hint: jitAttempt.hint } : jitAttempt.text,
   docsHref: 'https://docs.lumoauth.dev/agents/jit',
 });
 
+if (requestApproval && !jitAttempt.hint) {
+  console.log('\nThere is nothing to approve. Restart the issues-mcp service to get the sample projects back.');
+}
+
 if (requestApproval && jitAttempt.hint) {
-  const task = await releaseAgent.jit.createTask({
-    name: 'Delete proj-legacy-billing',
-    type: 'release-ops',
-  });
-  console.log(`\nCreated JIT task ${task.taskId}. Approve the pending request in the portal:`);
-  console.log(`  ${portalLink('agents')}`);
+  const task = await releaseAgent.jit.createTask({ name: `Delete ${projectId}`, type: 'release-ops' });
+  console.log(`\nThe agent asks for approval in task ${task.taskId}. Answer in the portal:`);
+  console.log(`  ${portalLink('approvals')}`);
 
   const permission = await releaseAgent.jit.requestPermission(jitAttempt.hint, {
-    justification: 'Retiring deprecated Legacy Billing Worker after release v2.14.3.',
+    // The approval page shows this sentence, so it names the project.
+    justification: `Delete project ${projectId}, which release v2.14.3 replaced.`,
   });
 
   if (permission.status === 'approved') {
     const jitToken = await releaseAgent.jit.getToken(permission.request_id);
-    const approvedDelete = await callDeleteProject('proj-legacy-billing', jitToken);
-    const otherDelete = await callDeleteProject('proj-checkout', jitToken);
+    // The other project first: the approval must not cover it.
+    const otherDelete = await callDeleteProject(otherProjectId, jitToken);
+    const approvedDelete = await callDeleteProject(projectId, jitToken);
 
     tracer.record({
-      title: 'JIT approval covers proj-legacy-billing only and refuses proj-checkout',
+      title: `The approval covers ${projectId} and no other project`,
       method: 'POST',
       url: issuesUrl,
       status: 200,
-      note: 'The RFC 9396 approval token is bound to one project identifier and cannot delete another.',
+      note: 'The approval token names one project.',
       claims: inspectSafeJwtClaims(jitToken),
       detail: {
-        proj_legacy_billing: approvedDelete.allowed ? 'deleted' : 'refused',
-        proj_checkout: otherDelete.allowed ? 'deleted' : 'refused (different identifier)',
+        [projectId]: approvedDelete.allowed ? 'deleted' : 'refused',
+        [otherProjectId]: otherDelete.allowed ? 'deleted' : 'refused',
       },
       docsHref: 'https://docs.lumoauth.dev/agents/jit',
     });
   } else {
     tracer.record({
-      title: `JIT approval request ended with status "${permission.status}"`,
-      note: 'delete_project remained blocked.',
+      title: `The approval request ended with status "${permission.status}"`,
+      note: `${projectId} was not deleted.`,
+      detail: { [projectId]: 'refused' },
       docsHref: 'https://docs.lumoauth.dev/agents/jit',
     });
   }
@@ -379,7 +387,7 @@ const vendorWhoami = await withMcpClient(
   {
     accessToken: vendorToken.accessToken,
     signer: vendorSigner,
-    // Attempt to spoof identity headers — Envoy header_mutation must strip both!
+    // Forged identity headers. Envoy must remove both.
     extraHeaders: {
       'X-LumoAuth-Actor': 'agent_agt_forged',
       'X-LumoAuth-Is-Jit': 'true',
@@ -402,24 +410,27 @@ tracer.record({
   docsHref: 'https://docs.lumoauth.dev/mcp/server-implementation',
 });
 
-// Verify the standalone `lumoauth secure` proxy (port 3003) if reachable.
-try {
+// The second way to protect the same server: the `lumoauth secure` proxy.
+const proxyRunning = await fetch(new URL('/healthz', vendorProxyUrl)).then((res) => res.ok, () => false);
+if (proxyRunning) {
   const proxyTools = await withMcpClient(
     vendorProxyUrl,
     { accessToken: vendorToken.accessToken, signer: vendorSigner },
     async (client) => (await client.listTools()).tools.map((t) => t.name).sort(),
   );
   tracer.record({
-    title: 'Standalone lumoauth secure proxy filters tools/list for unchanged Vendor server',
+    title: 'The lumoauth secure proxy filters the tool list of the unchanged Vendor server',
     method: 'POST',
     url: vendorProxyUrl,
     status: 200,
-    note: 'Without editing vendor-mcp/server.mjs, lumoauth secure removes ungranted tools like check_sla.',
-    detail: { release_agent_tools: proxyTools },
+    note: 'vendor-mcp/server.mjs offers check_sla. The Release Agent has no grant for it.',
+    detail: { release_agent: proxyTools },
     docsHref: 'https://docs.lumoauth.dev/mcp/server-implementation',
   });
-} catch {
-  console.log(`\n(Skipped standalone vendor-mcp proxy check at ${vendorProxyUrl} — not listening.)`);
+} else {
+  console.log(`\nThe vendor proxy does not answer at ${vendorProxyUrl}, so its check was skipped.`);
 }
 
 console.log(`\nCompleted ${tracer.summary().length} traced authorization steps.`);
+// The end-to-end test reads the steps from this file.
+if (process.env.TRACE_FILE) fs.writeFileSync(process.env.TRACE_FILE, JSON.stringify(tracer.summary(), null, 2));

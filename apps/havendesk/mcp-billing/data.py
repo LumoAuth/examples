@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any
+
+from fastmcp.exceptions import ToolError
 
 INITIAL_INVOICES: dict[str, dict[str, Any]] = {
     "INV-8841": {
@@ -59,6 +62,7 @@ class BillingStore:
 
     def __init__(self) -> None:
         self._invoices: dict[str, dict[str, Any]] = deepcopy(INITIAL_INVOICES)
+        self._used_approvals: set[str] = set()
 
     def history_for(self, customer_email: str) -> list[dict[str, Any]]:
         target = customer_email.strip().lower()
@@ -71,31 +75,44 @@ class BillingStore:
     def get_invoice(self, invoice_id: str) -> dict[str, Any]:
         invoice = self._invoices.get(invoice_id)
         if invoice is None:
-            raise ValueError(f"Unknown invoice ID: {invoice_id}")
+            raise ToolError(f"Unknown invoice ID: {invoice_id}")
         return invoice
+
+    def check_refund(self, invoice_id: str, amount_usd: float) -> float:
+        """Raise when the refund is impossible. Return what was refunded before."""
+        invoice = self.get_invoice(invoice_id)
+        remaining = round(invoice["amount_usd"] - invoice["refunded_usd"], 2)
+        if amount_usd <= 0 or round(amount_usd, 2) != amount_usd:
+            raise ToolError("The refund amount must be above zero, in whole cents.")
+        if amount_usd > remaining:
+            raise ToolError(
+                f"A refund of ${amount_usd:.2f} is more than the ${remaining:.2f} that is left on {invoice_id}."
+            )
+        return invoice["refunded_usd"]
+
+    def use_approval(self, approval_token: str) -> None:
+        """One approval pays out once, also while its token is still valid."""
+        fingerprint = hashlib.sha256(approval_token.encode()).hexdigest()
+        if fingerprint in self._used_approvals:
+            raise ToolError("This approval was already used.")
+        self._used_approvals.add(fingerprint)
 
     def record_refund(
         self,
         invoice_id: str,
         amount_usd: float,
         reason: str,
+        requested_by: str,
         approval_mode: str,
         attribution: dict[str, Any],
     ) -> dict[str, Any]:
         invoice = self.get_invoice(invoice_id)
-        remaining = round(invoice["amount_usd"] - invoice["refunded_usd"], 2)
-        if amount_usd <= 0:
-            raise ValueError("Refund amount must be greater than zero.")
-        if amount_usd > remaining:
-            raise ValueError(
-                f"Refund ${amount_usd:.2f} exceeds remaining refundable balance ${remaining:.2f} on {invoice_id}."
-            )
-
         entry = {
             "refund_id": f"ref_{invoice_id.lower().replace('-', '_')}_{len(invoice['refunds']) + 1}",
             "invoice_id": invoice_id,
             "amount_usd": round(amount_usd, 2),
             "reason": reason.strip(),
+            "requested_by": requested_by,
             "approval_mode": approval_mode,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "attribution": attribution,

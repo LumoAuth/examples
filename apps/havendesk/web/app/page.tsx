@@ -3,19 +3,34 @@ import { ShieldCheck, Sparkles } from 'lucide-react';
 import { ConfigGuard } from '@/components/config-guard';
 import { HavendeskShell } from '@/components/havendesk-shell';
 import type { FlowStep } from '@/components/how-this-works';
+import { decodeClaims } from '@/lib/claims';
 import { getConfigStatus } from '@/lib/config';
+import { hasPermission } from '@/lib/staff';
 import { INITIAL_TICKETS } from '@/lib/tickets';
 
 export const dynamic = 'force-dynamic';
 
-export default async function HomePage() {
+/** What to say when LumoAuth refused the sign-in. Other codes are shown as they are. */
+const SIGN_IN_ERRORS: Record<string, string> = {
+  access_denied: 'You did not allow Havendesk to use your account, so you are not signed in.',
+  invalid_scope: 'LumoAuth does not know a scope that Havendesk asks for. Run the seed again.',
+  invalid_target: 'LumoAuth refused the scopes of the MCP servers. Run the seed again.',
+};
+
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ signin_error?: string }>;
+}) {
   const status = getConfigStatus();
   if (!status.ready) {
     return <ConfigGuard status={status} />;
   }
 
   const session = await auth();
-  if (!session.isSignedIn) {
+  const token = session.getToken();
+  if (!session.isSignedIn || !session.userId || !token) {
+    const { signin_error: signInError } = await searchParams;
     return (
       <main className="hd-signin-wrap">
         <section className="hd-card hd-signin-card">
@@ -26,9 +41,13 @@ export default async function HomePage() {
               <p className="hd-muted">Customer support desk with Haven AI copilot</p>
             </div>
           </div>
+          {signInError && (
+            <p className="hd-text-danger" role="alert">
+              {SIGN_IN_ERRORS[signInError] ?? `LumoAuth refused the sign-in (${signInError.slice(0, 40)}).`}
+            </p>
+          )}
           <p className="hd-signin-copy">
-            Sign in with your passkey or organization account to open the support queue,
-            delegate tickets to Haven, and review high-value refund approvals.
+            Sign in with your work account to open the support queue and let Haven work on tickets for you.
           </p>
           <div className="hd-actions-row">
             <a href="/api/auth/login" className="hd-btn hd-btn-primary">
@@ -46,30 +65,32 @@ export default async function HomePage() {
   }
 
   const user = await currentUser();
-  const token = session.getToken();
-  const roles = Array.isArray(user?.roles) ? user.roles.map(String) : [];
+  const [canApprove, canLead] = await Promise.all([
+    hasPermission(token, 'jit.approve'),
+    hasPermission(token, 'audit.view'),
+  ]);
 
   const initialSteps: FlowStep[] = [
     {
       id: 'rep-session',
-      title: 'Representative signed in with Authorization Code + PKCE',
+      title: 'You signed in (authorization code with PKCE)',
       state: 'done',
       request: { method: 'GET', url: '/api/auth/callback' },
-      status: 200,
       note:
-        'Next.js exchanged the authorization code on the server and sealed your tokens in an httpOnly cookie.',
-      token: token ?? undefined,
-      docsHref: 'https://docs.lumoauth.dev/user-guide/authentication/passkeys',
+        'The server exchanged the code and keeps your tokens in an encrypted httpOnly cookie. This page gets the claims only.',
+      claims: decodeClaims(token),
+      docsHref: 'https://docs.lumoauth.dev/quickstarts/nextjs',
     },
   ];
 
   return (
     <HavendeskShell
       profile={{
-        userId: session.userId ?? 'unknown',
-        email: String(user?.email ?? session.userId ?? 'representative@northwind-labs.example'),
-        name: String(user?.name ?? user?.email ?? 'Support Representative'),
-        roles,
+        userId: session.userId,
+        email: String(user?.email ?? session.userId),
+        name: String(user?.name ?? user?.email ?? session.userId),
+        canApprove,
+        canLead,
       }}
       initialTickets={INITIAL_TICKETS}
       orgId={status.orgId}

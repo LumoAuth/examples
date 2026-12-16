@@ -8,3 +8,4 @@ mcp-billing/.venv/
 agent/.venv/
 **/__pycache__/
 *.pyc
+web/AGENTS.md

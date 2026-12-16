@@ -1,6 +1,6 @@
 {
   "create": "lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID",
-  "run": "cd starters/nextjs && npm install && npm run dev",
+  "run": "cd starters/nextjs && cp .env.example .env.local && npm install && npm run dev",
   "env": [
     {
       "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
@@ -34,15 +34,11 @@
       "description": "Declares `@lumoauth/nextjs`, Next.js, React and the scripts that run and build the app."
     },
     {
-      "path": "next.config.mjs",
-      "description": "Sets the Turbopack root to this folder so that Next.js resolves local packages."
-    },
-    {
       "path": "tsconfig.json",
       "description": "Configures TypeScript with strict checks for the Next.js App Router."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Verified with `npm install`, `npx tsc --noEmit` and `npm run build` using placeholder `NEXT_PUBLIC_LUMOAUTH_*` values."
+  "checked": "run",
+  "checkedOn": "2026-12-15",
+  "checkNote": "Ran from a clean copy on a new organization with the Starter App set up in the portal as the page says, with `npm run dev` and with `npm run build` and `npm start`: consent, sign-in, reload, refresh of an expired token, a wrong `state` and `access_denied` on the callback, the sign-up link, sign-out back to the app. No console errors. `lumo login` and `lumo init` of the published CLI ran, and the files equal its output apart from the differences on the page. Known: after `signOut()` of the SDK the refresh token still works."
 }

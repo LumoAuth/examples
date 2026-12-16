@@ -4,58 +4,77 @@ One file with no dependencies: register an agent, get a token, call an MCP tool,
 
 ## What you get
 
-- `agent.mjs` for Node 20 and `agent.py` for Python 3.10, using only the standard library of each language.
-- `mcp-server.mjs`, a sample MCP server that serves RFC 9728 protected resource metadata and returns a `401` challenge.
-- `agent-api.http`, the same Admin API, MCP, and just-in-time calls for VS Code REST Client or JetBrains HTTP Client.
+- `agent.mjs` for Node.js 20 and `agent.py` for Python 3.10, with the standard library only. Both do the same.
+- `mcp-server.mjs`, a sample MCP server with no packages. It serves RFC 9728 metadata, answers with a `401` challenge, and verifies each token with the public keys of your organization.
+- A refund that the agent cannot do by itself. It asks a person, waits for the decision, and uses the approved token for that one invoice.
 
 ## Run it
 
-Copy `.env.example`, export the required variables in your shell, and start the sample server in one terminal.
+Copy this folder. It needs Node.js 20 or later, and Python 3.10 or later for `agent.py`.
+
+1. In the portal, open **Developer tools**, **API keys**. Create a key with the scopes `admin:agents:read` and `admin:agents:write`.
+2. Open **Identity**, **Users**, and create a user who becomes the owner of the agent. The owner of an agent cannot approve its requests, and without this step the owner is you.
+3. Copy the settings file, and fill it in. `AGENT_OWNER` is the email address of the user from step 2.
 
 ```bash
-cd starters/minimal-agent
-export LUMO_BASE_URL="https://app.lumoauth.dev"
-export LUMO_ORG="acme-corp"
+cp .env.example .env
+```
+
+Start the server in one terminal:
+
+```bash
+set -a && source .env && set +a
 node mcp-server.mjs
 ```
 
-In a second terminal, export your credentials and run the Node script or the Python script.
+Run one of the agents in a second terminal:
 
 ```bash
-cd starters/minimal-agent
-export LUMO_BASE_URL="https://app.lumoauth.dev"
-export LUMO_ORG="acme-corp"
-export LUMO_ADMIN_TOKEN="..."
+set -a && source .env && set +a
 node agent.mjs
 # or:
 python3 agent.py
 ```
 
-The script registers an agent, mints a scoped token, calls `list_invoices`, and prints the `401` challenge. It then attempts `refund_invoice` and creates a just-in-time request for approval. After the run finishes, open **Audit logs** in the LumoAuth portal and filter by the printed `agentId`.
+The agent stops at "request: pending". Open **AI Agents**, **Approvals** in the portal. Open the menu **…** at the end of the row, and click **Approve** or **Deny**.
+
+After an approval, the output is:
+
+```text
+agent: agt_...
+list_invoices without a token: 401 Send a valid token for this server
+list_invoices: 200 INV-1001 Northwind Labs 1200, INV-1002 Acme 300
+refund_invoice INV-1001: 403 A person must approve this refund
+request: pending. Decide in the portal under AI Agents, Approvals.
+request: approved
+refund_invoice INV-1002: 403 A person must approve this refund
+refund_invoice INV-1001: 200 Refunded 1200 to Northwind Labs
+task: completed
+```
+
+After a denial, or after 5 minutes without a decision, the agent refunds nothing.
 
 ## Settings
 
 | Variable | Value |
 |---|---|
-| `LUMO_BASE_URL` | The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMO_ORG` | Your organization, for example `acme-corp`. |
-| `LUMO_ADMIN_TOKEN` | An admin token from `lumo login`, or an API key of your organization (`lmk_...`) with `admin:agents:read` and `admin:agents:write`. |
-| `MCP_URL` | The address of the sample MCP server. Defaults to `http://localhost:8081/mcp`. |
-| `LUMO_MCP_SERVER_ID` | Optional. The ID of your registered MCP server (`mcp_...`), used in the metadata link that `mcp-server.mjs` serves. |
-| `MCP_PORT` | Optional. The local port that `mcp-server.mjs` listens on. Defaults to `8081`. |
-| `MCP_RESOURCE_URI` | Optional. The resource URI that `mcp-server.mjs` advertises in its metadata. Defaults to `http://localhost:8081/mcp`. |
+| `LUMOAUTH_URL` | The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
+| `LUMOAUTH_API_KEY` | An API key of your organization (`lmk_…`) with the scopes `admin:agents:read` and `admin:agents:write`. |
+| `AGENT_OWNER` | Optional. The email address of the user who owns the agent. The owner cannot approve its requests. Leave it empty when another administrator approves. |
+| `MCP_URL` | Optional. The address of the sample MCP server, and the audience of the tokens for it. Default: `http://localhost:8081/mcp`. |
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `mcp-server.mjs` | Sample MCP server in Node 20 that serves RFC 9728 protected resource metadata and returns a 401 challenge without a bearer token. |
-| `agent.mjs` | Node 20 script that registers an agent, mints a scoped token, calls the sample MCP server, and requests a just-in-time permission. |
-| `agent.py` | Python 3.10 equivalent of `agent.mjs`, using only `urllib` from the standard library. |
-| `agent-api.http` | HTTP requests for the same Admin API, MCP, and just-in-time calls in VS Code REST Client or JetBrains HTTP Client. |
+| `mcp-server.mjs` | Sample MCP server that serves RFC 9728 metadata, answers with the `401` challenge, and verifies each token with the keys of your organization. |
+| `agent.mjs` | Node.js agent that registers itself once, gets a token, calls the server, and asks a person before a refund. |
+| `agent.py` | The same agent in Python, with `urllib` from the standard library. |
 
-## Notes
+## Limits
 
-- The sample MCP server checks only that a `Bearer` token is present so that it runs offline. A real MCP server verifies each token against the JWKS or introspection endpoint of LumoAuth.
-- The final refund call sends `X-Elevated: true` as an offline stand-in for an elevated token. When a request is pending, a human reviewer approves or denies it under **AI Agents -> Approvals** in the portal.
-- This flow follows the [AI Agent + MCP in 5 Minutes](https://docs.lumoauth.dev/quickstarts/ai-agent-mcp-5min) quickstart.
+- Check that your plan includes just-in-time permissions in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The agent gets its tokens with your API key, which keeps the script short. A deployed agent uses credentials of its own: see [An agent gets its first token](../../recipes/agents/first-token/).
+- The server verifies the approved token by itself, and does not see when LumoAuth revokes it. For a real refund, ask LumoAuth on every call: see [Accept a just-in-time token in your API](../../recipes/approvals/check-a-jit-token/).
+- The server answers `tools/list` and `tools/call` only. An MCP client such as Claude Code needs a complete server: see [FastMCP server](../fastmcp-server/) and [TypeScript MCP server](../typescript-mcp-server/).

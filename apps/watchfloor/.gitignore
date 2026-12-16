@@ -1,0 +1,7 @@
+.env
+node_modules/
+# The private key of the shared signals, and the records of the collector.
+.keys/*
+!.keys/.gitkeep
+collector/data/*
+!collector/data/.gitkeep

@@ -29,10 +29,31 @@ export interface ActivityEvent {
   traceId?: string | null;
 }
 
+/**
+ * Maps a row of `GET /admin/audit-logs` to an event. The row has a type, an
+ * outcome and sometimes a message. Pass `summary` to say it in the words of
+ * your product, and set the task and the person yourself when you know them.
+ */
+export function fromAuditLog(row: Record<string, any>, summary?: string): ActivityEvent {
+  const type = String(row.eventType ?? 'event');
+  const refused = row.status === 'failure';
+  const text = summary ?? row.message ?? `${type.replace(/[._]/g, ' ')}${row.targetName && row.targetName !== row.actorName ? `: ${row.targetName}` : ''}`;
+  return {
+    id: String(row.id),
+    time: row.createdAt,
+    type,
+    summary: text,
+    outcome: refused
+      ? row.severity === 'warning' || row.action === 'deny' ? 'refused' : 'failed'
+      : /^jit\.(permission_|hitl_)/.test(type) ? 'approval' : 'success',
+    traceId: row.traceId ?? null,
+  };
+}
+
 const OUTCOME = {
   success: { icon: Check, tone: 'text-emerald-700 dark:text-emerald-400', label: 'Allowed' },
   refused: { icon: Ban, tone: 'text-red-700 dark:text-red-400', label: 'Refused' },
-  approval: { icon: Hand, tone: 'text-amber-700 dark:text-amber-400', label: 'Approval' },
+  approval: { icon: Hand, tone: 'text-amber-800 dark:text-amber-400', label: 'Approval' },
   failed: { icon: TriangleAlert, tone: 'text-red-700 dark:text-red-400', label: 'Failed' },
 } as const;
 
@@ -71,7 +92,7 @@ export function AgentActivity({ events, traceHref, onLoadMore, className }: Agen
         </h2>
         <div className="flex gap-1" role="group" aria-label="Filter">
           {([['all', 'All'], ['refused', `Refused${refusals ? ` (${refusals})` : ''}`], ['approval', 'Approvals']] as const).map(([key, label]) => (
-            <Button key={key} size="sm" variant={filter === key ? 'secondary' : 'ghost'} onClick={() => setFilter(key)}>
+            <Button key={key} size="sm" variant={filter === key ? 'secondary' : 'ghost'} aria-pressed={filter === key} onClick={() => setFilter(key)}>
               {label}
             </Button>
           ))}

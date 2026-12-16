@@ -22,8 +22,8 @@ import (
 
 var (
 	secret = os.Getenv("LUMOAUTH_WEBHOOK_SECRET")
-	// `lumo tunnel` prints a new signing secret each time it opens. Set
-	// ALLOW_UNSIGNED=1 only with an older CLI that forwards unsigned events,
+	// LUMOAUTH_WEBHOOK_SECRET is the signing secret of the webhook. Set
+	// ALLOW_UNSIGNED=1 only for lumo tunnel of CLI 1.2.0 and earlier,
 	// never on a deployed receiver.
 	allowUnsigned = os.Getenv("ALLOW_UNSIGNED") == "1"
 

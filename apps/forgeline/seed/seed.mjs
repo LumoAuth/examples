@@ -1,25 +1,19 @@
 #!/usr/bin/env node
-// Idempotent seed script for Forgeline (Northwind Labs internal developer platform).
+// Creates everything that Forgeline needs, through the Admin API:
 //
-// Creates every LumoAuth object Forgeline needs via the Admin API:
-//   1. Custom OAuth scopes for the three internal services and the nightly job
-//   2. Public OAuth application for the `forge` CLI (Device Grant + refresh tokens)
-//   3. Confidential OAuth applications for the gateway and three service resources
-//      (build-service, artifact-service, deploy-service) with token exchange enabled
-//   4. Confidential M2M application for the nightly cleanup job (client_credentials, builds:prune)
-//   5. Environment permissions (`deploy.staging`, `deploy.production`) and roles
-//      (`deploy-staging`, `deploy-production`)
-//   6. Optionally assigns `deploy-staging` (not `deploy-production`) to DEVELOPER_EMAIL
+//   1. Four OAuth scopes
+//   2. The application of the gateway (device authorization grant, refresh
+//      tokens, token exchange) and the application of the nightly job
+//      (client credentials, builds:prune only)
+//   3. Two permissions and two roles for the environments
+//   4. A developer account that holds the role deploy-staging
 //
-// Running this script twice creates no duplicates. Add `--rotate-secrets` to
-// mint fresh one-time client secrets for existing confidential applications.
+// A second run creates no duplicates. A client secret that .env lacks is
+// rotated, because LumoAuth shows a secret only once.
 //
-// Required API key scopes (create in portal -> API Keys):
-//   admin:clients:read, admin:clients:write, admin:permissions:read,
-//   admin:permissions:write, admin:roles:read, admin:roles:write
-// Optional (only when DEVELOPER_EMAIL is set):
-//   admin:users:read, admin:users:write
+// API key scopes: admin:clients:*, admin:permissions:*, admin:roles:*, admin:users:*
 
+import crypto from 'node:crypto';
 import {
   api,
   call,
@@ -35,26 +29,16 @@ import {
 
 requireAdminConfig();
 
-const rotateSecrets = process.argv.includes('--rotate-secrets');
 const tracer = createFlowTracer('Forgeline seed');
 
-// Logical RFC 8707 resource indicators (audiences) for the three services.
-// LumoAuth requires absolute https:// URIs (or http://localhost) without fragments.
-const RESOURCES = {
-  gateway: process.env.GATEWAY_RESOURCE || 'https://gateway.forgeline.example.com',
-  build: process.env.BUILD_SERVICE_RESOURCE || 'https://build.forgeline.example.com',
-  artifact: process.env.ARTIFACT_SERVICE_RESOURCE || 'https://artifacts.forgeline.example.com',
-  deploy: process.env.DEPLOY_SERVICE_RESOURCE || 'https://deploy.forgeline.example.com',
-};
-
 // ---------------------------------------------------------------------------
-// 1. Custom OAuth scopes for Forgeline services and the nightly cleanup job
+// 1. Scopes
 // ---------------------------------------------------------------------------
 const desiredScopes = [
-  { name: 'builds:run', description: 'Trigger a build in Forgeline build-service.' },
-  { name: 'builds:prune', description: 'Prune expired build images in the nightly cleanup job.' },
-  { name: 'artifacts:publish', description: 'Sign and publish a container image in Forgeline artifact-service.' },
-  { name: 'deployments:write', description: 'Deploy a signed image in Forgeline deploy-service.' },
+  { name: 'builds:run', description: 'Run a build in build-service.' },
+  { name: 'builds:prune', description: 'Prune old builds in build-service.' },
+  { name: 'artifacts:publish', description: 'Publish an image in artifact-service.' },
+  { name: 'deployments:write', description: 'Deploy an image in deploy-service.' },
 ];
 
 for (const scope of desiredScopes) {
@@ -70,9 +54,9 @@ for (const scope of desiredScopes) {
 }
 
 // ---------------------------------------------------------------------------
-// 2. OAuth applications: CLI, Gateway, 3 service resources, Nightly Cleanup
+// 2. Applications
 // ---------------------------------------------------------------------------
-async function ensureClient(spec) {
+async function ensureClient(spec, savedSecret) {
   const existing = (await list('/admin/clients')).find((c) => c.name === spec.name);
   let secret = null;
   if (!existing) {
@@ -98,7 +82,7 @@ async function ensureClient(spec) {
     tokenExchangeEnabled: spec.tokenExchangeEnabled,
   });
 
-  if (spec.isConfidential && rotateSecrets) {
+  if (!savedSecret) {
     const rotated = await call('POST', `/admin/clients/${existing.id}/rotate-secret`);
     secret = (rotated.data ?? rotated).secret ?? null;
   }
@@ -108,72 +92,41 @@ async function ensureClient(spec) {
     method: 'PATCH',
     url: `${api}/admin/clients/${existing.id}`,
     status: 200,
-    note: `clientId=${existing.clientId}${secret ? ' (rotated client secret)' : ' (existing secret kept)'}`,
+    note: `clientId=${existing.clientId}${secret ? ' (new client secret)' : ' (secret in .env kept)'}`,
     docsHref: 'https://docs.lumoauth.dev/oauth/clients',
   });
   return { client: existing, secret, created: false };
 }
 
-// Public CLI application (RFC 8628 device code + refresh tokens, no client secret).
-const cliApp = await ensureClient({
-  name: 'Forgeline CLI',
-  isConfidential: false,
-  grantTypes: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'],
-  scopes: ['openid', 'profile', 'email', 'builds:run', 'artifacts:publish', 'deployments:write'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: false,
-});
+// The gateway signs developers in for the CLI and exchanges their tokens. An
+// exchange needs a confidential application, and LumoAuth exchanges a token
+// only for the application that the token was issued to.
+const gatewayApp = await ensureClient(
+  {
+    name: 'Forgeline',
+    isConfidential: true,
+    grantTypes: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'],
+    scopes: ['openid', 'profile', 'email', 'builds:run', 'artifacts:publish', 'deployments:write'],
+    accessTokenFormat: 'jwt',
+    tokenExchangeEnabled: true,
+  },
+  process.env.GATEWAY_CLIENT_ID && process.env.GATEWAY_CLIENT_SECRET,
+);
 
-// Confidential Gateway application: introspects opaque tokens and exchanges into build-service.
-const gatewayApp = await ensureClient({
-  name: 'Forgeline Gateway',
-  isConfidential: true,
-  grantTypes: ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token', 'client_credentials'],
-  scopes: ['openid', 'profile', 'email', 'builds:run', 'artifacts:publish', 'deployments:write'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: true,
-});
-
-// Three internal service applications representing the 3 OAuth resource boundaries.
-const buildApp = await ensureClient({
-  name: 'Forgeline Build Service (build-service)',
-  isConfidential: true,
-  grantTypes: ['client_credentials'],
-  scopes: ['builds:run', 'artifacts:publish', 'deployments:write'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: true,
-});
-
-const artifactApp = await ensureClient({
-  name: 'Forgeline Artifact Service (artifact-service)',
-  isConfidential: true,
-  grantTypes: ['client_credentials'],
-  scopes: ['artifacts:publish', 'deployments:write'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: true,
-});
-
-const deployApp = await ensureClient({
-  name: 'Forgeline Deploy Service (deploy-service)',
-  isConfidential: true,
-  grantTypes: ['client_credentials'],
-  scopes: ['deployments:write'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: false,
-});
-
-// Confidential M2M application for the nightly build cleanup job (one scope only).
-const cleanupApp = await ensureClient({
-  name: 'Forgeline Nightly Cleanup',
-  isConfidential: true,
-  grantTypes: ['client_credentials'],
-  scopes: ['builds:prune'],
-  accessTokenFormat: 'jwt',
-  tokenExchangeEnabled: false,
-});
+const cleanupApp = await ensureClient(
+  {
+    name: 'Forgeline Nightly Cleanup',
+    isConfidential: true,
+    grantTypes: ['client_credentials'],
+    scopes: ['builds:prune'],
+    accessTokenFormat: 'jwt',
+    tokenExchangeEnabled: false,
+  },
+  process.env.CLEANUP_CLIENT_ID && process.env.CLEANUP_CLIENT_SECRET,
+);
 
 // ---------------------------------------------------------------------------
-// 3. Environment permissions and roles (deploy-staging, deploy-production)
+// 3. Permissions and roles
 // ---------------------------------------------------------------------------
 const desiredPermissions = [
   {
@@ -239,82 +192,49 @@ for (const spec of desiredRoles) {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Optional developer role assignment for the walkthrough
+// 4. The developer
 // ---------------------------------------------------------------------------
-const developerEmail = (process.env.DEVELOPER_EMAIL || '').trim();
-if (developerEmail) {
-  const users = await list(`/admin/users?search=${encodeURIComponent(developerEmail)}`);
-  const dev = users.find((u) => (u.email || '').toLowerCase() === developerEmail.toLowerCase());
-  if (!dev) {
-    tracer.record({
-      title: `Developer ${developerEmail} not found`,
-      state: 'info',
-      note: `Create or sign up ${developerEmail} in ${portalUrl('users')}, then re-run npm run seed to grant deploy-staging.`,
-      docsHref: 'https://docs.lumoauth.dev/api-reference/users',
-    });
-  } else {
-    const existingRoles = (await call('GET', `/admin/users/${dev.id}/roles`)).data ?? [];
-    if (!existingRoles.some((r) => r.slug === 'deploy-staging')) {
-      await call('POST', `/admin/users/${dev.id}/roles`, { roleSlug: 'deploy-staging' });
-    }
-    tracer.record({
-      title: `Assigned deploy-staging to ${developerEmail}`,
-      method: 'POST',
-      url: `${api}/admin/users/${dev.id}/roles`,
-      status: 200,
-      note: 'Left deploy-production unassigned so Step 3 of the walkthrough shows the 403 refusal.',
-      docsHref: 'https://docs.lumoauth.dev/api-reference/roles',
-    });
-  }
+const developerEmail = (process.env.DEVELOPER_EMAIL || 'dev@northwind-labs.example.com').trim().toLowerCase();
+const savedPassword = process.env.DEVELOPER_PASSWORD;
+const password = savedPassword || `Forge-${crypto.randomBytes(12).toString('base64url')}-7`;
+
+const users = await list(`/admin/users?search=${encodeURIComponent(developerEmail)}`);
+let developer = users.find((u) => (u.email || '').toLowerCase() === developerEmail);
+const isNew = !developer;
+if (isNew) {
+  const answer = await call('POST', '/admin/users', {
+    email: developerEmail,
+    name: 'Dana Whitfield',
+    password,
+    emailVerified: true,
+  });
+  developer = answer.data ?? answer;
+} else if (!savedPassword) {
+  await call('PUT', `/admin/users/${developer.id}/password`, { password });
 }
+const held = (await call('GET', `/admin/users/${developer.id}/roles`)).data ?? [];
+if (!held.some((r) => r.slug === 'deploy-staging')) {
+  await call('POST', `/admin/users/${developer.id}/roles`, { roleSlug: 'deploy-staging' });
+}
+tracer.record({
+  title: `${isNew ? 'Created' : 'Kept'} developer ${developerEmail} with the role deploy-staging`,
+  method: isNew ? 'POST' : 'GET',
+  url: `${api}/admin/users`,
+  status: isNew ? 201 : 200,
+  note: 'The account does not hold deploy-production, so `forge deploy production` is refused.',
+  docsHref: 'https://docs.lumoauth.dev/api-reference/users',
+});
 
 tracer.summary();
 
 // ---------------------------------------------------------------------------
-// 5. Print .env additions, resource indicator notes, and CI API key guide
+// 5. Values for .env
 // ---------------------------------------------------------------------------
-printEnv(
-  {
-    LUMOAUTH_URL: url,
-    LUMOAUTH_ORG_ID: org,
-    FORGE_CLI_CLIENT_ID: cliApp.client.clientId,
-    GATEWAY_CLIENT_ID: gatewayApp.client.clientId,
-    ...(gatewayApp.secret ? { GATEWAY_CLIENT_SECRET: gatewayApp.secret } : {}),
-    BUILD_SERVICE_CLIENT_ID: buildApp.client.clientId,
-    ...(buildApp.secret ? { BUILD_SERVICE_CLIENT_SECRET: buildApp.secret } : {}),
-    ARTIFACT_SERVICE_CLIENT_ID: artifactApp.client.clientId,
-    ...(artifactApp.secret ? { ARTIFACT_SERVICE_CLIENT_SECRET: artifactApp.secret } : {}),
-    DEPLOY_SERVICE_CLIENT_ID: deployApp.client.clientId,
-    CLEANUP_CLIENT_ID: cleanupApp.client.clientId,
-    ...(cleanupApp.secret ? { CLEANUP_CLIENT_SECRET: cleanupApp.secret } : {}),
-    GATEWAY_RESOURCE: RESOURCES.gateway,
-    BUILD_SERVICE_RESOURCE: RESOURCES.build,
-    ARTIFACT_SERVICE_RESOURCE: RESOURCES.artifact,
-    DEPLOY_SERVICE_RESOURCE: RESOURCES.deploy,
-  },
-  '# Add these values to your .env file:',
-);
-
-const missingSecrets = [gatewayApp, buildApp, artifactApp, cleanupApp].filter((a) => !a.secret);
-if (missingSecrets.length > 0) {
-  console.log('\n# Note: client secrets are shown once at creation. Re-run `npm run seed -- --rotate-secrets` if you need new ones.');
-}
-
-console.log(`
-# Optional: pin allowed RFC 8707 Resource Indicators in the portal:
-#   ${portalUrl('applications')}
-#   - Forgeline Gateway          -> ${RESOURCES.build}
-#   - Forgeline Build Service    -> ${RESOURCES.artifact}
-#   - Forgeline Artifact Service -> ${RESOURCES.deploy}
-#   - Forgeline Nightly Cleanup  -> ${RESOURCES.build}
-#
-# CI API key (for deploy-service/src/ci-sync.mjs and .github/workflows/sandbox-config.yml):
-#   LumoAuth creates organization API keys in the portal (never via Admin API).
-#   Open: ${portalUrl('api-keys')}
-#   Create a key with these scopes:
-#     admin:clients:read, admin:clients:write,
-#     admin:permissions:read, admin:permissions:write,
-#     admin:roles:read, admin:roles:write,
-#     admin:settings:read, admin:settings:write,
-#     authz:check
-`);
+printEnv({
+  GATEWAY_CLIENT_ID: gatewayApp.client.clientId,
+  ...(gatewayApp.secret ? { GATEWAY_CLIENT_SECRET: gatewayApp.secret } : {}),
+  CLEANUP_CLIENT_ID: cleanupApp.client.clientId,
+  ...(cleanupApp.secret ? { CLEANUP_CLIENT_SECRET: cleanupApp.secret } : {}),
+  ...(savedPassword ? {} : { DEVELOPER_PASSWORD: password }),
+});
+console.log(`\nSign in as ${developerEmail} with DEVELOPER_PASSWORD.`);

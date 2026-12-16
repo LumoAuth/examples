@@ -13,6 +13,7 @@ type Filter = 'all' | 'urgent';
 export interface ApprovalsInboxProps {
   /** The pending requests, newest first. */
   requests: ApprovalRequestData[];
+  /** Called with the note of the approver. Throw an Error when the decision was refused: its message appears on the request. */
   onApprove?: (id: string, note: string) => void | Promise<void>;
   onDeny?: (id: string, note: string) => void | Promise<void>;
   /** Shown while the first page loads. */
@@ -55,10 +56,10 @@ export function ApprovalsInbox({ requests, onApprove, onDeny, loading, error, cl
           <Badge variant="secondary" className="tabular-nums">{requests.length}</Badge>
         </h2>
         <div className="flex gap-1" role="group" aria-label="Filter">
-          <Button size="sm" variant={filter === 'all' ? 'secondary' : 'ghost'} onClick={() => setFilter('all')}>
+          <Button size="sm" variant={filter === 'all' ? 'secondary' : 'ghost'} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
             All
           </Button>
-          <Button size="sm" variant={filter === 'urgent' ? 'secondary' : 'ghost'} onClick={() => setFilter('urgent')}>
+          <Button size="sm" variant={filter === 'urgent' ? 'secondary' : 'ghost'} aria-pressed={filter === 'urgent'} onClick={() => setFilter('urgent')}>
             High impact{urgent > 0 ? ` (${urgent})` : ''}
           </Button>
         </div>
@@ -67,7 +68,7 @@ export function ApprovalsInbox({ requests, onApprove, onDeny, loading, error, cl
       {error ? (
         <p className="p-6 text-sm text-destructive" role="alert">{error}</p>
       ) : loading ? (
-        <p className="p-6 text-sm text-muted-foreground">Loading the requests…</p>
+        <p className="p-6 text-sm text-muted-foreground" role="status">Loading the requests…</p>
       ) : shown.length === 0 ? (
         <div className="grid justify-items-center gap-1 px-6 py-12 text-center">
           <Inbox className="size-6 text-muted-foreground" aria-hidden="true" />
@@ -77,7 +78,7 @@ export function ApprovalsInbox({ requests, onApprove, onDeny, loading, error, cl
           </p>
         </div>
       ) : (
-        <div className="grid md:grid-cols-[minmax(0,17rem)_1fr]">
+        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
           <ul className="max-h-[32rem] overflow-y-auto border-b md:border-r md:border-b-0" aria-label="Pending requests">
             {shown.map((r) => {
               const active = r.id === current?.id;
@@ -88,8 +89,8 @@ export function ApprovalsInbox({ requests, onApprove, onDeny, loading, error, cl
                     aria-current={active}
                     onClick={() => setSelected(r.id)}
                     className={cn(
-                      'grid w-full gap-1 border-b px-4 py-3 text-left text-sm outline-none last:border-b-0 hover:bg-accent/60 focus-visible:bg-accent',
-                      active && 'bg-accent',
+                      'grid w-full grid-cols-1 gap-1 border-b px-4 py-3 text-left text-sm outline-none last:border-b-0 hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                      active && 'bg-accent [&_.text-muted-foreground]:text-foreground',
                     )}
                   >
                     <span className="flex items-center justify-between gap-2">
@@ -98,7 +99,9 @@ export function ApprovalsInbox({ requests, onApprove, onDeny, loading, error, cl
                         <span className="truncate">{r.agentName}</span>
                       </span>
                       {URGENT.has(String(r.impact ?? '').toLowerCase()) && (
-                        <span className="size-2 shrink-0 rounded-full bg-orange-500" title={`${r.impact} impact`} />
+                        <span className="size-2 shrink-0 rounded-full bg-orange-500" title={`${r.impact} impact`}>
+                          <span className="sr-only">{r.impact} impact</span>
+                        </span>
                       )}
                     </span>
                     <span className="line-clamp-2 font-medium">{r.summary}</span>

@@ -1,67 +1,74 @@
-# LumoAuth FastAPI Starter
+# LumoAuth FastAPI starter
 
-A FastAPI service with sign-in routes, a CSRF guard for sign-out, and one protected API route. You can also generate this project with `lumo init --framework fastapi`.
+A FastAPI service with sign-in routes and one protected API route. `lumo init --framework fastapi` creates the same project, apart from the changes under [Differences from `lumo init`](#differences-from-lumo-init).
 
-## Setup
+## Before you start
 
-Copy `.env.example` to `.env`, fill in your values, then install the packages and start the server:
+Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback`. Copy its client ID from **Applications** in the portal. It has no client secret.
+
+The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+## Run it
+
+From the root of the examples repository:
 
 ```bash
+cd starters/fastapi
 cp .env.example .env
+```
+
+Fill in `.env`, then start the app:
+
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 uvicorn main:app --reload --port 3000
 ```
 
-Or run from the root of the examples repository:
-
-```bash
-cd starters/fastapi && cp .env.example .env && python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && uvicorn main:app --reload --port 3000
-```
-
-Then visit `http://localhost:3000`.
+Open `http://localhost:3000`. The app sends you to the sign-in page of your organization.
 
 ## Environment variables
 
-`main.py` reads the `LUMO_*` variables that `lumo init` writes. It also accepts `LUMOAUTH_URL`, `LUMOAUTH_ORG_ID`, `LUMOAUTH_CLIENT_ID`, and `LUMOAUTH_CLIENT_SECRET`.
-
 | Variable | Description |
 |---|---|
-| `LUMO_BASE_URL` | Base URL of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
-| `LUMO_ORG_ID` | Your organization slug, for example `acme-corp`. |
+| `LUMO_BASE_URL` | The address of LumoAuth: `https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev` for the EU region. |
+| `LUMO_ORG_ID` | Your organization, for example `acme-corp`. |
 | `LUMO_CLIENT_ID` | The client ID of your application. |
-| `LUMO_CLIENT_SECRET` | Optional. The client secret of a confidential application. Leave it empty for a public (PKCE-only) client such as the Starter App. |
-| `SESSION_SECRET` | The secret that Starlette `SessionMiddleware` uses to sign its session cookie. Use a random 32-byte hex value. |
-| `APP_URL` | Optional. The public address of your app, for example `http://localhost:3000`. Register `APP_URL/` as a post-logout redirect URI on the client so that `/signout` returns here. |
-| `SIGNOUT_ALLOWED_ORIGINS` | Optional. Comma-separated origins whose pages may send a `POST` request to `/signout` or `/auth/logout`. Leave it empty to allow only this app. |
+| `LUMO_CLIENT_SECRET` | Optional. The client secret of an application of the type **Web application**. Leave it empty for the Starter App. |
+| `SESSION_SECRET` | The secret that signs the session cookie of Starlette `SessionMiddleware`. Use a random 32-byte hex value, for example from `openssl rand -hex 32`. |
+| `SESSION_HTTPS_ONLY` | Optional. Set it to `true` in production, so that the browser sends the session cookie over HTTPS only. |
 
 ## Routes
 
-- `GET /`: uses `get_current_user` to redirect signed-out visitors to `/auth/login`, or shows the signed-in user with links to `/api/me` and `/signout`.
-- `GET /api/me`: protected by `require_auth()`; returns the signed-in user profile as JSON, or `401` without a session.
-- `GET /auth/login`: redirects to LumoAuth with Authorization Code + PKCE.
-- `GET /auth/callback`: exchanges the authorization code for tokens, stores the session, and redirects back to `/`.
-- `GET` / `POST /auth/logout`: clears only this app's session.
-- `GET` / `POST /signout`: clears this app's session and redirects to LumoAuth's end-session endpoint.
-
-The **Starter App** client already allows `http://localhost:3000/auth/callback` as a redirect URI. If you run on another port, register that port's `/auth/callback` on the client too.
+- `GET /`: sends a signed-out visitor to `/auth/login`, or greets the signed-in person.
+- `GET /api/me`: returns the profile of the signed-in person as JSON, or `401` without a session.
+- `GET /auth/login`: redirects to LumoAuth with Authorization Code and PKCE.
+- `GET /auth/callback`: exchanges the code for tokens, stores the session, and redirects to `/`.
+- `GET` and `POST /auth/logout`: clears the session, revokes the refresh token, and ends the LumoAuth session.
 
 ## Sign out
 
-`/auth/logout` from `lumoauth` ends only this app's session. The person stays signed in at LumoAuth, so the next `/auth/login` returns without asking for a password. The home page links to `/signout` instead. That route removes the router's data from the session and redirects the browser to LumoAuth's end-session endpoint. LumoAuth ends its session and redirects to `APP_URL/` (`http://localhost:3000/`).
+Sign-out clears the session of the app, revokes the refresh token and ends the LumoAuth session. The person must sign in again afterwards.
 
-Register that address on the client in the portal. Open the application's **Configuration** tab, expand **Logout**, enter `http://localhost:3000/` under **Post-logout redirect URIs**, and select **Save configuration**. The Starter App has no post-logout redirect URI. Without one, `/signout` still ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page. In production, set `APP_URL` to your public address and register `APP_URL/`.
+Another site cannot sign the person out. A link on another site leads to a page that asks first, and a form on another site gets `403`.
 
-## Where the tokens are kept
+## In production
 
-The router stores the profile and the access, refresh, and ID tokens in Starlette's session cookie. Starlette signs the cookie with `SESSION_SECRET` and does not encrypt it, so anyone who holds the cookie can read the tokens. Serve the app over HTTPS in production; `https_only` turns on automatically when `APP_URL` starts with `https:`. The cookie is about 3,200 characters with the default scopes, and browsers reject a cookie above 4,096 bytes, so request only the scopes that you need.
+Set `SESSION_HTTPS_ONLY=true`, and tell Uvicorn the address of the proxy that ends HTTPS. Uvicorn then reads the public address from the headers of the proxy:
 
-## Sign-out protection
+```bash
+uvicorn main:app --port 3000 --forwarded-allow-ips 10.0.0.5
+```
 
-Another site must not be able to sign the person out (logout CSRF), so `/signout` and `/auth/logout` check where each request comes from:
+Register `https://app.example.com/auth/callback` as a redirect URI and `https://app.example.com/` as a post-logout redirect URI, with your own address.
 
-- A `GET` request from this app's own pages (a click on **Sign out**) or a typed address signs out at once. A `GET` request from another site, or from a browser that omits `Sec-Fetch-Site`, returns a confirmation page with the question "Do you want to sign out?" and a **Sign out** button. That page changes nothing.
-- A `POST` request signs out only when its `Origin` matches this app (`APP_URL`), or, without `Origin` (or with `Origin: null`, which a page with `Referrer-Policy: no-referrer` sends), when `Sec-Fetch-Site` is `same-origin`. Anything else gets `403`.
+The session cookie holds the profile and the tokens. `SESSION_SECRET` signs the cookie and does not encrypt it, so a person who has the cookie can read the tokens. The cookie has about 3,200 characters with the default scopes, and browsers refuse a cookie above 4,096 bytes. Ask only for the scopes that you need.
 
-To let pages on another trusted origin send a `POST` sign-out request, list it in `SIGNOUT_ALLOWED_ORIGINS` (comma-separated, empty by default). Keep `APP_URL` set to the public address of the app because the guard compares origins against it.
+The session lasts as long as its cookie, which is 14 days. The app does not ask LumoAuth again in that time, so a person that you block in LumoAuth keeps the session. Set `max_age` of `SessionMiddleware` to a shorter time if that is too long.
+
+## Differences from `lumo init`
+
+- `main.py` escapes the email address before it goes into the page. An email address can contain `<` and `>`.
+- `main.py` reads `SESSION_HTTPS_ONLY`, so that the session cookie can be limited to HTTPS.
+- `requirements.txt` asks for a newer `lumoauth`, and `.env.example` lists the settings.

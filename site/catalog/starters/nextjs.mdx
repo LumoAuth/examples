@@ -3,7 +3,7 @@ title: "Next.js"
 description: "A Next.js app with a sign-in card, a user button and a callback page, ready for server-side sessions."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Web applications"
   order: 10
   packages: ["@lumoauth/nextjs", "@lumoauth/react"]
@@ -26,17 +26,41 @@ import starter from '@site/src/generated/starters/nextjs.json';
 
 ## Create it
 
-Install the [lumo CLI](/starters/lumo-cli), sign in to your organization, and run:
+Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback` and calls from the origin `http://localhost:3000`. Copy its client ID from **Applications** in the portal.
+
+The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+
+Install the [lumo CLI](/starters/lumo-cli), sign in to your organization, and create the project:
 
 ```bash
+lumo login --org acme-corp --scope openid,profile,email
 lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID
 ```
 
-The command reads the base URL and organization from your `lumo login` session. It writes the project files and creates `.env.local`. You can also copy `starters/nextjs` from the examples repository and run it directly.
+`lumo init` takes the organization from your `lumo login` session. It writes the project and `.env.local`. You can also copy `starters/nextjs` from the examples repository and fill in `.env.local` yourself. Start the app:
+
+```bash
+cd my-app
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` and sign in. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The page then greets you by name.
+
+### Differences from `lumo init`
+
+The files below are the files that `lumo init` creates, with these changes:
+
+- The project uses Next.js 16 and React 19. `lumo init` writes Next.js 14 and React 18.
+- `app/page.tsx` gives `<SignIn />` the address of the sign-up page that LumoAuth hosts. Without it, **Sign up** leads to `/sign-up`, a page that the project does not have.
+
+## Sign out
+
+The person signs out in the menu of the user button. That removes the tokens from the browser, revokes the access token and ends the LumoAuth session. It does not revoke the refresh token, which stays valid until it expires. To keep the tokens out of the browser, use a [server-side session](/recipes/sign-in/nextjs-server-session).
 
 ## Settings
 
-Copy `.env.example` to `.env.local` and set these three variables. Every new organization includes a **Starter App** client that already allows `http://localhost:3000/auth/callback` and the `http://localhost:3000` origin.
+`lumo init` writes these three variables to `.env.local`. If you copied the starter, copy `.env.example` to `.env.local` and fill them in.
 
 <StarterEnv starter={starter} />
 

@@ -1,6 +1,6 @@
 {
   "create": null,
-  "run": "cd starters/react-native && npm install && npx expo run:android",
+  "run": "cd starters/react-native && cp .env.example .env && npm install && npx expo run:android",
   "env": [
     {
       "name": "EXPO_PUBLIC_LUMOAUTH_DOMAIN",
@@ -47,6 +47,7 @@
     }
   ],
   "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Passes `npx tsc --noEmit` with strict TypeScript checking. Not run on a device or simulator."
+  "checkedOn": "2026-12-15",
+  "checkNote": "Clean copy on a new organization, with the application made in the portal: `npm run typecheck`, `expo-doctor` (20 of 20) and `npx expo export` for Android and iOS passed. `src/auth.ts` ran unchanged in Node.js with the URL classes of React Native, a map for the secure storage and Chromium for the system browser: sign-in with consent, the profile, `callApi()`, a closed browser, a wrong `state`, `access_denied`, a restart with an expired token, and sign-out with both tokens revoked. Not run: the native modules, the `myapp://` return on a phone, and `src/App.tsx`.",
+  "note": "No phone or simulator was available, so the app itself and its screens have not run."
 }

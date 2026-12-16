@@ -25,7 +25,7 @@
   "files": [
     {
       "path": "MyApp.csproj",
-      "description": "Targets .NET 10 (`net10.0`) and references the published `LumoAuth.AspNetCore` `1.7.0` package."
+      "description": "Targets .NET 10 and references the published package `LumoAuth.AspNetCore`."
     },
     {
       "path": "appsettings.json",
@@ -33,10 +33,10 @@
     },
     {
       "path": "Program.cs",
-      "description": "Registers the SDK, cookie and OpenID Connect sign-in, bearer authentication, the health check, `.RequirePermission(\"documents.edit\")`, and antiforgery-protected `/signout`."
+      "description": "Registers the SDK, cookie and OpenID Connect sign-in, bearer tokens, the health check, `.RequirePermission(\"documents.edit\")`, and `/signout`."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-11-29",
-  "checkNote": "Passed `dotnet build --warnaserror` on .NET 10 with 0 warnings and 0 errors, and an HTTP boot smoke test covering `/`, `/api/me`, `/signout`, and `/health`."
+  "checked": "run",
+  "checkedOn": "2026-12-16",
+  "checkNote": "Run against an organization: sign-in, the dashboard, the session cookies, sign-out of both sessions, and the API with a user with the permission, one without it, no token, an expired token, and a token of another organization."
 }

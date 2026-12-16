@@ -6,12 +6,12 @@ Protects wire transfers with four LumoAuth checks on every `POST /wires` call:
      the organization's JWKS, issuer, and Payments API resource URI.
   2. RFC 9449 DPoP proof verification (`require_dpop=True`) binding the token
      to the Wire Agent's private key (`cnf.jkt`, `htm`, `htu`, `ath`, `jti`).
-  3. RFC 9396 `authorization_details` verification (via `X-LumoAuth-Jit-Token`
-     verified with `verify_jit_token` + optional live `/oauth/introspect`, or
-     `claims.authorization_details`) matching the exact amount, currency,
-     vendor/recipient, and invoice of the wire payload.
-  4. W3C `traceparent` propagation and an idempotent in-memory wire ledger,
-     plus `GET /how-this-works` for inspecting recent decisions without exposing
+  3. RFC 9396 `authorization_details` from the just-in-time (JIT) token in
+     `X-LumoAuth-Jit-Token`: verified with `verify_jit_token`, checked with
+     `/oauth/introspect` so that a revoked approval does not count, and matched
+     against the exact amount, currency, recipient, and invoice of the wire.
+  4. W3C `traceparent` propagation and an in-memory wire ledger that pays each
+     invoice once, plus `GET /how-this-works` for inspecting recent decisions without exposing
      raw tokens or secrets.
 
 Run locally:
@@ -124,6 +124,15 @@ def configuration_issues() -> list[dict[str, str]]:
                 "portalUrl": portal_url("onboarding"),
             }
         )
+    for name in ("PAYMENTS_API_CLIENT_ID", "PAYMENTS_API_CLIENT_SECRET"):
+        if not is_configured(os.environ.get(name)):
+            issues.append(
+                {
+                    "variable": name,
+                    "help": "Run `npm run seed`, which registers the application \"Payments API\".",
+                    "portalUrl": portal_url("applications"),
+                }
+            )
     return issues
 
 
@@ -219,114 +228,39 @@ def build_required_authorization_detail(wire: WireTransferRequest) -> dict[str, 
     }
 
 
-def _location_matches(locations: Any, expected_wire_url: str) -> bool:
-    if locations is None:
-        return True
-    if not isinstance(locations, list) or not locations:
-        return False
-    allowed = {str(loc).rstrip("/") for loc in locations}
-    if "*" in allowed or expected_wire_url.rstrip("/") in allowed:
-        return True
-    return any(loc.endswith("/wires") for loc in allowed)
-
-
 def matches_wire_authorization_detail(
     granted: dict[str, Any], wire: WireTransferRequest
 ) -> tuple[bool, str]:
-    """Check that one granted RFC 9396 entry matches this wire's exact payload.
+    """Check that one approved RFC 9396 entry names this exact wire and nothing else."""
+    needed = build_required_authorization_detail(wire)
+    for field in ("type", "actions", "identifier", "locations"):
+        if granted.get(field) != needed[field]:
+            return False, (
+                f"the approval has {field} {granted.get(field)!r}, and this wire needs {needed[field]!r}"
+            )
+    approved = set(granted.get("datatypes") or [])
+    missing = [item for item in needed["datatypes"] if item not in approved]
+    if missing or len(approved) != len(needed["datatypes"]):
+        return False, f"the approval covers {sorted(approved)!r}, and this wire needs {needed['datatypes']!r}"
+    return True, "matched type, action, invoice, amount, and recipient"
 
-    Every wire requires an explicit match on:
-      - `type` == `"payment"`
-      - `"transfer"` in `actions`
-      - `identifier` == `"wire:<invoice>"` (or `"<invoice>"`)
-      - exact `amount` (with currency) and exact `vendor`/`recipient`
+
+def introspect_jit_token(jit_token: str, *, traceparent: str | None = None) -> dict[str, Any]:
+    """Ask LumoAuth whether the JIT token is still live (RFC 7662).
+
+    The signature does not show that the agent completed its task or that an
+    administrator suspended the agent. A wire cannot be taken back, so ask every time.
     """
-    granted_type = str(granted.get("type") or "").strip().lower()
-    if granted_type not in ("payment", "wire_transfer", "payment_initiation"):
-        return False, f"approved type {granted_type!r} does not cover payment"
-
-    actions = granted.get("actions")
-    if not isinstance(actions, list) or "transfer" not in {str(a).lower() for a in actions}:
-        return False, "approved actions do not include 'transfer'"
-
-    granted_id = str(granted.get("identifier") or "").strip()
-    if granted_id not in (f"wire:{wire.invoice}", wire.invoice):
-        return False, f"approved identifier {granted_id!r} does not match invoice {wire.invoice!r}"
-
-    if not _location_matches(granted.get("locations"), f"{resource_uri()}/wires"):
-        return False, "approved locations do not include the Payments API /wires endpoint"
-
-    # Primary LumoAuth JIT encoding: `datatypes` binds amount, recipient, and invoice.
-    raw_datatypes = granted.get("datatypes")
-    if isinstance(raw_datatypes, list) and raw_datatypes:
-        amount_tag: str | None = None
-        recipient_tag: str | None = None
-        for item in raw_datatypes:
-            if not isinstance(item, str):
-                continue
-            if item.startswith("amount:"):
-                amount_tag = item[len("amount:") :]
-            elif item.startswith("recipient:"):
-                recipient_tag = item[len("recipient:") :]
-            elif item.startswith("vendor:"):
-                recipient_tag = item[len("vendor:") :]
-
-        expected_amount_tag = f"{wire.currency}:{wire.amount_str}"
-        if amount_tag != expected_amount_tag:
-            return (
-                False,
-                f"approved amount {amount_tag!r} does not match wire amount {expected_amount_tag!r}",
-            )
-        if not recipient_tag or normalize_vendor(recipient_tag).casefold() != wire.vendor.casefold():
-            return (
-                False,
-                f"approved recipient {recipient_tag!r} does not match vendor {wire.vendor!r}",
-            )
-        return True, "matched type, transfer action, invoice identifier, exact amount, and recipient"
-
-    # Secondary RFC 9396 form: explicit `amount` and `vendor`/`recipient` members.
-    raw_amount = granted.get("amount")
-    raw_recipient = granted.get("recipient") or granted.get("vendor")
-    if raw_amount is not None and isinstance(raw_recipient, str) and raw_recipient.strip():
-        try:
-            approved_amount = quantize_amount(raw_amount)
-        except ValueError:
-            return False, "approved amount is not a valid number"
-        approved_currency = str(granted.get("currency") or wire.currency).strip().upper()
-        if approved_amount != wire.amount_decimal or approved_currency != wire.currency:
-            return (
-                False,
-                f"approved amount {approved_currency} {approved_amount:.2f} "
-                f"does not match {wire.currency} {wire.amount_str}",
-            )
-        if normalize_vendor(raw_recipient).casefold() != wire.vendor.casefold():
-            return (
-                False,
-                f"approved recipient {raw_recipient!r} does not match vendor {wire.vendor!r}",
-            )
-        return True, "matched explicit RFC 9396 amount and recipient claims"
-
-    return False, "authorization_details does not bind both exact amount and recipient"
-
-
-def introspect_jit_token(
-    jit_token: str, *, traceparent: str | None = None
-) -> dict[str, Any] | None:
-    """Optionally introspect the JIT token at LumoAuth for live revocation checks."""
-    if os.environ.get("INTROSPECT_JIT_TOKENS", "true").strip().lower() == "false":
-        return None
-    client_id = os.environ.get("PAYMENTS_API_CLIENT_ID", "").strip()
-    client_secret = os.environ.get("PAYMENTS_API_CLIENT_SECRET", "").strip()
-    if not is_configured(client_id) or not is_configured(client_secret):
-        return None
-
     headers: dict[str, str] = {"Accept": "application/json"}
     if traceparent:
         headers["traceparent"] = traceparent
 
     resp = requests.post(
         f"{issuer_uri()}/oauth/introspect",
-        auth=(client_id, client_secret),
+        auth=(
+            os.environ["PAYMENTS_API_CLIENT_ID"].strip(),
+            os.environ["PAYMENTS_API_CLIENT_SECRET"].strip(),
+        ),
         data={"token": jit_token},
         headers=headers,
         timeout=10,
@@ -374,6 +308,7 @@ def redact_jit_claims(jit_claims: JitTokenClaims) -> dict[str, Any]:
 
 _state_lock = threading.Lock()
 _wires_by_idempotency_key: dict[str, tuple[tuple[str, str, str, str], dict[str, Any]]] = {}
+_wires_by_invoice: dict[str, tuple[tuple[str, str, str, str], dict[str, Any]]] = {}
 _wires_ledger: list[dict[str, Any]] = []
 _inspection_events: deque[dict[str, Any]] = deque(maxlen=40)
 
@@ -486,8 +421,6 @@ def health() -> dict[str, Any]:
         "resource": resource_uri(),
         "issuer": issuer_uri() if is_configured(org_id()) else None,
         "require_dpop": True,
-        "jit_introspection_enabled": is_configured(os.environ.get("PAYMENTS_API_CLIENT_ID"))
-        and is_configured(os.environ.get("PAYMENTS_API_CLIENT_SECRET")),
         "wires_sent": wire_count,
     }
 
@@ -526,9 +459,8 @@ def how_this_works() -> dict[str, Any]:
                 "title": "Verify RFC 9396 authorization_details against exact wire amount and vendor",
                 "detail": (
                     "Verifies `X-LumoAuth-Jit-Token` with `verify_jit_token(..., caller=claims)` "
-                    "(plus live `/oauth/introspect` when configured) and requires an exact match "
-                    "on `type: payment`, action `transfer`, invoice identifier, amount, currency, "
-                    "and vendor/recipient."
+                    "and `/oauth/introspect`, and requires an exact match on `type: payment`, "
+                    "action `transfer`, invoice, amount, currency, and recipient."
                 ),
                 "docsHref": "https://docs.lumoauth.dev/agents/jit",
             },
@@ -543,12 +475,12 @@ def how_this_works() -> dict[str, Any]:
             },
             {
                 "id": "idempotency",
-                "title": "Prevent duplicate transfers with Idempotency-Key",
+                "title": "Pay each invoice once",
                 "detail": (
-                    "Replaying a wire with the same `Idempotency-Key` and identical payload returns "
-                    "the existing wire record; reusing the key for a different amount or vendor returns 409."
+                    "A second request for a paid invoice, or with a used `Idempotency-Key`, returns the "
+                    "existing wire record. With a different amount or vendor it returns 409."
                 ),
-                "docsHref": "https://docs.lumoauth.dev/agents/push-approval",
+                "docsHref": "https://docs.lumoauth.dev/agents/jit",
             },
         ],
         "portalLinks": {
@@ -581,7 +513,6 @@ def send_wire(
     request: Request,
     claims: AccessTokenClaims = Depends(require_dpop_agent_token),
     jit_token: str | None = Header(default=None, alias="X-LumoAuth-Jit-Token"),
-    approval_handle: str | None = Header(default=None, alias="X-Approval-Token"),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ) -> JSONResponse:
     traceparent: str | None = getattr(request.state, "traceparent", None)
@@ -590,7 +521,7 @@ def send_wire(
 
     granted_details: list[dict[str, Any]] = []
     jit_summary: dict[str, Any] | None = None
-    introspected_active: bool | None = None
+    introspected_active = False
 
     if jit_token:
         try:
@@ -626,7 +557,7 @@ def send_wire(
                 headers={"WWW-Authenticate": 'DPoP error="invalid_token"'},
             )
 
-        # Optional live revocation check: catches tokens revoked when a task completes or suspends.
+        # Catches an approval that ended early: its task is over, or the agent is suspended.
         try:
             introspected = introspect_jit_token(jit_token, traceparent=traceparent)
         except requests.RequestException as exc:
@@ -639,38 +570,35 @@ def send_wire(
                 },
             )
 
-        if introspected is not None:
-            introspected_active = bool(introspected.get("active") and introspected.get("jit") is True)
-            if not introspected_active:
-                record_inspection_event(
-                    {
-                        "id": f"evt_{uuid.uuid4().hex[:10]}",
-                        "step": "introspect-jit-token",
-                        "title": f"Refused wire {wire.invoice}: JIT token is no longer active",
-                        "state": "failed",
-                        "request": {"method": "POST", "url": "/wires"},
-                        "status": 401,
-                        "trace_id": trace_id,
-                        "accessToken": redact_access_claims(claims),
-                        "jitToken": redact_jit_claims(verified_jit),
-                        "error": "Token introspection returned active=false (revoked or task completed).",
-                        "docsHref": "https://docs.lumoauth.dev/oauth/introspect",
-                    }
-                )
-                return JSONResponse(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    content={
-                        "error": "invalid_token",
-                        "error_description": "The JIT approval token has been revoked or expired.",
-                        "trace_id": trace_id,
-                    },
-                    headers={"WWW-Authenticate": 'DPoP error="invalid_token"'},
-                )
+        introspected_active = introspected.get("active") is True and introspected.get("jit") is True
+        if not introspected_active:
+            record_inspection_event(
+                {
+                    "id": f"evt_{uuid.uuid4().hex[:10]}",
+                    "step": "introspect-jit-token",
+                    "title": f"Refused wire {wire.invoice}: JIT token is no longer active",
+                    "state": "failed",
+                    "request": {"method": "POST", "url": "/wires"},
+                    "status": 401,
+                    "trace_id": trace_id,
+                    "accessToken": redact_access_claims(claims),
+                    "jitToken": redact_jit_claims(verified_jit),
+                    "error": "Token introspection returned active=false (revoked or task completed).",
+                    "docsHref": "https://docs.lumoauth.dev/oauth/introspect",
+                }
+            )
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={
+                    "error": "invalid_token",
+                    "error_description": "The JIT approval token has been revoked or expired.",
+                    "trace_id": trace_id,
+                },
+                headers={"WWW-Authenticate": 'DPoP error="invalid_token"'},
+            )
 
         jit_summary = redact_jit_claims(verified_jit)
         granted_details = list(verified_jit.authorization_details)
-    else:
-        granted_details = list(claims.authorization_details)
 
     matched_entry: dict[str, Any] | None = None
     mismatch_reasons: list[str] = []
@@ -729,10 +657,11 @@ def send_wire(
             },
         )
 
-    # Idempotency check: same key + same payload replays safely; different payload -> 409.
+    # One wire for each invoice. The key comes from the caller, so it cannot be the only guard:
+    # a second key would spend the same approval twice.
     effective_key = (idempotency_key or f"wire:{wire.invoice}").strip()
     with _state_lock:
-        existing = _wires_by_idempotency_key.get(effective_key)
+        existing = _wires_by_idempotency_key.get(effective_key) or _wires_by_invoice.get(wire.invoice)
         if existing is not None:
             saved_fingerprint, saved_record = existing
             if saved_fingerprint != wire.fingerprint:
@@ -741,7 +670,8 @@ def send_wire(
                     content={
                         "error": "idempotency_conflict",
                         "error_description": (
-                            f"Idempotency-Key {effective_key!r} was already used for a different wire."
+                            f"Invoice {saved_record['invoice']} was already paid with wire "
+                            f"{saved_record['wire_id']}, and this request is different."
                         ),
                         "trace_id": trace_id,
                     },
@@ -764,12 +694,12 @@ def send_wire(
             "dpop_thumbprint": claims.dpop_thumbprint,
             "jit_request_id": jit_summary.get("request_id") if jit_summary else None,
             "jit_task_id": jit_summary.get("task_id") if jit_summary else None,
-            "approval_handle_present": bool(approval_handle),
             "jit_introspected": introspected_active,
             "trace_id": trace_id,
             "matched_authorization_detail": matched_entry,
         }
         _wires_by_idempotency_key[effective_key] = (wire.fingerprint, wire_record)
+        _wires_by_invoice[wire.invoice] = (wire.fingerprint, wire_record)
         _wires_ledger.append(wire_record)
 
     record_inspection_event(
@@ -798,6 +728,7 @@ def send_wire(
 
 if __name__ == "__main__":
     port = int(os.environ.get("PAYMENTS_API_PORT", os.environ.get("PORT", "8001")))
-    host = os.environ.get("HOST", "0.0.0.0")
+    # /how-this-works needs no token, so listen on this computer only.
+    host = os.environ.get("HOST", "127.0.0.1")
     print(f"Wire Desk Payments API listening on http://{host}:{port}", flush=True)
     uvicorn.run(app, host=host, port=port, log_level="info")

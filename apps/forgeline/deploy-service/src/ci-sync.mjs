@@ -1,16 +1,13 @@
 #!/usr/bin/env node
-// Forgeline CI sandbox configuration sync using @lumoauth/backend and the
-// generated REST client (@lumoauth/api-client via lumo.api).
+// Compares the scopes, permissions and roles of an organization with the list
+// in this file, with the generated client @lumoauth/api-client (lumo.api).
 //
-// Usage:
-//   node deploy-service/src/ci-sync.mjs            Apply Forgeline scopes, permissions, and roles
-//   node deploy-service/src/ci-sync.mjs --check    Check for drift without modifying the organization
-//                                                  (exits 2 when changes are needed, 0 when in sync)
+//   node deploy-service/src/ci-sync.mjs            Apply the differences
+//   node deploy-service/src/ci-sync.mjs --check    Only report them: exit code 2
+//                                                  when something differs, 0 when not
 //
-// Required API key scopes:
-//   admin:permissions:read, admin:permissions:write,
-//   admin:roles:read, admin:roles:write,
-//   admin:clients:read, admin:settings:read
+// API key scopes: admin:permissions:read, admin:roles:read, admin:clients:read,
+// admin:settings:read. To apply, also admin:permissions:write and admin:roles:write.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,16 +44,16 @@ const apiKey = (process.env.LUMOAUTH_API_KEY || '').trim();
 
 if (!orgId || !apiKey) {
   console.error('Missing LUMOAUTH_ORG_ID or LUMOAUTH_API_KEY.');
-  console.error(`Create a scoped CI API key at: ${baseUrl}/orgs/${orgId || '<org>'}/portal/api-keys`);
+  console.error(`Create a scoped CI API key at: ${baseUrl}/orgs/${orgId || '<org>'}/portal/settings/api-keys`);
   process.exit(1);
 }
 
-// Desired Forgeline baseline configuration managed as code in CI.
+// What the organization must have.
 const DESIRED_SCOPES = [
-  { name: 'builds:run', description: 'Trigger a build in Forgeline build-service.' },
-  { name: 'builds:prune', description: 'Prune expired build images in the nightly cleanup job.' },
-  { name: 'artifacts:publish', description: 'Sign and publish a container image in Forgeline artifact-service.' },
-  { name: 'deployments:write', description: 'Deploy a signed image in Forgeline deploy-service.' },
+  { name: 'builds:run', description: 'Run a build in build-service.' },
+  { name: 'builds:prune', description: 'Prune old builds in build-service.' },
+  { name: 'artifacts:publish', description: 'Publish an image in artifact-service.' },
+  { name: 'deployments:write', description: 'Deploy an image in deploy-service.' },
 ];
 
 const DESIRED_PERMISSIONS = [
@@ -121,6 +118,16 @@ async function withRateLimitRetry(label, fn, maxAttempts = 5) {
   }
 }
 
+/** Reads every page of a list. The generated methods take the page as a request option. */
+async function listAll(label, fn) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const { data } = await withRateLimitRetry(label, () => fn({ params: { page, limit: 100 } }));
+    items.push(...(data?.data ?? []));
+    if (!data?.pagination?.hasNextPage) return items;
+  }
+}
+
 let drift = 0;
 let stepIndex = 0;
 
@@ -132,11 +139,9 @@ function logStep(title, method, endpoint, status, note, docsHref) {
   if (docsHref) console.log(`    Docs: ${docsHref}`);
 }
 
-// 1. Sync custom OAuth scopes
-const { data: scopesAnswer } = await withRateLimitRetry('list scopes', () =>
-  permissionsApi.adminScopesList({ orgId }),
-);
-const existingScopes = new Set((scopesAnswer?.data ?? []).map((s) => s.name));
+// 1. Scopes
+const scopes = await listAll('list scopes', (page) => permissionsApi.adminScopesList({ orgId }, page));
+const existingScopes = new Set(scopes.map((s) => s.name));
 for (const scope of DESIRED_SCOPES) {
   if (existingScopes.has(scope.name)) {
     logStep(`Scope ${scope.name}: unchanged`, 'GET', '/admin/scopes', 200, scope.description, 'https://docs.lumoauth.dev/oauth/scopes');
@@ -144,7 +149,7 @@ for (const scope of DESIRED_SCOPES) {
   }
   drift++;
   if (checkOnly) {
-    logStep(`Scope ${scope.name}: would be created`, 'POST', '/admin/scopes', 0, 'Run without --check to apply.', 'https://docs.lumoauth.dev/oauth/scopes');
+    logStep(`Scope ${scope.name}: would be created`, 'POST', '/admin/scopes', 'not sent', 'Run without --check to apply.', 'https://docs.lumoauth.dev/oauth/scopes');
   } else {
     await withRateLimitRetry(`create scope ${scope.name}`, () =>
       permissionsApi.adminScopesCreate({ orgId, adminScopesCreateRequest: scope }),
@@ -153,11 +158,9 @@ for (const scope of DESIRED_SCOPES) {
   }
 }
 
-// 2. Sync RBAC permissions
-const { data: permsAnswer } = await withRateLimitRetry('list permissions', () =>
-  permissionsApi.adminPermissionsList({ orgId }),
-);
-const existingPerms = new Set((permsAnswer?.data ?? []).map((p) => p.slug));
+// 2. Permissions
+const permissions = await listAll('list permissions', (page) => permissionsApi.adminPermissionsList({ orgId }, page));
+const existingPerms = new Set(permissions.map((p) => p.slug));
 for (const perm of DESIRED_PERMISSIONS) {
   if (existingPerms.has(perm.slug)) {
     logStep(`Permission ${perm.slug}: unchanged`, 'GET', '/admin/permissions', 200, perm.description, 'https://docs.lumoauth.dev/api-reference/permissions');
@@ -165,7 +168,7 @@ for (const perm of DESIRED_PERMISSIONS) {
   }
   drift++;
   if (checkOnly) {
-    logStep(`Permission ${perm.slug}: would be created`, 'POST', '/admin/permissions', 0, 'Run without --check to apply.', 'https://docs.lumoauth.dev/api-reference/permissions');
+    logStep(`Permission ${perm.slug}: would be created`, 'POST', '/admin/permissions', 'not sent', 'Run without --check to apply.', 'https://docs.lumoauth.dev/api-reference/permissions');
   } else {
     await withRateLimitRetry(`create permission ${perm.slug}`, () =>
       permissionsApi.adminPermissionsCreate({ orgId, adminPermissionsCreateRequest: perm }),
@@ -174,17 +177,15 @@ for (const perm of DESIRED_PERMISSIONS) {
   }
 }
 
-// 3. Sync environment roles and their permission sets
-const { data: rolesAnswer } = await withRateLimitRetry('list roles', () =>
-  rolesApi.adminRolesList({ orgId }),
-);
-const rolesBySlug = new Map((rolesAnswer?.data ?? []).map((r) => [r.slug, r]));
+// 3. Roles and their permissions
+const roles = await listAll('list roles', (page) => rolesApi.adminRolesList({ orgId }, page));
+const rolesBySlug = new Map(roles.map((r) => [r.slug, r]));
 for (const spec of DESIRED_ROLES) {
   let role = rolesBySlug.get(spec.slug);
   if (!role) {
     drift++;
     if (checkOnly) {
-      logStep(`Role ${spec.slug}: would be created`, 'POST', '/admin/roles', 0, `Permissions: ${spec.permissions.join(', ')}`, 'https://docs.lumoauth.dev/api-reference/roles');
+      logStep(`Role ${spec.slug}: would be created`, 'POST', '/admin/roles', 'not sent', `Permissions: ${spec.permissions.join(', ')}`, 'https://docs.lumoauth.dev/api-reference/roles');
       continue;
     }
     const { data: created } = await withRateLimitRetry(`create role ${spec.slug}`, () =>
@@ -203,16 +204,18 @@ for (const spec of DESIRED_ROLES) {
     continue;
   }
 
-  const currentPerms = (role.permissions ?? [])
-    .map((p) => (typeof p === 'string' ? p : p.slug))
-    .sort();
+  // The list of roles has no permissions, so read the role itself.
+  const { data: detail } = await withRateLimitRetry(`read role ${spec.slug}`, () =>
+    rolesApi.adminRolesGet({ orgId, roleId: role.id }),
+  );
+  const currentPerms = (detail?.data?.permissions ?? []).map((p) => p.slug).sort();
   const desiredPerms = [...spec.permissions].sort();
   if (JSON.stringify(currentPerms) === JSON.stringify(desiredPerms)) {
     logStep(`Role ${spec.slug}: unchanged`, 'GET', '/admin/roles', 200, `Permissions: ${desiredPerms.join(', ')}`, 'https://docs.lumoauth.dev/api-reference/roles');
   } else {
     drift++;
     if (checkOnly) {
-      logStep(`Role ${spec.slug}: would update permissions`, 'PUT', `/admin/roles/${role.id}/permissions`, 0, `Want: ${desiredPerms.join(', ')}`, 'https://docs.lumoauth.dev/api-reference/roles');
+      logStep(`Role ${spec.slug}: would update permissions`, 'PUT', `/admin/roles/${role.id}/permissions`, 'not sent', `Want: ${desiredPerms.join(', ')}`, 'https://docs.lumoauth.dev/api-reference/roles');
     } else {
       await withRateLimitRetry(`update role ${spec.slug}`, () =>
         rolesApi.adminRolesUpdatePermissions({
@@ -226,17 +229,15 @@ for (const spec of DESIRED_ROLES) {
   }
 }
 
-// 4. Inspect registered OAuth clients and active sandboxes (read-only audit summary)
-const { data: clientsAnswer } = await withRateLimitRetry('list clients', () =>
-  clientsApi.listClients({ orgId }),
-);
-const forgeClients = (clientsAnswer?.data ?? []).filter((c) => String(c.name || '').startsWith('Forgeline '));
+// 4. Report the applications and the sandboxes. Nothing changes here.
+const clients = await listAll('list clients', (page) => clientsApi.listClients({ orgId }, page));
+const forgeClients = clients.filter((c) => String(c.name || '').startsWith('Forgeline'));
 logStep(
-  `Audited Forgeline OAuth applications (${forgeClients.length} found)`,
+  `Found ${forgeClients.length} Forgeline application(s)`,
   'GET',
   '/admin/clients',
   200,
-  forgeClients.map((c) => `${c.name} (${c.clientId})`).join('; ') || 'None yet — run npm run seed.',
+  forgeClients.map((c) => `${c.name} (${c.clientId})`).join('; ') || 'None. Run npm run seed.',
   'https://docs.lumoauth.dev/oauth/clients',
 );
 
@@ -246,11 +247,11 @@ try {
   );
   const sandboxes = sandboxAnswer?.data ?? [];
   logStep(
-    `Listed active sandboxes (${sandboxes.length})`,
+    `Found ${sandboxes.length} active sandbox(es)`,
     'GET',
     '/admin/sandbox',
     200,
-    sandboxes.map((s) => s.slug || s.name).join(', ') || 'No active child sandboxes.',
+    sandboxes.map((s) => s.slug || s.name).join(', ') || 'None.',
     'https://docs.lumoauth.dev/cli/dev',
   );
 } catch (error) {
@@ -268,7 +269,7 @@ try {
   }
 }
 
-console.log(`\n--- Forgeline CI sync (${checkOnly ? 'check' : 'apply'}): ${drift} change(s) ${checkOnly ? 'detected' : 'applied'} ---`);
+console.log(`\n${drift} change(s) ${checkOnly ? 'needed' : 'applied'}.`);
 if (checkOnly && drift > 0) {
   process.exit(2);
 }

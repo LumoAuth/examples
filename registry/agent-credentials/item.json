@@ -1,0 +1,6 @@
+{
+  "title": "Agent credentials",
+  "description": "A control that replaces the secret of an agent and shows the new one once.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": ["button", "card", "input"]
+}

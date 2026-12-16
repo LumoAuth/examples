@@ -28,7 +28,7 @@ The script exists twice: with the lumo CLI and with curl. Both read the same fil
 
 ## Before you start
 
-- An API key for the pipeline, with the scopes `admin:roles:write`, `admin:clients:write`, `admin:webhooks:write` and the matching `:read` scopes. For the sandbox step it also needs `admin:settings:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- An API key for the pipeline, with the scopes `admin:roles:write`, `admin:clients:write`, `admin:webhooks:write` and the matching `:read` scopes. For the sandbox step it also needs `admin:settings:write`. Create it in the portal under **Developer tools**, **API keys**.
 - The key acts with the permissions of the person who created it. That person must hold the permissions that the roles of the files grant.
 - Change the address in `config/webhooks.json` to your own receiver. `https://example.com/lumoauth-webhook` only holds the place, and LumoAuth accepts only a public HTTPS address.
 - For the pull-request step, check that your plan includes sandbox organizations in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).

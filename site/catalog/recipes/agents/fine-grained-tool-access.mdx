@@ -29,7 +29,7 @@ The MCP server asks with a token of its own application. It never sends the toke
 - Check that your plan includes fine-grained authorization in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix). Without it, every tool is refused.
 - A registered MCP server, an application for that server, an agent and a grant. The setup script creates all four and prints their IDs.
 - The application of the MCP server uses the client credentials grant with the scope `mcp:authorize`. The MCP server names it under **Per-tool authorization** (`tool_authorizer_client_ids` in the Admin API).
-- The setup script needs an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- The setup script needs an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Developer tools**, **API keys**.
 
 <RecipeSetup recipe={recipe} />
 

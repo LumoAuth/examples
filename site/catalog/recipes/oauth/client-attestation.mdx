@@ -31,7 +31,7 @@ No copy of the app holds a shared secret, and each copy has a key of its own.
 - A confidential application with the client credentials grant. The setup script creates the application "Acme Field app", the scope `reports:send`, and the key pair of the attester.
 - A public `https` address for the key set of the attester, for example `https://attester.example.com/.well-known/jwks.json`. Publish the line `{"keys":[…]}` that the setup script prints there. LumoAuth reads the address itself, so it cannot be a local file or a private address.
 - Attestation turned on for the application. The Admin API cannot change it, so use the portal:
-  1. Open **Applications & developer tools**, **Applications**, and select **Acme Field app**.
+  1. Open **Applications**, and select **Acme Field app**.
   2. Open the **Security** tab and go to **FAPI 2.0 and client authentication**.
   3. Turn on **Attestation-based client auth (attest_jwt_client_auth)**.
   4. Enter the `iss` of your attester as **Attester issuer**, and the address of its key set as **Attester JWKS URI**.

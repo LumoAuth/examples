@@ -31,7 +31,7 @@ The inventory API learns who the request is for. Acme Orders never passes on its
 - An API key for the setup script, with the scopes `admin:permissions:read`, `admin:permissions:write`, `admin:clients:read` and `admin:clients:write`.
 - A confidential application for service A. The setup script creates the application "Acme Orders" and the scope `inventory:read`.
 - Token exchange turned on for Acme Orders. The Admin API cannot change this switch, so use the portal:
-  1. Open **Applications & developer tools**, **Applications**, and select **Acme Orders**.
+  1. Open **Applications**, and select **Acme Orders**.
   2. Open the **Security** tab.
   3. Under **Token settings**, turn on **Enable token exchange (RFC 8693)**.
   4. Keep **JWT (JSON Web Token)** as the **Access token format**, so that the inventory API can verify tokens itself.

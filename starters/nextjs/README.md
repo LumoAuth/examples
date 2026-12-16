@@ -38,7 +38,7 @@ lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID
 | `NEXT_PUBLIC_LUMOAUTH_ORG_ID` | Your organization, for example `acme-corp`. |
 | `NEXT_PUBLIC_LUMOAUTH_CLIENT_ID` | The client ID of a public application that allows `http://localhost:3000/auth/callback`. |
 
-Every new organization includes a **Starter App** client that already allows `http://localhost:3000/auth/callback` and the `http://localhost:3000` origin. Find its client ID in the portal under **Get started → Quickstarts → Next.js**, or run `lumo apps list`.
+Every new organization includes a **Starter App** client that already allows `http://localhost:3000/auth/callback` and the `http://localhost:3000` origin. Find its client ID in the portal under **Applications → Quickstarts → Next.js**, or run `lumo apps list`.
 
 To use a different application, create a **Single-page or mobile app** in the portal under **Applications**. Add `http://localhost:3000/auth/callback` under **Redirect URIs** and `http://localhost:3000` under **Browser CORS origins** on its **Configuration** tab.
 

@@ -29,7 +29,7 @@ The internal services never see the access token of the person. They get a signe
 
 - Transaction tokens on. They are off by default, and the switch is for the whole organization. The setup script turns it on through the Admin API.
 - An entry service with a client secret and token exchange. The setup script registers the application "Calendar gateway". Turn on its token exchange in the portal:
-  1. Open **Applications & developer tools**, then **Applications**, and select "Calendar gateway".
+  1. Open **Applications**, and select "Calendar gateway".
   2. Open the tab **Security**.
   3. Turn on **Enable token exchange (RFC 8693)**, and click **Save token settings**.
 - The access token of a person of the organization. `node delegation/act-for-a-user/signin.mjs` prints one, after the setup of [Act for a person, with consent](/recipes/delegation/act-for-a-user).

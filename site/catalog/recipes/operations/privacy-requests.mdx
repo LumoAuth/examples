@@ -27,7 +27,7 @@ The request itself has no API: the person files it in the account pages, and you
 ## Before you start
 
 - The permission `gdpr.manage` in the portal. The **Tenant Admin** role holds it.
-- An API key with the scopes `admin:users:read` and `admin:audit:read`, for the script. Create it in the portal under **Applications & developer tools**, **API keys**. The setup script also needs `admin:users:write`.
+- An API key with the scopes `admin:users:read` and `admin:audit:read`, for the script. Create it in the portal under **Developer tools**, **API keys**. The setup script also needs `admin:users:write`.
 - A test person. Never try this on a real account: an erasure cannot be undone. The setup script creates `privacy-user@example.com`, "Sam Taylor", with the password that you put in `PRIVACY_USER_PASSWORD`.
 
 <RecipeSetup recipe={recipe} />

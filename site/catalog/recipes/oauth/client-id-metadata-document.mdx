@@ -44,7 +44,7 @@ The Node.js program needs `@lumoauth/agent` only for the key version: `ClientAss
 <RecipeOutput recipe={recipe} />
 
 - The consent screen labels the app as an external client, with the host of its address. Because the callback goes to `127.0.0.1`, it also warns that the app runs on the person's own machine.
-- After the first sign-in, the app is in the portal under **Applications & developer tools**, **Applications**, tab **External clients (CIMD)**. An administrator can block it there.
+- After the first sign-in, the app is in the portal under **Applications**, tab **External clients (CIMD)**. An administrator can block it there.
 - When something is wrong, the error page of the sign-in and the token endpoint name the reason, for example `client_id_mismatch`. The check script shows the same reason, and the scopes and redirect URIs that the organization dropped.
 
 ## Limits

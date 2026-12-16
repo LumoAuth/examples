@@ -30,7 +30,7 @@ The events follow the OpenID Shared Signals Framework and its CAEP profile. Any 
 
 - Check that your plan includes shared signals in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - A public https address for the receiver. LumoAuth refuses local and private addresses. For local work, use a tunnel service that gives a port of your machine a public https address.
-- The setup script needs an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`, from a person who holds `settings.manage`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- The setup script needs an API key with the scopes `admin:webhooks:read` and `admin:webhooks:write`, from a person who holds `settings.manage`. Create it in the portal under **Developer tools**, **API keys**.
 - You can also create the stream in the portal: open **AI Agents**, **Agent activity**, **Security signals**, and click **Create stream** on the **Streams (outbound)** tab. Enter the same three values under **Delivery endpoint**, **Audience** and **Bearer token**.
 
 <RecipeSetup recipe={recipe} />

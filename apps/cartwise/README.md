@@ -38,7 +38,7 @@ Edit `.env` and set:
 
 - `LUMOAUTH_URL` (`https://app.lumoauth.dev`, or `https://eu.app.lumoauth.dev`)
 - `LUMOAUTH_ORG_ID` (your sandbox organization slug)
-- `LUMOAUTH_API_KEY` (an API key from **Applications & developer tools -> API keys** with `admin:settings:write`, `admin:clients:write`, and `admin:users:write`)
+- `LUMOAUTH_API_KEY` (an API key from **Developer tools -> API keys** with `admin:settings:write`, `admin:clients:write`, and `admin:users:write`)
 - `COMPANY_DOMAIN` (for example `shop.example.com`)
 
 ### 2. Seed your LumoAuth organization

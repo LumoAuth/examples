@@ -42,7 +42,7 @@ Set `LUMO_BASE_URL=https://eu.app.lumoauth.dev` for the EU region, or omit `LUMO
 
 ### Non-interactive CI flow
 
-Create an organization API key in the portal under **Applications & developer tools -> API keys**. Grant it `admin:settings:read`, `admin:clients:read`, `admin:users:read`, and `admin:agents:read`. Then run:
+Create an organization API key in the portal under **Developer tools -> API keys**. Grant it `admin:settings:read`, `admin:clients:read`, `admin:users:read`, and `admin:agents:read`. Then run:
 
 ```bash
 LUMO_ORG=acme-corp LUMO_API_KEY=lmk_... sh ci-setup.sh

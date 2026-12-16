@@ -28,7 +28,7 @@ import recipe from '@site/src/generated/recipes/sign-in/aspnet-core.json';
 
 - The .NET 10 SDK. The app is one file that `dotnet run` starts without a project file.
 - A trusted development certificate for `https://localhost:5001`. Run `dotnet dev-certs https --trust` once.
-- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Developer tools**, **API keys**.
 - A confidential application with the redirect URI `https://localhost:5001/signin-lumoauth`. The setup script creates it.
 
 <RecipeSetup recipe={recipe} />

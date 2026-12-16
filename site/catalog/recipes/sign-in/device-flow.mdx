@@ -28,7 +28,7 @@ The SDKs have no call for the device grant, so the first two requests are plain 
 
 ## Before you start
 
-- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Applications & developer tools**, **API keys**. Only the setup script uses it: the tool itself holds no key and no secret.
+- An API key with the scopes `admin:clients:read` and `admin:clients:write`. Create it in the portal under **Developer tools**, **API keys**. Only the setup script uses it: the tool itself holds no key and no secret.
 - A public application with the grant types **Device flow** and **Offline access** (the refresh token). The setup script creates it. In the portal, both are under **Grant types** on the **Configuration** tab of the application.
 - For the curl version: `curl` and `jq`.
 

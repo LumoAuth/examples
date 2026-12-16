@@ -48,7 +48,7 @@ The SDKs sign the proofs, verify the tokens and keep the nonces. The token reque
 
 - The first call takes two requests: the API answers the first one with `401`, `WWW-Authenticate: DPoP error="use_dpop_nonce"` and a `DPoP-Nonce` header.
 - The thief in the program has the token and the nonce, but signs with another key. The API refuses the proof, because its key does not match `cnf.jkt`.
-- To refuse token requests without a proof, open **Applications & developer tools**, **Applications**, **Ledger sync** in the portal, then the **Security** tab. Under **FAPI 2.0 and client authentication**, turn on **Require DPoP** and select **Save FAPI settings**. A token request without a proof then answers `400 invalid_dpop_proof`.
+- To refuse token requests without a proof, open **Applications**, **Ledger sync** in the portal, then the **Security** tab. Under **FAPI 2.0 and client authentication**, turn on **Require DPoP** and select **Save FAPI settings**. A token request without a proof then answers `400 invalid_dpop_proof`.
 
 ## Limits
 

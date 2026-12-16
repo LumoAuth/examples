@@ -26,7 +26,7 @@ import recipe from '@site/src/generated/recipes/operations/email-and-sms.json';
 - The permissions `settings.manage` and `users.delete` in the portal. Both are needed for the email provider and for email templates. The SMS provider needs `settings.manage`.
 - An account at an email provider: Amazon SES, SendGrid, Mailgun, Resend, Postmark, or an SMTP server on a public host. The From address must be a verified sender there.
 - For text messages, an account at Twilio, Vonage, AWS SNS or MessageBird.
-- An API key with the scopes `admin:settings:read` and `admin:settings:write`, for the script. Create it in the portal under **Applications & developer tools**, **API keys**. The setup script also needs `admin:users:write` and `admin:clients:read`.
+- An API key with the scopes `admin:settings:read` and `admin:settings:write`, for the script. Create it in the portal under **Developer tools**, **API keys**. The setup script also needs `admin:users:write` and `admin:clients:read`.
 - **Magic link login** turned on under **Sign-in settings**, **Login flow**. Without it, the request for a sign-in link sends nothing.
 - Check that your plan includes custom email templates in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 

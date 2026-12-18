@@ -24,7 +24,7 @@
     }
   ],
   "output": "sign in: open https://app.lumoauth.dev/mcp/oauth/authorize?response_type=code&client_id=mcpc_5b1ba8883344aff0463a94e51ef712f8&…\naccess: manage:users:read manage:groups:read manage:roles:read manage:permissions:read manage:clients:read manage:agents:read manage:webhooks:read manage:audit:read manage:clients:write\norganization: Acme Corp (acme-corp), as avery.stone@example.com\ntools: 38\napplication: Northwind storefront\nLUMOAUTH_CLIENT_ID=client_5283981e4cfc0be9e4a5930accfaeeca\ncreate_role: refused (403)",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The output is from the check script. The small agent ran with a local open model (Qwen 3.5 9B through Ollama), not with `gpt-6-luna`. Claude Code 2.1 was connected with the command of the table, signed in through Firefox, and listed the server as connected. No prompt was sent in Claude Code. Codex, Cursor and VS Code were not tried.",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran on a new organization, with every sign-in and approval in Chromium. The output is from the check script, and a second run found the application. The small agent ran with a local open model (Qwen 3.5 9B through Ollama), not with `gpt-6-luna`: it created the application after `y`, and created nothing after `n`. A scripted model that insisted on `create_role` got `403` from LumoAuth. Claude Code 2.1 was connected with the command of the table, signed in through Chromium, and listed the server as connected. No prompt was sent in Claude Code. Codex, Cursor and VS Code were not tried.",
   "steps": "run"
 }

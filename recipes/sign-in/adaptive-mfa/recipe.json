@@ -14,7 +14,7 @@
       "note": "The script needs the lumo CLI and `jq`."
     }
   ],
-  "output": "risky sign-in without a second factor: email\nMFA requirement: risk_based\n2026-12-15T18:34:59+00:00  challenge  score 65  login_velocity failed_logins\n2026-12-15T18:31:59+00:00  permit  score 30  device_fingerprint",
-  "checkedOn": "2026-12-15",
-  "checkNote": "A first sign-in from a new browser was permitted. A sign-in after three wrong passwords was challenged: a wrong code was refused, and the right code from the email let the person in. With `block`, the same sign-in was refused. The CAPTCHA steps were not carried out: they need an account at a provider."
+  "output": "risky sign-in without a second factor: email\nMFA requirement: risk_based\n2026-12-18T16:54:55+00:00  challenge  score 65  login_velocity failed_logins\n2026-12-18T16:53:39+00:00  permit  score 30  device_fingerprint",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran on a new organization from a clean copy. A first sign-in through the hosted page of an application was permitted. After three wrong passwords, the right one was challenged with an email code: a wrong code was refused, and a new code let the person in. With `allow` a risky sign-in went through and was recorded, and with `block` it was refused. A person with an authenticator app was asked for its code with `block`. The CAPTCHA steps ran with the Cloudflare Turnstile test keys. The widget appeared on the password step, on sign-up and with the magic link. Sign-in, sign-up, the magic link and `sendMagicLink` of `@lumoauth/react` passed with the always-pass secret and were refused with the always-fail secret. Without a token, `sendMagicLink` got `captcha_required`. The hosted forgot-password page does not load the widget, so the page says to turn that placement off. hCaptcha and reCAPTCHA Enterprise were not run."
 }

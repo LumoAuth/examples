@@ -3,7 +3,7 @@ title: "Runbook"
 description: "Onboard a business customer by asking a coding agent: it creates the organization's application, roles and webhook through the LumoAuth MCP server."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 110
   stack: "Claude Code or another MCP client, the LumoAuth MCP server, agent skills, Express"
@@ -93,6 +93,8 @@ flowchart LR
 
 - LumoAuth sends webhooks to public HTTPS addresses only. `localhost` and host names without a public address are refused.
 - Dana Patel's address ends in `example.com`, so nobody receives the password email. Put an address of your own into `checklist/customer-spec.json` to sign in as the first administrator.
+- Claude Code also works with a local open model through an Anthropic-compatible server such as Ollama, if the model has a context window of at least 64,000 tokens.
+- The checklist tells the agent not to print the one-time secrets in the chat. If a secret appears in the chat anyway, rotate it in the portal.
 - `npm run test:e2e` makes the calls of the checklist with a script in place of the coding agent. No model takes part in it.
 - The LumoAuth MCP server serves tools only at `https://app.lumoauth.dev/mcp` (US) and `https://eu.app.lumoauth.dev/mcp` (EU). It is not served on custom domains.
 - The server cannot set a password, mark an email address as verified, or change a user's email address. For a new user, the agent calls `send_password_reset` so the person chooses a password from the email.

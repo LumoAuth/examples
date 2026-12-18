@@ -18,6 +18,6 @@
     { "key": "http", "files": ["http/approve.sh", "computer/install.sh"], "run": "sh coding-agents/enroll-computers/http/approve.sh", "checked": "run" }
   ],
   "output": "2 waiting for approval\nbox-7 (linux): not in the inventory, still waits\nada-laptop (linux): active, connected tools: claude-code",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The computers were Linux containers with the released Lumo Tether. The install script of the portal ran on one of them, and a person with and a person without the role signed in to enroll. macOS and Windows were not tried."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Run on 2026-12-18 on a new organization against the released server. The computers were Linux containers (Ubuntu 24.04) with the released Lumo Tether. Also run: the second install, a third computer (refused), the Linux install script of the portal, and the sign-in of a person with and without the role. macOS and Windows were not run."
 }

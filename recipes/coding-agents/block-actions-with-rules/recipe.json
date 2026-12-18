@@ -10,6 +10,6 @@
     { "key": "http", "files": ["http/rules.sh", "rules.json", "computer/try-rules.sh"], "run": "sh coding-agents/block-actions-with-rules/http/rules.sh", "checked": "run" }
   ],
   "output": "rules: 3\n  deny: No force push\n  deny: Files with secrets\n  deny: No destructive tools",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The rules were tried on a Linux container with the released Lumo Tether. A script sent the events that Claude Code sends to its hook. No coding agent ran."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Run on 2026-12-18 on a new organization against the released server, with a Linux container (Ubuntu 24.04) and the released Lumo Tether. A script sent the events that Claude Code sends to its hook, as the OS user of an ordinary developer. No coding agent ran, and macOS and Windows were not run. Also tried: a rule of a colleague stays below, a second run, a wrong API key."
 }

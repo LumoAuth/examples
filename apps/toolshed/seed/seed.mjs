@@ -11,7 +11,8 @@
 //       3. Toolshed Vendor Legacy   (DPoP off — protected by proxy / ext-authz)
 //   - Two RFC 9396 authorization details types for JIT-approved tools
 //   - Three agents: Release Agent, Developer Helper Agent, and Issues Vault Agent
-//   - Per-tool Zanzibar relationship tuples (PUT /admin/mcp/servers/:id/grants/:agentId)
+//   - Per-tool Zanzibar relationship tuples for the two agents and for the developer
+//     (PUT /admin/mcp/servers/:id/grants/:agentId and .../grants/users/:userId)
 //
 // Running this script a second time updates policies in place and creates no duplicates.
 //
@@ -202,21 +203,26 @@ async function ensureAgent(name, body, envSecretVar) {
   return { agent: item, secret, created };
 }
 
+// The Release Agent may hold the scope warehouse:query, but it has no grant for
+// run_query: the tool grants decide. It may act for people (`npm run delegate`).
+const releaseCapabilities = ['warehouse:read', 'warehouse:query', 'issues:read', 'issues:write', 'vendor:read'];
 const { agent: releaseAgent, secret: releaseSecret, created: relCreated } = await ensureAgent(
   'Toolshed Release Agent',
   {
-    description: 'Files and closes release issues with DPoP-bound tokens. Read-only metadata access on Warehouse.',
+    description: 'Files and closes release issues with DPoP-bound tokens. Metadata tools only on Warehouse.',
     identityType: 'client_secret',
-    capabilities: ['warehouse:read', 'issues:read', 'issues:write', 'vendor:read'],
+    capabilities: releaseCapabilities,
+    canActOnBehalfOfUsers: true,
   },
   'RELEASE_AGENT_CLIENT_SECRET',
 );
 await call('PATCH', `/admin/agents/${releaseAgent.agentId}`, {
-  capabilities: ['warehouse:read', 'issues:read', 'issues:write', 'vendor:read'],
+  capabilities: releaseCapabilities,
+  canActOnBehalfOfUsers: true,
   ownerId: String(owner.id),
 });
 console.log(
-  `Release Agent (${relCreated ? 'created' : 'updated'}): ${releaseAgent.agentId} (owner=${owner.email})`,
+  `Release Agent (${relCreated ? 'created' : 'updated'}): ${releaseAgent.agentId} (owner=${owner.email}, canActOnBehalfOfUsers=true)`,
 );
 
 const { agent: devAgent, secret: devAgentSecret, created: devAgCreated } = await ensureAgent(
@@ -307,42 +313,36 @@ for (const entry of grantsPlan) {
   }
 }
 
+// 8. Give Alex Rivera tools of his own: four Warehouse tools and the Vendor SLA
+//    check. A person needs grants as an agent does:
+//    mcp_tool:<server_id>/<tool>#invoke@user:<user_id>.
+const developerPlan = [
+  { label: 'Warehouse <- Alex Rivera', serverId: warehouseServer.server_id, tools: ['whoami', 'list_tables', 'describe_table', 'run_query'] },
+  { label: 'Vendor Legacy <- Alex Rivera', serverId: vendorServer.server_id, tools: ['whoami', 'list_vendors', 'get_contract', 'check_sla'] },
+];
+for (const entry of developerPlan) {
+  try {
+    await call('PUT', `/admin/mcp/servers/${entry.serverId}/grants/users/${developer.id}`, { tools: entry.tools });
+    console.log(`Zanzibar grants set: ${entry.label} -> [${entry.tools.join(', ')}]`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 403) {
+      fgaUnavailable = true;
+      console.warn(`WARN  Could not write grants for ${entry.label}: ${error.message}`);
+    } else {
+      throw error;
+    }
+  }
+}
+
 if (fgaUnavailable) {
   console.warn('\nFine-grained authorization returned 403 on tool grants.');
   console.warn('Check that your plan includes fine-grained authorization in the plans matrix:');
   console.warn('  https://docs.lumoauth.dev/pricing-matrix');
 }
 
-// 8. Print the portal steps for resources that have no Admin API: tool grants
-//    of people and Token Vault connections.
-//    The schema is the one that LumoAuth uses for MCP tools. `parent` keeps a
-//    grant for a whole server working.
-const mcpToolNamespace = {
-  relations: {
-    parent: { _this: { relation: 'parent' } },
-    invoke: {
-      union: [
-        { _this: { relation: 'invoke' } },
-        { tuple_to_userset: { tupleset: { relation: 'parent' }, computed_userset: { relation: 'invoke' } } },
-      ],
-    },
-  },
-};
-console.log('\nPortal steps:');
-console.log('1. Let people receive tool grants. Create one namespace at');
-console.log(`   ${portalUrl('zanzibar/namespaces/create')}`);
-console.log('   Namespace name: mcp_tool');
-console.log(`   Schema JSON (open this section): ${JSON.stringify(mcpToolNamespace)}`);
-console.log('\n2. Give Alex Rivera access to four Warehouse tools. Add one relationship for each object ID at');
-console.log(`   ${portalUrl('zanzibar/tuples/create')}`);
-console.log('   Object namespace: mcp_tool, relation: invoke, user namespace: user');
-console.log(`   User ID: ${developer.id}`);
-for (const tool of ['whoami', 'list_tables', 'describe_table', 'run_query']) {
-  console.log(`   Object ID: ${warehouseServer.server_id}/${tool}`);
-}
 
 if (!process.env.TRACKER_CONNECTION_ID) {
-  console.log('\n3. Optional: connect your own issue tracker through Token Vault. The built-in sample tracker works without it.');
+  console.log('\nOptional: connect your own issue tracker through Token Vault. The built-in sample tracker works without it.');
   console.log('   LumoAuth has no Admin API endpoint to create Token Vault connections.');
   console.log(`   Create one in the portal at: ${portalUrl('agents')} -> Connections -> Add connection`);
   console.log('   - Provider template: GitHub (or your custom OAuth tracker)');
@@ -351,7 +351,7 @@ if (!process.env.TRACKER_CONNECTION_ID) {
   console.log('   - Paste the resulting conn_... ID into TRACKER_CONNECTION_ID in .env');
   console.log(`   - Link your account at ${url}/account/connections`);
 } else {
-  console.log(`\n3. Issue tracker Token Vault connection configured: ${process.env.TRACKER_CONNECTION_ID}`);
+  console.log(`\nIssue tracker Token Vault connection configured: ${process.env.TRACKER_CONNECTION_ID}`);
 }
 
 printEnv({

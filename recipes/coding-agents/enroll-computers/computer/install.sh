@@ -24,8 +24,11 @@ grep " $FILE.tar.gz\$" checksums.txt | sha256sum -c -
 tar -xzf "$FILE.tar.gz"
 install -m 0755 "$FILE/lumo-tether" /usr/local/bin/lumo-tether
 
-# 2. Enroll the computer with the token. Nobody signs in. Every user may read
-#    the rules, and only root may change them.
+# 2. Enroll the computer with the token. Nobody signs in. Create the two
+#    folders first: every user may read the rules, only root may change them,
+#    and every user may add records. Without these folders, enroll --managed
+#    makes the first one readable by root only, and then the coding agents of
+#    ordinary users record nothing and get no rules.
 install -d -m 0755 /var/lib/lumo-tether
 install -d -m 1733 /var/spool/lumo-tether
 [ -f /var/lib/lumo-tether/config.json ] ||

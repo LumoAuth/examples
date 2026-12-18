@@ -11,11 +11,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lumoauth/agent": "^1.8.0",
-    "@lumoauth/mcp": "^1.5.0",
+    "@lumoauth/mcp": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.20.0",
     "express": "^5.1.0",
-    "zod": "^3.24.0"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.0",

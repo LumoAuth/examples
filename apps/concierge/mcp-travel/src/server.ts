@@ -19,7 +19,6 @@ import express from 'express';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { LumoAuthApiError } from '@lumoauth/agent';
 import {
   InsufficientAuthorizationDetailsError,
   ToolAccessDeniedError,
@@ -27,7 +26,6 @@ import {
   ensureJit,
   getCaller,
   lumoAuth,
-  type LumoCaller,
   type VaultToken,
 } from '@lumoauth/mcp';
 
@@ -96,7 +94,8 @@ async function vaultToken(service: Service, extra: unknown): Promise<VaultToken>
   try {
     return await auth.vaultToken(service.connectionId, extra);
   } catch (error) {
-    const body = error instanceof LumoAuthApiError ? (error.body as Answer | undefined) : undefined;
+    // A refusal of LumoAuth carries its answer in `body`.
+    const body = (error as { body?: Answer }).body;
     const code = typeof body?.error === 'string' ? body.error : 'vault_error';
     console.warn(`[mcp-travel] The Token Vault refused ${service.label}: ${code}`);
     throw new Refusal({
@@ -142,16 +141,14 @@ async function callService(service: Service, path: string, extra: unknown, body?
 function guarded<Args>(tool: string, scope: string, handler: (args: Args, extra: unknown) => Promise<Answer>) {
   return async (args: Args, extra: unknown) => {
     try {
-      // The token: a person, with an agent that acts for them, and the scope of this tool.
-      await checkToolAccess(auth, tool, extra, { users: 'delegated', scopes: [scope], policy: false });
-      const caller = getCaller(extra) as LumoCaller;
-      if (!caller.isDelegated || !caller.actor) {
+      // The token: a person, with an agent that acts for them.
+      const caller = getCaller(extra);
+      if (!caller?.isDelegated || !caller.actor?.startsWith('agent_')) {
         throw new ToolAccessDeniedError('Only an agent that acts for a person may use this tool.');
       }
-      // The tool grants that the seed wrote belong to Concierge, so ask about Concierge.
-      if (!(await auth.toolPolicy().isAllowed({ ...caller, sub: caller.actor, isAgent: true }, tool))) {
-        throw new ToolAccessDeniedError(`LumoAuth does not allow ${caller.actor} to use ${tool}.`);
-      }
+      // The scope of this tool, and the tool grants in LumoAuth. For a token in which an
+      // agent acts for a person, LumoAuth is asked about the agent: here, Concierge.
+      await checkToolAccess(auth, tool, extra, { users: 'delegated', scopes: [scope], policy: true });
       return answer({ ok: true, ...(await handler(args, extra)) });
     } catch (error) {
       if (error instanceof InsufficientAuthorizationDetailsError) return answer({ ok: false, ...error.toJSON() }, true);

@@ -8,10 +8,12 @@
 # Docker Compose and the Kubernetes manifest both use this file: the host names
 # below are service names in both.
 #
-# The vendor route has three layers:
+# The vendor route has two layers:
 #   1. header_mutation removes identity headers that a client sent.
-#   2. lua accepts plain UTF-8 JSON bodies only.
-#   3. ext_authz asks `lumoauth ext-authz` about the token and the tool.
+#   2. ext_authz asks `lumoauth ext-authz` about the token and the tool. The
+#      check service receives the whole body and refuses a body that it cannot
+#      read: 400 for a body that is not JSON-RPC in UTF-8, 413 for a body above
+#      64 KiB, 415 for a compressed body or another character set.
 # The route then removes Authorization, DPoP, and X-LumoAuth-Jit-Token, so the
 # legacy server never receives a token.
 
@@ -124,45 +126,13 @@ static_resources:
                           - remove: x-lumoauth-trace-id
                           - remove: x-lumoauth-is-jit
 
-                  # The check service reads the tool name from the body, so accept plain JSON only.
-                  - name: envoy.filters.http.lua
-                    typed_config:
-                      "@type": type.googleapis.com/envoy.extensions.filters.http.lua.v3.Lua
-                      default_source_code:
-                        inline_string: |
-                          local function refuse(handle, status, reason)
-                            handle:respond(
-                              { [":status"] = status, ["content-type"] = "application/json" },
-                              '{"error":"invalid_request","error_description":"' .. reason .. '"}')
-                          end
-
-                          function envoy_on_request(handle)
-                            local headers = handle:headers()
-                            local path = (headers:get(":path") or ""):match("^[^?]*")
-                            if path ~= "/vendor/mcp" or headers:get(":method") ~= "POST" then
-                              return
-                            end
-                            if headers:get("content-encoding") then
-                              return refuse(handle, "415", "Send the body without compression")
-                            end
-                            local media_type = (headers:get("content-type") or ""):lower():gsub('[%s"]', "")
-                            if media_type ~= "application/json" and media_type ~= "application/json;charset=utf-8" then
-                              return refuse(handle, "415", "Send application/json in UTF-8")
-                            end
-                            local body = handle:body()
-                            local text = body and body:length() > 0 and body:getBytes(0, body:length()) or ""
-                            if not text:match("^[ \t\r\n]*[{%[]") then
-                              return refuse(handle, "400", "Send a JSON-RPC message")
-                            end
-                          end
-
                   # External authorization check service (`lumoauth ext-authz`) guarding /vendor/mcp.
                   - name: envoy.filters.http.ext_authz
                     typed_config:
                       "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
                       # No answer from the check service means no access.
                       failure_mode_allow: false
-                      # A larger body gets HTTP 413.
+                      # The check service needs the whole body. A larger body gets HTTP 413.
                       with_request_body:
                         max_request_bytes: 65536
                         allow_partial_message: false
@@ -180,6 +150,8 @@ static_resources:
                               # The check service names every other X-LumoAuth-* header for removal.
                               - prefix: x-lumoauth-
                               - exact: content-type
+                              # Lets the check service refuse a compressed body (415).
+                              - exact: content-encoding
                         authorization_response:
                           allowed_upstream_headers:
                             patterns:

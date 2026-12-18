@@ -92,14 +92,21 @@ export async function signIn(): Promise<void> {
   }
 
   const params = new URL(result.url).searchParams;
+  // Check the state first: another app can open myapp:// links too, and its
+  // link must not reach the error text below.
+  if (params.get('state') !== state) {
+    throw new Error('Invalid OAuth callback: state mismatch.');
+  }
+
+  // access_denied: the person selected "Cancel and go back" on the consent screen.
   const oauthError = params.get('error');
   if (oauthError) {
-    throw new Error(params.get('error_description') ?? oauthError);
+    throw new Error(`Sign-in failed: ${params.get('error_description') ?? oauthError}`);
   }
 
   const code = params.get('code');
-  if (!code || params.get('state') !== state) {
-    throw new Error('Invalid OAuth callback: state mismatch or missing code.');
+  if (!code) {
+    throw new Error('Invalid OAuth callback: missing code.');
   }
 
   const tokens = await auth.exchangeCodeForTokens({

@@ -18,11 +18,10 @@
       "label": "React Native (Expo)",
       "files": ["js/auth.ts", "js/App.tsx", "js/app.json", "js/package.json"],
       "run": "cd sign-in/react-native/js && npm install && npx expo run:android",
-      "checked": "compiled",
-      "note": "It passes `tsc --noEmit`, and `expo export` builds the Android bundle, with Expo 58 and React Native 0.88. It did not run on a phone or a simulator: none was available."
+      "checked": "run"
     }
   ],
   "output": "Signed in as maya.chen@example.com\nUserInfo answered for maya.chen@example.com",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The app was type-checked and bundled, not run. The sign-in of its application ran in a desktop browser: after the sign-in form and the consent, LumoAuth sent the browser to the scheme of the app with a code, and the code gave the tokens. The secure store, the refresh and the sign-out ran earlier with the same SDK calls in Node.js."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran from a clean copy on a new organization: the setup script (twice), `npm install`, `tsc --noEmit`, and `npx expo run:android` as a development build (Expo 58, React Native 0.88) on an Android 13 emulator with Chrome as the system browser. On the screen: a closed browser, `access_denied` from the consent screen, a link with a wrong `state`, sign-in with consent and the output of the page, a restart after the access token had expired (renewed with the refresh token), and sign-out (the next start shows Sign in). After sign-out, the access token got 401 from UserInfo and the refresh token got `invalid_grant`. For the test, the access-token lifetime of the application was set to 300 seconds in the portal, and Maya Chen was added as a user. Not run: iOS (`npx expo run:ios`), which needs a Mac."
 }

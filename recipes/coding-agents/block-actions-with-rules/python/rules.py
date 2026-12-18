@@ -20,7 +20,8 @@ for attempt in range(5):
     #    program always starts from the list that is stored.
     read = requests.get(endpoint, headers=headers)
     if not read.ok:
-        raise SystemExit(read.json()["message"])
+        # A key that is not valid gets error_description, every other refusal a message.
+        raise SystemExit(read.json().get("message") or read.json().get("error_description"))
     stored = read.json()["data"]
 
     # 2. Keep the ID of a rule that is there already. The audit log refers to it.
@@ -36,7 +37,7 @@ for attempt in range(5):
 
 answer = write.json()
 if not write.ok:
-    raise SystemExit(answer["message"])
+    raise SystemExit(answer.get("message") or answer.get("error_description"))
 print(f"rules: {len(answer['data']['list'])}")
 for rule in answer["data"]["list"]:
     print(f"  {rule['effect']}: {rule['name']}")

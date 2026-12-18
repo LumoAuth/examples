@@ -46,8 +46,7 @@
       "description": "Extends Expo's TypeScript configuration with strict checking."
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-12-15",
-  "checkNote": "Clean copy on a new organization, with the application made in the portal: `npm run typecheck`, `expo-doctor` (20 of 20) and `npx expo export` for Android and iOS passed. `src/auth.ts` ran unchanged in Node.js with the URL classes of React Native, a map for the secure storage and Chromium for the system browser: sign-in with consent, the profile, `callApi()`, a closed browser, a wrong `state`, `access_denied`, a restart with an expired token, and sign-out with both tokens revoked. Not run: the native modules, the `myapp://` return on a phone, and `src/App.tsx`.",
-  "note": "No phone or simulator was available, so the app itself and its screens have not run."
+  "checked": "run",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran from a clean copy on a new organization, with the application made in the portal as the page says: `npm install`, `npm run typecheck`, and `npx expo run:android` as a development build (Expo 58, React Native 0.88) on an Android 13 emulator with Chrome as the system browser. On the screen: a closed browser, `access_denied` from the consent screen, a link with a wrong `state`, sign-in with consent, the profile, **Call protected API** with the UserInfo answer, a restart after the access token had expired (renewed with the refresh token), sign-out (the access token then got 401 from UserInfo, the refresh token `invalid_grant`, and the next start showed the sign-in screen), and the next sign-in without a password. With `EXPO_PUBLIC_API_URL` set to a small API that accepts the token only when UserInfo accepts it, **Call protected API** showed the answer of that API. For the test, the access-token lifetime of the application was set to 300 seconds in the portal. `expo-doctor` passed 19 of 20 checks: it names a newer patch release of `expo`. Not run: iOS (`npx expo run:ios`), which needs a Mac."
 }

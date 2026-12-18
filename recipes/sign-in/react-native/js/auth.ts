@@ -52,9 +52,15 @@ export async function signIn(): Promise<void> {
   const result = await WebBrowser.openAuthSessionAsync(url, redirectUri);
   if (result.type !== 'success') return; // The person closed the browser.
 
+  // Another app can open the same scheme. Only an answer with the state of
+  // this sign-in counts.
   const params = new URL(result.url).searchParams;
+  if (params.get('state') !== state) throw new Error('The sign-in did not come back from this app.');
+  // access_denied: the person declined on the consent screen.
+  const error = params.get('error');
+  if (error) throw new Error(`The sign-in ended with ${error}.`);
   const code = params.get('code');
-  if (!code || params.get('state') !== state) throw new Error('The sign-in did not come back from this app.');
+  if (!code) throw new Error('The answer has no code.');
 
   // 3. Only this app holds the verifier, so only it can redeem the code.
   const tokens = await auth.exchangeCodeForTokens({ code, codeVerifier, redirectUri });
@@ -63,7 +69,11 @@ export async function signIn(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   const { refreshToken } = session.getTokens();
-  // Revoking the refresh token also revokes the access tokens issued with it.
-  if (refreshToken) await auth.revokeToken(refreshToken, undefined, { tokenTypeHint: 'refresh_token' });
-  await session.clearSession();
+  try {
+    // Revoking the refresh token also revokes the access tokens issued with it.
+    if (refreshToken) await auth.revokeToken(refreshToken, undefined, { tokenTypeHint: 'refresh_token' });
+  } finally {
+    // Clear the store even when the revocation fails, for example offline.
+    await session.clearSession();
+  }
 }

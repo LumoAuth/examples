@@ -3,7 +3,7 @@ title: "Use a person's outside accounts"
 description: "An agent calls Gitea, Google or Slack for a person and never holds their credentials. LumoAuth keeps the connection and hands out short-lived tokens."
 catalog:
   type: "recipe"
-  status: draft
+  status: ready
   group: "Delegation and connections"
   order: 50
   packages: ["@lumoauth/agent", "lumoauth", "lumoauth-fastmcp"]
@@ -53,7 +53,7 @@ Add the connection in the portal:
 The person links their account:
 
 11. As the person, open `https://app.lumoauth.dev/account/connections` and sign in. The page is **Accounts agents can use**.
-12. On the card of the connection, tick "Repository assistant" under **Agents that may use this account once linked**, and click **Link account**. If nothing happens in Chrome or Edge, use Firefox for this step.
+12. On the card of the connection, tick "Repository assistant" under **Agents that may use this account once linked**, and click **Link account**.
 13. Gitea asks the person to authorize the application. Then it sends the person back to LumoAuth, which stores the link.
 
 ## Code

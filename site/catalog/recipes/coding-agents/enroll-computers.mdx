@@ -3,7 +3,7 @@ title: "Enroll developer computers"
 description: "Connect the computers on which coding agents work, with a token or a sign-in, and approve only the computers that are in your inventory."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Coding agents"
   order: 10
   packages: ["lumo-tether"]
@@ -26,7 +26,7 @@ Lumo Tether runs on a developer's computer. It records what coding agents such a
 
 ## Before you start
 
-- Check that your plan includes the **Lumo Tether** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing). Each active computer uses one seat.
+- Check that your plan includes the **Lumo Tether** add-on in the [plans matrix](https://docs.lumoauth.dev/integrations/billing). Each active computer uses one seat. While device approval is on, a computer that waits uses one too.
 - An API key with the scopes `admin:tether:read` and `admin:tether:write`. The setup script also needs `admin:roles:read` and `admin:roles:write`.
 - Docker. Two Linux containers play the computers, so nothing is installed on your own computer.
 
@@ -58,7 +58,7 @@ lumo-tether enroll --url https://app.lumoauth.dev/orgs/acme-corp
 lumo-tether install-hooks
 ```
 
-The first command prints an address and a code. The developer opens the address, signs in, compares the code and selects **Authorize**. The computer is then linked to that person, which an enrollment token cannot do. A person without the permission `tether.enroll` is refused after the sign-in.
+The first command prints an address and a code. The developer opens the address, signs in, compares the code and selects **Authorize**. The computer is then linked to that person, which an enrollment token cannot do. With device approval on, it waits for your approval as well. A person without the permission `tether.enroll` is refused after the sign-in.
 
 ## Check the result
 
@@ -69,12 +69,13 @@ The first command prints an address and a code. The developer opens the address,
 - Enroll a third computer with the same token. LumoAuth refuses it, because the token was for two.
 - Open **Audit logs** under **Security**. You find `tether.enrollment_token.created`, `tether.device.enrolled` and `tether.device.approved`.
 
-Keep `ada-laptop` for the next two recipes. Then remove the containers with `docker rm --force ada-laptop box-7`, and select **Revoke** for each device in the portal.
+Keep `ada-laptop` for the next two recipes. `box-7` uses a seat while it waits, so select **Revoke** for it when you do not approve it. At the end, remove the containers with `docker rm --force ada-laptop box-7`, and select **Revoke** for each device in the portal.
 
 ## Limits
 
 - A computer reports its own name, so a person who has the token can use a name from your inventory. Compare the serial number too when your computers report one, and keep the token as you keep a password.
 - A computer that was enrolled with a token is not linked to a person. Its records show the name of the OS account as not proven, until the person runs `lumo-tether login` and signs in.
+- When you write your own install script, keep the two `install -d` lines of `install.sh` before `lumo-tether enroll --managed`. Without them, the coding agents of ordinary users record nothing and get no rules. The install scripts of the portal create the folders too.
 - Approval is for the whole organization. When you turn it off, the computers that already wait are not approved.
 - Tell your developers before you record what they type. In some countries, the law or a works council requires it.
 - Next, [block actions with rules](/recipes/coding-agents/block-actions-with-rules) and [read the activity](/recipes/coding-agents/read-the-activity).

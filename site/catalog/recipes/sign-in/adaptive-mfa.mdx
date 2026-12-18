@@ -3,7 +3,7 @@ title: "Adaptive MFA and bot protection"
 description: "Ask for a second factor only when a sign-in looks risky, and stop automated sign-up with a CAPTCHA."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Sign-in"
   order: 70
   packages: ["lumo"]
@@ -42,7 +42,7 @@ The signals of every plan are **Login velocity** and **Failed login detection**.
 
 ## Check the result
 
-Sign in once through the hosted page of an application: the first sign-in is permitted. Then type a wrong password three times, and sign in with the right one. LumoAuth shows the page **Verify your email**. **Send verification code** sends the code, and the code lets the person in. Run the script again:
+Sign in once through the hosted page of an application: the first sign-in is permitted. Then type a wrong password three times, and sign in with the right one. LumoAuth shows the page **Verify your email**. **Send verification code** sends the code, and the code lets the person in. Each code has one try: after a wrong code, send a new one. Run the script again:
 
 <RecipeOutput recipe={recipe} />
 
@@ -54,15 +54,20 @@ Sign in once through the hosted page of an application: the first sign-in is per
 
 1. In the portal, open **Settings**, **Integrations**, and select the tab **Risk & bot protection**. If your provider is not shown, open the **Browse** button below the cards. Click **Configure** on the card of your provider: Cloudflare Turnstile, hCaptcha or reCAPTCHA Enterprise.
 2. Turn on **Enable CAPTCHA**, choose the **Provider**, and enter the **Site key** and the **Secret key** of your account at the provider.
-3. Under **Placements**, keep **Sign-up** and turn on **Magic link**. **Sign-in** and **Forgot password** are on as well, by default.
-4. Click **Save configuration**. **Live preview & verify test** then shows the widget with your site key.
+3. Under **Placements**, keep **Sign-in** and **Sign-up**, and turn on **Magic link**. Turn off **Forgot password**, which is on by default: see the limits below.
+4. Click **Save configuration**. **Live preview & verify test** then shows the widget with your site key. **Verify test token** checks its token with your secret key.
 
-A sign-in card of your own that sends magic links with `@lumoauth/react` passes the token of the widget as the third argument: `sendMagicLink(email, returnTo, { captchaToken })`. Without a token, LumoAuth sends no email and answers `captcha_required`, which `useMagicLink()` returns as `errorCode`. A token that the provider refuses gives `captcha_failed`. The hosted pages show the widget by themselves.
+To try it without an account at Cloudflare, use the [test keys of Turnstile](https://developers.cloudflare.com/turnstile/troubleshooting/testing/). The site key `1x00000000000000000000AA` with the secret key `1x0000000000000000000000000000000AA` always passes. The secret key `2x0000000000000000000000000000000AA` always fails. With it, your own sign-in to the portal fails too, so stay signed in while you try it.
+
+The hosted pages show the widget by themselves. It appears on the password step of sign-in, on the sign-up page, and with **Email me a magic link** when magic links are on. The first step, where the person types only an email address, has no widget. A token that the provider rejects gives "The security check failed. Please try again." and no sign-in, link or sign-up email.
+
+A sign-in card of your own that sends magic links with `@lumoauth/react` passes the token of the widget as the third argument: `sendMagicLink(email, returnTo, { captchaToken })`. Without a token, LumoAuth sends no email and answers `captcha_required`, which `useMagicLink()` returns as `errorCode`. A token that the provider rejects gives `captcha_failed`.
 
 ## Limits
 
 - The thresholds, the high-risk action and the signals are set in the portal only. A threshold can be changed only with the add-on.
 - A sign-in at 95 or more is always refused.
-- Ten failed sign-ins from one network address within 30 minutes pause every sign-in from that address. A refused risky sign-in counts as one. Keep this in mind when you repeat the test.
+- Ten failed sign-ins from one network address within 30 minutes pause every sign-in from that address. A refused risky sign-in does not count. Keep this in mind when you repeat the test.
+- The hosted forgot-password page does not load the CAPTCHA widget. With the **Forgot password** placement on, every request for a reset link is refused with "Please complete the security check and try again."
 - A trusted device does not skip the second factor at medium or high risk.
 - Passkey sign-in is never asked for a CAPTCHA.

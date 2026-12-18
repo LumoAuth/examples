@@ -12,6 +12,6 @@
     { "key": "http", "files": ["http/export.sh", "computer/work.sh"], "run": "sh coding-agents/read-the-activity/http/export.sh", "checked": "run" }
   ],
   "output": "blocked since 2026-12-09:\n  ada-laptop, ada (not proven): Bash · git · denied, rule \"No force push\"\nread 6 events, 6 new in coding-agent-events.ndjson",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The events came from a Linux container with the released Lumo Tether. A script sent what Claude Code sends to its hook. No coding agent ran. The export was also checked with more than 100 events, and with events that a computer sent late."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Run on 2026-12-18 on a new organization against the released server, with a Linux container (Ubuntu 24.04) and the released Lumo Tether. A script sent what Claude Code sends to its hook, as the OS user of an ordinary developer. No coding agent ran. The three exports were identical, and a second run added nothing. A log sink of the OpenTelemetry type received the events of Lumo Tether with the prompt text."
 }

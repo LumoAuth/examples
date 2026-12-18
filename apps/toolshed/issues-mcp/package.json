@@ -14,8 +14,7 @@
     "dev": "tsx src/server.ts"
   },
   "dependencies": {
-    "@lumoauth/agent": "^1.8.0",
-    "@lumoauth/mcp": "^1.5.0",
+    "@lumoauth/mcp": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.20.0",
     "express": "^5.1.0",
     "zod": "^3.25.0"

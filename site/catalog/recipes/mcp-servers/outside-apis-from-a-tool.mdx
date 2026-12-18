@@ -3,7 +3,7 @@ title: "Call an outside API from a tool"
 description: "Inside an MCP tool, get a token for the caller's Gitea or GitHub account from LumoAuth, and call that API."
 catalog:
   type: "recipe"
-  status: draft
+  status: ready
   group: "MCP servers"
   order: 90
   packages: ["@lumoauth/mcp", "lumoauth-fastmcp", "@lumoauth/agent", "lumoauth"]
@@ -51,7 +51,7 @@ For GitHub, choose the template `GitHub` and leave **Scopes** and **Endpoints** 
 Each person links their own account:
 
 1. Open **Accounts agents can use** in your account, at `https://app.lumoauth.dev/account/connections`.
-2. Under **Agents that may use this account once linked**, tick `engineering-mcp`, and click **Link account**. If nothing happens in Chrome or Edge, use Firefox for this step.
+2. Under **Agents that may use this account once linked**, tick `engineering-mcp`, and click **Link account**.
 3. Authorize the application on the page of Gitea. You return to LumoAuth, and the card shows **Linked**.
 
 ## Code
@@ -74,5 +74,7 @@ The test client prints an address after `person: open`. Open it in a browser, si
 - Gitea keeps the scopes that a person approved first for an OAuth app. Use a separate OAuth app for each connection. Otherwise the issues API can answer `403`.
 - The vault answers only to an agent, with a token that carries all of the agent's capabilities. The token of an application is refused.
 - The person decides which agents may use the linked account. If the person did not tick `engineering-mcp`, the vault answers `403 delegation_not_allowed`.
-- **Unlink** on the account page stops the access at once. The vault then answers `404` or `409`, and the tool asks the person to link again.
-- The packages keep a vault token in memory until 30 seconds before it expires. The vault returns at most 60 tokens a minute to one agent.
+- **Unlink** on the account page stops new tokens at once. The vault then answers `404` or `409`, and the tool asks the person to link again.
+- A token that the vault handed out before the unlink works at Gitea until it expires. The connection in these steps has no **Revocation endpoint**, so LumoAuth cannot revoke that token at Gitea.
+- The Python package keeps a vault token in memory until 30 seconds before it expires, so the Python server uses Gitea until then. The JavaScript server asks the vault on each call.
+- The vault returns at most 60 tokens a minute to one agent.

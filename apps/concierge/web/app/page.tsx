@@ -10,14 +10,15 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ signin_error?: string }>;
+  searchParams: Promise<{ sign_in_error?: string }>;
 }) {
   const status = getConfigStatus();
   if (!status.ready) return <ConfigGuard status={status} />;
 
   const session = await auth();
   const user = session.isSignedIn ? await currentUser() : null;
-  const { signin_error: signInError } = await searchParams;
+  // A refused or failed sign-in comes back with a fixed code, never with text from LumoAuth.
+  const { sign_in_error: signInError } = await searchParams;
 
   return (
     <ConciergeShell

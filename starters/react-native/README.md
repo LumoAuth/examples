@@ -14,7 +14,7 @@ A minimal Expo and React Native app that signs in with LumoAuth through the syst
 
 1. Create a public OAuth application in your LumoAuth organization.
    - Open **Applications** in the portal and click **New application**.
-   - Choose **Single-page or mobile app**.
+   - Enter a name, and choose **Single-page or mobile app**.
    - Enter `myapp://auth/callback` as the **Redirect URI**, and click **Create application**.
 2. Install Node.js and the native tools for an Expo development build: Android Studio (Android SDK) or Xcode for iOS.
 

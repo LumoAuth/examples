@@ -3,7 +3,7 @@ title: "Toolshed"
 description: "A company's internal MCP servers behind one authorization layer: three servers in three styles, with a decision for each tool and each caller."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 70
   tier: "flagship"
@@ -11,8 +11,8 @@ catalog:
   packages: ["lumoauth-fastmcp", "@lumoauth/mcp", "lumoauth (npm)", "@lumoauth/agent"]
   sdks: ["python", "js"]
   frameworks: ["fastmcp", "mcp-ts-sdk", "mcp-client", "kubernetes", "docker-compose"]
-  features: ["mcp-registration", "mcp-resource-metadata", "mcp-authorization-flow", "mcp-token-verification", "mcp-tool-authorization", "mcp-dpop", "cimd", "scopes", "agent-fga", "jit", "token-vault", "dpop", "tracing", "audit-logs"]
-  standards: ["rfc9728", "mcp-authorization", "cimd", "rfc9449", "rfc8707", "oauth21", "rfc8414", "rfc9396"]
+  features: ["mcp-registration", "mcp-resource-metadata", "mcp-authorization-flow", "mcp-token-verification", "mcp-tool-authorization", "mcp-dpop", "cimd", "scopes", "agent-fga", "jit", "delegation", "token-exchange", "token-vault", "dpop", "tracing", "audit-logs"]
+  standards: ["rfc9728", "mcp-authorization", "cimd", "rfc9449", "rfc8707", "oauth21", "rfc8414", "rfc9396", "rfc8693"]
   docs: ["mcp", "mcp/registration", "mcp/server-implementation", "mcp/client-id-metadata-documents", "mcp/authorization-flow"]
   source: "examples/apps/toolshed"
 ---
@@ -28,7 +28,7 @@ An engineering team at Northwind Labs runs three internal MCP servers. One serve
 | Who | Role in the application | Identity in LumoAuth |
 |---|---|---|
 | Developer | Runs warehouse queries from a coding agent or from the command line. | A user. The client identifies itself with a Client ID Metadata Document or as a public client with PKCE. |
-| Release agent | Closes issues and asks to delete projects. | A registered agent that binds tokens with DPoP proofs. |
+| Release agent | Closes issues, asks to delete projects, and acts for the developer. | A registered agent that binds tokens with DPoP proofs and may act for people. |
 | Developer helper | Runs warehouse queries and drops staging tables. | A registered agent with more warehouse tools and a read-only scope for issues. |
 | Approver | Answers the requests of the agents in the portal. | A portal administrator who does not own the agents. |
 | Three MCP servers | Warehouse, issues, and vendor catalog. | Three registered MCP servers under one gateway origin. |
@@ -42,7 +42,8 @@ An engineering team at Northwind Labs runs three internal MCP servers. One serve
 | More scope | A caller with read-only scopes runs `close_issue`. | Returns a 403 `insufficient_scope` challenge asking for `issues:read issues:write`. |
 | Bound tokens | The release agent calls the issues server. | Requires DPoP-bound tokens and rejects plain bearer tokens with HTTP 401. |
 | Approval | The release agent runs `delete_project`, or the developer helper runs `drop_staging_table`. | Issues an approval token after a person agrees. It covers that one project or table. |
-| Vendor server | A request reaches the legacy server that nobody can edit. | Envoy `ext_authz` or `lumoauth secure` verifies the token, strips forged headers, and forwards verified identity headers. |
+| Acting for a person | The release agent acts for the developer. | Exchanges the developer's token for a token that names the developer in `sub` and the agent in `act`. The servers check the grants of the agent, so the agent cannot use the tools of the developer. |
+| Vendor server | A request reaches the legacy server that nobody can edit. | Envoy `ext_authz` or `lumoauth secure` verifies the token, refuses a body that it cannot read, strips forged headers, and forwards verified identity headers. |
 
 ## Architecture
 
@@ -71,7 +72,7 @@ flowchart LR
 | Issues server | TypeScript, `@lumoauth/mcp`, Express | Requires DPoP-bound tokens, returns `403 insufficient_scope` on writes, checks JIT approval on `delete_project`, and calls Token Vault. |
 | Vendor server | Unchanged Node.js server, `npx lumoauth secure` | Runs the legacy catalog with zero LumoAuth code behind the authenticating proxy. |
 | Gateway | Envoy, `lumoauth ext-authz`, Kubernetes | Serves `/warehouse`, `/issues`, and `/vendor` from one address and strips forged identity headers. |
-| Release agent | Node.js, `@lumoauth/agent` | Runs DPoP calls, demonstrates plain bearer rejection, compares tool lists, and prints a structured flow trace. |
+| Release agent | Node.js, `@lumoauth/agent` | Runs DPoP calls, demonstrates plain bearer rejection, compares tool lists, acts for the developer, and prints a structured flow trace. |
 
 ## What the seed script creates
 
@@ -80,9 +81,9 @@ flowchart LR
 - One public client with PKCE that `npm run developer` signs in with.
 - Three registrations for MCP servers under `GATEWAY_PUBLIC_URL`: `Toolshed Warehouse` (DPoP off), `Toolshed Issues` (DPoP required), and `Toolshed Vendor Legacy` (DPoP off).
 - Two types for RFC 9396 authorization details (`warehouse_maintenance` and `project_deletion`) for destructive tools.
-- Three agents: `Toolshed Release Agent`, `Toolshed Developer Helper`, and `Toolshed Issues Server` (with user delegation enabled for Token Vault).
-- Zanzibar relationship tuples that grant different tool lists on each server to `Toolshed Release Agent` and `Toolshed Developer Helper`.
-- Printed portal steps for the tool grants of the developer and for the optional Token Vault connection. The Admin API covers neither.
+- Three agents: `Toolshed Release Agent` (may act for people), `Toolshed Developer Helper`, and `Toolshed Issues Server` (may act for people, for Token Vault).
+- Zanzibar relationship tuples that grant different tool lists on each server to `Toolshed Release Agent` and `Toolshed Developer Helper`, and four Warehouse tools and four Vendor tools to the developer.
+- Printed portal steps for the optional Token Vault connection. The Admin API does not create connections.
 
 ## Settings
 
@@ -98,13 +99,14 @@ flowchart LR
 
 ## Walkthrough
 
-1. Run `npm run seed`, copy the printed values into `.env`, and do the two portal steps that the script prints.
+1. Run `npm run seed`, and copy the printed values into `.env`.
 2. Run `npm run dev`. Envoy listens on `http://localhost:8080`.
 3. Run `npm --prefix agent install` and `npm run agent`. The program prints each step with its answer.
 4. Compare the tool lists. `Toolshed Developer Helper` sees `run_query` and `drop_staging_table`, and `Toolshed Release Agent` does not.
 5. Find the two refusals of the issues server. A read-only token receives `403 insufficient_scope` for `close_issue`. A DPoP-bound token that arrives as a plain Bearer token receives `401`.
 6. Run `npm run agent:approve`, and approve the request under **AI Agents → Approvals** in the portal. The agent deletes that project, and the approval does not cover another project.
 7. Run `npm run developer`, and sign in as the developer. The program prints the tools of that person and runs a query.
+8. Run `npm run delegate`, and sign in as the developer again. The release agent acts for the developer. It receives its own tools, and `run_query` and `check_sla` are refused, although the developer may run them.
 
 ## Before you run it
 
@@ -113,5 +115,5 @@ flowchart LR
 - An MCP server remembers a decision for 30 seconds. Wait that long after you change a grant.
 - The list of approvals shows the type of a request and the sentence of the agent. Both agents name the project or the table in that sentence.
 - The sample data is in memory. `docker compose restart issues-mcp warehouse-mcp` brings a deleted project or table back.
-- The issues server can read a real tracker through Token Vault. That connection is not tested yet. Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
+- The issues server can read a real tracker through Token Vault. That connection needs a GitHub account and was not run. The built-in sample tracker works without it. Check that your plan includes agent connections in the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - In Kubernetes, a network policy keeps other pods away from the vendor server. Your cluster needs a network plugin that enforces network policies.

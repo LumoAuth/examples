@@ -17,7 +17,8 @@ async function* events(filter) {
     const query = new URLSearchParams({ ...filter, limit: '100', ...(cursor ? { cursor } : {}) });
     const response = await fetch(`${endpoint}?${query}`, { headers: { 'X-API-Key': process.env.LUMOAUTH_API_KEY } });
     const answer = await response.json();
-    if (!response.ok) throw new Error(answer.message);
+    // A key that is not valid gets error_description, every other refusal a message.
+    if (!response.ok) throw new Error(answer.message ?? answer.error_description);
     yield* answer.data;
     cursor = answer.next_cursor;
   } while (cursor);

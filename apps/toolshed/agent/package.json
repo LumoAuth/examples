@@ -12,7 +12,7 @@
     "start:approve": "node release-agent.mjs --request-approval"
   },
   "dependencies": {
-    "@lumoauth/agent": "^1.8.0",
+    "@lumoauth/agent": "^2.0.0",
     "@modelcontextprotocol/sdk": "^1.20.0"
   }
 }

@@ -5,6 +5,7 @@
 //
 // Start the server first, in another terminal. The program prints an
 // address. Open it in a browser, sign in and approve.
+import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
@@ -40,14 +41,18 @@ console.log(`agent: ${forBot.isError ? 'refused' : 'allowed'}: ${forBot.content[
 await bot.close();
 
 // 3. A person signs in. The browser comes back to this address with the code.
+//    The state shows that the answer belongs to the sign-in of this program.
+const { hostname, port, pathname } = new URL(redirectUri);
+const state = randomBytes(16).toString('hex');
 let deliverCode;
 const callback = http.createServer((req, res) => {
   const url = new URL(req.url, redirectUri);
-  if (url.pathname !== new URL(redirectUri).pathname) return res.writeHead(404).end();
+  if (url.pathname !== pathname) return res.writeHead(404).end();
+  if (url.searchParams.get('state') !== state) return res.writeHead(400).end('Unknown sign-in.');
   res.end('You can close this window.');
   deliverCode(url.searchParams.get('code'));
 });
-callback.listen(Number(new URL(redirectUri).port));
+callback.listen(Number(port), hostname);
 const code = new Promise((resolve) => (deliverCode = resolve));
 
 // What the MCP SDK needs for the authorization code flow with PKCE. This
@@ -56,6 +61,7 @@ let tokens;
 let codeVerifier;
 const provider = {
   redirectUrl: redirectUri,
+  state: () => state,
   clientMetadata: { client_name: 'Engineering MCP client', redirect_uris: [redirectUri] },
   clientInformation: () => ({ client_id: process.env.MCP_CLIENT_ID }),
   tokens: () => tokens,

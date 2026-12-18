@@ -14,7 +14,8 @@ for (let attempt = 1; ; attempt++) {
   //    program always starts from the list that is stored.
   const read = await fetch(endpoint, { headers });
   const stored = await read.json();
-  if (!read.ok) throw new Error(stored.message);
+  // A key that is not valid gets error_description, every other refusal a message.
+  if (!read.ok) throw new Error(stored.message ?? stored.error_description);
   const { version, list } = stored.data;
 
   // 2. Keep the ID of a rule that is there already. The audit log refers to it.
@@ -26,7 +27,7 @@ for (let attempt = 1; ; attempt++) {
   const write = await fetch(endpoint, { method: 'PUT', headers, body: JSON.stringify({ version, list: [...ours, ...others] }) });
   const answer = await write.json();
   if (write.status === 409 && attempt < 5) continue;
-  if (!write.ok) throw new Error(answer.message);
+  if (!write.ok) throw new Error(answer.message ?? answer.error_description);
 
   console.log(`rules: ${answer.data.list.length}`);
   for (const rule of answer.data.list) console.log(`  ${rule.effect}: ${rule.name}`);

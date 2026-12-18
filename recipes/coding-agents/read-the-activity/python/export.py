@@ -28,7 +28,8 @@ def events(**filters):
         )
         answer = response.json()
         if not response.ok:
-            raise SystemExit(answer["message"])
+            # A key that is not valid gets error_description, every other refusal a message.
+            raise SystemExit(answer.get("message") or answer.get("error_description"))
         yield from answer["data"]
         cursor = answer["next_cursor"]
         if cursor is None:
@@ -46,10 +47,10 @@ for event in events(**{"from": start, "outcome": "blocked"}):
 # 2. Export: one JSON object for each line. A computer that was offline sends
 #    its older events later, so each run reads all the days again and keeps
 #    the events that the file does not have. The ID of an event never changes.
-known = {json.loads(line)["id"] for line in file.read_text().splitlines()} if file.exists() else set()
+known = {json.loads(line)["id"] for line in file.read_text(encoding="utf-8").splitlines()} if file.exists() else set()
 found = list(events(**{"from": start}))
 fresh = [event for event in found if event["id"] not in known]
-with file.open("a") as output:
+with file.open("a", encoding="utf-8") as output:
     for event in reversed(fresh):  # oldest first, as a log is written
-        output.write(json.dumps(event) + "\n")
+        output.write(json.dumps(event, ensure_ascii=False, separators=(",", ":")) + "\n")
 print(f"read {len(found)} events, {len(fresh)} new in {file}")

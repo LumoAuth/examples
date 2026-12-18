@@ -10,7 +10,6 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { LumoAuthApiError } from '@lumoauth/agent';
 import {
   ensureJit,
   getCaller,
@@ -174,9 +173,10 @@ async function fetchLiveTrackerIssues(
   try {
     vaultToken = await auth.vaultToken(TRACKER_CONNECTION_ID, extra);
   } catch (error) {
-    const body = error instanceof LumoAuthApiError ? (error.body as { error?: string } | undefined) : undefined;
-    const code = body?.error;
-    if (code && ['grant_not_found', 'grant_revoked', 'grant_expired', 'refresh_failed'].includes(code)) {
+    // The error comes from the copy of @lumoauth/agent inside @lumoauth/mcp, so
+    // read its body instead of comparing classes.
+    const code = (error as { body?: { error?: unknown } } | undefined)?.body?.error;
+    if (typeof code === 'string' && ['grant_not_found', 'grant_revoked', 'grant_expired', 'refresh_failed'].includes(code)) {
       return {
         source: 'token-vault-unlinked',
         message: `Link your issue tracker account first under Accounts agents can use: ${LUMOAUTH_URL}/account/connections`,

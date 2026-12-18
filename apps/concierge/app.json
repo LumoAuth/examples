@@ -100,7 +100,7 @@
         },
         {
           "path": "web/app/api/auth/[...lumoauth]/route.ts",
-          "description": "Mounts the sign-in routes and shows why a sign-in failed."
+          "description": "Mounts the sign-in routes, and sends a refused sign-in back to the start page with its reason."
         },
         {
           "path": "web/app/api/concierge/chat/route.ts",
@@ -170,6 +170,6 @@
     }
   ],
   "checked": "run",
-  "checkedOn": "2026-12-15",
-  "checkNote": "A clean copy ran against a new organization: seed twice, both connections made in the portal, sign-in, refused and allowed links, an allowed and a refused purchase, and the revoked agent (`npm run test:e2e`, in Firefox). The button **Link account** of LumoAuth did not work in Chromium and WebKit. The travel tools were also tried with the token of the agent alone, approvals for another flight and another person, and used approvals. The same walkthrough passed with Docker Compose without a model. The model part ran with a local open model (Qwen 3.5 9B through Ollama), not with gpt-6-luna."
+  "checkedOn": "2026-12-18",
+  "checkNote": "A clean copy ran against a new organization: seed twice, both connections made in the portal, sign-in, refused and allowed links, an allowed and a refused purchase, and the revoked agent (`npm run test:e2e`), in Chromium, Firefox and WebKit. The travel tools were also tried with the token of the agent alone and of the person alone, approvals for another flight and another person, a used approval, and an agent without the grant for a tool. A refused sign-in comes back with its reason. The same walkthrough passed with Docker Compose without a model. The model part ran with a local open model (Qwen 3.5 9B through Ollama), not with gpt-6-luna: in one of three runs it answered the booking message without calling a tool, and the other two passed. Told that the purchase was already allowed, the model still waited for the approval."
 }

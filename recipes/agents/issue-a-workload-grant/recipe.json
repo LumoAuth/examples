@@ -18,6 +18,6 @@
     { "key": "http", "files": ["http/agent.sh"], "run": "sh agents/issue-a-workload-grant/http/agent.sh", "checked": "run" }
   ],
   "output": "grant: valid for 300 s, scope tickets:read\ntoken of the partner: Bearer, 900 s, scope tickets:read\ntickets API of the partner: accepted, scope tickets:read\nthe same grant again: invalid_grant\na scope that is not listed: invalid_scope",
-  "checkedOn": "2026-12-15",
-  "checkNote": "Run with two LumoAuth organizations, one on each side. The curl version shows what is in the token of the partner instead of a verification by the API."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Run on 2026-12-18 with two new LumoAuth organizations, one on each side, against the released server. Also tried: a second run of the setup script (new secret, old one refused) and a removed entry (invalid_target). The curl version shows what is in the token of the partner instead of a verification by the API."
 }

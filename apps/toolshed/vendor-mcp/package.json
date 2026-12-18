@@ -14,7 +14,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.20.0",
     "express": "^5.1.0",
-    "lumoauth": "^1.5.0",
+    "lumoauth": "^2.0.0",
     "zod": "^3.25.0"
   }
 }

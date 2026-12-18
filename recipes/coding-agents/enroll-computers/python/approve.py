@@ -18,7 +18,9 @@ session.headers["X-API-Key"] = os.environ["LUMOAUTH_API_KEY"]
 def call(method, path, **options):
     response = session.request(method, tether + path, **options)
     if not response.ok:
-        raise SystemExit(f"{method} {path}: {response.json().get('message')}")
+        # A key that is not valid gets error_description, every other refusal a message.
+        answer = response.json()
+        raise SystemExit(f"{method} {path}: {answer.get('message') or answer.get('error_description')}")
     return response.json()
 
 

@@ -3,7 +3,7 @@ title: "Manage your organization from a coding agent"
 description: "Connect a coding agent to the LumoAuth MCP server, and create an application, a role or an agent by asking for it."
 catalog:
   type: "recipe"
-  status: draft
+  status: ready
   group: "MCP clients"
   order: 40
   sdks: ["js"]
@@ -43,9 +43,7 @@ Your browser then shows three pages:
 
 1. Enter the short name of your organization, from the address of your portal: `acme-corp` in `/orgs/acme-corp/`. Click **Continue**.
 2. Sign in on the sign-in page of your organization.
-3. Under **Choose what this application may do**, check each area. Claude Code asks for everything, so the page preselects **Read and change** everywhere. Choose **Read** for the areas that the agent may only look at, and leave **Read and change** for **Applications**. Click **Authorize**.
-
-If nothing happens after **Authorize** in Chrome or Edge, open the same address in Firefox.
+3. Under **Choose what this application may do**, check each area. Claude Code asks to change everything, so the page starts with **Read** everywhere. Choose **Read and change** for **Applications**, and **None** for the areas that the agent does not need. Click **Authorize**.
 
 Then ask the agent, for example: "Which organization are you connected to?", and then "Create a public application named Northwind storefront with the redirect URI `http://localhost:3000/auth/callback`, and put its client ID into `.env.local` as `LUMOAUTH_CLIENT_ID`."
 

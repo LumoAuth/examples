@@ -3,7 +3,7 @@ title: "Block actions of coding agents with rules"
 description: "Keep rules for Claude Code, Codex, Cursor and other coding agents in your repository: no force push, no files with secrets, no tools that delete."
 catalog:
   type: "recipe"
-  status: "draft"
+  status: "ready"
   group: "Coding agents"
   order: 20
   packages: ["lumo-tether"]
@@ -47,7 +47,7 @@ docker exec ada-laptop sh /recipes/block-actions-with-rules/computer/try-rules.s
 ```
 
 ```text
-Sent 0 events (0 refused, 0 waiting); policy version 2.
+Sent 0 events (0 refused, 0 waiting); policy version 2, updated.
 git push origin feature -> not blocked
 git push --force-with-lease -> not blocked
 git push origin main --force -> Force pushes are not allowed. Use --force-with-lease, or open a pull request.

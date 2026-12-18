@@ -32,7 +32,7 @@
     },
     {
       "name": "RELEASE_AGENT_CLIENT_ID",
-      "text": "Agent ID (`agt_…`) for the Release Agent that calls Issues with DPoP-bound tokens. Printed by `npm run seed`."
+      "text": "Agent ID (`agt_…`) for the Release Agent that calls Issues with DPoP-bound tokens and acts for the developer in `npm run delegate`. Printed by `npm run seed`."
     },
     {
       "name": "RELEASE_AGENT_CLIENT_SECRET",
@@ -48,7 +48,7 @@
     },
     {
       "name": "DEVELOPER_MCP_CLIENT_ID",
-      "text": "Public client ID that `npm run developer` signs in with. Printed by `npm run seed`."
+      "text": "Public client ID that `npm run developer` and `npm run delegate` sign in with. Printed by `npm run seed`."
     },
     {
       "name": "ISSUES_AGENT_CLIENT_ID",
@@ -131,7 +131,7 @@
       "label": "Vendor server (unchanged Node.js, lumoauth secure)",
       "dir": "vendor-mcp",
       "checked": "run",
-      "note": "The proxy filtered the tool list for the Release Agent. The walkthrough tests the tool calls of the vendor server through the Envoy route.",
+      "note": "The proxy filtered the tool list for the Release Agent and refused a denied tool and bodies that it cannot read. The walkthrough tests the tool calls of the vendor server through the Envoy route too.",
       "files": [
         {
           "path": "vendor-mcp/server.mjs",
@@ -173,7 +173,7 @@
     },
     {
       "id": "agent",
-      "label": "Release agent and developer client (Node.js)",
+      "label": "Release agent and developer clients (Node.js)",
       "dir": "agent",
       "checked": "run",
       "files": [
@@ -184,6 +184,10 @@
         {
           "path": "agent/developer.mjs",
           "description": "Signs a person in to the Warehouse server the way a coding agent does."
+        },
+        {
+          "path": "agent/delegate.mjs",
+          "description": "Lets the Release Agent act for the developer, and shows that the agent receives its own tools, not the developer's."
         },
         {
           "path": "agent/tracer.mjs",
@@ -197,6 +201,6 @@
     }
   ],
   "checked": "run",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The whole walkthrough ran in a browser on new organizations, with Docker Compose and with the manifest in a k3s cluster: seed twice, the 401 answers, tool lists of two agents and a person, the scope challenge, refused Bearer token, approved and refused project deletion, approved table drop, forged headers, and a person without grants. A person connected with the developer client of this example, not with Claude Code or Cursor. The GitHub connection through Token Vault was not run."
+  "checkedOn": "2026-12-18",
+  "checkNote": "The whole walkthrough ran in a browser on a new organization from a clean copy, with Docker Compose and again with the manifest in a k3s cluster: seed twice, the 401 answers, tool lists of two agents and a person, the scope challenge, refused Bearer token, approved and refused project deletion, approved table drop, forged headers, bodies that the check service cannot read (Envoy and the proxy), a person without grants, and the Release Agent acting for the person, which got its own tools and was refused run_query and check_sla. A person connected with the developer client of this example, not with Claude Code or Cursor. The example uses no model. The optional GitHub connection through Token Vault was not run, because it needs a GitHub account."
 }

@@ -8,7 +8,8 @@
  *   npm run test:e2e   Live: does every step of the walkthrough in a browser against your
  *                      organization. It unlinks the two accounts of the demo person first.
  *                      It needs a filled .env, `npm run dev`, the HTTPS tunnel to the sample
- *                      services, `npm install` and `npx playwright install firefox`.
+ *                      services, `npm install` and `npx playwright install chromium`.
+ *                      E2E_BROWSER=firefox or E2E_BROWSER=webkit runs it in another browser.
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -61,12 +62,13 @@ async function checkSampleServices() {
     env: {
       PATH: process.env.PATH,
       LUMOAUTH_URL: 'https://lumoauth.example',
-      CALENDAR_PORT: '44103',
-      TRAVEL_PORT: '44104',
+      CALENDAR_PORT: '14103',
+      TRAVEL_PORT: '14104',
     },
-    stdio: 'ignore',
+    // Errors only, such as a port that is in use.
+    stdio: ['ignore', 'ignore', 'inherit'],
   });
-  const base = 'http://127.0.0.1:44103';
+  const base = 'http://127.0.0.1:14103';
   const client = { client_id: 'northwind-calendar-client', client_secret: 'northwind-calendar-secret' };
   const post = (path, form) =>
     fetch(`${base}${path}`, { method: 'POST', redirect: 'manual', body: new URLSearchParams(form) });
@@ -246,22 +248,23 @@ async function openAccountPage(page, path) {
   await page.waitForLoadState('networkidle');
 }
 
-const accountCard = (page, name, button) =>
-  page.locator('article, section', { hasText: name }).filter({ has: page.getByRole('button', { name: button }) }).last();
+/** The card of one service. Its heading starts with the name, then the state. */
+const accountCard = (page, name) => page.getByRole('article', { name: new RegExp(`^${name}`) });
 
+/** Unlinks the account, also one that needs to be linked again. */
 async function unlink(page, name) {
   await openAccountPage(page, '/account/connections');
-  const card = accountCard(page, name, 'Unlink');
-  if ((await card.count()) === 0) return;
+  const card = accountCard(page, name);
+  if ((await card.getByRole('button', { name: 'Unlink' }).count()) === 0) return;
   await card.getByRole('button', { name: 'Unlink' }).click();
   await page.getByRole('button', { name: 'Confirm' }).click();
-  await accountCard(page, name, 'Link account').waitFor();
+  await card.getByRole('button', { name: 'Link account' }).waitFor();
 }
 
 /** Links one account, with Concierge as the agent that may use it. */
 async function link(page, name, decision) {
   await openAccountPage(page, '/account/connections');
-  const card = accountCard(page, name, 'Link account');
+  const card = accountCard(page, name);
   await card.locator('input[type=checkbox]').first().check();
   await card.getByRole('button', { name: 'Link account' }).click();
   await page.getByRole('heading', { name: `Link ${name}` }).waitFor();
@@ -288,7 +291,12 @@ async function runLiveWalkthrough() {
     console.error('README.md shows where they come from. `npm run check` works without them.');
     process.exit(1);
   }
-  const { firefox } = await import('playwright');
+  const playwright = await import('playwright');
+  const browserName = process.env.E2E_BROWSER || 'chromium';
+  if (!['chromium', 'firefox', 'webkit'].includes(browserName)) {
+    console.error('E2E_BROWSER must be chromium, firefox or webkit.');
+    process.exit(1);
+  }
 
   // 1. The travel tools say who protects them, and refuse a call without a token.
   const metadata = await probe(`${originOf(mcpUrl)}/.well-known/oauth-protected-resource/mcp`);
@@ -303,7 +311,8 @@ async function runLiveWalkthrough() {
   assert.equal((await probe(chatUrl, { ...message, headers: { ...json, Origin: 'https://attacker.example' } })).status, 403);
   logStep('ok', 'Refusals', 'no token, no session, and a request from another site');
 
-  const browser = await firefox.launch();
+  const browser = await playwright[browserName].launch();
+  console.log(`Browser: ${browserName}`);
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     context.setDefaultTimeout(20_000);
@@ -329,7 +338,10 @@ async function runLiveWalkthrough() {
 
     // 4. Link both accounts. A "no" at the outside service links nothing.
     await link(account, 'Northwind Calendar', 'Deny');
-    assert.ok(await accountCard(account, 'Northwind Calendar', 'Link account').count(), 'Nothing may be linked after a no');
+    assert.ok(
+      await accountCard(account, 'Northwind Calendar').getByRole('button', { name: 'Link account' }).count(),
+      'Nothing may be linked after a no',
+    );
     await link(account, 'Northwind Calendar', 'Allow access');
     await link(account, 'Globex Travel', 'Allow access');
     logStep('ok', 'Linked accounts', 'Northwind Calendar and Globex Travel, after a refused first try');

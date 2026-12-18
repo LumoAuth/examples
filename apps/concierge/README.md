@@ -2,7 +2,7 @@
 
 Concierge is a travel assistant. It reads your calendar, finds flights, and books one after you allow it. It works with your own calendar and your own travel account, and it never gets their passwords or long-lived tokens.
 
-You do not need a model. Without one, Concierge looks for a few words in your message and follows a fixed plan, and every LumoAuth step is the same. Set `OPENAI_API_KEY` if you want a model to choose the tools. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_BASE_URL` and `OPENAI_MODEL`.
+You do not need a model. Without one, Concierge looks for a few words in your message and follows a fixed plan, and every LumoAuth step is the same. Set `OPENAI_API_KEY` if you want a model to choose the tools. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_BASE_URL` and `OPENAI_MODEL`. A small model sometimes answers without using a tool. Then send the message again.
 
 ## Parts
 
@@ -19,7 +19,6 @@ You do not need a model. Without one, Concierge looks for a few words in your me
 - A LumoAuth organization for tests, and an API key of it. `.env.example` lists the scopes of the key.
 - Node.js 20.9 or later. Or Docker, for the parts themselves.
 - A tunnel that gives the ports 4103 and 4104 a public `https://` address. LumoAuth stores tokens only for services with such an address. `lumo tunnel` does not do this, because it forwards webhooks only.
-- Firefox, for linking the accounts. In Chrome and Safari, the button **Link account** does not open the other service at the moment.
 
 Connections, just-in-time approvals and agents that act for people are not in every plan. See the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 
@@ -63,7 +62,7 @@ You can run the seed again at any time. It changes only what is missing. If you 
 
 ## Walkthrough
 
-1. Sign in as Jordan in Firefox. LumoAuth asks once whether Concierge App may use the account. Select **Authorize**.
+1. Sign in as Jordan. LumoAuth asks once whether Concierge App may use the account. Select **Authorize**.
 2. Ask "What is in my calendar on Friday?" Concierge has no access yet and points to the page **Accounts agents can use**.
 3. Open that page. For each of the two services, tick **Concierge**, select **Link account**, and then **Allow access** at the service.
 4. Ask "Book flight TP-204 to Lisbon on Friday and put it in my calendar." Concierge finds the flight for 640 USD and waits.
@@ -74,13 +73,17 @@ You can run the seed again at any time. It changes only what is missing. If you 
 
 A request expires after five minutes without an answer. LumoAuth also sends an email about each request. Open bookings are kept in memory, so a restart of the agent forgets them.
 
+The sample services also keep their tokens in memory. A restart of them ends the links: unlink both accounts and link them again.
+
 ## Check it
 
 ```bash
 npm run check       # offline: files, settings and the sample services
-npm install && npx playwright install firefox
+npm install && npx playwright install chromium
 npm run test:e2e    # the walkthrough above in a browser, against your organization
 ```
+
+`npm run test:e2e` uses Chromium. Set `E2E_BROWSER=firefox` or `E2E_BROWSER=webkit` to use another browser.
 
 ## How a purchase is protected
 

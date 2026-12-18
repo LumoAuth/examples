@@ -65,7 +65,9 @@ npm --prefix sample-app install
    claude mcp add --transport http lumoauth https://app.lumoauth.dev/mcp
    ```
 
-   Then run `/mcp` in Claude Code, select `lumoauth`, enter the short name of your sandbox organization and sign in.
+   When Claude Code starts in this folder, it asks whether to use the server from `.mcp.json`. Choose **Use this MCP server**. Then run `/mcp` in Claude Code, select `lumoauth`, enter the short name of your sandbox organization and sign in.
+
+   Claude Code also works with a local open model through an Anthropic-compatible server such as Ollama, if the model has a context window of at least 64,000 tokens.
 
 2. **Choose the access on the consent page, under "Choose what this application may do".**
    The page can open with more access selected than you want. Check every area before you click **Authorize**.
@@ -78,7 +80,7 @@ npm --prefix sample-app install
    The address of Dana Patel ends in `example.com`, so nobody receives the password email. To sign in as the first administrator, put an address of your own into `checklist/customer-spec.json` before this step.
 
 4. **Check `.env` and start the sample customer app.**
-   The agent writes `LUMOAUTH_CLIENT_ID`, `LUMOAUTH_CLIENT_SECRET` and `LUMOAUTH_WEBHOOK_SECRET` into `.env`, and does not print the secrets in the chat. Then run:
+   The agent writes `LUMOAUTH_CLIENT_ID`, `LUMOAUTH_CLIENT_SECRET` and `LUMOAUTH_WEBHOOK_SECRET` into `.env`. The checklist tells it not to print the secrets in the chat. If a secret appears in the chat anyway, rotate it in the portal. Then run:
 
    ```bash
    npm run verify

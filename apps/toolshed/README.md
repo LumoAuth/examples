@@ -6,7 +6,7 @@ Three internal MCP servers of the fictional company Northwind Labs, behind one a
 |---|---|---|
 | `http://localhost:8080/warehouse/mcp` | Warehouse: Python, FastMCP, `lumoauth-fastmcp` | Plain Bearer tokens, so coding agents can connect. A person approves `drop_staging_table` for one table. |
 | `http://localhost:8080/issues/mcp` | Issues: TypeScript, `@lumoauth/mcp`, Express | DPoP-bound tokens only. Write tools need the scope `issues:write`. A person approves `delete_project` for one project. |
-| `http://localhost:8080/vendor/mcp` | Vendor: an unchanged Node.js server | Envoy asks `lumoauth ext-authz` about each request. The server receives verified `X-LumoAuth-*` headers and no token. |
+| `http://localhost:8080/vendor/mcp` | Vendor: an unchanged Node.js server | Envoy asks `lumoauth ext-authz` about each request. The check service refuses a body that it cannot read. The server receives verified `X-LumoAuth-*` headers and no token. |
 
 `http://localhost:3003/vendor/mcp` shows a second way to protect the vendor server: the proxy `lumoauth secure`, without Envoy.
 
@@ -32,7 +32,7 @@ npm run seed
 
 Copy the printed values into `.env`. Keep the password of Alex Rivera, because the seed prints it once. A second run creates no duplicates.
 
-The seed also prints two portal steps, because the Admin API grants tools to agents only. They create the namespace `mcp_tool` and give Alex Rivera four tools of the Warehouse server.
+The seed gives tools to the two agents and to Alex Rivera. Alex may run `run_query` on the Warehouse server and `check_sla` on the Vendor server. The Release Agent may run neither.
 
 Start everything:
 
@@ -64,7 +64,14 @@ npm run dev
    npm run developer
    ```
 
-   The program follows the same steps as a coding agent: 401 answer, metadata, sign-in, consent, and a token for the Warehouse server. It lists the tools of Alex and runs a query. Before the portal steps of the seed, the list is empty.
+   The program follows the same steps as a coding agent: 401 answer, metadata, sign-in, consent, and a token for the Warehouse server. It lists the tools of Alex and runs a query. A person without grants sees an empty list.
+5. Let the Release Agent act for Alex:
+
+   ```bash
+   npm run delegate
+   ```
+
+   Sign in as Alex again. The Release Agent exchanges Alex's token for a token for each server. The token names Alex in `sub` and the agent in `act`. The servers ask LumoAuth about the agent, not about Alex, so the agent receives its own tools. `run_query` and `check_sla` are refused, although Alex may run them.
 
 The sample data is in memory. Restart the services to get the deleted project back: `docker compose restart issues-mcp warehouse-mcp`.
 

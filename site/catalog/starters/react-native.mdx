@@ -3,7 +3,7 @@ title: "React Native"
 description: "A mobile app that signs in through the system browser and keeps its tokens in secure storage."
 catalog:
   type: "starter"
-  status: "draft"
+  status: "ready"
   group: "Web applications"
   order: 50
   packages: ["@lumoauth/client"]
@@ -27,7 +27,7 @@ import starter from '@site/src/generated/starters/react-native.json';
 
 ## Create it
 
-In the portal of your organization, open **Applications** and click **New application**. Choose **Single-page or mobile app**, enter `myapp://auth/callback` as the **Redirect URI**, and click **Create application**. Copy the client ID.
+In the portal of your organization, open **Applications** and click **New application**. Enter a name, choose **Single-page or mobile app**, enter `myapp://auth/callback` as the **Redirect URI**, and click **Create application**. Copy the client ID.
 
 Copy `starters/react-native` from the examples repository, and fill in `.env`. Then install the dependencies and run a development build. You need Android Studio or Xcode, and a phone or a simulator:
 
@@ -52,6 +52,10 @@ Then add `src/auth.ts` and `src/App.tsx`, and set `"scheme": "myapp"` in `app.js
 ## Sign in
 
 The app opens the sign-in page of your organization in the system browser. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**. The app then shows your name and email address, and **Call protected API** shows the answer of the API.
+
+- Close the app and start it again. It is still signed in. When the access token has expired, the session first gets a new one with the refresh token.
+- **Sign out** revokes the refresh token, so the refresh token and the access token no longer work. The next start shows the sign-in screen.
+- Close the browser before you sign in, and the app stays on the sign-in screen. Click **Cancel and go back** on the consent screen, and the app shows `Sign-in failed: access_denied`.
 
 Sign-out does not end the session of the person in the system browser. The next sign-in can therefore finish without a password.
 

@@ -51,8 +51,8 @@
       "id": "checklist",
       "label": "Onboarding checklist (Markdown + JSON)",
       "dir": "checklist",
-      "checked": "compiled",
-      "note": "A scripted MCP client made the calls of the checklist, but no coding agent with a model has read it.",
+      "checked": "run",
+      "note": "Claude Code with a local open model (Qwen 3.5 9B through Ollama) carried out the checklist in two passes, first with Applications and Roles only, then with the access of the checklist. A second pass created nothing. The model printed the one-time secrets in the chat, against the checklist's rule.",
       "files": [
         {
           "path": "checklist/ONBOARDING_CHECKLIST.md",
@@ -68,8 +68,8 @@
       "id": "client-config",
       "label": "MCP client configs and skill installer (JSON + Shell)",
       "dir": "client-config",
-      "checked": "compiled",
-      "note": "`install-skill.sh` ran for the three clients with a local copy of the skill repository. No coding agent loaded the skill or the MCP configuration.",
+      "checked": "run",
+      "note": "`install-skill.sh --client claude-code` installed the skill from `lumoauth/agent-skills`, and Claude Code used the `.mcp.json` that it wrote. Cursor and VS Code did not load their files.",
       "files": [
         {
           "path": "client-config/claude-code.mcp.json",
@@ -110,7 +110,7 @@
       ]
     }
   ],
-  "checked": "compiled",
-  "checkedOn": "2026-12-15",
-  "checkNote": "No coding agent with a model was run. A scripted MCP client signed in to the MCP server in a browser, chose the access, and made the calls of the checklist in new organizations, with the refused calls and a second run that created nothing. The sample app ran with those settings: `npm run verify`, sign-in as the developer and as the first administrator, a signed test event through a public address, and `GET /audit`. `compose.yaml` started the app, the preflight check and the verifier."
+  "checked": "run",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran from a clean copy on a new organization with Claude Code and a local open model (Qwen 3.5 9B through Ollama), not with an Anthropic model. The model had a context window of 64K tokens, set for each request through a LiteLLM proxy. Claude Code signed in to the MCP server in a browser. With Applications and Roles only, the agent created the application and the three roles, and it had no `create_webhook` tool. Asked to create the webhook anyway, it found no way around. A direct call with its token answered 403, and the audit log shows that call as a failure. After a second sign-in with the access of the checklist, the agent created the webhook and Dana Patel with `customer-admin`, sent the password email and wrote `.env`. A second pass of the checklist created nothing. The writes of the checklist were approved in advance with `--allowedTools`. The model printed the one-time secrets in the chat, and once stopped early until told to go on. Also run: the preflight twice, `npm run verify`, the sample app (sign-in, Send test event, `GET /audit`), Docker Compose and `npm run test:e2e`. Cursor and VS Code were not run."
 }

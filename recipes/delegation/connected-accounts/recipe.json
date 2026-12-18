@@ -35,7 +35,7 @@
     }
   ],
   "output": "connection: Gitea (custom), 1 linked\ntoken for jordan.lee@example.com: expires 2026-12-15T07:29:45+00:00\n/api/v1/user/repos: 2 items",
-  "checkedOn": "2026-12-15",
-  "checkNote": "Ran with a Gitea 1.24 server as the custom provider, linked in Firefox. Before the link the answer was `grant_not_found`, after **Unlink** it was `grant_revoked`, and an agent that the connection does not name got `agent_not_allowed`. The Google Calendar template was not run with a Google account.",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran on a new organization with a Gitea 1.24 server as the custom provider. The account was linked and unlinked in Chromium, and also linked in Firefox and WebKit. Before the link the answer was `grant_not_found`, after **Unlink** it was `grant_revoked`, and an agent that the connection does not name got `agent_not_allowed`. The Google Calendar template was not run with a Google account.",
   "steps": "run"
 }

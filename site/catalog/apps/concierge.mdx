@@ -3,7 +3,7 @@ title: "Concierge"
 description: "A travel assistant that uses a person's own calendar and travel account, and books a flight only after that person allows the price."
 catalog:
   type: "app"
-  status: "draft"
+  status: "ready"
   group: "Agents, end to end"
   order: 40
   tier: "flagship"
@@ -105,11 +105,11 @@ After the seed, paste the printed values into `.env`. Open an HTTPS tunnel to ea
 
 <AppRun app={app} />
 
-You need no model. Without one, Concierge follows a fixed plan, and every LumoAuth step is the same. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`.
+You need no model. Without one, Concierge follows a fixed plan, and every LumoAuth step is the same. Any server with the OpenAI Responses API works, also a local one: set `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL`. A small model sometimes answers without using a tool. Then send the message again.
 
 ## Walkthrough
 
-1. Sign in as Jordan in Firefox. LumoAuth asks once whether Concierge App may use the account. Select **Authorize**.
+1. Sign in as Jordan. LumoAuth asks once whether Concierge App may use the account. Select **Authorize**.
 2. Ask "What is in my calendar on Friday?" Concierge has no access yet and points to the page **Accounts agents can use**.
 3. Open that page. For each of the two services, tick **Concierge**, select **Link account**, and then **Allow access** at the service.
 4. Ask "Book flight TP-204 to Lisbon on Friday and put it in my calendar." Concierge finds the flight for 640 dollars and waits.
@@ -123,9 +123,8 @@ You need no model. Without one, Concierge follows a fixed plan, and every LumoAu
 - Connections, just-in-time approvals and agents that act for users are not in every plan. Check the [plans matrix](https://docs.lumoauth.dev/pricing-matrix).
 - Use an organization for tests. The seed creates people and an agent in it.
 - LumoAuth stores tokens only for services with a public `https://` address. So the two sample services need a tunnel. `lumo tunnel` forwards webhooks only and does not work for this.
-- Link the accounts in Firefox. In Chrome and Safari, the button **Link account** does not open the other service at the moment.
 - A request for an approval expires after five minutes without an answer. Ask Concierge again if you were too late.
 - A reviewer of the organization can also answer a request.
 - LumoAuth has no spending limit for each person. The approval is the only check of the price.
 - Concierge does not remember earlier messages. Put the city, the day or the flight number into each one.
-- Flights, bookings and calendars are sample data in memory. A restart brings them back.
+- Flights, bookings and calendars are sample data in memory. A restart brings them back. A restart of the sample services also ends the links: unlink both accounts and link them again.

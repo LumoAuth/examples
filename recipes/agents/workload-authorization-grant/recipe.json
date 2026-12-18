@@ -17,6 +17,6 @@
     { "key": "http", "files": ["http/platform-agent.sh"], "run": "sh agents/workload-authorization-grant/http/platform-agent.sh", "checked": "run" }
   ],
   "output": "token: Bearer, 900 s, scope tickets:read\ntickets API: accepted, agent agt_9f1e34c8a0cbea57, scope tickets:read\nwith the role databases-team: tickets:read tickets:write\nthe same grant again: invalid_grant\nanother API: invalid_target",
-  "checkedOn": "2026-12-15",
-  "checkNote": "The programs play the platform, its agent and your API. The curl version shows what is in the token instead of a verification by the API."
+  "checkedOn": "2026-12-18",
+  "checkNote": "Run on 2026-12-18 on a new organization against the released server, after the portal steps of this page. The programs play the platform, its agent and your API. Also tried: a suspended agent gets invalid_grant, while an API that checks only the signature still accepts the token that it got before. The curl version shows what is in the token instead of a verification by the API."
 }

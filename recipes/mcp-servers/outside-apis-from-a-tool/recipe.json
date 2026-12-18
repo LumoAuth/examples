@@ -30,7 +30,7 @@
     }
   ],
   "output": "no token: 401 Bearer scope=\"issues:read\", resource_metadata=\"http://localhost:3004/.well-known/oauth-protected-resource/mcp\"\nagent: refused: Tool 'my_issues' can only be run by a person.\nperson: open https://app.lumoauth.dev/orgs/acme-corp/api/v1/oauth/authorize?response_type=code&client_id=client_1848a861bfdc33d5554f68436b0debed&…\nperson: jordan/shop#1 Checkout shows the wrong total",
-  "checkedOn": "2026-12-15",
-  "checkNote": "Ran with a Gitea 1.24 server as the custom provider, linked in Firefox, before and after the link. The GitHub template was not run with a GitHub account.",
+  "checkedOn": "2026-12-18",
+  "checkNote": "Ran on a new organization with a Gitea 1.24 server as the custom provider. The account was linked in Chromium, and the person signed in and approved in Chromium. Both servers ran before the link, after the link and after **Unlink**. With the agent unticked, the vault answered `403 delegation_not_allowed`. The GitHub template was not run with a GitHub account.",
   "steps": "run"
 }

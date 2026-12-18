@@ -9,7 +9,8 @@ const inventory = new Set(process.env.INVENTORY.split(',').map((name) => name.tr
 async function call(method, path) {
   const response = await fetch(tether + path, { method, headers: { 'X-API-Key': process.env.LUMOAUTH_API_KEY } });
   const answer = await response.json();
-  if (!response.ok) throw new Error(`${method} ${path}: ${answer.message}`);
+  // A key that is not valid gets error_description, every other refusal a message.
+  if (!response.ok) throw new Error(`${method} ${path}: ${answer.message ?? answer.error_description}`);
   return answer;
 }
 

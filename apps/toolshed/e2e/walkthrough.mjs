@@ -7,8 +7,7 @@
 //   APPROVER_EMAIL='…' APPROVER_PASSWORD='…' DEVELOPER_PASSWORD='…' npm run test:e2e
 //       Needs the seed, `npm run dev`, and `npm --prefix agent install`.
 //       The approver is a portal administrator. The seed prints the password of
-//       the developer when it creates the account. The test does the portal
-//       steps for the developer's tool grants when they are missing.
+//       the developer when it creates the account.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -54,7 +53,8 @@ try {
   await refusedDeletion(portal);
   await approvedDeletion(portal);
   await approvedTableDrop(portal);
-  await developerTools(portal);
+  await developerTools();
+  await delegatedCall();
 } catch (error) {
   for (const context of browser.contexts()) {
     for (const page of context.pages()) console.error(`FAIL  at ${page.url()}\n${(await page.locator('body').innerText()).slice(0, 600)}`);
@@ -131,11 +131,8 @@ async function vendorGateway() {
   assert.equal((await send(denied)).status, 403);
   pass('the gateway runs a granted vendor tool and refuses another one');
 
-  // The check service must be able to read every body that reaches the server.
-  assert.equal((await send(' '.repeat(70_000) + denied)).status, 413);
-  assert.equal((await send(gzipSync(denied), { 'Content-Encoding': 'gzip' })).status, 415);
-  assert.equal((await send(Buffer.from(denied, 'utf16le'), { 'Content-Type': 'application/json; charset=utf-16le' })).status, 415);
-  assert.equal((await send(Buffer.from(`﻿${denied}`))).status, 400);
+  // `lumoauth ext-authz` refuses every body that it cannot read, so no tool call reaches the server unchecked.
+  await unreadableBodies(send, denied);
   pass('the gateway refuses a body that the check service cannot read');
 
   const forged = { 'X-LumoAuth-Subject': 'user:forged', 'X-LumoAuth-Actor': 'forged', 'X-LumoAuth-Is-Jit': 'true' };
@@ -148,6 +145,34 @@ async function vendorGateway() {
   const warehouse = await post(`${gatewayUrl}/warehouse/mcp`, { method: 'tools/list' }, { Authorization: `Bearer ${accessToken}` });
   assert.equal(warehouse.status, 401);
   pass('the Warehouse server refuses a token for the Vendor server');
+
+  // The same rules apply in `lumoauth secure`, without Envoy. The proxy serves the
+  // same registered server, so the same token works there.
+  const sendToProxy = (message, headers) => post(proxyUrl, message, { Authorization: `Bearer ${accessToken}`, ...headers });
+  assert.equal((await sendToProxy(callTool('get_contract', { vendor_id: 'vnd-acme' }))).status, 200);
+  // The proxy answers a denied tool as a tool error; Envoy can only answer with a status.
+  assert.match(await (await sendToProxy(denied)).text(), /"isError":true/);
+  await unreadableBodies(sendToProxy, denied, { partial: false });
+  pass('the proxy refuses a denied tool and a body that it cannot read');
+}
+
+/** Sends a denied tool call in forms that a lenient JSON reader would still run. */
+async function unreadableBodies(send, denied, { partial = true } = {}) {
+  const refusals = [
+    ['gzip', 415, gzipSync(denied), { 'Content-Encoding': 'gzip' }],
+    ['UTF-16', 415, Buffer.from(denied, 'utf16le'), { 'Content-Type': 'application/json; charset=utf-16le' }],
+    ['byte order mark', 400, Buffer.from(`\ufeff${denied}`)],
+    ['field named twice', 400, denied.replace('"method"', '"method":"ping","method"')],
+    ['field in another case', 400, denied.replace('"method"', '"Method"')],
+    ['escaped field name', 400, denied.replace('"method":"tools/call"', '"method":"ping","\\u006dethod":"tools/call"')],
+    ['tools/call without id', 400, JSON.stringify({ jsonrpc: '2.0', method: 'tools/call', params: JSON.parse(denied).params })],
+  ];
+  // Envoy sends the check service at most 64 KiB.
+  if (partial) refusals.push(['body above 64 KiB', 413, ' '.repeat(70_000) + denied]);
+  for (const [name, status, body, headers] of refusals) {
+    const answer = await send(body, headers);
+    assert.equal(answer.status, status, `${name}: ${answer.status} ${await answer.text()}`);
+  }
 }
 
 function run(file, args = [], env = {}) {
@@ -273,9 +298,9 @@ async function signIn(page, email, password) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
 }
 
-/** Signs the developer in, agrees, and returns what the program printed. */
-async function developerRun() {
-  const program = run('agent/developer.mjs');
+/** Runs a program that signs the developer in, agrees in the browser, and returns what the program printed. */
+async function signedInRun(file) {
+  const program = run(file);
   const address = await new Promise((resolve, reject) => {
     const timer = setInterval(() => {
       const found = /^\s+(https?:\S+)$/m.exec(program.output);
@@ -298,44 +323,41 @@ async function developerRun() {
   return program.output;
 }
 
-async function developerTools(portal) {
-  let output = await developerRun();
-  if (output.includes('server: none')) {
-    pass('a developer without grants sees no tool');
-    await portal.goto(portalUrl('zanzibar/namespaces/create'));
-    await portal.locator('[name=name]').fill('mcp_tool');
-    await portal.locator('summary', { hasText: 'Schema JSON' }).click();
-    await portal.locator('[name=schema]').fill(
-      JSON.stringify({
-        relations: {
-          parent: { _this: { relation: 'parent' } },
-          invoke: {
-            union: [
-              { _this: { relation: 'invoke' } },
-              { tuple_to_userset: { tupleset: { relation: 'parent' }, computed_userset: { relation: 'invoke' } } },
-            ],
-          },
-        },
-      }),
-    );
-    await portal.getByRole('button', { name: 'Create namespace' }).click();
-    await portal.waitForURL((address) => !address.pathname.endsWith('/create'));
-    const { id } = (await list('/admin/users')).find((user) => user.email === developerEmail);
-    for (const tool of ['whoami', 'list_tables', 'describe_table', 'run_query']) {
-      await portal.goto(portalUrl('zanzibar/tuples/create'));
-      await portal.locator('[name=namespace]').selectOption('mcp_tool');
-      await portal.locator('[name=object_id]').fill(`${process.env.WAREHOUSE_MCP_SERVER_ID}/${tool}`);
-      await portal.locator('[name=relation]').selectOption('invoke');
-      await portal.locator('[name=user_namespace]').fill('user');
-      await portal.locator('[name=user_id]').fill(String(id));
-      await portal.getByRole('button', { name: 'Add tuple' }).click();
-      await portal.waitForURL((address) => !address.pathname.endsWith('/create'));
-    }
+/** The seed gave the developer four Warehouse tools. Without them the developer sees none. */
+async function developerTools() {
+  const serverId = process.env.WAREHOUSE_MCP_SERVER_ID;
+  const { id } = (await list('/admin/users')).find((user) => user.email === developerEmail);
+  const granted = (await call('GET', `/admin/mcp/servers/${serverId}/grants/users`)).data.find((grant) => grant.user_id === String(id));
+  assert.deepEqual(granted?.tools?.toSorted(), ['describe_table', 'list_tables', 'run_query', 'whoami'], 'run `npm run seed` again');
+
+  await call('DELETE', `/admin/mcp/servers/${serverId}/grants/users/${id}`);
+  try {
     // The MCP servers remember a decision for 30 seconds.
-    await portal.waitForTimeout(31_000);
-    output = await developerRun();
+    await new Promise((resolve) => setTimeout(resolve, 31_000));
+    assert.match(await signedInRun('agent/developer.mjs'), /server: none\n/);
+    pass('a developer without grants sees no tool');
+  } finally {
+    await call('PUT', `/admin/mcp/servers/${serverId}/grants/users/${id}`, { tools: granted.tools });
   }
+  await new Promise((resolve) => setTimeout(resolve, 31_000));
+  const output = await signedInRun('agent/developer.mjs');
   assert.match(output, /server: describe_table, list_tables, run_query, whoami\n/);
   assert.match(output, /v2\.14\.3/);
   pass('the developer signed in and ran a query');
+}
+
+/** An agent that acts for the developer receives its own tools, not the developer's. */
+async function delegatedCall() {
+  const output = await signedInRun('agent/delegate.mjs');
+  const { id } = (await list('/admin/users')).find((user) => user.email === developerEmail);
+  const agent = `agent_${process.env.RELEASE_AGENT_CLIENT_ID}`;
+  for (const name of ['Warehouse', 'Vendor']) {
+    assert.match(output, new RegExp(`${name}: delegated token with sub=${id} \\(Alex\\), act\\.sub=${agent} `));
+  }
+  assert.match(output, new RegExp(`Warehouse: the server sees subject=${id}, actor=${agent}\n`));
+  assert.match(output, /Warehouse: tools of the Release Agent acting for Alex: describe_table, list_tables, whoami\n/);
+  assert.match(output, /Warehouse: run_query for Alex refused /);
+  assert.match(output, /Vendor: tools of the Release Agent acting for Alex: get_contract, list_vendors, whoami\n/);
+  assert.match(output, /Vendor: check_sla for Alex refused /);
+  pass('the Release Agent acting for the developer gets its own tools, not run_query and check_sla of the developer');
 }

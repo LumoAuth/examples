@@ -44,7 +44,7 @@ export function getConfigStatus(): ConfigStatus {
       present: Boolean(process.env.LUMOAUTH_API_KEY),
       required: true,
       description: 'API key of the organization (lmk_...) for the seed, the kill switch and the audit timeline.',
-      portalLabel: 'Settings -> API keys',
+      portalLabel: 'Developer tools -> API keys',
       portalHref: `${portal}/settings/api-keys`,
     },
     {

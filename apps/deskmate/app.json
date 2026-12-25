@@ -2,7 +2,7 @@
   "env": [
     "LUMOAUTH_URL",
     {
-      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
+      "name": "NEXT_PUBLIC_LUMOAUTH_URL",
       "text": "The address of LumoAuth for `@lumoauth/nextjs`, matching `LUMOAUTH_URL` (`https://app.lumoauth.dev` or `https://eu.app.lumoauth.dev`)."
     },
     {

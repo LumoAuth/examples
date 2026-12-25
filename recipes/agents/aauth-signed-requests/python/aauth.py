@@ -23,7 +23,7 @@ from lumoauth import AAuthClient
 AGENT = os.environ.get("AAUTH_AGENT", "https://supplier-lookup.example.com")
 RESOURCE = os.environ.get("AAUTH_RESOURCE", "https://suppliers.example.com")
 KEY_ID = "key-1"
-AGENT_KEY = os.environ["AGENT_PRIVATE_KEY"]
+AGENT_KEY = os.environ["LUMOAUTH_AGENT_PRIVATE_KEY"]
 
 # Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
 agent = AAuthClient(AGENT, AGENT_KEY, kid=KEY_ID)

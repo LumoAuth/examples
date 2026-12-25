@@ -19,7 +19,7 @@ const RESOURCE = process.env.AAUTH_RESOURCE ?? 'https://suppliers.example.com';
 const KEY_ID = 'key-1';
 
 // Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
-const agent = new AAuthClient({ agentIdentifier: AGENT, privateKeyPem: process.env.AGENT_PRIVATE_KEY, kid: KEY_ID });
+const agent = new AAuthClient({ agentIdentifier: AGENT, privateKeyPem: process.env.LUMOAUTH_AGENT_PRIVATE_KEY, kid: KEY_ID });
 const base64url = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 // ----- The agent -----
@@ -39,7 +39,7 @@ function agentToken() {
     cnf: { jwk: agent.publicJwk },
   };
   const input = `${base64url(header)}.${base64url(claims)}`;
-  const signature = sign(null, Buffer.from(input), createPrivateKey(process.env.AGENT_PRIVATE_KEY));
+  const signature = sign(null, Buffer.from(input), createPrivateKey(process.env.LUMOAUTH_AGENT_PRIVATE_KEY));
   return `${input}.${signature.toString('base64url')}`;
 }
 

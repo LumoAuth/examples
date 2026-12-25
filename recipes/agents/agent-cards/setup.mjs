@@ -21,4 +21,4 @@ const secret =
 
 console.log(`Agent "${agent.name}" is ready. Publish its card on this page of the portal:`);
 console.log(`${url}/orgs/${org}/portal/agents/${agent.id}/edit`);
-printEnv({ AGENT_CLIENT_ID: agent.agentId, AGENT_CLIENT_SECRET: secret });
+printEnv({ LUMOAUTH_AGENT_CLIENT_ID: agent.agentId, LUMOAUTH_AGENT_CLIENT_SECRET: secret });

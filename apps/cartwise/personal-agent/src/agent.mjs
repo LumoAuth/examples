@@ -626,9 +626,9 @@ Global options:
   },
 
   keygen() {
-    const clientId = flags['client-id'] || process.env.AGENT_CLIENT_ID;
+    const clientId = flags['client-id'] || process.env.LUMOAUTH_AGENT_CLIENT_ID;
     if (typeof clientId !== 'string' || !clientId.startsWith('https://') || new URL(clientId).pathname === '/') {
-      fail('Give --client-id (or set AGENT_CLIENT_ID): the public https:// URL where you will host agent.json, with a path.');
+      fail('Give --client-id (or set LUMOAUTH_AGENT_CLIENT_ID): the public https:// URL where you will host agent.json, with a path.');
     }
     if (existsSync(file('private-keys.json')) && !flags.force) {
       fail(`${DIR} already holds an identity. Pass --force to replace it.`);

@@ -27,4 +27,4 @@ if (agent) {
 }
 
 console.log(`Agent "${name}" (${agent.agentId}) is ready.`);
-printEnv({ AGENT_CLIENT_ID: agent.agentId, AGENT_CLIENT_SECRET: secret });
+printEnv({ LUMOAUTH_AGENT_CLIENT_ID: agent.agentId, LUMOAUTH_AGENT_CLIENT_SECRET: secret });

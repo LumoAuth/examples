@@ -2,7 +2,7 @@
   "env": [
     "LUMOAUTH_URL",
     "LUMOAUTH_ORG_ID",
-    { "name": "AGENT_PRIVATE_KEY", "text": "The Ed25519 private key of the agent, as PEM. The setup script writes it to a file and prints the command that sets the variable." },
+    { "name": "LUMOAUTH_AGENT_PRIVATE_KEY", "text": "The Ed25519 private key of the agent, as PEM. The setup script writes it to a file and prints the command that sets the variable." },
     { "name": "RESOURCE_PRIVATE_KEY", "text": "The Ed25519 private key of the resource, the API that the agent calls. The setup script writes it to a file as well." },
     { "name": "AAUTH_AGENT", "text": "Optional. The agent identifier that you registered. Default: `https://supplier-lookup.example.com`." },
     { "name": "AAUTH_RESOURCE", "text": "Optional. The resource identifier that you registered. Default: `https://suppliers.example.com`." }

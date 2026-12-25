@@ -34,5 +34,5 @@ console.log('\nPublic key of the resource, for the box under "Public keys":');
 console.log(JSON.stringify(resource.jwk));
 
 console.log('\n# Set these before you run the recipe:');
-console.log(`export AGENT_PRIVATE_KEY="$(cat '${agent.file}')"`);
+console.log(`export LUMOAUTH_AGENT_PRIVATE_KEY="$(cat '${agent.file}')"`);
 console.log(`export RESOURCE_PRIVATE_KEY="$(cat '${resource.file}')"`);

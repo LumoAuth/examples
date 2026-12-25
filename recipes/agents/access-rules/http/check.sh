@@ -8,7 +8,7 @@ set -eu
 ANSWER=$(mktemp)
 STATUS=$(curl --silent --show-error --output "$ANSWER" --write-out '%{http_code}' \
   "$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1/oauth/token" \
-  --user "$AGENT_CLIENT_ID:$AGENT_CLIENT_SECRET" \
+  --user "$LUMOAUTH_AGENT_CLIENT_ID:$LUMOAUTH_AGENT_CLIENT_SECRET" \
   --data "grant_type=client_credentials")
 
 if [ "$STATUS" = 200 ]; then

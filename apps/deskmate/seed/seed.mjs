@@ -24,7 +24,7 @@ import { ApiError, createAdminClient, loadEnvFile, printEnvBlock } from './admin
 loadEnvFile();
 
 const rotateSecrets = process.argv.includes('--rotate-secrets');
-const baseUrl = (process.env.LUMOAUTH_URL || process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN || 'https://app.lumoauth.dev').replace(/\/+$/, '');
+const baseUrl = (process.env.LUMOAUTH_URL || process.env.NEXT_PUBLIC_LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
 const idpOrgId = process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID || process.env.LUMOAUTH_ORG_ID;
 const idpApiKey = process.env.LUMOAUTH_IDP_API_KEY || process.env.LUMOAUTH_API_KEY;
 const wikiOrgId = process.env.WIKI_ORG_ID;
@@ -219,7 +219,7 @@ async function main() {
 
   printEnvBlock({
     LUMOAUTH_URL: baseUrl,
-    NEXT_PUBLIC_LUMOAUTH_DOMAIN: baseUrl,
+    NEXT_PUBLIC_LUMOAUTH_URL: baseUrl,
     NEXT_PUBLIC_LUMOAUTH_ORG_ID: orgA.orgId,
     NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: assistantClient.clientId,
     LUMOAUTH_CLIENT_SECRET: assistantClient.secret,

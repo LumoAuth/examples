@@ -39,7 +39,7 @@ func main() {
 	// Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
 	agent, err := lumoauth.NewAAuthClient(lumoauth.AAuthConfig{
 		AgentIdentifier: agentID,
-		PrivateKeyPEM:   os.Getenv("AGENT_PRIVATE_KEY"),
+		PrivateKeyPEM:   os.Getenv("LUMOAUTH_AGENT_PRIVATE_KEY"),
 		Kid:             keyID,
 	})
 	check(err)
@@ -96,7 +96,7 @@ func agentToken(agent *lumoauth.AAuthClient) string {
 		"cnf": map[string]any{"jwk": jwk},
 	}
 	input := segment(header) + "." + segment(claims)
-	key, err := lumoauth.LoadPrivateKey(os.Getenv("AGENT_PRIVATE_KEY"))
+	key, err := lumoauth.LoadPrivateKey(os.Getenv("LUMOAUTH_AGENT_PRIVATE_KEY"))
 	check(err)
 	signature, err := key.Sign(rand.Reader, []byte(input), crypto.Hash(0))
 	check(err)

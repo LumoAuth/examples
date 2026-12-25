@@ -15,7 +15,7 @@ using LumoAuth.AAuth;
 var agentId = Environment.GetEnvironmentVariable("AAUTH_AGENT") ?? "https://supplier-lookup.example.com";
 var resourceId = Environment.GetEnvironmentVariable("AAUTH_RESOURCE") ?? "https://suppliers.example.com";
 const string KeyId = "key-1";
-var agentKey = Environment.GetEnvironmentVariable("AGENT_PRIVATE_KEY")!;
+var agentKey = Environment.GetEnvironmentVariable("LUMOAUTH_AGENT_PRIVATE_KEY")!;
 
 // Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
 using var agent = new AAuthClient(new AAuthClientOptions { AgentIdentifier = agentId, PrivateKeyPem = agentKey, Kid = KeyId });

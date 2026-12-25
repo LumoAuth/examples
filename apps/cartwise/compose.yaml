@@ -50,7 +50,7 @@ services:
     # The agent belongs to the customer, so it gets none of the shop's secrets.
     environment:
       AGENT_STATE_DIR: /app/.cartwise-agent
-      AGENT_CLIENT_ID: "${AGENT_CLIENT_ID:-}"
+      LUMOAUTH_AGENT_CLIENT_ID: "${LUMOAUTH_AGENT_CLIENT_ID:-}"
       COMPANY_DOMAIN: "${COMPANY_DOMAIN:-shop.example.com}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-http://localhost:8787}"
     volumes:

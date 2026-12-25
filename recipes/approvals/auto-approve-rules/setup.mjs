@@ -35,4 +35,4 @@ const owner = await ensure('/admin/users', (u) => u.email === 'maya.chen@example
 await call('PATCH', `/admin/agents/${agent.agentId}`, { ownerId: owner.id });
 
 console.log(`Agent "${agent.name}" is ready. Its owner is ${owner.email}.`);
-printEnv({ AGENT_CLIENT_ID: agent.agentId, AGENT_CLIENT_SECRET: secret });
+printEnv({ LUMOAUTH_AGENT_CLIENT_ID: agent.agentId, LUMOAUTH_AGENT_CLIENT_SECRET: secret });

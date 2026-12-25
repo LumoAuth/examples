@@ -27,7 +27,7 @@
       "text": "The public URL that personal agents call (compared against each Session JWT `htu`). Defaults to `http://localhost:8787`."
     },
     {
-      "name": "AGENT_CLIENT_ID",
+      "name": "LUMOAUTH_AGENT_CLIENT_ID",
       "text": "Public `https://` URL where you host the test agent's `agent.json` metadata document (CIMD)."
     },
     {

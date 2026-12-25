@@ -70,7 +70,7 @@ const { item: concierge, created: conciergeCreated } = await ensure('/admin/agen
   identityType: 'client_secret',
   ...agentSettings,
 });
-let agentSecret = concierge.clientSecret || process.env.AGENT_CLIENT_SECRET || '';
+let agentSecret = concierge.clientSecret || process.env.LUMOAUTH_AGENT_CLIENT_SECRET || '';
 if (!conciergeCreated) {
   await call('PATCH', `/admin/agents/${concierge.agentId}`, agentSettings);
   if (rotate) {
@@ -154,8 +154,8 @@ const values = {
   NEXT_PUBLIC_LUMOAUTH_CLIENT_ID: webApp.clientId,
   LUMOAUTH_CLIENT_SECRET: webAppSecret,
   LUMOAUTH_SECRET: process.env.LUMOAUTH_SECRET || randomBytes(32).toString('hex'),
-  AGENT_CLIENT_ID: concierge.agentId,
-  AGENT_CLIENT_SECRET: agentSecret,
+  LUMOAUTH_AGENT_CLIENT_ID: concierge.agentId,
+  LUMOAUTH_AGENT_CLIENT_SECRET: agentSecret,
   TRAVEL_MCP_SERVER_ID: travelServer.server_id,
   TRAVEL_MCP_CLIENT_ID: mcpClient.clientId,
   TRAVEL_MCP_CLIENT_SECRET: mcpClientSecret,

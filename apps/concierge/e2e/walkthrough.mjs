@@ -156,8 +156,8 @@ async function runCheckMode() {
     'NEXT_PUBLIC_LUMOAUTH_CLIENT_ID',
     'LUMOAUTH_CLIENT_SECRET',
     'LUMOAUTH_SECRET',
-    'AGENT_CLIENT_ID',
-    'AGENT_CLIENT_SECRET',
+    'LUMOAUTH_AGENT_CLIENT_ID',
+    'LUMOAUTH_AGENT_CLIENT_SECRET',
     'TRAVEL_MCP_SERVER_ID',
     'CALENDAR_CONNECTION_ID',
     'TRAVEL_CONNECTION_ID',
@@ -283,7 +283,7 @@ async function decide(page, details, button) {
 
 async function runLiveWalkthrough() {
   console.log('Running the live Concierge walkthrough...\n');
-  const missing = ['LUMOAUTH_ORG_ID', 'AGENT_CLIENT_ID', 'DEMO_USER_PASSWORD', 'CALENDAR_CONNECTION_ID', 'TRAVEL_CONNECTION_ID'].filter(
+  const missing = ['LUMOAUTH_ORG_ID', 'LUMOAUTH_AGENT_CLIENT_ID', 'DEMO_USER_PASSWORD', 'CALENDAR_CONNECTION_ID', 'TRAVEL_CONNECTION_ID'].filter(
     (key) => !process.env[key],
   );
   if (missing.length > 0) {
@@ -374,7 +374,7 @@ async function runLiveWalkthrough() {
     // 8. The claims in the panel name the person and the agent.
     const exchange = page.locator('li', { hasText: 'LumoAuth gave Concierge a token to act for you' }).first();
     await exchange.getByText('Show the claims').click();
-    await exchange.getByText(`agent_${process.env.AGENT_CLIENT_ID}`).first().waitFor();
+    await exchange.getByText(`agent_${process.env.LUMOAUTH_AGENT_CLIENT_ID}`).first().waitFor();
     assert.deepEqual(leaked, [], 'No token may reach the page');
     logStep('ok', 'Delegated token', 'sub is the person, act.sub is Concierge, and no token is in the page');
 

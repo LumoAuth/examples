@@ -17,7 +17,7 @@ $resourceId = getenv('AAUTH_RESOURCE') ?: 'https://suppliers.example.com';
 
 // Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
 $lumo = new LumoAuth();
-$agent = new AAuthClient(getenv('AGENT_PRIVATE_KEY'), $lumo->http());
+$agent = new AAuthClient(getenv('LUMOAUTH_AGENT_PRIVATE_KEY'), $lumo->http());
 $issuer = $agent->issuer();
 
 function json(array $value): string
@@ -56,7 +56,7 @@ function agentToken(string $agentId, string $issuer, array $jwk): string
     $input = Signer::base64url(json($header)) . '.' . Signer::base64url(json($claims));
     // The SDK signs requests, not JWTs, so ext-sodium signs the token. The
     // last 32 bytes of the PKCS#8 key are the Ed25519 seed.
-    $seed = substr(decode64(preg_replace('/-----[^-]+-----|\s+/', '', getenv('AGENT_PRIVATE_KEY'))), -32);
+    $seed = substr(decode64(preg_replace('/-----[^-]+-----|\s+/', '', getenv('LUMOAUTH_AGENT_PRIVATE_KEY'))), -32);
     $secret = sodium_crypto_sign_secretkey(sodium_crypto_sign_seed_keypair($seed));
 
     return $input . '.' . Signer::base64url(sodium_crypto_sign_detached($input, $secret));

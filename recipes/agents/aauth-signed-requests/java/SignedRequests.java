@@ -37,7 +37,7 @@ public class SignedRequests {
         // Reads LUMOAUTH_URL and LUMOAUTH_ORG_ID.
         AAuthClient agent = AAuthClient.builder()
                 .agentIdentifier(AGENT)
-                .privateKeyPem(System.getenv("AGENT_PRIVATE_KEY"))
+                .privateKeyPem(System.getenv("LUMOAUTH_AGENT_PRIVATE_KEY"))
                 .kid(KEY_ID)
                 .build();
 
@@ -89,7 +89,7 @@ public class SignedRequests {
                 "cnf", Map.of("jwk", agent.publicJwk().toMap()));
         String input = segment(header) + "." + segment(claims);
         Signature signer = Signature.getInstance("Ed25519");
-        signer.initSign(AAuthKeys.loadPrivateKey(System.getenv("AGENT_PRIVATE_KEY")));
+        signer.initSign(AAuthKeys.loadPrivateKey(System.getenv("LUMOAUTH_AGENT_PRIVATE_KEY")));
         signer.update(input.getBytes(StandardCharsets.US_ASCII));
         return input + "." + Base64.getUrlEncoder().withoutPadding().encodeToString(signer.sign());
     }

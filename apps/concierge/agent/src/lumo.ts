@@ -14,8 +14,8 @@ export const apiPath = (path: string) => `/orgs/${ORG_ID}/api/v1${path}`;
 export const lumo = new LumoAgent({
   baseUrl: LUMOAUTH_URL,
   orgId: ORG_ID,
-  clientId: process.env.AGENT_CLIENT_ID,
-  clientSecret: process.env.AGENT_CLIENT_SECRET,
+  clientId: process.env.LUMOAUTH_AGENT_CLIENT_ID,
+  clientSecret: process.env.LUMOAUTH_AGENT_CLIENT_SECRET,
 });
 
 export interface Delegation {

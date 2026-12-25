@@ -3,8 +3,8 @@
     "LUMOAUTH_URL",
     "LUMOAUTH_ORG_ID",
     { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read` and `admin:agents:write`." },
-    { "name": "AGENT_CLIENT_ID", "text": "The agent ID (`agt_…`) of the agent that publishes the card. The setup script prints it." },
-    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of that agent. The script uses it to get the token for the verification." }
+    { "name": "LUMOAUTH_AGENT_CLIENT_ID", "text": "The agent ID (`agt_…`) of the agent that publishes the card. The setup script prints it." },
+    { "name": "LUMOAUTH_AGENT_CLIENT_SECRET", "text": "The client secret of that agent. The script uses it to get the token for the verification." }
   ],
   "setup": { "file": "setup.mjs", "run": "node agents/agent-cards/setup.mjs" },
   "languages": [

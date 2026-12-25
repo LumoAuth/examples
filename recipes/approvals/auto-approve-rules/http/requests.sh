@@ -9,7 +9,7 @@ API="$LUMOAUTH_URL/orgs/$LUMOAUTH_ORG_ID/api/v1"
 
 # The agent signs in with its ID and its secret.
 AGENT_TOKEN=$(curl --silent --show-error --fail "$API/oauth/token" \
-  --user "$AGENT_CLIENT_ID:$AGENT_CLIENT_SECRET" \
+  --user "$LUMOAUTH_AGENT_CLIENT_ID:$LUMOAUTH_AGENT_CLIENT_SECRET" \
   --data "grant_type=client_credentials" | jq -r .access_token)
 
 post() {

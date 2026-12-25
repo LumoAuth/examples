@@ -90,7 +90,7 @@ Running `npm run seed` twice creates no duplicates and keeps the same settings.
 2. Run `npm run seed` and copy the printed values into `.env`. The client secret and the customer's password are printed only on the first run.
 3. Run `npm run dev` to start the shop API, then open `http://localhost:8787/how-this-works` to confirm that setup checks pass.
 4. Run `npm run agent:self-test` to verify client assertions, delegations, Session JWTs, DPoP proofs, and PKCE offline.
-5. Run `npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json`, then host only `agent.json` and `jwks.json` at that public HTTPS address. Set `AGENT_CLIENT_ID` in `.env` to the address of `agent.json`.
+5. Run `npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json`, then host only `agent.json` and `jwks.json` at that public HTTPS address. Set `LUMOAUTH_AGENT_CLIENT_ID` in `.env` to the address of `agent.json`.
 6. Run `npm run agent -- discover shop.example.com --insecure-local http://localhost:8787`. Then run `catalog`, `cart-add`, and `tasks` with `--insecure-local` to watch signed-out session checks appear on `/how-this-works`. Add `--hosted` to `tasks` to read the list that LumoAuth serves.
 7. Run `npm run agent -- orders --insecure-local` to trigger the `401` challenge. Then run `sign-in --scope "orders:read orders:write"`, open the printed link, sign in as `maya.chen@example.com` and click **Connect**. With `--device`, enter the printed code and click **Authorize**.
 8. Run `orders` and `order` to place a coffee order with a DPoP-bound token, and inspect the decoded claims on `/how-this-works`.

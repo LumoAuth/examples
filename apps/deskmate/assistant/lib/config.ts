@@ -45,7 +45,7 @@ function cleanUrl(value: string): string {
 export function getPublicConfigStatus(): PublicConfigStatus {
   const env = process.env;
   const baseUrl = cleanUrl(
-    env.NEXT_PUBLIC_LUMOAUTH_DOMAIN || env.LUMOAUTH_URL || 'https://app.lumoauth.dev',
+    env.NEXT_PUBLIC_LUMOAUTH_URL || env.LUMOAUTH_URL || 'https://app.lumoauth.dev',
   );
   const idpOrgId = (env.NEXT_PUBLIC_LUMOAUTH_ORG_ID || '').trim();
   const idpClientId = (env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID || '').trim();

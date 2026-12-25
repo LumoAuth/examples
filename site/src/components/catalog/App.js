@@ -17,6 +17,8 @@ const COMMON_ENV = {
   LUMOAUTH_API_KEY: 'An API key of your organization (`lmk_…`), used by the seed script and server-side checks.',
   LUMOAUTH_CLIENT_ID: 'The client ID of the application. The seed script prints it.',
   LUMOAUTH_CLIENT_SECRET: 'The client secret of the application. The seed script prints it.',
+  LUMOAUTH_AGENT_CLIENT_ID: 'The client ID of the agent (`agt_…`). The seed script prints it.',
+  LUMOAUTH_AGENT_CLIENT_SECRET: 'The client secret of the agent. The seed script prints it.',
   AGENT_CLIENT_ID: 'The client ID of the agent (`agt_…`). The seed script prints it.',
   AGENT_CLIENT_SECRET: 'The client secret of the agent. The seed script prints it.',
 };

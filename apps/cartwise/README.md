@@ -79,7 +79,7 @@ LumoAuth fetches an agent's metadata document (`agent.json`) and public keys (`j
 npm run agent -- keygen --client-id https://<your-public-host>/cartwise-agent/agent.json
 ```
 
-Host `personal-agent/.cartwise-agent/public/agent.json` and `jwks.json` at that HTTPS address with `Content-Type: application/json` and no redirects. Never host `private-keys.json`. Set `AGENT_CLIENT_ID` in `.env` to the address of `agent.json`.
+Host `personal-agent/.cartwise-agent/public/agent.json` and `jwks.json` at that HTTPS address with `Content-Type: application/json` and no redirects. Never host `private-keys.json`. Set `LUMOAUTH_AGENT_CLIENT_ID` in `.env` to the address of `agent.json`.
 
 With Docker Compose, `docker compose --profile cimd-preview up agent-metadata` serves the two files at `http://localhost:8788/cartwise-agent/`. Put a public HTTPS tunnel in front of that port.
 
@@ -143,4 +143,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The live check needs `AGENT_CLIENT_ID` and `CARTWISE_CUSTOMER_PASSWORD` in `.env`, and the two public files of the agent at their HTTPS address. Without them, it runs the discovery checks and says what it skipped.
+The live check needs `LUMOAUTH_AGENT_CLIENT_ID` and `CARTWISE_CUSTOMER_PASSWORD` in `.env`, and the two public files of the agent at their HTTPS address. Without them, it runs the discovery checks and says what it skipped.

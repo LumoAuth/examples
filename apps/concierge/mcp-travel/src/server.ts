@@ -56,8 +56,8 @@ const auth = lumoAuth({
   clientId: process.env.TRAVEL_MCP_CLIENT_ID,
   clientSecret: process.env.TRAVEL_MCP_CLIENT_SECRET,
   // The Token Vault gives tokens to agents only, so this server asks as Concierge.
-  agentClientId: process.env.AGENT_CLIENT_ID,
-  agentClientSecret: process.env.AGENT_CLIENT_SECRET,
+  agentClientId: process.env.LUMOAUTH_AGENT_CLIENT_ID,
+  agentClientSecret: process.env.LUMOAUTH_AGENT_CLIENT_SECRET,
   // Ask for every call, so that a person who takes the access back is obeyed at once.
   vaultTokenTtl: 0,
   resourceName: 'Concierge Travel Tools',

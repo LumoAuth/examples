@@ -33,5 +33,11 @@ check "member of finance"
 lumo groups members remove finance --users "$ANALYST_USER_ID" > /dev/null
 check "removed from finance"
 
-# Delete the group, so that the script can run again.
-lumo groups delete finance > /dev/null
+# Delete the group, so that the script can run again. A script has no person
+# to ask, so it passes --yes. A release of the CLI that does not know the
+# flag sends a DELETE without a question.
+if lumo api --help 2>&1 | grep -q -e '--yes'; then
+  lumo api DELETE /groups/finance --yes > /dev/null
+else
+  lumo api DELETE /groups/finance > /dev/null
+fi

@@ -172,7 +172,7 @@ async function runCheckMode() {
 }
 
 async function runLiveWalkthrough() {
-  const baseUrl = (process.env.LUMOAUTH_URL || process.env.NEXT_PUBLIC_LUMOAUTH_DOMAIN || 'https://app.lumoauth.dev').replace(/\/+$/, '');
+  const baseUrl = (process.env.LUMOAUTH_URL || process.env.NEXT_PUBLIC_LUMOAUTH_URL || 'https://app.lumoauth.dev').replace(/\/+$/, '');
   const idpOrg = process.env.NEXT_PUBLIC_LUMOAUTH_ORG_ID;
   const idpClientId = process.env.NEXT_PUBLIC_LUMOAUTH_CLIENT_ID;
   const idpClientSecret = process.env.LUMOAUTH_CLIENT_SECRET;

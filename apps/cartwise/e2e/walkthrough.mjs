@@ -11,7 +11,7 @@
 //                                      orders, refusals, and the end of access.
 //
 // The live mode needs `npm install` and `npx playwright install chromium`. The
-// parts with an agent also need AGENT_CLIENT_ID (with the agent's public files
+// parts with an agent also need LUMOAUTH_AGENT_CLIENT_ID (with the agent's public files
 // hosted there) and CARTWISE_CUSTOMER_PASSWORD. Without them, the test runs the
 // discovery checks only and says which parts it skipped.
 
@@ -243,8 +243,8 @@ async function checkDiscovery(shopUrl) {
 
 /** The reason why the agent parts cannot run, or null. */
 async function agentProblem() {
-  const clientId = process.env.AGENT_CLIENT_ID;
-  if (!clientId) return 'AGENT_CLIENT_ID is empty. Run keygen and host agent.json and jwks.json at a public HTTPS address.';
+  const clientId = process.env.LUMOAUTH_AGENT_CLIENT_ID;
+  if (!clientId) return 'LUMOAUTH_AGENT_CLIENT_ID is empty. Run keygen and host agent.json and jwks.json at a public HTTPS address.';
   if (!process.env.CARTWISE_CUSTOMER_PASSWORD) return 'CARTWISE_CUSTOMER_PASSWORD is empty. The seed script prints it once.';
   const local = resolve(ROOT, 'personal-agent', process.env.AGENT_STATE_DIR || '.cartwise-agent', 'public/jwks.json');
   if (!existsSync(local)) return 'the agent has no keys yet. Run `npm run agent -- keygen`.';
@@ -312,7 +312,7 @@ async function checkAgentWalkthrough(shopUrl, browser) {
       'Poppy-Version': '1.0',
       'Poppy-Session': sessionJwt({
         ...ordersRequest,
-        clientId: process.env.AGENT_CLIENT_ID,
+        clientId: process.env.LUMOAUTH_AGENT_CLIENT_ID,
         audience: record.identifier,
         sid: record.sid,
         userId: record.userId,

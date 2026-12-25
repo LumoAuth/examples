@@ -26,8 +26,8 @@
       "name": "LUMOAUTH_SECRET",
       "text": "Encrypts the session cookie. At least 32 characters. Printed by `npm run seed`."
     },
-    "AGENT_CLIENT_ID",
-    "AGENT_CLIENT_SECRET",
+    "LUMOAUTH_AGENT_CLIENT_ID",
+    "LUMOAUTH_AGENT_CLIENT_SECRET",
     {
       "name": "TRAVEL_MCP_SERVER_ID",
       "text": "ID of the registered server with the travel tools (`mcp_…`). Printed by `npm run seed`."

@@ -23,6 +23,8 @@ const COMMON_ENV = {
   LUMOAUTH_API_KEY: 'An API key of your organization (`lmk_…`).',
   LUMOAUTH_CLIENT_ID: 'The client ID of your application.',
   LUMOAUTH_CLIENT_SECRET: 'The client secret of your application.',
+  LUMOAUTH_AGENT_CLIENT_ID: 'The client ID of your agent.',
+  LUMOAUTH_AGENT_CLIENT_SECRET: 'The client secret of your agent.',
   AGENT_CLIENT_ID: 'The client ID of your agent.',
   AGENT_CLIENT_SECRET: 'The client secret of your agent.',
 };

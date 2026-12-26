@@ -11,4 +11,4 @@ export default function proxy(request: NextRequest) {
   return lumoAuthMiddleware(getLumoConfig())(request);
 }
 
-export const config = { matcher: ['/((?!_next|.*\\..*).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image).*)'] };

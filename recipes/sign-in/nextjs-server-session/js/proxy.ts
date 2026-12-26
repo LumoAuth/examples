@@ -5,4 +5,4 @@ import { lumoAuthMiddleware } from '@lumoauth/nextjs/server';
 
 export default lumoAuthMiddleware({ protect: ['/dashboard/:path*'] });
 
-export const config = { matcher: ['/((?!_next|.*\\..*).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image).*)'] };

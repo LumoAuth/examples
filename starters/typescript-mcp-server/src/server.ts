@@ -16,15 +16,21 @@ const invoices: Invoice[] = [
   { id: 'INV-1002', customer: 'Acme', amount: 300, status: 'paid' },
 ];
 
-// lumoAuth() reads LUMOAUTH_ORG_ID, LUMOAUTH_MCP_SERVER_ID, and optional LUMOAUTH_URL.
+// lumoAuth() reads LUMOAUTH_ORG_ID, LUMOAUTH_MCP_SERVER_ID, LUMOAUTH_MCP_SERVER_KEY, and optional LUMOAUTH_URL.
 const auth = lumoAuth();
 
 function buildServer(): McpServer {
   const server = new McpServer({ name: 'invoices', version: '1.0.0' });
+  // Per-tool grants, tool pinning, and a tool list for each caller.
+  auth.secureTools(server);
 
+  // A tool counts as read-only in LumoAuth only when its definition says so.
   server.registerTool(
     'whoami',
-    { description: 'Return the verified caller from the LumoAuth access token.' },
+    {
+      description: 'Return the verified caller from the LumoAuth access token.',
+      annotations: { readOnlyHint: true },
+    },
     async (extra) => {
       // auth.protect() sets req.auth; StreamableHTTPServerTransport passes it as extra.authInfo.
       const caller = getCaller(extra);
@@ -67,6 +73,7 @@ function buildServer(): McpServer {
     'list_invoices',
     {
       description: 'List invoices for the authenticated caller.',
+      annotations: { readOnlyHint: true },
       inputSchema: {
         status: z.enum(['open', 'paid']).optional(),
       },
@@ -107,8 +114,8 @@ const app = express();
 app.use(auth.router());
 
 // Replies 401 with a WWW-Authenticate challenge without a valid token, and 403 without the scope.
-// The body is read only after the token check.
-app.post('/mcp', auth.protect({ requiredScopes }), express.json(), async (req, res) => {
+// express.json() comes first, so that protect() can tell a call that only reads from other requests.
+app.post('/mcp', express.json(), auth.protect({ requiredScopes }), async (req, res) => {
   const server = buildServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => {

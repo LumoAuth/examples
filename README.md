@@ -164,4 +164,4 @@ examples/
 - **Documentation:** [docs.lumoauth.dev](https://docs.lumoauth.dev)
 - **Dashboard:** [app.lumoauth.dev](https://app.lumoauth.dev)
 - **Agent Skills:** [github.com/LumoAuth/agent-skills](https://github.com/LumoAuth/agent-skills)
-- **Discord:** [discord.gg/SZn6VCNv8](https://discord.gg/SZn6VCNv8)
+- **Discord:** [discord.gg/XK54RVtdJM](https://discord.gg/XK54RVtdJM)

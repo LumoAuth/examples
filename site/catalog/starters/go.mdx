@@ -37,7 +37,7 @@ go run .
 
 Fill in `.env` before the last command, and leave `LUMO_CLIENT_SECRET` empty for the Starter App. Create the session secret with `openssl rand -hex 32`. Then open `http://localhost:3000` and sign in.
 
-To return to your app after sign-out, register `http://localhost:3000/` on the application. Open its tab **Configuration**, expand **Logout**, and add the address under **Post-logout redirect URIs**. Without it, the browser stays on the signed-out page of LumoAuth.
+Sign-out returns to `http://localhost:3000/`, and the Starter App has this address. On an application of your own, open the tab **Configuration**, expand **Logout**, and add the address under **Post-logout redirect URIs**. Without it, the browser stays on the signed-out page of LumoAuth.
 
 ### A smaller version from the CLI
 

@@ -9,6 +9,10 @@
       "text": "The ID of the MCP server that you registered in LumoAuth (`mcp_...`)."
     },
     {
+      "name": "LUMOAUTH_MCP_SERVER_KEY",
+      "text": "The server key (`lmsk_...`) from the page **Server key** of the MCP server. It is a secret. Without it the server rejects tool calls while **Per-tool grants** is on."
+    },
+    {
       "name": "PORT",
       "text": "Optional port for the Express server. Defaults to `3000`, which matches `http://localhost:3000/mcp`."
     }

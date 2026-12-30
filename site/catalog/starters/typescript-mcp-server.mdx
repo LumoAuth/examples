@@ -23,7 +23,8 @@ import starter from '@site/src/generated/starters/typescript-mcp-server.json';
 - `auth.router()` at the root to serve protected resource metadata (RFC 9728).
 - `POST /mcp` behind `auth.protect()`, which verifies access tokens from LumoAuth, checks the scope `invoices:read` and sets `req.auth`.
 - A `StreamableHTTPServerTransport` connected to an `McpServer` with `whoami` and `list_invoices` tools that read `extra.authInfo`.
-- A `.env.example` template for your organization and the ID of your registered MCP server.
+- `auth.secureTools(server)`, which adds per-tool grants and tool pinning when `LUMOAUTH_MCP_SERVER_KEY` is set.
+- A `.env.example` template for your organization, the ID of your registered MCP server and its server key.
 
 ## Create it
 
@@ -34,6 +35,8 @@ import starter from '@site/src/generated/starters/typescript-mcp-server.json';
 3. Turn off **Require DPoP sender-constrained tokens**, because most MCP clients send no proofs yet.
 4. Under **Scopes**, add `invoices:read`. Enter `invoices:read` under **Basic scopes**.
 5. Click **Next: Review & connect**, then **Save changes**. Copy the server id (`mcp_...`) from the page of the server.
+6. On the page of the server, open **Server key** and click **Create server key**. LumoAuth shows the key once. Copy the value that starts with `lmsk_`.
+7. Under **Per-tool grants**, set the rule for `read` to **Everyone who can sign in**, and save. Both tools of this starter only read. A tool of another kind needs a grant before anyone can call it.
 
 ### Start the server
 
@@ -44,7 +47,7 @@ cp .env.example .env
 npm install
 ```
 
-Set `LUMOAUTH_ORG_ID` and `LUMOAUTH_MCP_SERVER_ID` in `.env`, then start the server:
+Set `LUMOAUTH_ORG_ID`, `LUMOAUTH_MCP_SERVER_ID` and `LUMOAUTH_MCP_SERVER_KEY` in `.env`, then start the server:
 
 ```bash
 npm run dev
@@ -70,7 +73,7 @@ The login opens the browser. Sign in and approve. The list then shows `invoices`
 
 ## Settings
 
-`lumoAuth()` reads your organization and the ID of your registered server from the environment. This server verifies tokens locally and holds no client secret.
+`lumoAuth()` reads your organization, the ID of your registered server and its key from the environment. The server verifies tokens locally, and it signs its questions to LumoAuth with the key.
 
 <StarterEnv starter={starter} />
 
@@ -82,7 +85,7 @@ The login opens the browser. Sign in and approve. The list then shows `invoices`
 
 - Every tool needs the scope `invoices:read`. A valid token without it gets `403` with the name of the scope. For a rule for each tool, see [Decide for each tool](/recipes/mcp-servers/per-tool-authorization).
 - The server accepts connections from this computer only. Change the host in `src/server.ts` when you deploy it behind HTTPS.
-- The package reads the registration once, so restart the server after a change.
+- The server follows a change of the registration within about a minute. A new server key needs a restart.
 
 ## Next steps
 

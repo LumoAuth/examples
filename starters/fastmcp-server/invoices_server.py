@@ -1,12 +1,13 @@
-"""An invoices MCP server protected by LumoAuth.
+r"""An invoices MCP server protected by LumoAuth.
 
 Run it with your organization and registered server ID in the environment
 (register http://localhost:8000/mcp as the Resource URI for local development):
 
-    LUMOAUTH_ORG_ID=acme-corp LUMOAUTH_MCP_SERVER_ID=mcp_... python invoices_server.py
+    LUMOAUTH_ORG_ID=acme-corp LUMOAUTH_MCP_SERVER_ID=mcp_... LUMOAUTH_MCP_SERVER_KEY=lmsk_... \
+        python invoices_server.py
 
-Set LUMOAUTH_MCP_CLIENT_ID and LUMOAUTH_MCP_CLIENT_SECRET to check LumoAuth's
-policy for each tool. Set PORT to listen on a different port (default 8000).
+With the server key, the provider also applies LumoAuth's per-tool grants, tool
+pinning and stop checks. Set PORT to listen on a different port (default 8000).
 """
 
 from __future__ import annotations
@@ -20,11 +21,7 @@ from lumoauth_fastmcp import LumoAuthProvider, current_caller, require_scopes, r
 
 auth = LumoAuthProvider()
 
-middleware = [AuthMiddleware(auth=require_scopes("mcp:read"))]
-if os.environ.get("LUMOAUTH_MCP_CLIENT_ID"):
-    middleware.append(auth.tool_policy())
-
-mcp = FastMCP("Invoices", auth=auth, middleware=middleware)
+mcp = FastMCP("Invoices", auth=auth, middleware=[AuthMiddleware(auth=require_scopes("mcp:read"))])
 
 INVOICES = {
     "inv_1": {"id": "inv_1", "customer": "Northwind Labs", "amount": 1200, "status": "open"},
@@ -32,13 +29,14 @@ INVOICES = {
 }
 
 
-@mcp.tool
+# A tool counts as read-only in LumoAuth only when its definition says so.
+@mcp.tool(annotations={"readOnlyHint": True})
 def list_invoices() -> list[dict]:
     """List open and paid invoices."""
     return list(INVOICES.values())
 
 
-@mcp.tool
+@mcp.tool(annotations={"readOnlyHint": True})
 def whoami() -> dict:
     """Show who LumoAuth says is calling."""
     caller = current_caller()

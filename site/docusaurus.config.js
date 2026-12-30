@@ -84,7 +84,7 @@ const config = {
     social: [
       {network: 'x', label: 'X', href: 'https://x.com/lumoauth'},
       {network: 'github', label: 'GitHub', href: 'https://github.com/LumoAuth'},
-      {network: 'discord', label: 'Discord', href: 'https://discord.gg/SZn6VCNv8'},
+      {network: 'discord', label: 'Discord', href: 'https://discord.gg/XK54RVtdJM'},
     ],
   },
 
@@ -196,7 +196,7 @@ const config = {
               {label: 'Dashboard', href: APP_URL},
               {label: 'Agent demo', href: `${APP_URL}/demo/agents`},
               {label: 'GitHub', href: 'https://github.com/LumoAuth'},
-              {label: 'Discord', href: 'https://discord.gg/SZn6VCNv8'},
+              {label: 'Discord', href: 'https://discord.gg/XK54RVtdJM'},
             ],
           },
         ],

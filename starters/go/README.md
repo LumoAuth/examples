@@ -59,7 +59,7 @@ The **Starter App** client already allows `http://localhost:3000/auth/callback` 
 
 `/signout` and `/auth/logout` clear the app's session cookies, revoke the refresh token, and redirect the browser to the LumoAuth end-session endpoint. LumoAuth ends its session and redirects to `APP_URL/` (`http://localhost:3000/`).
 
-Register that address on the client in the portal. Open the application's **Configuration** tab, expand **Logout**, enter `http://localhost:3000/` under **Post-logout redirect URIs**, and select **Save configuration**. The Starter App has no post-logout redirect URI. Without one, sign-out still ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page. In production, set `APP_URL` to your public address and register `APP_URL/` on the client.
+The Starter App has that address. On an application of your own, register it in the portal. Open the application's **Configuration** tab, expand **Logout**, enter `http://localhost:3000/` under **Post-logout redirect URIs**, and select **Save configuration**. Without it, sign-out still ends the LumoAuth session, and the browser stays on the LumoAuth signed-out page. In production, set `APP_URL` to your public address and register `APP_URL/` on the client.
 
 ## Sign-out protection
 

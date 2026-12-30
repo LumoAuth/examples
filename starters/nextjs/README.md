@@ -40,7 +40,7 @@ lumo init --framework next --dir my-app --client-id YOUR_CLIENT_ID
 
 Every new organization has an application with the name **Starter App**. It allows the redirect URI `http://localhost:3000/auth/callback` and calls from the origin `http://localhost:3000`. Copy its client ID from **Applications** in the portal.
 
-The Starter App has no post-logout redirect URI. Open its **Configuration** tab, enter `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. Without it, sign-out ends on a LumoAuth page and not in your app.
+Sign-out returns to `http://localhost:3000/`, and the Starter App has this address as a post-logout redirect URI. If sign-out ends on a LumoAuth page, add the address on the **Configuration** tab under **Logout**, **Post-logout redirect URIs**.
 
 To use an application of your own, create a **Single-page or mobile app** with the redirect URI `http://localhost:3000/auth/callback`. Then add `http://localhost:3000` under **Browser CORS origins** on its **Configuration** tab.
 

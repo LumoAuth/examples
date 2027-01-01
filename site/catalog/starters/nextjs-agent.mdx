@@ -1,16 +1,16 @@
 ---
-title: "Next.js agent"
-description: "A Next.js project with an agent route that checks a capability and a route that asks a person for approval."
+title: "Next.js agent with three answers"
+description: "A Next.js chat whose agent calls three tools through LumoAuth Guard: one call is allowed, one is blocked, and one asks a person and runs after the approval."
 catalog:
   type: "starter"
   status: "draft"
   group: "AI agents"
   order: 10
-  packages: ["create-lumo-agent", "@lumoauth/client", "@lumoauth/react", "@lumoauth/nextjs"]
+  packages: ["create-lumo-agent", "@lumoauth/agent", "@lumoauth/nextjs"]
   sdks: ["js"]
   frameworks: ["nextjs"]
-  features: ["agent-registry", "push-approval", "authz-check", "scaffolding"]
-  docs: ["quickstarts/create-lumo-agent"]
+  features: ["agent-enrollment", "agent-capabilities", "approvals-inbox", "tool-call-receipts", "auth-code-pkce", "scaffolding"]
+  docs: ["quickstarts/create-lumo-agent", "agents/guard-vercel-ai-sdk", "agents/users-from-your-identity-provider"]
   source: "examples/starters/nextjs-agent"
 ---
 
@@ -18,56 +18,78 @@ import starter from '@site/src/generated/starters/nextjs-agent.json';
 
 ## What you get
 
-- Sign-in for the person who uses the agent, with `<SignIn>` and `<AuthCallback>` from `@lumoauth/react`.
-- An agent route at `/api/agent` that checks the capability `reports:send` with LumoAuth before it acts.
-- An approval route at `/api/approval` that sends a request to the phone of the signed-in person and waits for the answer.
-- Both routes refuse a caller who is not signed in to this app.
-- A server-side LumoAuth client in `lib/lumo.ts` that authenticates with the token of the agent.
+| Tool | What it does | Answer | Why |
+|---|---|---|---|
+| `list_invoices` | Reads the invoices of a customer | Allowed | The agent holds `invoices:read` |
+| `delete_customer_records` | Deletes a customer | Blocked | The agent does not hold `customers:delete`, and the Guard blocks a deleting call that is not granted |
+| `refund_invoice` | Refunds an invoice | Asks a person | The agent does not hold `refunds:create`, so the owner of the agent approves or denies this one call |
 
-## Before you start
-
-You need three things from the portal of your organization:
-
-1. An application for the sign-in. Open **Applications**, click **New application**, choose **Single-page or mobile app**, and enter `http://localhost:3000/callback` as the **Redirect URI**. Then open its **Configuration** tab. Add `http://localhost:3000` under **Browser CORS origins** and `http://localhost:3000/` under **Logout**, **Post-logout redirect URIs**, and click **Save configuration**. The **Starter App** of your organization does not allow `/callback`.
-2. An agent. Open **AI Agents**, **Agents**, and click **Register agent**. Choose **Client ID and secret** in the second step. In the third step, enter `reports:send` under **Custom capabilities** and turn on **May act on behalf of users**. Copy the agent ID, which starts with `agt_`.
-3. An API key with the scope `admin:agents:write`, from **Developer tools**, **API keys**. The CLI uses it to get a token for the agent.
+- A chat route at `/api/chat`, built with the Vercel AI SDK. The model chooses the tool calls.
+- Three tools behind LumoAuth Guard, through its AI SDK adapter (`@lumoauth/agent/guard/ai-sdk`).
+- A page that shows each decision as it happens: the tool, the answer, the reason, and the capability that the call needs.
+- Sign-in for the person, with the Starter App of your organization. You register no application.
+- An agent with an identity of its own. Its private key is in `.lumoauth/`, and no token or secret of the agent is in an environment file.
+- A scripted model, so the application runs without a model key.
 
 ## Create it
 
+You need Node.js 22 or newer and a LumoAuth organization. The Developer plan is enough.
+
 ```bash
 npx create-lumo-agent my-agent
-```
-
-The command asks for your LumoAuth domain, your organization ID and the client ID of the application. It writes the project and `.env.local`, and it runs `npm install`. Then put the files below in the project, or copy `starters/nextjs-agent` from the examples repository.
-
-Get a token for the agent with the [lumo CLI](/starters/lumo-cli), and put it in `.env.local` as `LUMOAUTH_AGENT_TOKEN`. The token is valid for one hour:
-
-```bash
-export LUMO_ORG=acme-corp
-export LUMO_API_KEY=lmk_your_key
-lumo agents token agt_your_agent
-```
-
-Start the app:
-
-```bash
-npm install
+cd my-agent
+npx lumoauth init
 npm run dev
 ```
 
-Open `http://localhost:3000` and sign in. The first time, LumoAuth asks you to let the application read your profile: click **Authorize**.
+`npx lumoauth init` is the only setup step. It registers the agent and writes the settings:
 
-- **Run agent task** shows `"ok": true`. For an agent without the capability, the answer is `"error": "denied"`.
-- **Run risky task** sends "Wire $4,500 to vendor INV-7741" to your phone. You need the LumoAuth app on the phone, set up under **Sign-in & security** in your account. Without it, the answer is `"error": "approval_not_delivered"`, and LumoAuth sends you an email.
+1. It shows what it will do and asks before it writes. `--yes` skips the question.
+2. It opens your browser. You choose the organization, and LumoAuth shows the approval page of the agent.
+3. The terminal prints a code and a key fingerprint. Approve only when the page shows the same two values.
+4. The approval page lists the capability that the agent asks for: `invoices:read`. Approve the agent. You are now its owner.
+5. The command stores the agent's private key in `.lumoauth/`, readable by you only, and adds the LumoAuth entries to `.env.local`.
 
-### Differences from `create-lumo-agent`
+The command is safe to run again. It keeps the stored agent, every value that is set, and every file that exists.
 
-The files below are the files that the command creates, with these changes:
+## Run it
 
-- Both routes answer only a person who signed in to this app. The page sends the access token of the person, and `verifyBearerRequest` checks it. In the generated project, anyone who reaches the server can call them.
-- `/api/agent` asks with `agent.isAllowed('reports:send')`, which answers from the capabilities of the agent. The generated project asks for the permission `reports.send`, which an agent does not get from a capability.
-- `/api/approval` asks the person who is signed in. It takes no approver from the request, and it keeps the approval token on the server.
-- A refused call of the agent gives a JSON answer with the reason, and **Sign up** leads to the sign-up page that LumoAuth hosts.
+Open `http://localhost:3000`, sign in, and click **Run the three tool calls**. The page shows one card for each call.
+
+For `refund_invoice` the card shows the link **Answer in LumoAuth**. The owner of the agent opens it, signs in to LumoAuth, and approves or denies the request. The call waits for the answer. After an approval the tool runs, and the agent continues. After a denial, or without an answer in time, the tool does not run.
+
+This check is made by the agent's own code through LumoAuth Guard: the tool calls do not pass through LumoAuth.
+
+### Change what the agent may do
+
+Open the page of the agent in the portal. `npx lumoauth init` prints its address.
+
+- Add `refunds:create` to the capabilities. `refund_invoice` is then allowed, and no person is asked.
+- Add `customers:delete`. `delete_customer_records` is then allowed.
+
+You change no code for this. The Guard reads the capabilities of the agent from LumoAuth again after 60 seconds at most.
+
+### Use a real model
+
+Without a model key, a scripted model calls the three tools in the same order for every message. To use a real model, add `AI_GATEWAY_API_KEY` to `.env.local` and restart the application. `AGENT_MODEL` names the model. To use the package of one model provider, install it and return its model in `lib/model.ts`.
+
+### Keep your own sign-in
+
+This part needs the feature **Users from your identity provider**. An administrator of your organization registers your identity provider on that page of the portal first, and allows this agent to use it. The agent must also be allowed to act on behalf of users.
+
+`agentTokenForUser()` takes a function that returns the user's JWT from your sign-in library, and returns the agent's token for that user:
+
+```ts
+import { agentTokenForUser } from '@lumoauth/nextjs/server';
+
+const token = await agentTokenForUser(() => userJwtOfYourSignInLibrary(), { scope: 'invoices:read' });
+if (!token) return new Response('Sign in first', { status: 401 });
+// The agent calls your API or your MCP server with this token.
+```
+
+`userJwtOfYourSignInLibrary` stands for the call of your own library that returns the session token of the user as a JWT, or `null` when nobody is signed in.
+
+The starter [Next.js agent that keeps your sign-in](/starters/nextjs-agent-your-sign-in) is this project with that change made. It runs with a local stand-in for your identity provider.
 
 ## Settings
 
@@ -79,5 +101,6 @@ The files below are the files that the command creates, with these changes:
 
 ## Next steps
 
-- [Ask the person on their phone](/recipes/approvals/push-approval).
-- [Ask before acting](/recipes/agents/ask-before-acting).
+- Ask a person before one action, without the Guard: [Ask before acting](/recipes/agents/ask-before-acting).
+- Accept a token that names one approved action in the API that makes the refund: [Accept a just-in-time token in your API](/recipes/approvals/check-a-jit-token).
+- The same three answers in Python: [LangGraph agent with three answers](/starters/langgraph-agent).

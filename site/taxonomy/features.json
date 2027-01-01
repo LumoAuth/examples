@@ -426,6 +426,12 @@
     "docs": "agents/delegation"
   },
   {
+    "key": "users-from-your-identity-provider",
+    "label": "Users from your identity provider",
+    "area": "Delegation and connections",
+    "docs": "agents/users-from-your-identity-provider"
+  },
+  {
     "key": "txn-tokens",
     "label": "Transaction tokens",
     "area": "Delegation and connections",
@@ -675,7 +681,7 @@
     "key": "sandboxes",
     "label": "Sandbox organizations",
     "area": "Developer tools",
-    "docs": "cli/dev"
+    "docs": "cli/sandbox"
   },
   {
     "key": "webhook-tunnel",

@@ -1,0 +1,22 @@
+{
+  "name": "documents-of-the-user",
+  "private": true,
+  "type": "module",
+  "description": "A tool that returns only the documents of the organization of the user that an agent acts for.",
+  "scripts": {
+    "api": "node api.ts",
+    "agent": "node agent.ts",
+    "test": "node --test documents.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lumoauth/agent": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

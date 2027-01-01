@@ -1,0 +1,76 @@
+---
+title: "An agent reads only the documents of its user"
+sidebar_label: "Documents of the user only"
+description: "A tool reads the user and the acting agent from the verified LumoAuth token, and returns only the documents of that user's organization."
+catalog:
+  type: "recipe"
+  status: "draft"
+  group: "Delegation and connections"
+  order: 15
+  packages: ["@lumoauth/agent"]
+  sdks: ["js"]
+  features: ["users-from-your-identity-provider", "token-exchange", "delegation"]
+  standards: ["rfc8693"]
+  docs: ["agents/users-from-your-identity-provider", "agents/delegation"]
+  source: "examples/recipes/delegation/documents-of-the-user"
+---
+
+import recipe from '@site/src/generated/recipes/delegation/documents-of-the-user.json';
+
+## What it shows
+
+Your product has customers, and each customer has documents. An agent acts for one signed-in user, and it must never read the documents of another customer.
+
+1. The agent exchanges the user's token of your identity provider for a LumoAuth access token. The token names the user in `sub` and `subject_origin`, and the agent in `act`.
+2. LumoAuth Guard decides in the agent's process whether this agent may call `list_documents` at all. The agent holds `documents:read`, so the call is allowed.
+3. The agent calls the API of the tool with the token. The API verifies the token: the signature, the issuer, the expiry, the audience and the scope `documents:read`.
+4. The tool finds the organization of the user from the verified claims, and returns only the documents of that organization.
+5. A user who is not in the user table of the tool gets `403`. The agent's own token, which names no user, is refused.
+
+## Which part does what
+
+| Part | Who does it |
+|---|---|
+| Prove who the user is, and that this agent may act for users | LumoAuth, at the token exchange |
+| Put the user and the agent into a signed token, limited to `documents:read` and to this API | LumoAuth |
+| Decide whether the agent may call the tool | LumoAuth Guard, from the capabilities of the agent |
+| Verify the token on each request | The API, with `createBearerAuthenticator()` of `@lumoauth/agent` |
+| Choose the rows of one organization | The tool: `listDocuments()` in `documents.ts` |
+
+LumoAuth does not see your documents, and a token does not filter a query. The last row is your code. The recipe keeps it in one small function with a test, and the tool takes no user and no organization as an argument. A model writes the arguments of a tool call, so an argument can name any customer. A signed token cannot.
+
+The tool reads the organization in one of two ways:
+
+- **A user from your identity provider.** The token carries `subject_origin` with the issuer and the user's ID there, and no organization. The tool looks the user up in its own user table. It compares the issuer first, because a second registered identity provider can issue the same user ID.
+- **A member of a customer organization in LumoAuth.** The token carries the claims `org_id`, `org_slug`, `org_name` and `org_role`. The tool takes `org_id`.
+
+## Before you start
+
+- An agent with the switch **May act on behalf of users** and the capability `documents:read`. The setup script registers "Documents assistant".
+- A registration under **AI Agents › Users from your identity provider**. The setup script registers a local stand-in, with a key that it makes on your computer. Every plan includes the feature, and the Developer plan lets you register one identity provider. Remove another registration first when your plan has no room.
+- Node.js 22.18 or newer, which runs TypeScript files directly.
+
+The recipe needs no rule of fine-grained authorization.
+
+<RecipeSetup recipe={recipe} />
+
+## Code
+
+<RecipeCode recipe={recipe} />
+
+`user-token.ts` stands in for your identity provider: it signs the token of a user with the key of the stand-in. In your product, your sign-in library returns that token.
+
+## Check the result
+
+<RecipeOutput recipe={recipe} />
+
+`user_ada` belongs to Acme and `user_ben` to Globex, so each gets the documents of the own organization only. `user_eve` is not in the user table of the tool. The last line is the agent's own token: LumoAuth did not issue it for this API, so the API answers `401` before the tool runs. The test shows that the tool also refuses such a token when its audience is right: the answer is then `403 user_required`.
+
+`npm test` runs the eight cases of the rule without a network.
+
+## Limits
+
+- The token says who the user is. It does not say which documents exist or who owns them: that stays in your data.
+- The recipe filters by organization. For rules about single documents, such as "shared with this user", see [Check a permission](/recipes/authorization/check-a-permission).
+- The agent in the recipe signs in with a client secret, so its tokens are bearer tokens. For an agent whose tokens are bound to a key, the API gets the `DPoP` header of the request, and `createBearerAuthenticator()` checks the proof.
+- Each exchange counts as one machine token of the month in your plan. Keep the token for the user until it expires.

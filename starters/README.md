@@ -1,6 +1,6 @@
 # Starters
 
-The source of all 28 starters. One folder for each starter: `starters/nextjs/` is described by `site/catalog/starters/nextjs.mdx`.
+The source of all 29 starters. One folder for each starter: `starters/nextjs/` is described by `site/catalog/starters/nextjs.mdx`.
 
 Each starter page shows the real files from its folder. `site/scripts/build-starters.mjs` reads `starter.json` in every folder and writes `site/src/generated/starters/<slug>.json`, which the page imports into `<StarterEnv>` and `<StarterFiles>`.
 

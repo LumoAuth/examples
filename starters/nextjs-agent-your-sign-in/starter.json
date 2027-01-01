@@ -1,0 +1,120 @@
+{
+  "create": null,
+  "run": "cd starters/nextjs-agent-your-sign-in && npm install && npx lumoauth init --act-for-users && npm run setup && npm run dev",
+  "env": [
+    {
+      "name": "LUMOAUTH_URL",
+      "text": "The root address of LumoAuth, such as `https://app.lumoauth.dev`, without `/orgs/...`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "LUMOAUTH_ORG_ID",
+      "text": "Your organization ID, for example `acme-corp`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "LUMOAUTH_HOME",
+      "text": "The folder of the agent's private key: `.lumoauth`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "APP_URL",
+      "text": "Optional. The address of this application. The default is `http://localhost:3000`. A request from a page of another origin is refused, and the local stand-in works only with a loopback address."
+    },
+    {
+      "name": "AI_GATEWAY_API_KEY",
+      "text": "Optional. A key of the Vercel AI Gateway. With it, a real model chooses the tool calls."
+    },
+    {
+      "name": "AGENT_MODEL",
+      "text": "Optional. The model for the AI Gateway. The default is `anthropic/claude-sonnet-5.5`."
+    }
+  ],
+  "envFile": ".env.example",
+  "files": [
+    {
+      "path": "lib/user.ts",
+      "description": "The only file that you change for your identity provider: it returns the signed-in user and the JWT of that user."
+    },
+    {
+      "path": "lib/acting-for.ts",
+      "description": "Gets the agent's token for the signed-in user with `agentTokenForUser()` and reads `sub`, `act` and `subject_origin`."
+    },
+    {
+      "path": "lib/lumoauth.ts",
+      "description": "Creates the agent from the stored key, and the Guard with its three answers."
+    },
+    {
+      "path": "lib/tools/index.ts",
+      "description": "Builds the three tools for the user of the token and puts each behind the Guard."
+    },
+    {
+      "path": "lib/tools/list-invoices.ts",
+      "description": "Reads the invoices of the user. The agent holds `invoices:read`, so the call is allowed."
+    },
+    {
+      "path": "lib/tools/delete-customer-records.ts",
+      "description": "Deletes the records of the user. The agent does not hold `customers:delete`, so the call is blocked."
+    },
+    {
+      "path": "lib/tools/refund-invoice.ts",
+      "description": "Refunds an invoice of the user. The agent does not hold `refunds:create`, so the Guard asks the owner."
+    },
+    {
+      "path": "lib/tools/data.ts",
+      "description": "Holds sample invoices of the two demo users in the memory of the server."
+    },
+    {
+      "path": "app/api/chat/route.ts",
+      "description": "Refuses a request without a user or without a token for the user, then runs the conversation."
+    },
+    {
+      "path": "lib/decisions.ts",
+      "description": "Defines the form of a decision, for the route and the page."
+    },
+    {
+      "path": "lib/model.ts",
+      "description": "Chooses the model: a real one with a key, else the scripted one."
+    },
+    {
+      "path": "lib/scripted-model.ts",
+      "description": "A model without a key that calls the three tools in order."
+    },
+    {
+      "path": "app/page.tsx",
+      "description": "Renders the sign-in of the stand-in, the claims of the agent's token, or the refusal of LumoAuth."
+    },
+    {
+      "path": "app/chat.tsx",
+      "description": "Renders the conversation and one card for each tool call, with the answer of LumoAuth."
+    },
+    {
+      "path": "lib/stand-in.ts",
+      "description": "The local stand-in for your identity provider: two demo users, a session, and signed JWTs. Not for a deployment."
+    },
+    {
+      "path": "app/stand-in/sign-in/route.ts",
+      "description": "Signs a demo user in to the stand-in."
+    },
+    {
+      "path": "app/stand-in/sign-out/route.ts",
+      "description": "Ends the session of the stand-in."
+    },
+    {
+      "path": "app/stand-in/jwks.json/route.ts",
+      "description": "Serves the public key of the stand-in."
+    },
+    {
+      "path": "scripts/setup.mjs",
+      "description": "`npm run setup`: makes the key of the stand-in and prints the registration for LumoAuth."
+    },
+    {
+      "path": "next.config.js",
+      "description": "Sets security headers and keeps the agent SDK on the server."
+    },
+    {
+      "path": "package.json",
+      "description": "Lists Next.js, the AI SDK, `@lumoauth/agent` and `@lumoauth/nextjs`."
+    }
+  ],
+  "checked": "run",
+  "checkedOn": "2027-01-01",
+  "checkNote": "Ran against two organizations of a development server, with `@lumoauth/agent`, `@lumoauth/nextjs` and the `lumoauth` command built from source, because the versions that the starter needs are not published yet. `npx lumoauth init --act-for-users` registered the agent. The stand-in was registered through the portal form in both organizations, and through `lumo agents identity-providers add` in one. With `npm run dev`, and with `npm run build` and `npm start`: sign-in as both demo users, the claims of the agent's token, the three answers with the scripted model, an approval and a denial by the owner of the agent, and the refusal before the stand-in is registered. `npm run typecheck` passes. Not run: the sections for Clerk, Auth0, Supabase and Firebase, and a real model. The page stays a draft until the packages are published."
+}

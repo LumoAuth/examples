@@ -1,0 +1,96 @@
+---
+title: "Next.js agent that keeps your sign-in"
+sidebar_label: "Next.js agent, your sign-in"
+description: "A Next.js chat whose users sign in with the identity provider that you have: the agent exchanges the user's token for a LumoAuth token that names the user and the agent, and LumoAuth decides about each tool call."
+catalog:
+  type: "starter"
+  status: "draft"
+  group: "AI agents"
+  order: 15
+  packages: ["@lumoauth/agent", "@lumoauth/nextjs", "lumoauth"]
+  sdks: ["js"]
+  frameworks: ["nextjs"]
+  features: ["users-from-your-identity-provider", "token-exchange", "agent-enrollment", "agent-capabilities", "approvals-inbox"]
+  standards: ["rfc8693"]
+  docs: ["agents/users-from-your-identity-provider", "agents/guard-vercel-ai-sdk"]
+  source: "examples/starters/nextjs-agent-your-sign-in"
+---
+
+import starter from '@site/src/generated/starters/nextjs-agent-your-sign-in.json';
+
+## What you get
+
+Your users keep the sign-in that they have. The agent gets a LumoAuth token for the signed-in user, and the three tools work for that user only.
+
+| Tool | What it does | Answer | Why |
+|---|---|---|---|
+| `list_invoices` | Reads the invoices of the signed-in user | Allowed | The agent holds `invoices:read` |
+| `delete_customer_records` | Deletes the records of the user | Blocked | The agent does not hold `customers:delete`, and the Guard blocks a deleting call that is not granted |
+| `refund_invoice` | Refunds an invoice of the user | Asks a person | The agent does not hold `refunds:create`, so the owner of the agent approves or denies this one call |
+
+- `agentTokenForUser()` from `@lumoauth/nextjs/server`, which makes the token exchange for the signed-in user.
+- A page that shows the claims `sub`, `act` and `subject_origin` of the agent's token, and one card for each tool call.
+- Tools that take no user as an argument. They read the user from the token, so the model cannot choose another user.
+- A local stand-in for your identity provider, so that the application runs on your computer without an account at another company. It signs two demo users in without a password, and it is not for a deployment.
+- One file, `lib/user.ts`, that you change to use Clerk, Auth0, Supabase or another identity provider.
+- A scripted model, so the application runs without a model key.
+
+The feature is **Users from your identity provider**. Every plan includes it, and the Developer plan lets you register one identity provider.
+
+## Create it
+
+You need Node.js 22 or newer and a LumoAuth organization in which you are an administrator. Clone the examples repository, then run these commands:
+
+```bash
+cd starters/nextjs-agent-your-sign-in
+npm install
+npx lumoauth init --act-for-users
+npm run setup
+```
+
+1. `npx lumoauth init --act-for-users` registers the agent. You approve it in your browser, and you are then its owner. The agent asks for `invoices:read` and for the right to act on behalf of users.
+2. `npm run setup` makes the signing key of the stand-in in `.stand-in/` and prints the registration: the issuer, the public key, the audience, the scope and the agent. No key is in the repository.
+3. Register the stand-in under **AI Agents › Users from your identity provider**, with the printed values. The command prints the address of the form. It also prints one `lumo agents identity-providers add` command, which needs an API key with the scope `admin:external-users:write`.
+4. Run `npm run dev`, and open `http://localhost:3000`.
+
+`npx lumoauth init` also writes five entries for a sign-in with LumoAuth and prints a step about a callback route. This starter uses neither.
+
+## Run it
+
+Select **Sign in as Ada Park**. The page shows the token that the agent got for her:
+
+| Claim | Value |
+|---|---|
+| `sub` | The ID of the user in LumoAuth |
+| `subject_origin.iss` | The issuer of your identity provider, here the stand-in |
+| `subject_origin.sub` | The ID of the user at your identity provider, here `user_ada` |
+| `act.sub` | `agent_` plus the ID of the agent |
+| `scope` | `invoices:read` |
+
+Then select **Run the three tool calls**. The page shows one card for each call. Sign in as Ben Ortiz to see that the same tools work on his invoices.
+
+Before the stand-in is registered, the page shows the refusal of LumoAuth in place of the token.
+
+### Who answers when a call asks a person
+
+The owner of the agent answers, not the signed-in user. The card of `refund_invoice` shows the link **Answer in LumoAuth**. The owner opens it, signs in to LumoAuth, and approves or denies. The request shows the tool, the capability and the arguments. It does not show the user for whom the agent acts.
+
+A user from your identity provider cannot answer a request in LumoAuth, because that account cannot sign in there. A request that names such a user as the person to ask is refused with `409 user_cannot_answer`. To ask the user, show the question in your own product. To have a reviewer of your organization decide, send a just-in-time request with the exchanged token: see [Who answers when a request waits for a person](https://docs.lumoauth.dev/agents/users-from-your-identity-provider#who-answers).
+
+### Use your identity provider
+
+Change the two functions of `lib/user.ts`: `currentUser()` returns the signed-in user, and `userToken()` returns a JWT of your identity provider for that user. Then delete the stand-in. The README of the starter has the lines for Clerk, Auth0 and Supabase, what to set at each provider, and what is different with Firebase. Each statement there names the page of the provider on which it was read.
+
+## Settings
+
+<StarterEnv starter={starter} />
+
+## Files
+
+<StarterFiles starter={starter} />
+
+## Next steps
+
+- Verify the token in the API that the agent calls, and return only the data of the user's organization: [An agent reads only the documents of its user](/recipes/delegation/documents-of-the-user).
+- The same three answers with a sign-in by LumoAuth: [Next.js agent with three answers](/starters/nextjs-agent).
+- Ask a person before one action, without the Guard: [Ask before acting](/recipes/agents/ask-before-acting).

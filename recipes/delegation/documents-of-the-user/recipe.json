@@ -1,0 +1,30 @@
+{
+  "env": [
+    "LUMOAUTH_URL",
+    "LUMOAUTH_ORG_ID",
+    { "name": "LUMOAUTH_API_KEY", "text": "For the setup script only: an API key with the scopes `admin:agents:read`, `admin:agents:write`, `admin:external-users:read` and `admin:external-users:write`. The agent and the API do not read it." },
+    { "name": "AGENT_CLIENT_ID", "text": "The client ID of the agent, which is its agent ID (`agt_…`). The setup script prints it." },
+    { "name": "AGENT_CLIENT_SECRET", "text": "The client secret of the agent. The setup script prints it." },
+    { "name": "USERS_ISSUER", "text": "The issuer of your identity provider, as you registered it. The API accepts a user of this issuer only. The setup script prints it." },
+    { "name": "DOCUMENTS_API_URL", "text": "Optional. The address of the API, which is the audience of the tokens. Default: `http://localhost:4010`." },
+    { "name": "PORT", "text": "Optional. The port of the API. Default: `4010`." }
+  ],
+  "setup": {
+    "file": "setup.mjs",
+    "run": "node delegation/documents-of-the-user/setup.mjs",
+    "text": "The setup script creates the agent, makes the signing key of a local stand-in for your identity provider in `js/.stand-in/`, and registers that stand-in under \"Users from your identity provider\". It prints the three values for the programs."
+  },
+  "languages": [
+    {
+      "key": "js",
+      "label": "TypeScript",
+      "files": ["js/documents.ts", "js/api.ts", "js/agent.ts", "js/documents.test.ts", "js/user-token.ts"],
+      "run": "cd delegation/documents-of-the-user/js && npm install && npm test\nnpm run api      # in one terminal\nnpm run agent    # in a second terminal",
+      "checked": "run",
+      "note": "Ran with `@lumoauth/agent` built from source, because version 3.1.0 is not published yet."
+    }
+  ],
+  "output": "user_ada -> acme: Acme roadmap, Acme price list\nuser_ben -> globex: Globex contract\nuser_eve -> refused: 403 organization_unknown\nno user -> refused: 401 invalid_token",
+  "checkedOn": "2027-01-01",
+  "checkNote": "Ran against one organization of a development server, from the setup script on, with `@lumoauth/agent` built from source. The test of the rule (8 cases) runs without a network. The claim `org_id` of a customer organization is covered by that test only, not by a run. The page stays a draft until `@lumoauth/agent` 3.1.0 is published."
+}

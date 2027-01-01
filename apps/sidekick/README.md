@@ -23,7 +23,7 @@ In the story, Maya Chen at Northwind Labs runs Sidekick on her project folder:
 ## Before you start
 
 - Docker with Compose, and Node.js 20 or later.
-- A LumoAuth organization, and a user who may manage its agents. [Create an organization](https://app.lumoauth.dev/register) if you have none.
+- A LumoAuth organization, and a user who may manage its agents. [Create an organization](https://app.lumoauth.dev/register?source=examples) if you have none.
 - An API key with the scopes `admin:organization:read`, `admin:agents:read` and `admin:audit-logs:read`. Create it in the portal under **API keys**.
 
 ## Set up

@@ -37,7 +37,7 @@ This repository holds the code and source files for [examples.lumoauth.dev](http
 
 ## Quick start
 
-Need a LumoAuth organization first? [Create one at app.lumoauth.dev](https://app.lumoauth.dev/register), or start a short-lived sandbox with `lumo dev start` (see the [sandbox starter](starters/sandbox/)).
+Need a LumoAuth organization first? [Create one at app.lumoauth.dev](https://app.lumoauth.dev/register?source=examples), or start a short-lived sandbox with `lumo dev start` (see the [sandbox starter](starters/sandbox/)).
 
 ```bash
 git clone https://github.com/LumoAuth/examples

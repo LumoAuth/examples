@@ -1,0 +1,12 @@
+node_modules/
+.next/
+next-env.d.ts
+.env
+.env.local
+# The agent's private key, stored by `npx lumoauth init`.
+.lumoauth/
+# The private key of the local stand-in for your identity provider, made by `npm run setup`.
+.stand-in/
+.DS_Store
+*.log
+*.tsbuildinfo

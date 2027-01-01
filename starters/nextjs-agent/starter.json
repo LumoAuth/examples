@@ -1,68 +1,128 @@
 {
   "create": "npx create-lumo-agent my-agent",
-  "run": "cd starters/nextjs-agent && cp .env.example .env.local && npm install && npm run dev",
+  "run": "cd starters/nextjs-agent && npm install && npx lumoauth init && npm run dev",
   "env": [
     {
-      "name": "NEXT_PUBLIC_LUMOAUTH_DOMAIN",
-      "text": "The root address of LumoAuth, such as `https://app.lumoauth.dev`, without `/orgs/...`."
+      "name": "LUMOAUTH_URL",
+      "text": "The root address of LumoAuth, such as `https://app.lumoauth.dev`, without `/orgs/...`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "LUMOAUTH_ORG_ID",
+      "text": "Your organization ID, for example `acme-corp`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "LUMOAUTH_HOME",
+      "text": "The folder of the agent's private key: `.lumoauth`. Written by `npx lumoauth init`."
+    },
+    {
+      "name": "NEXT_PUBLIC_LUMOAUTH_URL",
+      "text": "The root address of LumoAuth, for the sign-in of the person."
     },
     {
       "name": "NEXT_PUBLIC_LUMOAUTH_ORG_ID",
-      "text": "Your organization ID, for example `acme-corp`."
+      "text": "Your organization ID, for the sign-in of the person."
     },
     {
       "name": "NEXT_PUBLIC_LUMOAUTH_CLIENT_ID",
-      "text": "The client ID of a public application that allows `http://localhost:3000/callback`."
+      "text": "The client ID of the Starter App of your organization. Written by `npx lumoauth init`."
     },
     {
-      "name": "LUMOAUTH_AGENT_TOKEN",
-      "text": "Server-only access token of the agent, valid for one hour. Get one with `lumo agents token <agentId>`."
+      "name": "NEXT_PUBLIC_LUMOAUTH_REDIRECT_URI",
+      "text": "`http://localhost:3000/auth/callback`. The Starter App allows exactly this address."
+    },
+    {
+      "name": "LUMOAUTH_SECRET",
+      "text": "Server only. It encrypts the session cookie. `npx lumoauth init` writes a random value."
+    },
+    {
+      "name": "AI_GATEWAY_API_KEY",
+      "text": "Optional. A key of the Vercel AI Gateway. With it, a real model chooses the tool calls."
+    },
+    {
+      "name": "AGENT_MODEL",
+      "text": "Optional. The model for the AI Gateway. The default is `anthropic/claude-sonnet-5.5`."
     }
   ],
   "envFile": ".env.example",
   "files": [
     {
-      "path": "lib/lumo.ts",
-      "description": "Creates the server-side LumoAuth client that authenticates with the agent token."
+      "path": "lib/lumoauth.ts",
+      "description": "Creates the agent from the stored key, and the Guard with its three answers."
     },
     {
-      "path": "app/api/agent/route.ts",
-      "description": "Checks the sign-in of the caller and the capability `reports:send` of the agent before the task runs."
+      "path": "lib/tools/index.ts",
+      "description": "Names the three tools and puts each behind the Guard."
     },
     {
-      "path": "app/api/approval/route.ts",
-      "description": "Sends an approval request to the phone of the signed-in person and waits for the answer."
+      "path": "lib/tools/list-invoices.ts",
+      "description": "Reads invoices. The agent holds `invoices:read`, so the call is allowed."
     },
     {
-      "path": "app/providers.tsx",
-      "description": "Wraps the application in `<LumoAuthProvider>` with the callback URL of the current origin."
+      "path": "lib/tools/delete-customer-records.ts",
+      "description": "Deletes a customer. The agent does not hold `customers:delete`, so the call is blocked."
     },
     {
-      "path": "app/layout.tsx",
-      "description": "Defines the root layout and mounts the LumoAuth provider."
+      "path": "lib/tools/refund-invoice.ts",
+      "description": "Refunds an invoice. The agent does not hold `refunds:create`, so the Guard asks the owner."
+    },
+    {
+      "path": "lib/tools/data.ts",
+      "description": "Holds sample invoices and customers in the memory of the server."
+    },
+    {
+      "path": "app/api/chat/route.ts",
+      "description": "Runs the conversation and sends each decision of the Guard to the page."
+    },
+    {
+      "path": "lib/decisions.ts",
+      "description": "Defines the form of a decision, for the route and the page."
+    },
+    {
+      "path": "lib/model.ts",
+      "description": "Chooses the model: a real one with a key, else the scripted one."
+    },
+    {
+      "path": "lib/scripted-model.ts",
+      "description": "A model without a key that calls the three tools in order."
     },
     {
       "path": "app/page.tsx",
-      "description": "Renders `<SignIn>` when signed out and calls the agent and approval routes when signed in."
+      "description": "Reads the session on the server and renders the sign-in link or the chat."
     },
     {
-      "path": "app/callback/page.tsx",
-      "description": "Completes the OAuth redirect with PKCE using `<AuthCallback>`."
+      "path": "app/chat.tsx",
+      "description": "Renders the conversation and one card for each tool call, with the answer of LumoAuth."
     },
     {
-      "path": "package.json",
-      "description": "Lists the published `@lumoauth/client`, `@lumoauth/nextjs` and `@lumoauth/react`, and the Next.js, React and TypeScript packages."
+      "path": "lib/session.ts",
+      "description": "`requirePerson()` returns the signed-in person, or the refusal."
+    },
+    {
+      "path": "lib/auth.ts",
+      "description": "Sets up sign-in and sign-out of the person on the server."
+    },
+    {
+      "path": "app/api/auth/[...lumoauth]/route.ts",
+      "description": "Serves `/api/auth/login` and `/api/auth/logout`."
+    },
+    {
+      "path": "app/auth/callback/route.ts",
+      "description": "Receives the person after the sign-in, at the address that the Starter App allows."
+    },
+    {
+      "path": "proxy.ts",
+      "description": "Replaces an access token of the person that is about to expire."
     },
     {
       "path": "next.config.js",
-      "description": "Enables React strict mode."
+      "description": "Sets security headers and keeps the agent SDK on the server."
     },
     {
-      "path": "tsconfig.json",
-      "description": "Enables strict TypeScript checking and the `@/*` path alias."
+      "path": "package.json",
+      "description": "Lists Next.js, the AI SDK, `@lumoauth/agent` and `@lumoauth/nextjs`."
     }
   ],
   "checked": "run",
-  "checkedOn": "2026-12-15",
-  "checkNote": "Ran from a clean copy on a new organization, with the application and the agent made in the portal as the page says, with `npm run dev` and with `npm run build` and `npm start`: sign-in, reload, refresh, sign-out, a wrong `state`; both routes without a token, with a changed token and with the token of an agent (401); the agent with and without the capability; no phone (409), no delegation and a wrong agent token (502). The approval and the denial were answered by a test script that signs like the LumoAuth app. Not run: a real phone, so the page stays a draft. `npx create-lumo-agent` ran, and the files equal its output apart from the differences on the page."
+  "checkedOn": "2027-01-01",
+  "checkNote": "Ran against two organizations of a development server, with `@lumoauth/agent`, `@lumoauth/nextjs` and the `lumoauth` command built from source, because the versions that the starter needs are not published yet. `npx lumoauth init` registered the agent, and a second run changed no file. With `npm run dev`, and with `npm run build` and `npm start`: sign-in with the Starter App, the three answers with the scripted model, an approval and a denial in the web inbox of the owner, sign-out, and the refusals of the chat route (403, 401, 400). `npm run typecheck` passes. Run again on 2027-01-01 after the last changes: sign-in, the three answers, an approval and a denial. Not run: a real model through the AI Gateway. The section \"Keep your own sign-in\" was run as the starter `nextjs-agent-your-sign-in`. The page stays a draft until the packages are published."
 }

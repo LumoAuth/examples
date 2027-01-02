@@ -88,7 +88,7 @@ if (!token) return new Response('Sign in first', { status: 401 });
 
 `npx lumoauth init` reads the sign-in library from `package.json`. When it finds Clerk, Auth.js, Auth0, Supabase or Firebase, it writes no sign-in entries of LumoAuth, and it asks that the agent may act on behalf of users. In this starter you then replace `requirePerson()` in `lib/session.ts` with the session check of your library. You also remove `lib/auth.ts`, `proxy.ts`, `app/api/auth` and `app/auth`.
 
-The starter [`nextjs-agent-your-sign-in`](../nextjs-agent-your-sign-in) is this project with that change made. It runs with a local stand-in for your identity provider, and its README has the lines for Clerk, Auth0 and Supabase.
+The starter [`nextjs-agent-your-sign-in`](https://examples.lumoauth.dev/starters/nextjs-agent-your-sign-in) is this project with that change made. It runs with a local stand-in for your identity provider, and its README has the lines for Clerk, Auth0 and Supabase.
 
 ## Who may call the chat route
 
